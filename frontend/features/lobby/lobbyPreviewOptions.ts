@@ -58,6 +58,7 @@ export function readRevealStyle(): "tiles" | "sweep" {
  *                      being the run
  *   ?turnSteps=1       gait cycles per full turn of the body (0 to 3)
  *   ?holdGait=1.2      seconds a run's pace is held through a reversal
+ *   ?startRate=1.8     how fast the first step from rest is played
  */
 const numbers = <T extends object>(base: Partial<T>, keys: (keyof T)[]) => {
     const out: Partial<T> = { ...base };

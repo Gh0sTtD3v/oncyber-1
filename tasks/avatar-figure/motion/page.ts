@@ -17,7 +17,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 (async () => {
     if (params.get("motion") === "classic") tuneLobbyGait(CLASSIC_GAIT_FEEL);
     const feel: any = {};
-    for (const k of ["turnSteps", "holdGait"])
+    for (const k of ["turnSteps", "holdGait", "startRate"])
         if (params.get(k) !== null) feel[k] = Number(params.get(k));
     tuneLobbyGait(feel);
     const renderer = new THREE.WebGPURenderer({

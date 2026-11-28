@@ -98,10 +98,24 @@ export interface LobbyGaitFeel {
      * speed at once, as everywhere else.
      */
     holdGait: number;
+    /**
+     * How fast the first step from rest is played. The controller has the
+     * body at a walk's pace within a fifth of a second; a first step
+     * taken at its authored 0.28 s leaves it sliding until then.
+     */
+    startRate: number;
 }
 /** As it was: `?motion=classic`. */
-export const CLASSIC_GAIT_FEEL: LobbyGaitFeel = { turnSteps: 0, holdGait: 0 };
-const gaitFeel: LobbyGaitFeel = { turnSteps: 1, holdGait: 1.2 };
+export const CLASSIC_GAIT_FEEL: LobbyGaitFeel = {
+    turnSteps: 0,
+    holdGait: 0,
+    startRate: 1,
+};
+const gaitFeel: LobbyGaitFeel = {
+    turnSteps: 1,
+    holdGait: 1.2,
+    startRate: 1.8,
+};
 /** The feel every avatar's gait is made with, and a way to try another. */
 export const lobbyGaitFeel = (): Readonly<LobbyGaitFeel> => gaitFeel;
 export function tuneLobbyGait(changes: Partial<LobbyGaitFeel>) {
@@ -111,6 +125,7 @@ export function tuneLobbyGait(changes: Partial<LobbyGaitFeel>) {
     }
     gaitFeel.turnSteps = clamp(gaitFeel.turnSteps, 0, 3);
     gaitFeel.holdGait = clamp(gaitFeel.holdGait, 0, 4);
+    gaitFeel.startRate = clamp(gaitFeel.startRate, 0.5, 4);
 }
 const clamp = (value: number, min: number, max: number) =>
     Math.min(max, Math.max(min, value));
@@ -130,7 +145,10 @@ export function createLobbyLocomotion(
         blend: 0,
     };
     const idleVariation = createIdleVariation(clips, phase);
-    const transitions = createMotionTransitions(clips);
+    const transitions = createMotionTransitions(
+        clips,
+        () => gaitFeel.startRate
+    );
     const authoredAir = createAirMotion(clips);
     const turns = createMovingTurns(clips, turnReady);
     let gaitPhase = ((finite(phase) % 1) + 1) % 1;

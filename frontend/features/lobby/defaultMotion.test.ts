@@ -1525,6 +1525,49 @@ describe("the gaits the controller's two paces are given", () => {
         expect(through(CLASSIC_GAIT_FEEL).gaits).toContain("WALK");
     });
 
+    test("the first step from rest is under way within a sixth of a second", async () => {
+        const { metadata } = await library();
+        const stepping = (feel?: typeof CLASSIC_GAIT_FEEL) => {
+            if (feel) tuneLobbyGait(feel);
+            const c = createLobbyLocomotion(metadata, 0);
+            const body = state();
+            const rest = { speed: 0, stopping: true, grounded: true };
+            for (let f = 0; f < 30; f++) c.update(1 / 60, rest);
+            for (let f = 1; f <= 60; f++) {
+                step(
+                    body,
+                    input({
+                        strafe: 0,
+                        forward: -1,
+                        yaw: 0,
+                        running: false,
+                        jump: false,
+                        animation: -1,
+                    })
+                );
+                const p = c.update(1 / 60, {
+                    speed: Math.hypot(body.vx, body.vz),
+                    stopping: false,
+                    grounded: true,
+                    procedural: true,
+                    quality: "full",
+                    warping: true,
+                });
+                // Out of the start and into a gait of its own.
+                if (
+                    [p.primary, p.secondary].every((s) =>
+                        /^(WALK|RUN)$/.test(s.name)
+                    )
+                )
+                    return f / 60;
+            }
+            return Infinity;
+        };
+        expect(stepping()).toBeLessThan(0.18);
+        // As authored, the start alone lasts 0.28 s.
+        expect(stepping(CLASSIC_GAIT_FEEL)).toBeGreaterThan(0.25);
+    });
+
     test.each([0.12, 0.2, 0.3, 0.45])(
         "hammering forward and back every %s s never flicks to idle or to a clip for a frame",
         async (period) => {
