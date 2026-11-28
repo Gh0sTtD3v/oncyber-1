@@ -28,6 +28,11 @@ import {
 } from "../advancedMotion";
 import { createMotionInertia } from "../motionInertia";
 import { createProceduralRig } from "../proceduralRig";
+import {
+    PROCEDURAL_AVATARS,
+    figureAvatarOf,
+    proceduralAvatarId,
+} from "@features/procedural-avatar/catalogue";
 import * as THREE from "three/webgpu";
 import { VRMLoaderPlugin } from "@pixiv/three-vrm";
 import { disposeAvatarGraph } from "./avatarResources";
@@ -213,6 +218,14 @@ export async function resolveLobbyAvatar(
     const builtin = Object.values(catalogue).find((avatar) => avatar.id === id);
     if (builtin)
         return { id: builtin.id, name: builtin.name, url: builtin.url, scale };
+    const generated = PROCEDURAL_AVATARS.find((avatar) => avatar.id === id);
+    if (generated)
+        return {
+            id: generated.id,
+            name: generated.name,
+            url: generated.url,
+            scale,
+        };
 
     // Custom metadata is resolved by avatarSelection.ts outside this renderer's
     // dependency layer. Callers pass that source URL into preloading/creation.
@@ -350,11 +363,9 @@ function retargetAnimation(
     return new THREE.AnimationClip("vrmAnimation", clip.duration, tracks);
 }
 
-async function parseAvatar(url: string): Promise<LobbyAvatar> {
-    const [data, basics] = await Promise.all([
-        avatarBytes(url),
-        getMotionClips(),
-    ]);
+/** Parse a GLB or VRM file into its VRM humanoid. */
+async function parseAvatarFile(url: string): Promise<ModernVRM> {
+    const data = await avatarBytes(url);
     const draco = new DRACOLoader().setDecoderPath("/draco/");
     const loader = (new GLTFLoader() as unknown as ModernAvatarLoader)
         .setCrossOrigin("anonymous")
@@ -368,18 +379,84 @@ async function parseAvatar(url: string): Promise<LobbyAvatar> {
         plugin.mtoonMaterialPlugin.extendMaterialParams = async () => {};
         return plugin;
     });
-    let vrm: ModernVRM;
     try {
         const base = new URL(".", new URL(url, window.location.href)).href;
         const gltf = await loader.parseAsync(data.slice(0), base);
-        vrm = gltf.userData.vrm;
+        const vrm = gltf.userData.vrm;
         if (!vrm?.humanoid?.getNormalizedBoneNode("hips")) {
             disposeAvatarGraph(gltf.scene);
             throw new Error("This model has no supported VRM humanoid");
         }
+        return vrm;
     } finally {
         draco.dispose();
     }
+}
+
+/**
+ * A procedural avatar has no file: it is generated in code and offers the
+ * same humanoid a VRM does. The generator loads only when one is worn.
+ */
+async function buildProceduralAvatar(id: string): Promise<ModernVRM> {
+    const { loadProceduralVrm } = await import(
+        "@features/procedural-avatar/vrmAdapter"
+    );
+    return loadProceduralVrm(id);
+}
+
+/**
+ * A figure avatar is a figure file made into a character by a style, in
+ * the variation and hair its URL names. It is built in its basic form: it blinks
+ * and has no morph targets, so the lobby can draw many as a crowd.
+ */
+async function buildFigureAvatar(
+    spec: NonNullable<ReturnType<typeof figureAvatarOf>>
+): Promise<ModernVRM> {
+    const [figures, vrm] = await Promise.all([
+        import("@features/procedural-avatar/figure"),
+        // Each avatar parses its own copy (styling changes it in place);
+        // the file's bytes are fetched once.
+        import("@features/procedural-avatar/figure/load").then(
+            ({ FIGURE_URLS }) => parseAvatarFile(FIGURE_URLS.male)
+        ),
+    ]);
+    const base = figures.FIGURE_STYLES[spec.style] || figures.STAGEHAND_STYLE;
+    const style = spec.look ? figures.variedLook(base, spec.look) : base;
+    vrm.scene.updateMatrixWorld(true);
+    const figure = figures.styleFigure(
+        vrm as unknown as Parameters<typeof figures.styleFigure>[0],
+        style,
+        { form: "basic" }
+    );
+    // Hair rides the head bone and the clothes the body's bones, one draw
+    // each, so the crowd still bakes them.
+    await Promise.all([
+        figures.wearHair(figure, spec.hair, style.brows.colour),
+        figures.wearClothes(figure, spec.outfit),
+    ]);
+    // Blink on a clock of its own, so a crowd doesn't blink as one.
+    const seed = (spec.look * 0.618) % 1;
+    let clock = 0;
+    const update = vrm.update.bind(vrm);
+    vrm.update = (delta: number) => {
+        clock += delta;
+        if (figure.face) figure.face.blink.value = figures.blinkAt(clock, seed);
+        update(delta);
+    };
+    return vrm;
+}
+
+async function parseAvatar(url: string): Promise<LobbyAvatar> {
+    const generated = proceduralAvatarId(url);
+    const figure = figureAvatarOf(url);
+    const [vrm, basics] = await Promise.all([
+        figure
+            ? buildFigureAvatar(figure)
+            : generated
+            ? buildProceduralAvatar(generated)
+            : parseAvatarFile(url),
+        getMotionClips(),
+    ]);
 
     const root = new THREE.Group();
     root.name = "oncyber-lobby-avatar";
