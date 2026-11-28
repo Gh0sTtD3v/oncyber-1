@@ -21,4 +21,20 @@ export const VIEWS: Record<string, [number, number]> = {
     "eye-right": [860, 697],
     body: [640, 1040],
     "body-back": [640, 1040],
+    // What it wears, closer: the whole figure turned, from the side, and
+    // the trunk and the legs from the front and back.
+    "body-turned": [640, 1040],
+    "body-side": [640, 1040],
+    trunk: [900, 900],
+    "trunk-back": [900, 900],
+    legs: [700, 900],
 };
+
+/** Views drawn only when asked for by name (or with an outfit on). */
+export const CLOTHES_VIEWS = [
+    "body-turned",
+    "body-side",
+    "trunk",
+    "trunk-back",
+    "legs",
+];

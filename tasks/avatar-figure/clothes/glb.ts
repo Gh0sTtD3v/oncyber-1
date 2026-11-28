@@ -55,7 +55,14 @@ export interface Encoder {
 
 export function writeGlb(
     pieces: Piece[],
-    extras: { name: string; bones: string[]; hides: number[]; figure: string },
+    extras: {
+        name: string;
+        bones: string[];
+        hides: number[];
+        figure: string;
+        /** Single sheets of cloth, to be drawn from both sides. */
+        sheet?: boolean;
+    },
     encoder?: Encoder,
     /**
      * One texture for the whole outfit (WebP), its alpha cut at `cutoff`;
@@ -212,6 +219,7 @@ export function writeGlb(
                     bones: extras.bones,
                     hides: runs(extras.hides),
                     figure: extras.figure,
+                    ...(extras.sheet ? { sheet: true } : {}),
                     pieces: pieces.map((p) => p.name),
                 },
                 primitives: [

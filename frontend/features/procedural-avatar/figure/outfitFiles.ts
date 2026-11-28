@@ -50,6 +50,29 @@ OUTFIT_FILES["stagehand-wide"] = {
     stripes: { colour: "#e9edf6", period: 0.028, width: 0.4 },
 };
 
+/**
+ * Sewn outfits: garments drafted as sewing patterns and draped on the
+ * figure by a cloth simulator (`tasks/avatar-figure`'s `sewn` command,
+ * from `sewn/outfits.json`). Shirts and trousers only, so far: nothing on
+ * the feet.
+ */
+const SEWN: [string, string, string[]][] = [
+    ["street", "Street", ["hoodie", "joggers"]],
+    ["summer", "Summer", ["tee", "shorts"]],
+    ["dojo", "Dojo", ["wide-sleeved top", "wide trousers"]],
+    ["academy", "Academy", ["band-collar jacket", "trousers"]],
+    ["skater", "Skater", ["sweater", "circle skirt"]],
+];
+for (const [id, name, pieces] of SEWN)
+    OUTFIT_FILES[id] = {
+        id,
+        name,
+        file: id,
+        pieces,
+        // Nothing of theirs is striped.
+        stripes: OUTFIT_FILES.stagehand.stripes,
+    };
+
 /** The outfit a figure wears unless told otherwise. */
 export const DEFAULT_OUTFIT = "stagehand";
 

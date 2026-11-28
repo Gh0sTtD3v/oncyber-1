@@ -3,7 +3,8 @@
  * figure by a cloth simulator (see sewn/README.md).
  *
  *   cd tasks/avatar-figure
- *   npm run sewn -- <work dir>
+ *   npm run sewn -- body <work dir> [cell] [arm degrees]
+ *   npm run sewn -- wear <outfit id> <drapes dir> <outfit .glb>
  */
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";

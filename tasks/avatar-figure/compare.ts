@@ -53,6 +53,9 @@
  * figure as a crowd of one instead of by itself: a check that a figure
  * of a crowd is drawn as one alone is, the pictures being the same.
  *
+ * `--outfit clothes.glb` dresses the figure in an outfit file (one the
+ * `clothes` or `sewn` command wrote), to judge it by before it is listed.
+ *
  * `--hair other.vrm` tries another model's hair on: whatever of that model
  * is hair is made the size of this head and set on it, shaded plainly in
  * `--hair-colour` (a dark brown unless given), to judge its shape by. It
@@ -67,6 +70,7 @@ import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import {
+    CLOTHES_VIEWS,
     EYE_VIEW,
     FACE_SPAN,
     FACE_SPAN_WITH_HAIR,
@@ -96,6 +100,7 @@ const { values } = parseArgs({
         pixels: { type: "string" },
         views: { type: "string" },
         region: { type: "string" },
+        outfit: { type: "string" },
         hair: { type: "string" },
         "hair-colour": { type: "string", default: "#2a2224" },
         out: { type: "string" },
@@ -131,6 +136,10 @@ await build({
             three,
             "examples/jsm/loaders/GLTFLoader.js"
         ),
+        "three/examples/jsm/libs/meshopt_decoder.module.js": path.join(
+            three,
+            "examples/jsm/libs/meshopt_decoder.module.js"
+        ),
         three: path.join(three, "build/three.webgpu.js"),
     },
 });
@@ -140,6 +149,8 @@ if (reference && !existsSync(reference))
     throw new Error(`No picture at ${reference}`);
 const hair = values.hair && path.resolve(values.hair);
 if (hair && !existsSync(hair)) throw new Error(`No model at ${hair}`);
+const outfit = values.outfit && path.resolve(values.outfit);
+if (outfit && !existsSync(outfit)) throw new Error(`No outfit at ${outfit}`);
 // With hair on, the face views take in more above the head.
 const faceSpan = hair ? FACE_SPAN_WITH_HAIR : FACE_SPAN;
 const served: Record<string, () => string> = {
@@ -147,6 +158,7 @@ const served: Record<string, () => string> = {
     "/figure.vrm": () => FIGURE,
     "/reference": () => reference,
     "/hair.vrm": () => hair,
+    "/models/clothes/outfit.glb": () => outfit,
 };
 const server = createServer((request, response) => {
     const url = new URL(request.url, "http://localhost");
@@ -222,6 +234,7 @@ const styleQuery = () => {
         query.set("as", "crowd");
     }
     if (hair) query.set("hair", values["hair-colour"]);
+    if (outfit) query.set("outfit", "1");
     query.set("span", String(faceSpan));
     return query;
 };
@@ -253,7 +266,11 @@ const layOut = (name: string, width: number, height: number, tiles: Tile[]) =>
 
 try {
     // The style's fixed views.
-    const wanted = values.views ? values.views.split(",") : Object.keys(VIEWS);
+    const wanted = values.views
+        ? values.views.split(",")
+        : Object.keys(VIEWS).filter(
+              (view) => outfit || !CLOTHES_VIEWS.includes(view)
+          );
     // Setting it beside a picture takes these three.
     if (reference && values.eyes)
         for (const view of ["face", "eye-left", "eye-right"])

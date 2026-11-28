@@ -13,6 +13,8 @@ interface LoadedOutfit {
     bones: string[];
     /** Body triangles it covers, as [first, count] runs. */
     hides: number[];
+    /** Single sheets of cloth, seen from both sides. */
+    sheet: boolean;
 }
 
 /** Each outfit, fetched once per page and copied for each wearer. */
@@ -36,6 +38,7 @@ function outfitFile(id: string) {
                         undefined,
                     bones: extras.bones || [],
                     hides: extras.hides || [],
+                    sheet: !!extras.sheet,
                 };
             });
             if (!found) throw new Error(`No clothes in ${id}`);
@@ -54,13 +57,15 @@ function outfitFile(id: string) {
  */
 export async function wearClothes(
     figure: StyledFigure,
-    id: string | null
+    id: string | null,
+    /** Another file to wear in place of the outfit's own, to try one on. */
+    fileName?: string
 ): Promise<THREE.SkinnedMesh | null> {
     if (!id || !OUTFIT_FILES[id]) return null;
     const body = figure.meshes.body;
     const skeleton = body.skeleton;
     const outfit = OUTFIT_FILES[id];
-    const file = await outfitFile(outfit.file);
+    const file = await outfitFile(fileName ?? outfit.file);
     const geometry = file.geometry.clone();
     // The file counts joints in the body skeleton's own order; map by name
     // in case the order ever differs.
@@ -78,6 +83,7 @@ export async function wearClothes(
         );
     }
     const material = createClothMaterial(outfit.stripes, file.map);
+    if (file.sheet) material.side = THREE.DoubleSide;
     const mesh = new THREE.SkinnedMesh(geometry, material);
     mesh.name = `Clothes_${id}`;
     mesh.frustumCulled = false;

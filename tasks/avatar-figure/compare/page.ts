@@ -27,6 +27,7 @@ import {
     createFigurePoses,
     loadFigure,
     standFigure,
+    wearClothes,
     variedLook,
 } from "../../../frontend/features/procedural-avatar/figure/index.ts";
 import { EYE_VIEW, FACE_SPAN } from "./views.ts";
@@ -443,6 +444,8 @@ async function figure() {
         const [name, weight] = part.split(":");
         held[name] = Number(weight ?? 1);
     }
+    // An outfit file to try on, served in the place of a listed one's.
+    if (params.get("outfit")) await wearClothes(styled, "stagehand", "outfit");
     const stance = STANCES[params.get("stance") || ""];
     if (stance) standFigure(vrm, stance, styled.frames.forwardZ);
     if (styled.face) {
@@ -512,10 +515,22 @@ async function figure() {
     } else if (view === "back") {
         yaw = 180;
         target.z = 0;
-    } else if (view === "body" || view === "body-back") {
+    } else if (view.startsWith("body")) {
         target = new THREE.Vector3(0, (box.min.y + box.max.y) / 2, 0);
         span = (box.max.y - box.min.y) * 1.08;
-        yaw = view === "body" ? 0 : 180;
+        yaw =
+            { "body-back": 180, "body-turned": 35, "body-side": 90 }[view] ?? 0;
+    } else if (view === "trunk" || view === "trunk-back") {
+        // Hips to chin.
+        const height = box.max.y - box.min.y;
+        target = new THREE.Vector3(0, box.min.y + height * 0.68, 0);
+        span = height * 0.42;
+        yaw = view === "trunk" ? 20 : 200;
+    } else if (view === "legs") {
+        const height = box.max.y - box.min.y;
+        target = new THREE.Vector3(0, box.min.y + height * 0.29, 0);
+        span = height * 0.62;
+        yaw = 20;
     } else if (view === "eye-left" || view === "eye-right") {
         const eye = view === "eye-left" ? eyes.left : eyes.right;
         const out = Math.sign(eye.x);

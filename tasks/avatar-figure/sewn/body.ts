@@ -89,7 +89,38 @@ function hullPerimeter(points: [number, number][]) {
     return sum;
 }
 
-export function writeBody(figure: Figure, dir: string, name = "figure") {
+/**
+ * Writes the mesh of `figure` and the measurements of `measured` (the
+ * same figure standing in its T-pose: girths are taken across the arms
+ * and the trunk as they lie there, so a figure with its arms lowered is
+ * measured before they are). `armAngle` is how far the arms hang below
+ * level in the mesh that is written, in degrees.
+ */
+export function writeBody(
+    figure: Figure,
+    dir: string,
+    name = "figure",
+    measured: Figure = figure,
+    armAngle?: number
+) {
+    writeMesh(figure, dir, name);
+    const m = measure(measured);
+    if (armAngle !== undefined) m.body.arm_pose_angle = armAngle;
+    const yaml =
+        "body:\n" +
+        Object.entries(m.body)
+            .sort()
+            .map(([k, v]) => `  ${k}: ${(v as number).toFixed(4)}`)
+            .join("\n") +
+        "\n";
+    writeFileSync(path.join(dir, `${name}.yaml`), yaml);
+    return m;
+}
+
+/** Which limb each vertex of the figure follows most: body, left_arm, ... */
+export const limbsOf = (figure: Figure) => limbs(figure).limbOf;
+
+function limbs(figure: Figure) {
     const P = figure.positions;
     const count = P.length / 3;
     const at = (v: number): V3 => toSim([P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]);
@@ -126,6 +157,11 @@ export function writeBody(figure: Figure, dir: string, name = "figure") {
         segments[limb].push(v);
     }
 
+    return { limbOf, segments, at, atCm, count };
+}
+
+function writeMesh(figure: Figure, dir: string, name: string) {
+    const { segments, at, count } = limbs(figure);
     let obj = "";
     for (let v = 0; v < count; v++)
         obj += `v ${at(v)
@@ -140,8 +176,11 @@ export function writeBody(figure: Figure, dir: string, name = "figure") {
         path.join(dir, `${name}_segmentation.json`),
         JSON.stringify(segments)
     );
+}
 
-    // Measurements, in cm, from slices of the torso.
+/** Measurements, in cm, from slices of the trunk and limbs. */
+export function measure(figure: Figure) {
+    const { limbOf, atCm, count } = limbs(figure);
     let lo = Infinity;
     let hi = -Infinity;
     for (let v = 0; v < count; v++) {
@@ -193,9 +232,10 @@ export function writeBody(figure: Figure, dir: string, name = "figure") {
         }
         return [best, at];
     };
+    // Below the armpit: higher up the slice takes in the roots of the arms.
     const [bust, bustY] = range(
         sL[1] - 18,
-        sL[1] - 4,
+        sL[1] - 7,
         (y) => slice(y),
         Math.max
     );
@@ -256,13 +296,5 @@ export function writeBody(figure: Figure, dir: string, name = "figure") {
             slice(wL[0] + Math.sign(sL[0] - wL[0]) * 2, "left_arm", 0.8, 0) ||
             16.5945 * wide,
     };
-    const yaml =
-        "body:\n" +
-        Object.entries(body)
-            .sort()
-            .map(([k, v]) => `  ${k}: ${(v as number).toFixed(4)}`)
-            .join("\n") +
-        "\n";
-    writeFileSync(path.join(dir, `${name}.yaml`), yaml);
     return { body, head, waistY, hipsY, bustY };
 }
