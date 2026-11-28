@@ -1,7 +1,7 @@
 # Drafts a garment's sewing pattern for a body: gen.py <design.yaml> <body.yaml> <out dir> <name>
 import sys, yaml, shutil
 from pathlib import Path
-sys.path.insert(0, '/tmp/claude-0/gc/GarmentCode')
+import os; sys.path.insert(0, os.environ.get('GARMENTCODE', '/tmp/claude-0/gc/GarmentCode'))
 from assets.garment_programs.meta_garment import MetaGarment
 from assets.bodies.body_params import BodyParameters
 design, body_yaml, out, name = sys.argv[1:5]

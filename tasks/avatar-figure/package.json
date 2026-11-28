@@ -8,7 +8,8 @@
         "build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON build.ts",
         "compare": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON compare.ts",
         "hair": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON hair.ts",
-        "clothes": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON clothes.ts"
+        "clothes": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON clothes.ts",
+        "sewn": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON sewn.ts"
     },
     "engines": {
         "node": ">=22.18"
