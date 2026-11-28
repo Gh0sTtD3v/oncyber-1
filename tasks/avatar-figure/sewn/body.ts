@@ -151,11 +151,17 @@ export function writeBody(figure: Figure, dir: string, name = "figure") {
     const j = (n: string) => toSim(figure.joint(n)).map((x) => x * CM) as V3;
     // Round a limb or the torso, cut across `axis` (1 = level, 0 = along
     // an arm held out).
-    const slice = (y: number, limb = "body", band = 1, axis = 1) => {
+    const slice = (
+        y: number,
+        limb: string | string[] = "body",
+        band = 1,
+        axis = 1
+    ) => {
+        const limbs = Array.isArray(limb) ? limb : [limb];
         const pts: [number, number][] = [];
         const [a, b] = axis === 1 ? [0, 2] : [1, 2];
         for (let v = 0; v < count; v++) {
-            if (limbOf[v] !== limb) continue;
+            if (!limbs.includes(limbOf[v])) continue;
             const q = atCm(v);
             if (Math.abs(q[axis] - y) < band) pts.push([q[a], q[b]]);
         }
@@ -199,10 +205,11 @@ export function writeBody(figure: Figure, dir: string, name = "figure") {
         (y) => slice(y),
         Math.min
     );
+    // The hips take in the tops of the legs.
     const [hipsC, hipsY] = range(
         hipL[1] - 6,
         hips[1] + 2,
-        (y) => slice(y),
+        (y) => slice(y, ["body", "left_leg", "right_leg"]),
         Math.max
     );
     const height = hi - lo;
