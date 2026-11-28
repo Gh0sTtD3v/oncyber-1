@@ -145,7 +145,6 @@ export class GalleryFrames {
             scale: artwork.scale,
             frame,
             withLabel: labelText != null,
-            creditLabel: labelText?.credit != null,
         })
 
         const mesh = this.getMesh()

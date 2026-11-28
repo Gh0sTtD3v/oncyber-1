@@ -407,10 +407,12 @@ const CREDIT_INPUTS: {
     { key: "artist", label: "Artist name", placeholder: "Jarlan Perez" },
     { key: "location", label: "Location", placeholder: "New York" },
     { key: "title", label: "Artwork title", placeholder: "Onward" },
+    { key: "year", label: "Year", placeholder: "2024" },
+    { key: "medium", label: "Medium", placeholder: "Oil on canvas" },
     {
         key: "description",
         label: "Label description",
-        placeholder: "Materials, year, or a short note",
+        placeholder: "A short note about the work",
     },
     { key: "x", label: "X handle", placeholder: "@jarlanperez" },
     {

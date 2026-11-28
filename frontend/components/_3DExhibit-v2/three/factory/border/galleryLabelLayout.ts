@@ -18,152 +18,226 @@ export type LabelLayout = {
     icons: { icon: LabelIcon; x: number; y: number; size: number }[];
 };
 
-const SYSTEM_FONT = "'Helvetica Neue', Arial, sans-serif";
-const CREDIT_FONT = "'Open Sans', " + SYSTEM_FONT;
-export const PLAIN_PLATE_COLOR = "#f3f1ec";
+/**
+ * The label's typeface. The batch registers this family from the brand's
+ * Aeonik when the build has it, else from the open Open Sans; until it has
+ * loaded, the system sans stands in.
+ */
+export const LABEL_FAMILY = "Oncyber Label";
+const FAMILY = `'${LABEL_FAMILY}', 'Helvetica Neue', Arial, sans-serif`;
+/** Matte, warm white card stock. */
+export const PLAIN_PLATE_COLOR = "#f4f2ed";
 
+/** Card width in layout units; the world size scales it. */
+export const LABEL_UNITS = 640;
+const PAD = 48;
+const INK = "#161616";
+const SOFT = "#4f4b45";
+const FAINT = "#6f6b64";
+/** Type sizes in layout units, largest to smallest. */
+export const LABEL_SIZES = {
+    artist: 42,
+    /** The title when it leads (no artist). */
+    lead: 40,
+    title: 34,
+    detail: 25,
+    note: 25,
+    description: 23,
+    link: 21,
+} as const;
+
+/**
+ * A museum wall label: the artist as the headline, the title in italic with
+ * its year, then the medium and collection in a smaller, quieter size. With
+ * no artist, the title leads. The card grows to fit its lines.
+ */
 export function layoutGalleryLabel(
     label: GalleryLabelText,
     measure: (font: string, text: string) => number
 ): LabelLayout {
-    const credit = label.credit;
-    const width = credit ? 768 : 512;
-    let height: number;
-    const background = PLAIN_PLATE_COLOR;
+    const width = LABEL_UNITS;
+    const maxWidth = width - PAD * 2;
     const lines: LabelLine[] = [];
     const icons: LabelLayout["icons"] = [];
-    const pad = credit ? 46 : 34;
-    const maxWidth = width - pad * 2;
-    const baseline = credit ? "alphabetic" : "top";
-    const family = credit ? CREDIT_FONT : SYSTEM_FONT;
-    const lineFont = (size: number, weight: number) =>
-        `${weight} ${size}px ${family}`;
+    const font = (size: number, weight = 400, italic = false) =>
+        `${italic ? "italic " : ""}${weight} ${size}px ${FAMILY}`;
     const add = (
         text: string,
-        font: string,
+        f: string,
         size: number,
         x: number,
         y: number,
         color: string
     ) => {
-        lines.push({ text, font, size, baseline, x, y, color });
-    };
-    const fitted = (text: string, font: string, max = maxWidth) =>
-        fit(text, max, (value) => measure(font, value));
-    const wrapped = (text: string, font: string) =>
-        wrap(text, maxWidth, (value) => measure(font, value));
-    let y = credit ? 39 : 29;
-
-    if (!credit) {
-        const titleFont = lineFont(40, 600);
-        let bottom = y;
-        for (const line of wrapped(label.title, titleFont)) {
-            add(line, titleFont, 40, pad, y, "#1d1d1d");
-            bottom = y + 40;
-            y += 48;
-        }
-        if (label.artist) {
-            const font = lineFont(30, 400);
-            add(fitted(label.artist, font), font, 30, pad, y + 5, "#555555");
-            bottom = y + 35;
-        }
-        height = Math.max(110, bottom + 28);
-    } else {
-        type Link = { icon: LabelIcon; text: string };
-        const socials: Link[] = [];
-        if (credit.x) socials.push({ icon: "x", text: "@" + credit.x });
-        if (credit.instagram)
-            socials.push({ icon: "instagram", text: "@" + credit.instagram });
-        const colWidth = (maxWidth - 22) / 2;
-        const stack =
-            socials.length > 1 &&
-            socials.some(
-                (link) => measure(lineFont(32, 400), link.text) > colWidth - 46
-            );
-        const rows: Link[][] = stack
-            ? socials.map((link) => [link])
-            : socials.length
-            ? [socials]
-            : [];
-
-        if (credit.website)
-            rows.push([{ icon: "website", text: credit.website }]);
-
-        let hasText = false;
-        if (credit.artist) {
-            const font = lineFont(58, 700);
-            y += 52;
-            add(fitted(credit.artist, font), font, 58, pad, y, "#111111");
-            hasText = true;
-        }
-        if (credit.location) {
-            const font = lineFont(38, 400);
-            y += 46;
-            add(fitted(credit.location, font), font, 38, pad, y, "#41403d");
-            hasText = true;
-        }
-        if (credit.title) {
-            const font = lineFont(44, 400);
-            for (const line of wrapped(credit.title, font)) {
-                y += 50;
-                add(line, font, 44, pad, y, "#111111");
-            }
-            hasText = true;
-        }
-        if (credit.description) {
-            const size = 33;
-            const font = lineFont(size, 400);
-            for (const line of wrap(credit.description, maxWidth, (v) =>
-                measure(font, v)
-            )) {
-                y += 41;
-                add(line, font, size, pad, y, "#41403d");
-            }
-            hasText = true;
-        }
-        const firstFooter = y + (hasText ? 57 : 38);
-        rows.forEach((row, i) => {
-            const ly = firstFooter + i * 42;
-            const size = row.length > 1 || rows.length > 2 ? 32 : 36;
-            const font = lineFont(size, 400);
-            const col = row.length > 1 ? (maxWidth - 22) / 2 : maxWidth;
-            row.forEach((link, j) => {
-                const x = pad + j * (col + 22);
-                icons.push({ icon: link.icon, x, y: ly - 28, size: 30 });
-                add(
-                    fitted(link.text, font, col - 46),
-                    font,
-                    size,
-                    x + 46,
-                    ly,
-                    "#222222"
-                );
-            });
+        lines.push({
+            text,
+            font: f,
+            size,
+            baseline: "alphabetic",
+            x,
+            y,
+            color,
         });
-        const bottom = rows.length ? firstFooter + (rows.length - 1) * 42 : y;
-        const naturalHeight = bottom + 40;
-        height = Math.max(226, naturalHeight);
-        // A two-line label still has physical margins, but no empty footer.
-        const shift = (height - naturalHeight) / 2;
-        if (shift) {
-            for (const line of lines) line.y += shift;
-            for (const icon of icons) icon.y += shift;
+    };
+
+    let y = PAD;
+    // The previous line's descent, so the next gap is measured from ink.
+    let last = 0;
+    const next = (size: number, gap: number) => {
+        y += (lines.length ? last + gap : 0) + size * 0.74;
+        last = size * 0.26;
+    };
+
+    const S = LABEL_SIZES;
+    if (label.artist) {
+        const f = font(S.artist, 500);
+        next(S.artist, 0);
+        add(
+            fit(label.artist, maxWidth, (v) => measure(f, v)),
+            f,
+            S.artist,
+            PAD,
+            y,
+            INK
+        );
+        if (label.artistNote) {
+            const n = font(S.note);
+            next(S.note, 10);
+            add(
+                fit(label.artistNote, maxWidth, (v) => measure(n, v)),
+                n,
+                S.note,
+                PAD,
+                y,
+                FAINT
+            );
         }
     }
-    return { width, height, background, lines, icons };
+
+    const titleSize = label.artist ? S.title : S.lead;
+    if (label.title) {
+        const f = font(titleSize, 400, true);
+        const upright = font(titleSize);
+        const year = label.year ? ", " + label.year : "";
+        const titleLines = wrap(label.title, maxWidth, (v) => measure(f, v), 3);
+        titleLines.forEach((text, i) => {
+            next(titleSize, i === 0 ? (label.artist ? 22 : 0) : 9);
+            add(text, f, titleSize, PAD, y, INK);
+            if (year && i === titleLines.length - 1) {
+                const end = PAD + measure(f, text);
+                if (end + measure(upright, year) <= width - PAD) {
+                    // A hair of space so the italic overhang doesn't touch the comma.
+                    add(
+                        year,
+                        upright,
+                        titleSize,
+                        end + titleSize * 0.06,
+                        y,
+                        INK
+                    );
+                } else {
+                    next(titleSize, 9);
+                    add(label.year!, upright, titleSize, PAD, y, INK);
+                }
+            }
+        });
+    } else if (label.year) {
+        const f = font(titleSize);
+        next(titleSize, 22);
+        add(label.year, f, titleSize, PAD, y, INK);
+    }
+
+    const details = [label.medium, label.collection].filter(
+        Boolean
+    ) as string[];
+    details.forEach((detail, i) => {
+        const f = font(S.detail);
+        next(S.detail, i === 0 ? 20 : 9);
+        add(
+            fit(detail, maxWidth, (v) => measure(f, v)),
+            f,
+            S.detail,
+            PAD,
+            y,
+            SOFT
+        );
+    });
+
+    if (label.description) {
+        const f = font(S.description);
+        wrap(label.description, maxWidth, (v) => measure(f, v), 4).forEach(
+            (text, i) => {
+                next(S.description, i === 0 ? 24 : 8);
+                add(text, f, S.description, PAD, y, SOFT);
+            }
+        );
+    }
+
+    const links: { icon: LabelIcon; text: string }[] = [];
+    if (label.links?.x) links.push({ icon: "x", text: "@" + label.links.x });
+    if (label.links?.instagram)
+        links.push({ icon: "instagram", text: "@" + label.links.instagram });
+    if (label.links?.website)
+        links.push({ icon: "website", text: label.links.website });
+    if (links.length) {
+        const f = font(S.link);
+        const iconSize = S.link;
+        const item = (link: (typeof links)[number]) =>
+            iconSize + 9 + measure(f, link.text);
+        // One row when they fit, else one per line.
+        const together =
+            links.reduce((sum, link) => sum + item(link), 0) +
+                (links.length - 1) * 26 <=
+            maxWidth;
+        let x = PAD;
+        links.forEach((link, i) => {
+            if (i === 0 || !together) {
+                next(S.link, i === 0 ? 26 : 10);
+                x = PAD;
+            }
+            icons.push({ icon: link.icon, x, y: y - 16, size: iconSize });
+            const room = width - PAD - (x + iconSize + 9);
+            add(
+                fit(link.text, room, (v) => measure(f, v)),
+                f,
+                S.link,
+                x + iconSize + 9,
+                y,
+                SOFT
+            );
+            x += item(link) + 26;
+        });
+    }
+
+    const height = Math.max(
+        Math.round(width * 0.34),
+        Math.ceil(y + last + PAD - 4)
+    );
+    return { width, height, background: PLAIN_PLATE_COLOR, lines, icons };
 }
 
-/** Match the face to the measured lines without moving its bottom or wall plane. */
+/**
+ * Match the face to the measured lines. The card keeps its centre height
+ * and its wall plane, but its bottom never drops below `floor`.
+ */
 export function fitPlacardRect<
-    T extends { x: number; y: number; z: number; w: number; h: number }
+    T extends {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+        h: number;
+        floor?: number;
+    }
 >(rect: T, layout: Pick<LabelLayout, "width" | "height">): T {
     const h = (rect.w * layout.height) / layout.width;
-    const change = h - rect.h;
+    const y =
+        rect.floor == null ? rect.y : Math.max(rect.y, rect.floor + h / 2);
     return {
         ...rect,
         h,
-        y: rect.y + change / 2,
-        z: rect.z + change * LABEL_DEPTH,
+        y,
+        z: rect.z + (h - rect.h) * LABEL_DEPTH,
     };
 }
 

@@ -1,179 +1,107 @@
 import { LABEL_DEPTH } from "./galleryFrame";
-import { fitPlacardRect, layoutGalleryLabel } from "./galleryLabelLayout";
+import {
+    fitPlacardRect,
+    LABEL_UNITS,
+    layoutGalleryLabel,
+} from "./galleryLabelLayout";
 
-const measure = (_font: string, text: string) => Array.from(text).length * 20;
+// Every character 0.5 em wide: enough to check wrapping and order.
+const measure = (font: string, text: string) =>
+    Array.from(text).length * Number(font.match(/(\d+)px/)[1]) * 0.5;
 
-test("uses compact gallery credit typography and positions the footer after the text", () => {
-    const credit = {
-        artist: "Lucía Muñoz",
-        location: "Cuenca, Ecuador",
-        title: "Ceramic Study",
-        x: "luciamunoz",
-        website: "lucia.example",
-    };
-    const out = layoutGalleryLabel(
-        { artist: credit.artist, title: credit.title, credit },
-        measure
-    );
-    expect([out.width, out.height, out.background]).toEqual([
-        768,
-        326,
-        "#f3f1ec",
-    ]);
-    expect(
-        out.lines.map(({ text, x, y, size, baseline }) => [
-            text,
-            x,
-            y,
-            size,
-            baseline,
-        ])
-    ).toEqual([
-        ["Lucía Muñoz", 46, 91, 58, "alphabetic"],
-        ["Cuenca, Ecuador", 46, 137, 38, "alphabetic"],
-        ["Ceramic Study", 46, 187, 44, "alphabetic"],
-        ["@luciamunoz", 92, 244, 36, "alphabetic"],
-        ["lucia.example", 92, 286, 36, "alphabetic"],
-    ]);
-    expect(out.lines[0].font).toMatch(/^700 58px 'Open Sans'/);
-    expect(out.icons).toEqual([
-        { icon: "x", x: 46, y: 216, size: 30 },
-        { icon: "website", x: 46, y: 258, size: 30 },
-    ]);
-});
+const texts = (out: ReturnType<typeof layoutGalleryLabel>) =>
+    out.lines.map((line) => line.text);
 
-test("keeps a warm title-only card and wraps long titles", () => {
+test("reads like a museum label: artist, italic title and year, then details", () => {
     const out = layoutGalleryLabel(
         {
-            title: "A title with several words that need to wrap before finally being truncated",
-            artist: "Rafaël Torres",
+            artist: "Ana Ruiz",
+            artistNote: "Mexico City",
+            title: "Jericho, The Last Light",
+            year: "2022",
+            medium: "Digital image on Ethereum",
+            collection: "Jericho, No. 12",
         },
         measure
     );
-    expect([out.width, out.height, out.background]).toEqual([
-        512,
-        188,
-        "#f3f1ec",
+    expect(texts(out)).toEqual([
+        "Ana Ruiz",
+        "Mexico City",
+        "Jericho, The Last Light",
+        ", 2022",
+        "Digital image on Ethereum",
+        "Jericho, No. 12",
     ]);
-    expect(out.lines).toHaveLength(3);
-    expect(out.lines[1].text).toMatch(/…$/);
-    expect(out.lines[2]).toMatchObject({
-        text: "Rafaël Torres",
-        x: 34,
-        y: 130,
-        size: 30,
-        baseline: "top",
-    });
-    expect(out.icons).toHaveLength(0);
+    const [artist, note, title, year, medium] = out.lines;
+    expect(artist.font).toMatch(/^500 42px 'Oncyber Label'/);
+    expect(title.font).toMatch(/^italic 400 34px/);
+    // The year is upright and follows the title on its line.
+    expect(year.font).toMatch(/^400 34px/);
+    expect(year.y).toBe(title.y);
+    expect(year.x).toBeGreaterThan(title.x + measure(title.font, title.text));
+    // Quieter, smaller details below; each line lower than the last.
+    expect(medium.size).toBeLessThan(title.size);
+    expect(note.color).not.toBe(artist.color);
+    for (let i = 1; i < out.lines.length; i++)
+        if (i !== 3) expect(out.lines[i].y).toBeGreaterThan(out.lines[i - 1].y);
+    expect(out.width).toBe(LABEL_UNITS);
+    expect(out.height).toBeGreaterThan(out.lines.at(-1).y);
 });
 
-test("keeps both handles and the website when a long description needs clipping", () => {
-    const credit = {
-        artist: "Lucía Muñoz",
-        location: "Cuenca, Ecuador",
-        title: "A very long artwork title that wraps across the label",
-        description:
-            "A carefully glazed ceramic piece developed during a long study of public spaces and textures. "
-                .repeat(3)
-                .trim(),
-        x: "luciamunoz",
-        website: "lucia.example",
-        instagram: "lucia.studio",
-    };
+test("leads with the title when the artist is unknown", () => {
     const out = layoutGalleryLabel(
-        { artist: credit.artist, title: credit.title, credit },
+        { artist: "", title: "Jericho, The Last Light", medium: "Video" },
         measure
     );
-    expect(out.icons.map((icon) => icon.icon)).toEqual([
-        "x",
-        "instagram",
-        "website",
-    ]);
+    expect(texts(out)).toEqual(["Jericho, The Last Light", "Video"]);
+    expect(out.lines[0].font).toMatch(/^italic 400 40px/);
+});
+
+test("wraps a long title and moves a year that no longer fits", () => {
+    const out = layoutGalleryLabel(
+        {
+            artist: "Ana Ruiz",
+            title: "A title with several words that need to wrap over the card",
+            year: "2019–2021",
+        },
+        measure
+    );
+    const title = out.lines.filter((l) => l.font.startsWith("italic"));
+    expect(title.length).toBeGreaterThan(1);
+    const year = out.lines.at(-1);
+    expect(year.text).toMatch(/2019/);
+    for (const line of out.lines)
+        expect(line.x + measure(line.font, line.text)).toBeLessThanOrEqual(
+            out.width - 48 + 1
+        );
+});
+
+test("prints the description and links small, links on one row when they fit", () => {
+    const out = layoutGalleryLabel(
+        {
+            artist: "Lucía Muñoz",
+            title: "Ceramic Study",
+            description:
+                "A glazed ceramic piece from a long study of public spaces. ".repeat(
+                    6
+                ),
+            links: { x: "lucia", website: "lucia.example" },
+        },
+        measure
+    );
+    const description = out.lines.filter((l) => l.size === 23);
+    expect(description.length).toBe(4);
+    expect(description.at(-1).text).toMatch(/…$/);
+    expect(out.icons.map((i) => i.icon)).toEqual(["x", "website"]);
     expect(out.icons[0].y).toBe(out.icons[1].y);
-    expect(out.icons[2].y).toBeGreaterThan(out.icons[1].y);
-    const description = out.lines.filter((line) => line.size === 33);
-    expect(description).toHaveLength(2);
-    expect(description.at(-1)?.text).toMatch(/…$/);
-    expect(description.at(-1)?.y).toBeLessThan(out.icons[0].y);
-    expect(
-        out.lines.every((l) => l.x + measure(l.font, l.text) <= out.width - 42)
-    ).toBe(true);
-    expect(out.lines.map((l) => l.text)).toEqual(
-        expect.arrayContaining([
-            "@luciamunoz",
-            "@lucia.studio",
-            "lucia.example",
-        ])
-    );
 });
 
-test("shows no unwanted social rows and uses up to two lines of description", () => {
-    const credit = {
-        artist: "Lucía Muñoz",
-        title: "Ceramic Study",
-        location: "",
-        x: "",
-        website: "",
-        description:
-            "A study of changing daylight in the studio and the way it reflects off glazed stoneware over time.",
-    };
-    const out = layoutGalleryLabel(
-        { artist: credit.artist, title: credit.title, credit },
-        measure
-    );
-    const description = out.lines.filter((l) => l.size === 33);
-    expect(out.icons).toHaveLength(0);
-    expect(description).toHaveLength(2);
-    expect(description[1].text).toMatch(/…$/);
-});
-
-test("stacks long handles rather than clipping them in a crowded footer", () => {
-    const credit = {
-        artist: "Lucía Muñoz",
-        location: "Cuenca, Ecuador",
-        title: "An unusually long title for an artwork and a test case",
-        x: "abcdefghijklmn",
-        instagram: "abcdefghijklmnopqrstuvwxyz0123",
-        website: "lucia.example",
-        description:
-            "A deliberately long description to verify that the footer still has room.",
-    };
-    const out = layoutGalleryLabel(
-        { artist: credit.artist, title: credit.title, credit },
-        measure
-    );
-    expect(out.icons[0].y).toBeLessThan(out.icons[1].y);
-    expect(out.lines.map((l) => l.text)).toEqual(
-        expect.arrayContaining(["@" + credit.x, "@" + credit.instagram])
-    );
-    expect(out.lines.some((l) => l.size === 33)).toBe(true);
-});
-
-test("a label with only an artist and title uses about half the old height", () => {
-    const credit = {
-        artist: "Lucía Muñoz",
-        title: "Ceramic Study",
-        location: "",
-        x: "",
-        website: "",
-    };
-    const out = layoutGalleryLabel(
-        { artist: credit.artist, title: credit.title, credit },
-        measure
-    );
-    expect(out.height).toBe(226);
-    expect(out.lines.map((l) => l.text)).toEqual([credit.artist, credit.title]);
-    expect(out.lines[1].font).toMatch(/^400 44px /);
-    expect(out.icons).toHaveLength(0);
-});
-
-test("resizing to contents leaves the bottom aligned and the back on the wall", () => {
-    const base = { x: 2, y: 1, z: -0.025 + 0.58 * LABEL_DEPTH, w: 1, h: 0.58 };
-    for (const height of [226, 500]) {
-        const rect = fitPlacardRect(base, { width: 768, height });
-        expect(rect.h).toBeCloseTo(height / 768);
-        expect(rect.y - rect.h / 2).toBeCloseTo(base.y - base.h / 2);
-        expect(rect.z - rect.h * LABEL_DEPTH).toBeCloseTo(-0.025);
-        expect([rect.x, rect.w]).toEqual([base.x, base.w]);
-    }
+test("keeps the card's centre height but never drops below the frame", () => {
+    const rect = { x: 1, y: -0.2, z: 0.02, w: 0.4, h: 0.2, floor: -0.5 };
+    const tall = fitPlacardRect(rect, { width: 640, height: 640 });
+    expect(tall.h).toBeCloseTo(0.4);
+    expect(tall.y).toBeCloseTo(-0.2);
+    expect(tall.z).toBeCloseTo(0.02 + 0.2 * LABEL_DEPTH);
+    const taller = fitPlacardRect(rect, { width: 640, height: 1280 });
+    expect(taller.y - taller.h / 2).toBeCloseTo(-0.5);
 });

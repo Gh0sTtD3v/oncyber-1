@@ -7,6 +7,7 @@ import {
     fwidth,
     If,
     max,
+    min,
     select,
     smoothstep,
     texture,
@@ -21,6 +22,7 @@ import {
 } from "./galleryFrame";
 import {
     fitPlacardRect,
+    LABEL_FAMILY,
     layoutGalleryLabel,
     type LabelIcon,
     type LabelLayout,
@@ -42,7 +44,14 @@ const QUAD = [
     [1, 0],
 ] as const;
 
-type Rect = { x: number; y: number; z: number; w: number; h: number };
+type Rect = {
+    x: number;
+    y: number;
+    z: number;
+    w: number;
+    h: number;
+    floor?: number;
+};
 type Artwork = THREE.Object3D;
 type Glyph = {
     page: number;
@@ -87,20 +96,31 @@ type Page = {
     mesh?: THREE.Mesh;
 };
 
-let creditFonts: Promise<boolean> | undefined;
-function creditsReady() {
+/** The brand's Aeonik when this build ships it (docs/fonts.md), else Open Sans. */
+function labelFaces(): [string, FontFaceDescriptors][] {
+    if (process.env.NEXT_PUBLIC_LICENSED_FONTS === "1")
+        return [
+            ["/fonts/licensed/Aeonik-Regular.otf", { weight: "400" }],
+            ["/fonts/licensed/Aeonik-Medium.otf", { weight: "500" }],
+            [
+                "/fonts/licensed/Aeonik-RegularItalic.otf",
+                { weight: "400", style: "italic" },
+            ],
+        ];
+    // Open Sans has no italic file here; the browser slants the regular.
+    return [
+        ["/fonts/OpenSans/OpenSans-Regular.woff2", { weight: "400" }],
+        ["/fonts/OpenSans/OpenSans-Bold.woff2", { weight: "500" }],
+    ];
+}
+
+let labelFonts: Promise<boolean> | undefined;
+function labelFontsReady() {
     if (typeof FontFace === "undefined" || !document.fonts)
         return Promise.resolve(false);
-    return (creditFonts ??= Promise.all(
-        [
-            ["400", "Regular"],
-            ["700", "Bold"],
-        ].map(([weight, file]) =>
-            new FontFace(
-                "Open Sans",
-                `url(/fonts/OpenSans/OpenSans-${file}.woff2) format("woff2")`,
-                { weight }
-            ).load()
+    return (labelFonts ??= Promise.all(
+        labelFaces().map(([url, descriptors]) =>
+            new FontFace(LABEL_FAMILY, `url(${url})`, descriptors).load()
         )
     )
         .then((faces) => {
@@ -123,12 +143,12 @@ function makeMaterial(atlas: THREE.DataTexture) {
     const ink = attribute("labelInk", "vec3");
     const field = texture(atlas, st).r;
     material.colorNode = Fn(() => {
-        const width = max(fwidth(field).mul(0.75), 1 / 255);
-        const glyph = smoothstep(
-            tslFloat(0.5).sub(width),
-            tslFloat(0.5).add(width),
-            field
-        );
+        const change = fwidth(field);
+        const width = max(change.mul(0.75), 1 / 255);
+        // Small, distant lettering thins out as the field is minified; embolden
+        // it a touch as it shrinks so a label still reads from across a room.
+        const edge = tslFloat(0.5).sub(min(change.mul(0.35), 0.07));
+        const glyph = smoothstep(edge.sub(width), edge.add(width), field);
         // The mounted board is geometry. Only lettering needs the atlas.
         const alpha = select(aspect.greaterThan(0), tslFloat(1), glyph);
         If(alpha.lessThan(0.004), () => {
@@ -177,11 +197,11 @@ export class GalleryLabelBatch {
                     : undefined,
         });
         this.dirty = true;
-        if (text.credit && !this.watchingFont) {
+        if (!this.watchingFont) {
             this.watchingFont = true;
-            void creditsReady().then((ok) => {
+            void labelFontsReady().then((ok) => {
                 if (!ok || this.disposed) return;
-                // Font fallback and final Open Sans must never share glyph UVs.
+                // Fallback and final glyphs must never share atlas UVs.
                 this.clearPages();
                 for (const label of this.labels.values())
                     label.prepared = undefined;
@@ -524,7 +544,7 @@ export class GalleryLabelBatch {
                 y: icon.y + g.top * s,
                 w: g.w * s,
                 h: g.h * s,
-                color: INK.set("#111111").toArray(),
+                color: INK.set("#5e5a53").toArray(),
             });
         }
         return { layout, quads };

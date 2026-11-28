@@ -8,6 +8,9 @@ import {
     squareSide,
     normalizeFrame,
     referenceSide,
+    mediumOf,
+    LABEL_WIDTH,
+    LABEL_WIDTH_MAX,
     type FrameBox,
 } from "./galleryFrame";
 
@@ -179,7 +182,7 @@ describe("galleryFrameLayout", () => {
         expect(two.outer.h).toBeCloseTo(one.outer.h * 2);
     });
 
-    it("puts the label beside the lower right corner, on the wall", () => {
+    it("puts the label to the right of the frame, below its middle", () => {
         const { label, outer } = galleryFrameLayout({
             width: 2,
             height: 3,
@@ -189,7 +192,8 @@ describe("galleryFrameLayout", () => {
         });
         expect(label).not.toBeNull();
         expect(label.x - label.w / 2).toBeGreaterThan(outer.w / 2);
-        expect(label.y - label.h / 2).toBeCloseTo(-outer.h / 2);
+        expect(label.y).toBeLessThan(0);
+        expect(label.y - label.h / 2).toBeGreaterThanOrEqual(-outer.h / 2);
     });
 
     it("keeps the label out of the frame box batch", () => {
@@ -272,16 +276,22 @@ describe("gallery credit", () => {
     it("shows the artist's fields, falling back to the artwork's title", () => {
         const text = galleryLabelText(
             { name: "Onward", creator: { user: { username: "jarlan" } } },
-            { artist: "Jarlan Perez", location: "New York", x: "jarlanperez" }
+            {
+                artist: "Jarlan Perez",
+                location: "New York",
+                year: "2024",
+                medium: "Oil on linen",
+                x: "jarlanperez",
+            }
         );
-        expect(text.credit).toEqual({
-            artist: "Jarlan Perez",
-            location: "New York",
+        expect(text).toEqual({
             title: "Onward",
-            x: "jarlanperez",
-            website: "",
+            artist: "Jarlan Perez",
+            artistNote: "New York",
+            year: "2024",
+            medium: "Oil on linen",
+            links: { x: "jarlanperez" },
         });
-        expect(text.title).toBe("Onward");
     });
 
     it("lets a credit title replace the artwork's, and label untitled art", () => {
@@ -289,9 +299,9 @@ describe("gallery credit", () => {
             galleryLabelText({ name: "IMG_2231.jpg" }, { title: "Outlast" })
                 .title
         ).toBe("Outlast");
-        expect(
-            galleryLabelText({}, { artist: "Jarlan Perez" }).credit.artist
-        ).toBe("Jarlan Perez");
+        expect(galleryLabelText({}, { artist: "Jarlan Perez" }).artist).toBe(
+            "Jarlan Perez"
+        );
         // Only a location or links: nothing to headline, no label.
         expect(galleryLabelText({}, { location: "New York" })).toBeNull();
     });
@@ -302,17 +312,84 @@ describe("gallery credit", () => {
             artist: "",
         });
     });
+});
 
-    it("gives a credit label a taller plate", () => {
-        const opts = { width: 2, height: 3, depth: 0.1, frame: gallery() };
-        const plain = galleryFrameLayout({ ...opts, withLabel: true }).label;
-        const credit = galleryFrameLayout({
+describe("a wallet NFT's label", () => {
+    const nft = {
+        name: "Jericho, The Last Light",
+        mime_type: "image/jpeg",
+        blockchain: "ethereum",
+        token_id: "12",
+        contract_address: "0xabc",
+        collection: { name: "Jericho" },
+        creator: { address: "0x8f3a91c2d4e5f60718293a4b5c6d7e8f90a1b2c3" },
+    };
+
+    it("prints the medium, chain and collection, never the wallet", () => {
+        expect(galleryLabelText(nft)).toEqual({
+            title: "Jericho, The Last Light",
+            artist: "",
+            medium: "Digital image on Ethereum",
+            collection: "Jericho, No. 12",
+        });
+    });
+
+    it("takes a year from the data, and the artist's credit over it all", () => {
+        expect(
+            galleryLabelText({ ...nft, created_date: "2022-03-04T10:00:00Z" })
+                .year
+        ).toBe("2022");
+        expect(
+            galleryLabelText(nft, { artist: "Ana Ruiz", year: "2021" })
+        ).toMatchObject({ artist: "Ana Ruiz", year: "2021" });
+    });
+
+    it("names what kind of work it is", () => {
+        expect(mediumOf("image/gif")).toBe("Animated GIF");
+        expect(mediumOf("video/mp4")).toBe("Video");
+        expect(mediumOf("model/gltf-binary")).toBe("3D model");
+        expect(mediumOf("text/html")).toBe("Interactive work");
+        expect(mediumOf(undefined)).toBe("");
+        // An upload has no chain.
+        expect(
+            galleryLabelText({ name: "Sketch", mime_type: "image/png" }).medium
+        ).toBe("Digital image");
+    });
+
+    it("skips a collection that repeats the title, and a long token id", () => {
+        expect(
+            galleryLabelText({
+                ...nft,
+                collection: { name: "Jericho, The Last Light" },
+            }).collection
+        ).toBeUndefined();
+        expect(
+            galleryLabelText({ ...nft, token_id: "8823409823409823409" })
+                .collection
+        ).toBe("Jericho");
+    });
+});
+
+describe("wall label placement", () => {
+    const opts = { depth: 0.1, frame: gallery(), withLabel: true };
+
+    it("is a printed size beside small and large work alike", () => {
+        const small = galleryFrameLayout({ ...opts, width: 0.4, height: 0.5 });
+        const large = galleryFrameLayout({ ...opts, width: 4, height: 3 });
+        expect(small.label.w).toBe(LABEL_WIDTH);
+        expect(large.label.w).toBe(LABEL_WIDTH_MAX);
+    });
+
+    it("hangs to the right, below the middle, never under the frame", () => {
+        const { label, outer } = galleryFrameLayout({
             ...opts,
-            withLabel: true,
-            creditLabel: true,
-        }).label;
-        expect(credit.w).toBeGreaterThan(plain.w);
-        expect(credit.h / credit.w).toBeGreaterThan(plain.h / plain.w);
+            width: 3,
+            height: 1.7,
+        });
+        expect(label.x - label.w / 2).toBeGreaterThan(outer.w / 2);
+        expect(label.y).toBeLessThan(0);
+        expect(label.y - label.h / 2).toBeGreaterThanOrEqual(label.floor);
+        expect(label.floor).toBe(-outer.h / 2);
     });
 });
 
@@ -355,8 +432,11 @@ it("normalizes optional Instagram and description fields without affecting old l
         description: "Glazed stoneware.",
     });
     expect(
-        galleryLabelText({ name: "Ceramic Study" }, normalized).credit
-    ).toMatchObject(normalized);
+        galleryLabelText({ name: "Ceramic Study" }, normalized)
+    ).toMatchObject({
+        description: "Glazed stoneware.",
+        links: { instagram: "lucia.studio" },
+    });
     expect(normalizeCredit({ instagram: "@", description: " " })).toBeNull();
     expect(
         normalizeCredit({ description: "D".repeat(400) }).description

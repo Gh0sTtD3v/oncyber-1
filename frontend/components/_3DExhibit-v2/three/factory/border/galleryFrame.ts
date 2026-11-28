@@ -50,6 +50,10 @@ export interface GalleryCredit {
     location?: string;
     /** Artwork title; the artwork's own title when empty. */
     title?: string;
+    /** Year or date of the work, e.g. "2024" or "2021–23". */
+    year?: string;
+    /** Medium, e.g. "Oil on canvas" or "Generative code"; inferred when empty. */
+    medium?: string;
     /** X handle, without the "@". */
     x?: string;
     /** Instagram handle, without the "@". */
@@ -64,6 +68,8 @@ export const GALLERY_CREDIT_FIELDS = [
     "artist",
     "location",
     "title",
+    "year",
+    "medium",
     "x",
     "instagram",
     "website",
@@ -75,6 +81,8 @@ export const GALLERY_CREDIT_MAX: Record<keyof GalleryCredit, number> = {
     artist: 48,
     location: 48,
     title: 80,
+    year: 16,
+    medium: 60,
     x: 15,
     instagram: 30,
     website: 60,
@@ -271,7 +279,15 @@ export interface FrameBox {
 export interface GalleryFrameLayout {
     boxes: FrameBox[];
     /** The label's front face, for its text; null when there is no label. */
-    label: { x: number; y: number; z: number; w: number; h: number } | null;
+    label: {
+        x: number;
+        y: number;
+        z: number;
+        w: number;
+        h: number;
+        /** The lowest the card's bottom edge may go: the frame's bottom. */
+        floor: number;
+    } | null;
     /** Outer size of the moulding. */
     outer: { w: number; h: number };
 }
@@ -287,8 +303,6 @@ export interface GalleryFrameLayoutOptions {
     frame: GalleryFrame;
     /** Draw the label (the caller checks the art has a title). */
     withLabel?: boolean;
-    /** A gallery-credit label: larger, and taller for its extra lines. */
-    creditLabel?: boolean;
 }
 
 /** Four boxes around a `w` × `h` opening, `t` wide, from z0 to z1. */
@@ -326,7 +340,6 @@ export function galleryFrameLayout({
     scale = { x: 1, y: 1, z: 1 },
     frame,
     withLabel = false,
-    creditLabel = false,
 }: GalleryFrameLayoutOptions): GalleryFrameLayout {
     const W = width * scale.x;
     const H = height * scale.y;
@@ -381,19 +394,31 @@ export function galleryFrameLayout({
     let label: GalleryFrameLayout["label"] = null;
 
     if (withLabel) {
-        const w = ref * (creditLabel ? 0.352 : 0.297);
-        const h = w * (creditLabel ? GALLERY_CREDIT_ASPECT : 0.45);
+        // A wall label has a printed size, not a share of the art: a small
+        // drawing and a mural get the same card. Within reason, it grows a
+        // little with very large work so it still reads from where people
+        // stand to look at it.
+        const w = Math.min(LABEL_WIDTH_MAX, Math.max(LABEL_WIDTH, ref * 0.36));
+        const h = w * LABEL_ASPECT;
         const thick = h * LABEL_DEPTH;
-        const x = outer.w / 2 + ref * 0.08 + w / 2;
-        const y = -outer.h / 2 + h / 2;
-        label = { x, y, z: zBack + thick, w, h };
+        const x = outer.w / 2 + Math.max(w * 0.3, ref * 0.08) + w / 2;
+        // Hung beside the lower half of the frame, a little below the
+        // middle of the art, as galleries hang them near eye level; never
+        // lower than the frame's bottom edge.
+        const floor = -outer.h / 2;
+        const y = Math.max(floor + h / 2, -outer.h * 0.18);
+        label = { x, y, z: zBack + thick, w, h, floor };
     }
 
     return { boxes, label, outer };
 }
 
-/** Height / width of a gallery-credit label (the reference plates are 278 × 159). */
-export const GALLERY_CREDIT_ASPECT = 0.58;
+/** Width of a wall label in world units (a metre-scale room): ~ a printed card. */
+export const LABEL_WIDTH = 0.56;
+/** The widest a label grows beside very large work. */
+export const LABEL_WIDTH_MAX = 0.85;
+/** Starting height / width; the card's height then follows its lines. */
+export const LABEL_ASPECT = 0.5;
 
 const FILE_NAME = /\.[a-z0-9]{2,5}$/i;
 const ACCOUNT_ID =
@@ -419,25 +444,136 @@ function fileTitle(name: string) {
 }
 
 export interface GalleryLabelText {
+    /** The artwork's title, set in italic. */
     title: string;
+    /** The artist, the label's headline; empty when unknown. */
     artist: string;
-    /** Set when the label shows a gallery credit (artist headline). */
-    credit?: {
-        artist: string;
-        location: string;
-        title: string;
-        x: string;
-        website: string;
-        instagram?: string;
-        description?: string;
-    };
+    /** A note under the artist, e.g. where they are based. */
+    artistNote?: string;
+    /** Set after the title, upright: "Title, 2024". */
+    year?: string;
+    /** "Oil on canvas", "Digital image on Ethereum". */
+    medium?: string;
+    /** The collection or contract the work belongs to, with its number. */
+    collection?: string;
+    /** The artist's own note, a few lines at most. */
+    description?: string;
+    /** Handles and website, printed small at the foot. */
+    links?: { x?: string; instagram?: string; website?: string };
+}
+
+const CHAINS: Record<string, string> = {
+    ethereum: "Ethereum",
+    eth: "Ethereum",
+    polygon: "Polygon",
+    matic: "Polygon",
+    tezos: "Tezos",
+    solana: "Solana",
+    base: "Base",
+    arbitrum: "Arbitrum",
+    optimism: "Optimism",
+    zora: "Zora",
+    xdai: "Gnosis",
+    gnosis: "Gnosis",
+    bitcoin: "Bitcoin",
+    avalanche: "Avalanche",
+    flow: "Flow",
+};
+
+/** What the work is, from its file type: "Digital image", "Video", ... */
+export function mediumOf(mime: unknown): string {
+    const type = typeof mime === "string" ? mime.toLowerCase() : "";
+    if (!type) return "";
+    if (type === "image/gif") return "Animated GIF";
+    if (type.startsWith("image/svg")) return "Vector image";
+    if (type.startsWith("image/")) return "Digital image";
+    if (type.startsWith("video/")) return "Video";
+    if (type.startsWith("audio/")) return "Sound";
+    if (type.startsWith("model/") || /gltf|glb|vrm|fbx|obj/.test(type))
+        return "3D model";
+    if (type.includes("html")) return "Interactive work";
+    return "";
+}
+
+/** "Digital image on Ethereum": the medium and, for a token, its chain. */
+function mediumLine(data: any): string {
+    const medium = mediumOf(data?.original_mime_type || data?.mime_type);
+    const tokenized =
+        !!text(String(data?.token_id ?? ""), 80) ||
+        !!text(data?.contract_address || data?.token_address, 80);
+    const raw = typeof data?.blockchain === "string" ? data.blockchain : "";
+    const chain = tokenized
+        ? CHAINS[raw.toLowerCase()] ||
+          (raw ? raw[0].toUpperCase() + raw.slice(1) : "")
+        : "";
+    if (medium && chain) return `${medium} on ${chain}`;
+    if (chain) return `Token on ${chain}`;
+    return medium;
+}
+
+const YEAR = /\b(19[5-9]\d|20\d\d)\b/;
+
+/** A plausible year the work was made or minted, when the data has one. */
+function yearOf(data: any): string {
+    for (const value of [
+        data?.year,
+        data?.created_date,
+        data?.createdAt,
+        data?.minted_at,
+        data?.mint?.timestamp,
+        data?.raw_asset?.created_date,
+        data?.raw_asset?.mint?.timestamp,
+    ]) {
+        const match =
+            typeof value === "number"
+                ? String(
+                      new Date(
+                          value > 1e12 ? value : value * 1000
+                      ).getUTCFullYear()
+                  ).match(YEAR)
+                : typeof value === "string"
+                ? value.match(YEAR)
+                : null;
+        if (match) return match[1];
+    }
+    return "";
+}
+
+/** "Collection name, No. 42"; nothing that repeats the title or artist. */
+function collectionLine(data: any, title: string, artist: string): string {
+    const name =
+        text(data?.collection?.name, 60) ||
+        text(typeof data?.collection === "string" ? data.collection : "", 60) ||
+        text(data?.contract?.name, 60);
+    const same = (a: string, b: string) =>
+        !!a && !!b && a.toLowerCase() === b.toLowerCase();
+    const usable =
+        name &&
+        !ACCOUNT_ID.test(name) &&
+        !same(name, title) &&
+        !same(name, artist)
+            ? name
+            : "";
+    const token =
+        typeof data?.token_id === "string" || typeof data?.token_id === "number"
+            ? String(data.token_id)
+            : "";
+    const number =
+        /^\d{1,6}$/.test(token) &&
+        !title.includes("#" + token) &&
+        !title.endsWith(" " + token)
+            ? token
+            : "";
+    if (usable && number) return `${usable}, No. ${number}`;
+    return usable;
 }
 
 /**
- * The label's words. With a gallery credit, the artist's own fields (the
- * title falls back to the artwork's). Otherwise the artwork's own data: its
- * name (a file name is tidied) and the creator's username when there is
- * one. Null when there is nothing to show, so no label is drawn.
+ * The label's words, like a museum wall label: artist, then the title in
+ * italic with its year, the medium, and the collection. The artist's own
+ * gallery credit wins field by field; anything else comes from the
+ * artwork's data (a file name is tidied, an account id is never printed).
+ * Null when there is nothing to show, so no label is drawn.
  */
 export function galleryLabelText(
     data: any,
@@ -445,33 +581,31 @@ export function galleryLabelText(
 ): GalleryLabelText | null {
     const raw = text(data?.name, 80);
     const own = FILE_NAME.test(raw) ? fileTitle(raw) : raw;
-
-    const c = normalizeCredit(credit);
-    if (c && (c.artist || c.title || own)) {
-        const title = c.title || own;
-        return {
-            title,
-            artist: c.artist || "",
-            credit: {
-                artist: c.artist || "",
-                location: c.location || "",
-                title,
-                x: c.x || "",
-                website: c.website || "",
-                ...(c.instagram ? { instagram: c.instagram } : {}),
-                ...(c.description ? { description: c.description } : {}),
-            },
-        };
-    }
-
-    const title = own;
-    if (!title) return null;
+    const c = normalizeCredit(credit) || {};
 
     const person = text(
         data?.creator?.user?.username || data?.creator?.username,
         48
     );
-    const artist = person && !ACCOUNT_ID.test(person) ? person : "";
+    const artist =
+        c.artist || (person && !ACCOUNT_ID.test(person) ? person : "");
+    const title = c.title || own;
+    if (!title && !c.artist) return null;
 
-    return { title, artist };
+    const out: GalleryLabelText = { title, artist };
+    if (c.location) out.artistNote = c.location;
+    const year = c.year || yearOf(data);
+    if (year) out.year = year;
+    const medium = c.medium || mediumLine(data);
+    if (medium) out.medium = medium;
+    const collection = collectionLine(data, title, artist);
+    if (collection) out.collection = collection;
+    if (c.description) out.description = c.description;
+    if (c.x || c.instagram || c.website) {
+        out.links = {};
+        if (c.x) out.links.x = c.x;
+        if (c.instagram) out.links.instagram = c.instagram;
+        if (c.website) out.links.website = c.website;
+    }
+    return out;
 }
