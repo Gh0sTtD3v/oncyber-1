@@ -155,3 +155,27 @@ export function figureAvatarOf(url: string | undefined | null) {
             : entry.outfit || DEFAULT_OUTFIT;
     return { id: entry.id, style: entry.figure, look, hair, outfit };
 }
+
+/**
+ * A worn avatar's URL with the clothes and hair a page's link asks for:
+ * `?outfit=street`, `?hair=bob`, either "none". Only a figure avatar can
+ * be dressed; any other URL, and any name that is not listed, is left as
+ * it is.
+ */
+export function dressedAvatarUrl(url: string, search: string) {
+    const figure = figureAvatarOf(url);
+    if (!figure) return url;
+    const query = new URLSearchParams(search);
+    const outfit = query.get("outfit") || undefined;
+    const hair = query.get("hair") || undefined;
+    if (!outfit && !hair) return url;
+    const keep = new URL(url, "https://oncyber.invalid").searchParams;
+    return (
+        figureAvatarUrl(
+            figure.id,
+            figure.look,
+            hair ?? keep.get("hair") ?? undefined,
+            outfit ?? keep.get("outfit") ?? undefined
+        ) || url
+    );
+}

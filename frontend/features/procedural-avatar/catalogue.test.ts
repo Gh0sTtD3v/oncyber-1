@@ -4,6 +4,7 @@ import { DEFAULT_OUTFIT } from "./figure/outfitFiles";
 import {
     PROCEDURAL_AVATARS,
     figureAvatarOf,
+    dressedAvatarUrl,
     figureAvatarUrl,
     figureHairFor,
     proceduralAvatarId,
@@ -130,4 +131,21 @@ test("the Usher wears its own cut and the wide-striped tie", () => {
         hair: "short",
         outfit: "stagehand-wide",
     });
+});
+
+it("dresses a worn figure as the page's link asks", () => {
+    const figure = "/avatars/procedural/figure";
+    expect(dressedAvatarUrl(figure, "?wear=figure&outfit=street")).toBe(
+        `${figure}?outfit=street`
+    );
+    expect(figureAvatarOf(`${figure}?outfit=street`)?.outfit).toBe("street");
+    expect(dressedAvatarUrl(`${figure}?look=3`, "?outfit=dojo&hair=none")).toBe(
+        `${figure}?look=3&hair=none&outfit=dojo`
+    );
+    // An outfit that is not listed, or an avatar that is not a figure.
+    expect(dressedAvatarUrl(figure, "?outfit=../x")).toBe(figure);
+    expect(dressedAvatarUrl(figure, "?wear=figure")).toBe(figure);
+    expect(dressedAvatarUrl("/models/human.vrm", "?outfit=street")).toBe(
+        "/models/human.vrm"
+    );
 });
