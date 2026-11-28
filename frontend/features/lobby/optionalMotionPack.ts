@@ -1,3 +1,5 @@
+import { PACED_GAITS, paceGaits, type PacedGaits } from "./pacedGaits";
+
 /** CC0 is an explicit development audition; the default is the original set. */
 export function useCC0MotionPreview() {
     return (
@@ -34,15 +36,20 @@ export async function loadCC0MotionPreview(
 
 /** Animation-only packs decode once and share the existing retarget/bake caches. */
 export async function loadDefaultMotion(
-    fetchAsset: (url: string) => Promise<ArrayBuffer>
+    fetchAsset: (url: string) => Promise<ArrayBuffer>,
+    gaits: PacedGaits = PACED_GAITS
 ) {
     const [{ decodeCC0LocomotionPack }, core, air] = await Promise.all([
         import("./cc0LocomotionPack"),
         fetchAsset("/lobby/locomotion/core.0e2fa3a1be67.lcp"),
         fetchAsset("/lobby/locomotion/air.2dccf421740f.lcp"),
     ]);
-    return {
-        ...decodeCC0LocomotionPack(core).clips,
-        ...decodeCC0LocomotionPack(air).clips,
-    };
+    // Its run and sprint are refitted to the paces the controller moves at.
+    return paceGaits(
+        {
+            ...decodeCC0LocomotionPack(core).clips,
+            ...decodeCC0LocomotionPack(air).clips,
+        },
+        gaits
+    );
 }

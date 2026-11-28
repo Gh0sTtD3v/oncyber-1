@@ -1,0 +1,131 @@
+/**
+ * The page the motion tool opens: the lobby's own avatar, moved by the
+ * shared movement rules from a scripted key sequence, drawn a frame at a
+ * time. See ../motion.ts.
+ */
+import * as THREE from "three/webgpu";
+import { createAvatar } from "../../../frontend/features/lobby/webgpu/avatarAdapter";
+import {
+    tuneLobbyGait,
+    CLASSIC_GAIT_FEEL,
+} from "../../../frontend/features/lobby/locomotion";
+import { state, step, input } from "../../../multiplayer/protocol/movement";
+
+const params = new URLSearchParams(location.search);
+const w = window as any;
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+(async () => {
+    if (params.get("motion") === "classic") tuneLobbyGait(CLASSIC_GAIT_FEEL);
+    const feel: any = {};
+    for (const k of ["turnSteps", "holdGait"])
+        if (params.get(k) !== null) feel[k] = Number(params.get(k));
+    tuneLobbyGait(feel);
+    const renderer = new THREE.WebGPURenderer({
+        antialias: true,
+        forceWebGL: true,
+        preserveDrawingBuffer: true,
+    } as any);
+    renderer.setSize(innerWidth, innerHeight);
+    document.body.appendChild(renderer.domElement);
+    await renderer.init();
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf2ecee);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8888aa, 2.4));
+    const sun = new THREE.DirectionalLight(0xffffff, 2);
+    sun.position.set(2, 4, 3);
+    scene.add(sun);
+    // A floor with metre marks, so travel and foot slide can be read.
+    const grid = new THREE.GridHelper(80, 80, 0x888888, 0xcccccc);
+    scene.add(grid);
+    const avatar = await createAvatar(
+        params.get("avatar") || "/avatars/procedural/figure"
+    );
+    scene.add(avatar.root);
+    const camera = new THREE.PerspectiveCamera(
+        20,
+        innerWidth / innerHeight,
+        0.1,
+        200
+    );
+    const view = params.get("view") || "side";
+    const body = state({ x: 0, y: 0, z: 0, rotation: 0 });
+    let t = 0;
+    let prevRot = 0;
+    // script: "w:1,s:0.3,w:0.3,..." ; uppercase = with Shift ; "-" = nothing
+    const script = (params.get("keys") || "w:2").split(",").map((p) => {
+        const [k, d] = p.split(":");
+        return { k, d: Number(d) };
+    });
+    const keyAt = (time: number) => {
+        let a = 0;
+        for (const s of script) {
+            if (time < a + s.d) return s.k;
+            a += s.d;
+        }
+        return "-";
+    };
+    w.__advance = (frames: number) => {
+        for (let f = 0; f < frames; f++) {
+            const dt = 1 / 60;
+            const k = keyAt(t);
+            const forward = /w/i.test(k) ? -1 : /s/i.test(k) ? 1 : 0;
+            const strafe = /d/i.test(k) ? 1 : /a/i.test(k) ? -1 : 0;
+            const running = k !== "-" && k === k.toUpperCase();
+            prevRot = body.rotation;
+            step(
+                body,
+                input({
+                    strafe,
+                    forward,
+                    yaw: 0,
+                    running,
+                    jump: false,
+                    animation: -1,
+                })
+            );
+            const speed = Math.hypot(body.vx, body.vz);
+            const moving = !!(forward || strafe);
+            avatar.root.position.set(body.x, body.y, body.z);
+            avatar.root.rotation.y = body.rotation;
+            avatar.update(dt, undefined, {
+                speed,
+                stopping: !moving,
+                restConfirmed: !moving,
+                stopDistance: moving ? undefined : speed / 28,
+                grounded: body.y <= 0,
+                height: body.y,
+                verticalVelocity: body.vy,
+                jumpCount: 0,
+                turnRate: wrap(body.rotation - prevRot) / dt,
+                headingError:
+                    speed > 0.1
+                        ? wrap(Math.atan2(-body.vx, -body.vz) - prevRot)
+                        : 0,
+                turnIntent: moving
+                    ? wrap(Math.atan2(-strafe, -forward) - body.rotation)
+                    : 0,
+                procedural: true,
+                quality: "full",
+            });
+            t += dt;
+        }
+        const target = new THREE.Vector3(body.x, 0.9, body.z);
+        if (view === "side") camera.position.set(body.x + 9, 1.1, body.z);
+        else if (view === "back") camera.position.set(body.x, 1.6, body.z + 9);
+        else camera.position.set(body.x + 6, 2.2, body.z + 6);
+        camera.lookAt(target);
+        renderer.render(scene, camera);
+        return {
+            t,
+            x: body.x,
+            z: body.z,
+            v: Math.hypot(body.vx, body.vz),
+            rot: body.rotation,
+            key: keyAt(t),
+        };
+    };
+    w.__advance(0);
+    w.__ready = true;
+})().catch((e) => {
+    w.__error = String((e && e.stack) || e);
+});

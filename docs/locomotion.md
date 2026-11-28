@@ -35,25 +35,35 @@ spaces, accounting for the native renderer's legacy light scale. Authored unlit
 surfaces remain unlit; world lighting and custom shaders stay authored. This
 also removes the old camera-dependent tint from instanced avatars.
 
-## The gait at the controller's paces
+## The gaits at the controller's paces
 
-The controller moves at 3.2 m/s, and 5.4 with Shift; neither is a pace a
-clip was made for (the run clip covers 4.8 m/s at 1.9 cycles a second, the
-sprint clip 4.9 m/s at 2.5). `LobbyGaitFeel` in `features/lobby/locomotion.ts`
-says how the gait clock fits them:
+The controller moves at 3.2 m/s, and 5.4 with Shift. The pack's run is an
+athletic one made for 4.8 m/s (knees high, heels to the hips) and its
+sprint a flat-out one at five steps a second, so at those paces the run
+played in slow motion and the sprint hovered and flailed. Where the clips
+load (`features/lobby/pacedGaits.ts`), the two are refitted and keep their
+names, so contacts, strides, turns and crowd bakes are made from them:
 
--   The ordinary pace plays the run at nine tenths of its authored cadence
-    with a shorter stride (0.74), where it used to play it in slow motion
-    (0.8) with a longer one.
--   A sprint stays its own gait (seven tenths sprint pose) with its stride
-    stretched to 1.25, so a cycle takes 0.5 s where the clip alone takes
-    0.4 s (five steps a second).
--   A body that turns takes steps to do it (a cycle per full turn), and a
-    run's pose is held through a driven reversal. Passing through zero speed
-    while the input still drives is neither a stop nor a fresh start, and
-    does not show the idle.
+-   `RUN` is a jog: 65% of the pack's run eased toward the walk at the same
+    step. It is made for about 3.6 m/s and plays at its own cadence.
+-   `SPRINT` is the pack's run with 30% of its sprint's lean: about 5 m/s,
+    four steps a second.
 
-To compare by feel, a link can change it for one visit: `?motion=classic`
-for the gait as it was, or single numbers (`?runStride=`, `?sprintPose=`,
-`?sprintStride=`, `?turnSteps=`, `?holdGait=`; see `readGaitFeel`).
-Native spaces use the same clock, so they move the same way.
+A driven reversal is the other thing the controller shapes: it stops the
+body within a few frames, spins it in a fifth of a second and takes half a
+second to bring it back to pace. The gait clock does not follow that
+momentary stop (`LobbyGaitFeel` in `features/lobby/locomotion.ts`): the run
+keeps its pace, pose and cadence, through the turn, the leaning turns lean
+that run and not a walk, and no planted cut starts once the body has
+stopped. Passing through zero speed while the input drives is neither a
+stop nor a fresh start, and does not show the idle.
+
+To compare by feel, a link can change these for one visit: `?motion=classic`
+for everything as it was, or single numbers (`?runPose=`, `?sprintPose=`,
+`?turnSteps=`, `?holdGait=`; see `features/lobby/lobbyPreviewOptions.ts`).
+Native spaces load the same clips and use the same clock.
+
+To look at motion without a GPU, bundle `features/lobby/webgpu/avatarAdapter.ts`
+into a page of its own, drive it with `multiplayer/protocol/movement` from a
+scripted key sequence, and take a picture every few frames: a film strip
+from the side shows a pose problem that numbers do not.

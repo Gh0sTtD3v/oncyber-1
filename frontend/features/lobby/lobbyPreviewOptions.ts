@@ -1,4 +1,5 @@
 import { CLASSIC_GAIT_FEEL, type LobbyGaitFeel } from "./locomotion";
+import { PACED_GAITS, UNPACED_GAITS, type PacedGaits } from "./pacedGaits";
 
 /**
  * How travelling to a space looks, while Rayan compares the options. One URL
@@ -47,28 +48,46 @@ export function readRevealStyle(): "tiles" | "sweep" {
 }
 
 /**
- * How the gait feels, while it is being tuned (see `LobbyGaitFeel`):
+ * How avatars move, while it is being tuned. For one visit:
  *
- *   ?motion=classic    as it was before the paces were retuned
- *   ?runStride=0.74    the least a run's stride shrinks to (0.5 to 1)
- *   ?sprintPose=0.7    how much of the sprint clip a sprint is (0 to 1)
- *   ?sprintStride=1.125  how far a sprint's stride is stretched (1 to 1.4)
+ *   ?motion=classic    as it was: the pack's own run and sprint, and a
+ *                      gait that follows a reversal's momentary stop
+ *   ?runPose=0.65      how much of the pack's run the ordinary pace is,
+ *                      the rest being the walk (1 is the athletic run)
+ *   ?sprintPose=0.3    how much of the pack's sprint a sprint is, the rest
+ *                      being the run
  *   ?turnSteps=1       gait cycles per full turn of the body (0 to 3)
- *   ?holdGait=0.35     seconds a run's pose is held through a reversal
- *
- * Null when the link asks for nothing.
+ *   ?holdGait=1.2      seconds a run's pace is held through a reversal
  */
-export function readGaitFeel(): Partial<LobbyGaitFeel> | null {
-    const feel: Partial<LobbyGaitFeel> =
-        readPreviewOption("motion") === "classic"
-            ? { ...CLASSIC_GAIT_FEEL }
-            : {};
-    for (const key of Object.keys(
-        CLASSIC_GAIT_FEEL
-    ) as (keyof LobbyGaitFeel)[]) {
-        const text = readPreviewOption(key);
+const numbers = <T extends object>(base: Partial<T>, keys: (keyof T)[]) => {
+    const out: Partial<T> = { ...base };
+    for (const key of keys) {
+        const text = readPreviewOption(String(key));
         const value = text === null || text === "" ? NaN : Number(text);
-        if (Number.isFinite(value)) feel[key] = value;
+        if (Number.isFinite(value))
+            (out as Record<keyof T, number>)[key] = value;
     }
+    return out;
+};
+const classic = () => readPreviewOption("motion") === "classic";
+
+/** Null when the link asks for nothing. */
+export function readGaitFeel(): Partial<LobbyGaitFeel> | null {
+    const feel = numbers<LobbyGaitFeel>(classic() ? CLASSIC_GAIT_FEEL : {}, [
+        "turnSteps",
+        "holdGait",
+    ]);
     return Object.keys(feel).length ? feel : null;
+}
+
+/** The gaits the paces are given, as the link has them. */
+export function readPacedGaits(): PacedGaits {
+    const gaits = numbers<PacedGaits>(classic() ? UNPACED_GAITS : PACED_GAITS, [
+        "runPose",
+        "sprintPose",
+    ]) as PacedGaits;
+    return {
+        runPose: Math.min(1, Math.max(0, gaits.runPose)),
+        sprintPose: Math.min(1, Math.max(0, gaits.sprintPose)),
+    };
 }

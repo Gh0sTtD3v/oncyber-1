@@ -27,6 +27,7 @@ import {
     LOBBY_TRANSITIONS,
 } from "../advancedMotion";
 import { createMotionInertia } from "../motionInertia";
+import { readPacedGaits } from "../lobbyPreviewOptions";
 import { createProceduralRig } from "../proceduralRig";
 import {
     PROCEDURAL_AVATARS,
@@ -271,7 +272,7 @@ function getMotionClips() {
     return (motionClips ||= (
         useCC0MotionPreview()
             ? loadCC0MotionPreview(fetchAsset)
-            : loadDefaultMotion(fetchAsset)
+            : loadDefaultMotion(fetchAsset, readPacedGaits())
     ).catch((error) => {
         motionClips = undefined;
         throw error;

@@ -157,12 +157,15 @@ export function createMovingTurns(
             // Discrete gait choice uses hysteresis only while owning the turn.
             // Ordinary straight movement keeps its continuous gait blend.
             const run = clips.SPRINT ? 3.2 : 4.5;
+            // By the pace the gait keeps, which a reversal holds above
+            // the body's momentary speed.
+            const pace = Math.max(speed, finite(input.gaitSpeed));
             if (
                 clips.SPRINT &&
-                speed > (run + 5.4) / 2 + (gait === "SPRINT" ? -0.25 : 0.2)
+                pace > (run + 5.4) / 2 + (gait === "SPRINT" ? -0.25 : 0.2)
             )
                 gait = "SPRINT";
-            else if (speed > (1.6 + run) / 2 + (gait !== "WALK" ? -0.2 : 0.2))
+            else if (pace > (1.6 + run) / 2 + (gait !== "WALK" ? -0.2 : 0.2))
                 gait = "RUN";
             else gait = "WALK";
             if (
@@ -205,9 +208,12 @@ export function createMovingTurns(
                         best = name;
                     }
                 }
-                // Not once the body has all but stopped (a reversal kills
-                // its speed within frames): the cut would be dropped at once.
-                if (best && speed > 0.75) {
+                // A cut plants a foot and swings a running body round. The
+                // controller stops a reversed body within frames and spins
+                // it where it stands: by the time a cut could begin there
+                // is no run left to cut, and it would play its planted
+                // pose slowly over a body already sliding the other way.
+                if (best && speed > 1.6) {
                     cut = best;
                     cutTime = cutAge = cancel = 0;
                     cutFrom = mode === "free" ? base : weight >= 0.5 ? b : a;

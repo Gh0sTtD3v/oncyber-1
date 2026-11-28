@@ -24,6 +24,8 @@ const BAKE_INPUT_FINGERPRINTS = {
     1: "b7299ea824e0c27ca96a169affcb2a807f3e97fc051b0bfb3c85283fb2d2025d",
     // The gait clock's retuned paces (features/lobby/locomotion.ts).
     2: "e4fb909eb4177223d9aaee974c356982686a24fb8318363b2439917fb8930fde",
+    // The run and sprint refitted to the paces (features/lobby/pacedGaits.ts).
+    3: "abaf487bcadde8401e6c10ce0f0bf2266b6eed1d446af6730703ac0419a38913",
 };
 // Cache plumbing and the clip codec do not change what a bake contains (the
 // codec is pinned to the JSON by clipCodec.test.js).
