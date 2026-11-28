@@ -34,3 +34,26 @@ Avatar materials share dedicated lighting across lobby, travel and native
 spaces, accounting for the native renderer's legacy light scale. Authored unlit
 surfaces remain unlit; world lighting and custom shaders stay authored. This
 also removes the old camera-dependent tint from instanced avatars.
+
+## The gait at the controller's paces
+
+The controller moves at 3.2 m/s, and 5.4 with Shift; neither is a pace a
+clip was made for (the run clip covers 4.8 m/s at 1.9 cycles a second, the
+sprint clip 4.9 m/s at 2.5). `LobbyGaitFeel` in `features/lobby/locomotion.ts`
+says how the gait clock fits them:
+
+-   The ordinary pace plays the run at nine tenths of its authored cadence
+    with a shorter stride (0.74), where it used to play it in slow motion
+    (0.8) with a longer one.
+-   A sprint stays its own gait (seven tenths sprint pose) with its stride
+    stretched to 1.25, so a cycle takes 0.5 s where the clip alone takes
+    0.4 s (five steps a second).
+-   A body that turns takes steps to do it (a cycle per full turn), and a
+    run's pose is held through a driven reversal. Passing through zero speed
+    while the input still drives is neither a stop nor a fresh start, and
+    does not show the idle.
+
+To compare by feel, a link can change it for one visit: `?motion=classic`
+for the gait as it was, or single numbers (`?runStride=`, `?sprintPose=`,
+`?sprintStride=`, `?turnSteps=`, `?holdGait=`; see `readGaitFeel`).
+Native spaces use the same clock, so they move the same way.

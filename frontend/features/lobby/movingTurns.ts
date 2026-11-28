@@ -205,7 +205,9 @@ export function createMovingTurns(
                         best = name;
                     }
                 }
-                if (best) {
+                // Not once the body has all but stopped (a reversal kills
+                // its speed within frames): the cut would be dropped at once.
+                if (best && speed > 0.75) {
                     cut = best;
                     cutTime = cutAge = cancel = 0;
                     cutFrom = mode === "free" ? base : weight >= 0.5 ? b : a;

@@ -38,7 +38,9 @@ export function createMotionTransitions(
         braking = 0,
         coasting = 0,
         stopAttempted = false,
-        cooldown = 0;
+        cooldown = 0,
+        // Long enough at rest when it begins that the first step is a start.
+        resting = 1;
     let name = "",
         time = 0,
         age = 0,
@@ -116,10 +118,14 @@ export function createMotionTransitions(
             previousSpeed === undefined || dt <= 0
                 ? 0
                 : (speed - previousSpeed) / dt;
+        // A start is from rest. A reversal also passes through zero, for
+        // a frame or two: that is a turn, not a fresh first step.
         const starting =
             previousSpeed !== undefined &&
             previousSpeed <= 0.04 &&
-            speed > 0.04;
+            speed > 0.04 &&
+            resting >= 0.05;
+        resting = speed <= 0.04 ? resting + dt : 0;
         previousSpeed = speed;
         cooldown = Math.max(0, cooldown - dt);
         braking = acceleration < -2 ? braking + dt : 0;

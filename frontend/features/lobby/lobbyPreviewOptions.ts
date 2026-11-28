@@ -1,3 +1,5 @@
+import { CLASSIC_GAIT_FEEL, type LobbyGaitFeel } from "./locomotion";
+
 /**
  * How travelling to a space looks, while Rayan compares the options. One URL
  * switch, read from the page or from the parent lobby when a space runs in
@@ -42,4 +44,31 @@ export function readRevealStyle(): "tiles" | "sweep" {
     if (reveal === "sweep") return "sweep";
     if (reveal === "tiles" || reveal === "cubes") return "tiles";
     return readTravelStyle() === "sweep" ? "sweep" : "tiles";
+}
+
+/**
+ * How the gait feels, while it is being tuned (see `LobbyGaitFeel`):
+ *
+ *   ?motion=classic    as it was before the paces were retuned
+ *   ?runStride=0.74    the least a run's stride shrinks to (0.5 to 1)
+ *   ?sprintPose=0.7    how much of the sprint clip a sprint is (0 to 1)
+ *   ?sprintStride=1.125  how far a sprint's stride is stretched (1 to 1.4)
+ *   ?turnSteps=1       gait cycles per full turn of the body (0 to 3)
+ *   ?holdGait=0.35     seconds a run's pose is held through a reversal
+ *
+ * Null when the link asks for nothing.
+ */
+export function readGaitFeel(): Partial<LobbyGaitFeel> | null {
+    const feel: Partial<LobbyGaitFeel> =
+        readPreviewOption("motion") === "classic"
+            ? { ...CLASSIC_GAIT_FEEL }
+            : {};
+    for (const key of Object.keys(
+        CLASSIC_GAIT_FEEL
+    ) as (keyof LobbyGaitFeel)[]) {
+        const text = readPreviewOption(key);
+        const value = text === null || text === "" ? NaN : Number(text);
+        if (Number.isFinite(value)) feel[key] = value;
+    }
+    return Object.keys(feel).length ? feel : null;
 }

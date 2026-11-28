@@ -1,5 +1,10 @@
 /** @jest-environment jsdom */
-import { readTransportStyle, readRevealStyle } from "./lobbyPreviewOptions";
+import {
+    readGaitFeel,
+    readTransportStyle,
+    readRevealStyle,
+} from "./lobbyPreviewOptions";
+import { CLASSIC_GAIT_FEEL } from "./locomotion";
 beforeEach(() => sessionStorage.clear());
 test("portal transport and sweep reveal can be selected independently", () => {
     history.replaceState(null, "", "/?travel=portal&reveal=sweep");
@@ -29,4 +34,15 @@ test("default remains cube reveals in and out even after trying a portal", () =>
     expect(readRevealStyle()).toBe("tiles");
     history.replaceState(null, "", "/");
     expect(readTransportStyle()).toBe("standard");
+});
+
+test("a link can ask for the classic gait, or for single numbers of it", () => {
+    history.replaceState(null, "", "/?lobby=1");
+    expect(readGaitFeel()).toBeNull();
+    history.replaceState(null, "", "/?motion=classic");
+    expect(readGaitFeel()).toEqual(CLASSIC_GAIT_FEEL);
+    history.replaceState(null, "", "/?sprintStride=1.2&turnSteps=x");
+    expect(readGaitFeel()).toEqual({ sprintStride: 1.2 });
+    history.replaceState(null, "", "/?motion=classic&runStride=0.7");
+    expect(readGaitFeel()).toEqual({ ...CLASSIC_GAIT_FEEL, runStride: 0.7 });
 });

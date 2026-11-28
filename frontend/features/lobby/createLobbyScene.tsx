@@ -44,7 +44,8 @@ import { LOBBY_ENVIRONMENT } from "./lobbyEnvironment";
 import { orientTravelViewToHeading } from "./worldTravelCamera";
 import type { LobbyTravelView } from "./lobbyJourneyProtocol";
 import { createTravelPreviewWorld } from "./testing/createTravelPreviewWorld";
-import type { LobbyMotionInput } from "./locomotion";
+import { tuneLobbyGait, type LobbyMotionInput } from "./locomotion";
+import { readGaitFeel } from "./lobbyPreviewOptions";
 import { SpeechBubbles } from "./speechBubbles";
 import {
     WORLD_TRAVEL_HANDOFF_MS,
@@ -136,6 +137,9 @@ function isEditing(target: EventTarget | null) {
 
 /** A lightweight void using the real Oncyber VRMs and native animation clips. */
 export function createLobbyScene(backend: LobbySceneBackend) {
+    // A link may ask for another gait feel, to compare by (URL-only).
+    const gaitFeel = readGaitFeel();
+    if (gaitFeel) tuneLobbyGait(gaitFeel);
     const THREE = backend.three;
     const createAvatar = backend.createAvatar;
     const DEFAULT_LOBBY_AVATAR_URL = backend.defaultAvatarUrl;
