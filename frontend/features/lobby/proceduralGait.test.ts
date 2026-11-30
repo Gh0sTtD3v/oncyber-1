@@ -285,8 +285,8 @@ test("a runner's arms pump: hands higher and further in at the front, elbows out
     const sprint = reach("SPRINT");
     // In arm lengths from the shoulder: a walking hand hangs, a jogging
     // one rides at the waist, a sprinting one comes up to the chest.
-    expect(walk.front.hand[1]).toBeLessThan(-1.5);
-    expect(run.front.hand[1]).toBeGreaterThan(walk.front.hand[1] + 0.4);
+    expect(walk.front.hand[1]).toBeLessThan(-1.25);
+    expect(run.front.hand[1]).toBeGreaterThan(walk.front.hand[1] + 0.2);
     expect(sprint.front.hand[1]).toBeGreaterThan(run.front.hand[1] + 0.3);
     for (const gait of [run, sprint]) {
         // The hand comes in across the chest (the left's toward -x) ...
@@ -299,6 +299,33 @@ test("a runner's arms pump: hands higher and further in at the front, elbows out
     expect(GAIT_SHAPES.RUN.armLate).toBeLessThan(0);
     expect(GAIT_SHAPES.SPRINT.armLate).toBeLessThan(0);
     expect(GAIT_SHAPES.WALK.armLate).toBeGreaterThanOrEqual(0);
+});
+
+test("a foot in the air hangs from its shin, and meets the ground as its step placed it", () => {
+    const run = proceduralGaitClip("RUN", GAIT_SHAPES.RUN, template);
+    const at = (bone: string, sample: number) =>
+        run.tracks
+            .find((track) => track.name === `mixamorig${bone}.quaternion`)
+            .values.slice(sample * 4, sample * 4 + 4);
+    const samples = run.tracks[0].times.length - 1;
+    let hung = 0;
+    for (let i = 0; i < samples; i++) {
+        const foot = gaitFeet(GAIT_SHAPES.RUN, i / samples)[0];
+        const local = at("LeftFoot", i);
+        // How far the ankle is bent from its rest, in degrees.
+        const bent =
+            (2 * Math.acos(Math.min(1, Math.abs(local[3]))) * 180) / Math.PI;
+        // Mid-air it is near square to the shin, wherever the shin points.
+        if (!foot.planted && foot.swing > 0.3 && foot.swing < 0.75) {
+            expect(bent).toBeLessThan(25);
+            hung++;
+        }
+        // The toes never jump: at most a sixth of their bend a sample.
+        const toes = at("LeftToeBase", i);
+        const next = at("LeftToeBase", i + 1);
+        expect(Math.abs(toes[0] - next[0])).toBeLessThan(0.09);
+    }
+    expect(hung).toBeGreaterThan(5);
 });
 
 test("a running foot follows through behind, then reaches past its landing and comes back to it", () => {

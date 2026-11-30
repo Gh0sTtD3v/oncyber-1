@@ -42,9 +42,11 @@ export interface GaitShape {
     list: number;
     /** The whole trunk forward. */
     lean: number;
-    /** Toes up at landing, heel up at push-off. */
+    /** Toes up at landing, heel up at push-off, and how far the foot is
+     * pointed (negative) from square to the shin while it is in the air. */
     heel: number;
     toe: number;
+    ankle: number;
     /** The foot through the air: how far on behind it goes after leaving
      * and how high there, how high it passes under the hips, and how far
      * past its landing place it reaches before coming back to it. */
@@ -80,30 +82,31 @@ export const GAIT_SHAPES: Record<"WALK" | "RUN" | "SPRINT", GaitShape> = {
         speed: 1.6,
         cycle: 1.0,
         duty: 0.6,
-        reach: 0.43,
+        reach: 0.47,
         crouch: 2,
         bob: 0.8,
-        sway: 2,
+        sway: 3.5,
         twist: 6,
         list: 3,
         lean: 4,
-        heel: 22,
+        heel: 26,
         toe: 45,
-        follow: 2,
-        kick: 7,
-        lift: 6,
-        over: 4,
+        ankle: 0,
+        follow: 3,
+        kick: 20,
+        lift: 4,
+        over: 2,
         arm: 26,
         armForward: -7,
         elbow: 14,
-        elbowSwing: 14,
+        elbowSwing: 30,
         armOut: 9,
-        armFlare: 2,
-        armIn: 12,
+        armFlare: 8,
+        armIn: 25,
         shrug: 0,
         armLate: 0.04,
         fist: 14,
-        counter: 1,
+        counter: 1.9,
     },
     RUN: {
         speed: 3.2,
@@ -118,6 +121,7 @@ export const GAIT_SHAPES: Record<"WALK" | "RUN" | "SPRINT", GaitShape> = {
         lean: 16,
         heel: 8,
         toe: 48,
+        ankle: -8,
         follow: 12,
         kick: 24,
         lift: 14,
@@ -147,6 +151,7 @@ export const GAIT_SHAPES: Record<"WALK" | "RUN" | "SPRINT", GaitShape> = {
         lean: 26,
         heel: 2,
         toe: 58,
+        ankle: -12,
         follow: 24,
         kick: 44,
         lift: 26,
@@ -311,7 +316,12 @@ function footAt(shape: GaitShape, u: number, side: number) {
     if (u < shape.duty) {
         const s = u / shape.duty;
         const pitch = pitchOn(s);
-        return { ankle: ankleOn(front - stance * s, pitch), pitch, planted: 1 };
+        return {
+            ankle: ankleOn(front - stance * s, pitch),
+            pitch,
+            planted: 1,
+            swing: 0,
+        };
     }
     const s = (u - shape.duty) / (1 - shape.duty);
     const from = ankleOn(front - stance, -shape.toe);
@@ -347,7 +357,7 @@ function footAt(shape: GaitShape, u: number, side: number) {
         ankle[1] + rotate(q, sub(heel, ankle0))[1]
     );
     if (lowest < 0.6) ankle[1] += 0.6 - lowest;
-    return { ankle, pitch, planted: 0 };
+    return { ankle, pitch, planted: 0, swing: s };
 }
 
 /** Everything about the body at one phase of the cycle. */
@@ -487,22 +497,55 @@ function bonesAt(
         );
         out[`${name}UpLeg`] = mul(inverse(pose.hipsTurn), thighWorld);
         out[`${name}Leg`] = mul(inverse(thighWorld), shinWorld);
-        // The foot as it was placed: pitched, toes a touch outward.
+        // In the air the foot hangs from the shin, square to it or a
+        // little pointed, as an ankle left alone does: level with the
+        // ground on a shin swung up behind, it looks broken. It leaves the
+        // ground and comes back to it as its step placed it.
+        let pitch = foot.pitch;
+        if (!foot.planted) {
+            const hung =
+                Math.atan2(shinDown[2], -shinDown[1]) / RAD + shape.ankle;
+            const loose =
+                smooth(clamp(foot.swing / 0.25)) *
+                (1 - smooth(clamp((foot.swing - 0.8) / 0.2)));
+            const ankle = add(socket, to);
+            const clear = (at: number) => {
+                const q = turn(X, -at);
+                return (
+                    ankle[1] +
+                    Math.min(
+                        rotate(q, sub(BALL, ANKLE))[1],
+                        rotate(q, sub(HEEL, ANKLE))[1]
+                    )
+                );
+            };
+            pitch += (hung - pitch) * loose;
+            // Never through the floor: back toward the placed pitch.
+            for (let k = 0; k < 6 && clear(pitch) < 0.6; k++)
+                pitch = (pitch + foot.pitch) / 2;
+            if (clear(pitch) < 0.6) pitch = foot.pitch;
+        }
+        // Toes a touch outward.
         const footWorld = mul(
             turn(Y, pose.yaw * 0.25 + 5 * side),
-            turn(X, -foot.pitch)
+            turn(X, -pitch)
         );
         out[`${name}Foot`] = mul(inverse(shinWorld), footWorld);
-        // Toes stay on the floor while the heel lifts.
+        // Toes stay on the floor while the heel lifts, and straighten
+        // again over the first of the swing.
         out[`${name}ToeBase`] = turn(
             X,
-            foot.planted ? Math.min(0, foot.pitch) : -8
+            foot.planted
+                ? Math.min(0, foot.pitch)
+                : -shape.toe * (1 - smooth(clamp(foot.swing / 0.25))) - 4
         );
     });
 
     // Trunk: forward, and turned and tipped against the hips.
     const against = -pose.yaw * (1 + shape.counter);
-    const level = -shape.list * pose.overLeft * 0.8;
+    // Tipped back level over the listing hips, and on past it toward the
+    // planted foot the more the gait sways: the head rides over the foot.
+    const level = -shape.list * pose.overLeft * (0.8 + shape.sway * 0.25);
     const spine = (share: number) =>
         mul(
             mul(turn(Y, against * share), turn(Z, level * share)),

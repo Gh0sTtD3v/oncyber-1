@@ -78,7 +78,10 @@ and a made one were told apart:
     up after it leaves, travels forward under the hips, reaches out past
     where it will land, and is swept back to meet the ground at the
     ground's speed (`follow`, `kick`, `lift`, `over`). Lifted straight up
-    and set straight down, the legs pedal.
+    and set straight down, the legs pedal. While it is in the air the foot
+    hangs square to the shin (`ankle` points it a little): held level with
+    the ground on a shin swung up behind, the ankle looks broken, and the
+    toes never come up ahead of a walking heel.
 -   **The arms.** Each is at its furthest forward as its own foot pushes
     off, a little before the foot across from it lands (`armLate`); the
     elbow goes out from the side as it goes back (`armFlare`); the forearm
@@ -86,6 +89,10 @@ and a made one were told apart:
     sprinter's hand from the hip to the chest; fingers curl with the pace
     (`fist`). Swung like a walk's, held closer, they vanish against the
     body from behind, where the lobby's camera is.
+-   **The walk's torso.** The recorded walk carries the head over the
+    planted foot (about ten centimetres side to side), turns the shoulders
+    well against the hips and bounces; a trunk held still over walking legs
+    glides (`sway`, `counter`).
 
 A gait is a table of numbers
 (`GaitShape`: pace, cycle, share of it on the ground, lean, arm swing and
