@@ -1,0 +1,173 @@
+{
+    "name": "Exchange",
+    "avatar": "vrm",
+    "listing": {
+        "tagline": "Jack Butcher's exchange as a trading floor",
+        "description": "A trading floor whose screens carry Credits, Statements and $BALANCE live from jack.art/exchange. The screens are shared: pick a Credit or build a Statement, and everyone sees it.",
+        "players": {
+            "min": 1,
+            "max": 32
+        },
+        "tags": ["social", "art", "market"]
+    },
+    "page": {
+        "room": "oncyber-exchange-v1",
+        "relay": true,
+        "crowdLabel": "on the floor",
+        "links": ["jack.art", "uniswap.org", "opensea.io"],
+        "data": "/api/exchange/feed"
+    },
+    "network": [],
+    "format": "world",
+    "devices": ["desktop", "phone"],
+    "avatars": {
+        "others": "avatar",
+        "arrival": "pose",
+        "change": true
+    },
+    "arrival": {
+        "walkable": true
+    },
+    "locomotion": "lobby",
+    "party": {
+        "sizes": [1, 8],
+        "formats": [
+            {
+                "id": "floor",
+                "label": "Share the floor",
+                "sizes": [1, 2, 3, 4, 5, 6, 7, 8]
+            }
+        ],
+        "solo": "floor",
+        "shared": "Everyone in the hall shares one floor and one set of screens whatever the party's size; a party gets a hall of its own.",
+        "late": "Walks onto the floor as it is: the screens show what the others picked and the Statement they are building.",
+        "dropped": "Their avatar leaves the floor; what they picked on the screens stays for everyone.",
+        "extra": "There are no seats: everyone walks, picks and builds on the same screens."
+    },
+    "keysCheck": {
+        "start": ["KeyE"],
+        "ready": {
+            "screen": "arrival"
+        },
+        "move": "KeyW"
+    },
+    "runtime": {
+        "profile": "portable-v1",
+        "version": "1",
+        "platforms": ["web"],
+        "entries": {
+            "web": "index.html",
+            "game": "src/game.js",
+            "scenario": "scenario.json"
+        },
+        "capabilities": ["audio", "avatar", "travel"],
+        "assets": [],
+        "input": {
+            "up": {
+                "keyboard": ["KeyW", "ArrowUp"],
+                "touch": "stick-up",
+                "gamepad": ["left-stick-up", "dpad-up"]
+            },
+            "down": {
+                "keyboard": ["KeyS", "ArrowDown"],
+                "touch": "stick-down",
+                "gamepad": ["left-stick-down", "dpad-down"]
+            },
+            "left": {
+                "keyboard": ["KeyA", "ArrowLeft"],
+                "touch": "stick-left",
+                "gamepad": ["left-stick-left", "dpad-left"]
+            },
+            "right": {
+                "keyboard": ["KeyD", "ArrowRight"],
+                "touch": "stick-right",
+                "gamepad": ["left-stick-right", "dpad-right"]
+            },
+            "interact": {
+                "keyboard": ["KeyE"],
+                "touch": "button:Look",
+                "gamepad": "button-x"
+            },
+            "jump": {
+                "keyboard": ["Space"],
+                "touch": "button:Jump",
+                "gamepad": "button-a"
+            },
+            "run": {
+                "keyboard": ["ShiftLeft", "ShiftRight"],
+                "touch": "button:Run",
+                "gamepad": ["right-trigger", "left-stick-press"]
+            },
+            "back": {
+                "keyboard": ["Backspace"],
+                "gamepad": "button-b"
+            },
+            "lookX": {
+                "touch": "drag",
+                "gamepad": "right-stick-x"
+            },
+            "lookY": {
+                "touch": "drag",
+                "gamepad": "right-stick-y"
+            }
+        }
+    },
+    "credits": [
+        {
+            "origin": "own",
+            "files": ["assets/lightmap-*.png"],
+            "note": "The hall's light, baked for this game (scripts/bake.mjs)."
+        },
+        {
+            "title": "three.js",
+            "kind": "library",
+            "package": "three",
+            "author": "three.js authors",
+            "source": "https://github.com/mrdoob/three.js",
+            "license": "MIT",
+            "licenseFile": "licenses/three-MIT.txt"
+        },
+        {
+            "title": "three-vrm",
+            "kind": "library",
+            "package": "@pixiv/three-vrm",
+            "author": "pixiv Inc.",
+            "source": "https://github.com/pixiv/three-vrm",
+            "license": "MIT",
+            "licenseFile": "licenses/three-vrm-MIT.txt"
+        },
+        {
+            "title": "Basis Universal transcoder",
+            "kind": "library",
+            "files": [
+                "assets/basis_transcoder-*.js",
+                "assets/basis_transcoder-*.wasm"
+            ],
+            "author": "Binomial LLC",
+            "source": "https://github.com/BinomialLLC/basis_universal",
+            "license": "Apache-2.0",
+            "licenseFile": "licenses/basis-universal-Apache-2.0.txt",
+            "note": "Shipped inside the three.js package; decodes compressed avatar textures."
+        },
+        {
+            "title": "Space Grotesk",
+            "kind": "font",
+            "files": ["assets/SpaceGrotesk-*.woff2"],
+            "author": "The Space Grotesk Project Authors",
+            "source": "https://github.com/floriankarsten/space-grotesk",
+            "license": "OFL-1.1",
+            "licenseFile": "licenses/SpaceGrotesk-OFL-1.1.txt",
+            "note": "Regular and Medium, bundled from Oncyber's UI kit (games/kits/ui/fonts)."
+        },
+        {
+            "title": "Space Mono",
+            "kind": "font",
+            "files": ["assets/SpaceMono-*.woff2"],
+            "author": "The Space Mono Project Authors",
+            "source": "https://github.com/googlefonts/spacemono",
+            "license": "OFL-1.1",
+            "licenseFile": "licenses/SpaceMono-OFL-1.1.txt",
+            "note": "Regular, bundled from Oncyber's UI kit (games/kits/ui/fonts)."
+        }
+    ]
+}

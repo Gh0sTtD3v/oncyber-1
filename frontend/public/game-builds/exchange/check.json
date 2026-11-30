@@ -1,0 +1,1419 @@
+{
+  "version": 1,
+  "game": "exchange",
+  "checkedAt": "2026-11-30T14:23:37.661Z",
+  "status": "passed",
+  "scope": "scenario",
+  "files": {
+    "count": 16,
+    "bytes": 2241525,
+    "largest": {
+      "path": "assets/index-Cy7C7Z0I.js",
+      "bytes": 963199
+    }
+  },
+  "avatars": {
+    "status": "passed",
+    "party": 2,
+    "findings": [],
+    "skipped": [],
+    "ms": 8645,
+    "facts": {
+      "arrival": {
+        "booted": true,
+        "screen": "arrival",
+        "position": [
+          0,
+          8
+        ],
+        "arrival": {
+          "distance": 3.89,
+          "height": 1.94,
+          "fov": 50,
+          "avatarHeight": 1.75,
+          "facingCamera": true,
+          "crouched": true,
+          "handsEmpty": true
+        },
+        "came": "lobby",
+        "standing": false,
+        "walked": false,
+        "partySize": 2,
+        "feed": "sample",
+        "screens": 15,
+        "focus": "",
+        "looking": false,
+        "near": "pool",
+        "tab": "credits",
+        "basket": 0,
+        "clicks": 0,
+        "leaving": false,
+        "avatarSelf": "vrm",
+        "avatarSelfInFrame": true,
+        "avatarOthers": 1,
+        "avatarOthersDrawn": 0,
+        "avatarOthersVrm": 0,
+        "avatarArrival": "crouched",
+        "avatarFacingCamera": true,
+        "avatarHandsEmpty": true,
+        "avatarTalking": 1,
+        "avatarEmote": "",
+        "avatarSelfChanges": 0,
+        "audioState": "suspended",
+        "audioRouted": false,
+        "audioBypass": 0,
+        "audioMuted": false,
+        "audioVolume": 1,
+        "audioDucked": false,
+        "audioSuspended": false,
+        "audioGain": 1,
+        "audioInput": 0,
+        "audioLevel": 0,
+        "hostPhase": "entered",
+        "hostFrames": 2,
+        "hostArrival": "lobby",
+        "hostParty": 2,
+        "hostPartyArrived": 2,
+        "hostInputPaused": false,
+        "matchOpen": false,
+        "resultsSent": 0,
+        "hud": [
+          {
+            "id": "title-card",
+            "x": 460,
+            "y": 59.2,
+            "width": 360,
+            "height": 261
+          },
+          {
+            "id": "notice",
+            "x": 640,
+            "y": 16,
+            "width": 26,
+            "height": 18
+          },
+          {
+            "id": "sample",
+            "x": 12,
+            "y": 12,
+            "width": 285.5,
+            "height": 36
+          },
+          {
+            "id": "arrival-row",
+            "x": 878.9,
+            "y": 12,
+            "width": 389.1,
+            "height": 58
+          },
+          {
+            "id": "hint",
+            "x": 425.3,
+            "y": 672,
+            "width": 429.4,
+            "height": 36
+          }
+        ]
+      },
+      "entered": {
+        "booted": true,
+        "screen": "arrival",
+        "position": [
+          0,
+          8
+        ],
+        "arrival": {
+          "distance": 3.89,
+          "height": 1.94,
+          "fov": 50,
+          "avatarHeight": 1.75,
+          "facingCamera": true,
+          "crouched": false,
+          "handsEmpty": true
+        },
+        "came": "lobby",
+        "standing": true,
+        "walked": false,
+        "partySize": 2,
+        "feed": "sample",
+        "screens": 15,
+        "focus": "",
+        "looking": false,
+        "near": "pool",
+        "tab": "credits",
+        "basket": 0,
+        "clicks": 0,
+        "leaving": false,
+        "avatarSelf": "vrm",
+        "avatarSelfInFrame": true,
+        "avatarOthers": 1,
+        "avatarOthersDrawn": 1,
+        "avatarOthersVrm": 1,
+        "avatarArrival": "standing",
+        "avatarFacingCamera": true,
+        "avatarHandsEmpty": true,
+        "avatarTalking": 1,
+        "avatarEmote": "",
+        "avatarSelfChanges": 0,
+        "audioState": "suspended",
+        "audioRouted": false,
+        "audioBypass": 0,
+        "audioMuted": false,
+        "audioVolume": 1,
+        "audioDucked": false,
+        "audioSuspended": false,
+        "audioGain": 1,
+        "audioInput": 0,
+        "audioLevel": 0,
+        "hostPhase": "entered",
+        "hostFrames": 10,
+        "hostArrival": "lobby",
+        "hostParty": 2,
+        "hostPartyArrived": 2,
+        "hostInputPaused": false,
+        "matchOpen": false,
+        "resultsSent": 0,
+        "hud": [
+          {
+            "id": "title-card",
+            "x": 460,
+            "y": 59.2,
+            "width": 360,
+            "height": 261
+          },
+          {
+            "id": "notice",
+            "x": 640,
+            "y": 16,
+            "width": 26,
+            "height": 18
+          },
+          {
+            "id": "sample",
+            "x": 12,
+            "y": 12,
+            "width": 285.5,
+            "height": 36
+          },
+          {
+            "id": "arrival-row",
+            "x": 878.9,
+            "y": 12,
+            "width": 389.1,
+            "height": 58
+          },
+          {
+            "id": "hint",
+            "x": 425.3,
+            "y": 672,
+            "width": 429.4,
+            "height": 36
+          }
+        ]
+      },
+      "others": {
+        "booted": true,
+        "screen": "arrival",
+        "position": [
+          0,
+          8
+        ],
+        "arrival": {
+          "distance": 3.89,
+          "height": 1.94,
+          "fov": 50,
+          "avatarHeight": 1.75,
+          "facingCamera": true,
+          "crouched": false,
+          "handsEmpty": true
+        },
+        "came": "lobby",
+        "standing": true,
+        "walked": false,
+        "partySize": 2,
+        "feed": "sample",
+        "screens": 15,
+        "focus": "",
+        "looking": false,
+        "near": "pool",
+        "tab": "credits",
+        "basket": 0,
+        "clicks": 0,
+        "leaving": false,
+        "avatarSelf": "vrm",
+        "avatarSelfInFrame": true,
+        "avatarOthers": 1,
+        "avatarOthersDrawn": 1,
+        "avatarOthersVrm": 1,
+        "avatarArrival": "standing",
+        "avatarFacingCamera": true,
+        "avatarHandsEmpty": true,
+        "avatarTalking": 1,
+        "avatarEmote": "",
+        "avatarSelfChanges": 0,
+        "audioState": "suspended",
+        "audioRouted": false,
+        "audioBypass": 0,
+        "audioMuted": false,
+        "audioVolume": 1,
+        "audioDucked": false,
+        "audioSuspended": false,
+        "audioGain": 1,
+        "audioInput": 0,
+        "audioLevel": 0,
+        "hostPhase": "entered",
+        "hostFrames": 15,
+        "hostArrival": "lobby",
+        "hostParty": 2,
+        "hostPartyArrived": 2,
+        "hostInputPaused": false,
+        "matchOpen": false,
+        "resultsSent": 0,
+        "hud": [
+          {
+            "id": "title-card",
+            "x": 460,
+            "y": 59.2,
+            "width": 360,
+            "height": 261
+          },
+          {
+            "id": "notice",
+            "x": 640,
+            "y": 16,
+            "width": 26,
+            "height": 18
+          },
+          {
+            "id": "sample",
+            "x": 12,
+            "y": 12,
+            "width": 285.5,
+            "height": 36
+          },
+          {
+            "id": "arrival-row",
+            "x": 878.9,
+            "y": 12,
+            "width": 389.1,
+            "height": 58
+          },
+          {
+            "id": "hint",
+            "x": 425.3,
+            "y": 672,
+            "width": 429.4,
+            "height": 36
+          }
+        ]
+      },
+      "change": {
+        "booted": true,
+        "screen": "arrival",
+        "position": [
+          0,
+          8
+        ],
+        "arrival": {
+          "distance": 3.89,
+          "height": 1.94,
+          "fov": 50,
+          "avatarHeight": 1.75,
+          "facingCamera": true,
+          "crouched": false,
+          "handsEmpty": true
+        },
+        "came": "lobby",
+        "standing": true,
+        "walked": false,
+        "partySize": 2,
+        "feed": "sample",
+        "screens": 15,
+        "focus": "",
+        "looking": false,
+        "near": "pool",
+        "tab": "credits",
+        "basket": 0,
+        "clicks": 0,
+        "leaving": false,
+        "avatarSelf": "vrm",
+        "avatarSelfInFrame": true,
+        "avatarOthers": 1,
+        "avatarOthersDrawn": 1,
+        "avatarOthersVrm": 1,
+        "avatarArrival": "standing",
+        "avatarFacingCamera": true,
+        "avatarHandsEmpty": true,
+        "avatarTalking": 1,
+        "avatarEmote": "",
+        "avatarSelfChanges": 1,
+        "audioState": "suspended",
+        "audioRouted": false,
+        "audioBypass": 0,
+        "audioMuted": false,
+        "audioVolume": 1,
+        "audioDucked": false,
+        "audioSuspended": false,
+        "audioGain": 1,
+        "audioInput": 0,
+        "audioLevel": 0,
+        "hostPhase": "entered",
+        "hostFrames": 35,
+        "hostArrival": "lobby",
+        "hostParty": 2,
+        "hostPartyArrived": 2,
+        "hostInputPaused": false,
+        "matchOpen": false,
+        "resultsSent": 0,
+        "hud": [
+          {
+            "id": "title-card",
+            "x": 460,
+            "y": 59.2,
+            "width": 360,
+            "height": 261
+          },
+          {
+            "id": "notice",
+            "x": 640,
+            "y": 16,
+            "width": 26,
+            "height": 18
+          },
+          {
+            "id": "sample",
+            "x": 12,
+            "y": 12,
+            "width": 285.5,
+            "height": 36
+          },
+          {
+            "id": "arrival-row",
+            "x": 878.9,
+            "y": 12,
+            "width": 389.1,
+            "height": 58
+          },
+          {
+            "id": "hint",
+            "x": 425.3,
+            "y": 672,
+            "width": 429.4,
+            "height": 36
+          }
+        ]
+      }
+    }
+  },
+  "hosted": {
+    "status": "passed",
+    "backend": "local",
+    "release": "43f7dcb687e15e2d",
+    "files": 16,
+    "verified": 16,
+    "bootMs": 2447,
+    "ms": 2666
+  },
+  "findings": [],
+  "loading": {
+    "status": "passed",
+    "firstFrameMs": 2353,
+    "firstFrameBudgetMs": 5000,
+    "gameFirstFrameMs": 1413,
+    "progress": {
+      "messages": 3,
+      "labels": [
+        "Opening the floor…",
+        "Finding your avatar…",
+        "Ready"
+      ]
+    },
+    "resize": [
+      {
+        "width": 900,
+        "height": 620,
+        "blank": false,
+        "redrawn": true,
+        "announced": true
+      },
+      {
+        "width": 520,
+        "height": 700,
+        "blank": false,
+        "redrawn": true,
+        "announced": true
+      },
+      {
+        "width": 1280,
+        "height": 720,
+        "blank": false,
+        "redrawn": true,
+        "announced": true
+      }
+    ],
+    "pause": {
+      "mode": "multiplayer",
+      "menu": "kept playing",
+      "hidden": "kept playing"
+    },
+    "notes": []
+  },
+  "social": {
+    "stage": "social",
+    "status": "passed",
+    "ms": 5794,
+    "facts": {
+      "chatCarried": true,
+      "chatDelivered": true,
+      "voiceRestored": {
+        "ada": "live",
+        "ben": "muted"
+      },
+      "talking": true,
+      "spatial": true,
+      "gameIsolated": true,
+      "gameSent": [
+        "audio",
+        "hello",
+        "progress",
+        "first-frame",
+        "ready",
+        "pose",
+        "arrival-ready"
+      ]
+    }
+  },
+  "safeArea": {
+    "status": "passed",
+    "viewports": [
+      {
+        "name": "desktop",
+        "width": 1280,
+        "height": 720,
+        "insets": {
+          "top": 125,
+          "right": 0,
+          "bottom": 62,
+          "left": 0
+        },
+        "overlays": [
+          {
+            "id": "controls",
+            "x": 20,
+            "y": 84,
+            "width": 373.8,
+            "height": 41
+          },
+          {
+            "id": "party-chat",
+            "x": 24,
+            "y": 658,
+            "width": 340,
+            "height": 42
+          },
+          {
+            "edge": "bottom",
+            "id": "credits",
+            "x": 1210.3,
+            "y": 687,
+            "width": 57.7,
+            "height": 23
+          }
+        ],
+        "hud": [
+          {
+            "id": "title-card",
+            "x": 460,
+            "y": 180.2,
+            "width": 360,
+            "height": 261
+          },
+          {
+            "id": "notice",
+            "x": 640,
+            "y": 141,
+            "width": 26,
+            "height": 18
+          },
+          {
+            "id": "sample",
+            "x": 12,
+            "y": 141,
+            "width": 285.5,
+            "height": 36
+          },
+          {
+            "id": "arrival-row",
+            "x": 878.9,
+            "y": 141,
+            "width": 389.1,
+            "height": 58
+          },
+          {
+            "id": "hint",
+            "x": 640,
+            "y": 614,
+            "width": 429.4,
+            "height": 36
+          }
+        ],
+        "overlaps": [],
+        "outside": []
+      },
+      {
+        "name": "phone",
+        "width": 390,
+        "height": 844,
+        "insets": {
+          "top": 125,
+          "right": 0,
+          "bottom": 62,
+          "left": 0
+        },
+        "overlays": [
+          {
+            "id": "controls",
+            "x": 20,
+            "y": 84,
+            "width": 373.8,
+            "height": 41
+          },
+          {
+            "id": "party-chat",
+            "x": 16,
+            "y": 782,
+            "width": 280,
+            "height": 42
+          },
+          {
+            "edge": "bottom",
+            "id": "credits",
+            "x": 320.3,
+            "y": 811,
+            "width": 57.7,
+            "height": 23
+          }
+        ],
+        "hud": [
+          {
+            "id": "title-card",
+            "x": 16,
+            "y": 137,
+            "width": 358,
+            "height": 252.5
+          },
+          {
+            "id": "notice",
+            "x": 195,
+            "y": 245,
+            "width": 26,
+            "height": 18
+          },
+          {
+            "id": "sample",
+            "x": 12,
+            "y": 141,
+            "width": 285.5,
+            "height": 36
+          },
+          {
+            "id": "arrival-row",
+            "x": 20,
+            "y": 141,
+            "width": 358,
+            "height": 57.5
+          },
+          {
+            "id": "hint",
+            "x": 195,
+            "y": 193,
+            "width": 358,
+            "height": 36
+          }
+        ],
+        "overlaps": [],
+        "outside": [
+          "hint"
+        ]
+      },
+      {
+        "name": "phone-landscape",
+        "width": 844,
+        "height": 390,
+        "insets": {
+          "top": 125,
+          "right": 0,
+          "bottom": 62,
+          "left": 0
+        },
+        "overlays": [
+          {
+            "id": "controls",
+            "x": 20,
+            "y": 84,
+            "width": 373.8,
+            "height": 41
+          },
+          {
+            "id": "party-chat",
+            "x": 16,
+            "y": 328,
+            "width": 340,
+            "height": 42
+          },
+          {
+            "edge": "bottom",
+            "id": "credits",
+            "x": 774.3,
+            "y": 357,
+            "width": 57.7,
+            "height": 23
+          }
+        ],
+        "hud": [
+          {
+            "id": "title-card",
+            "x": 242,
+            "y": 137,
+            "width": 360,
+            "height": 179
+          },
+          {
+            "id": "notice",
+            "x": 422,
+            "y": 245,
+            "width": 26,
+            "height": 18
+          },
+          {
+            "id": "sample",
+            "x": 12,
+            "y": 141,
+            "width": 285.5,
+            "height": 36
+          },
+          {
+            "id": "arrival-row",
+            "x": 442.9,
+            "y": 141,
+            "width": 389.1,
+            "height": 57.5
+          },
+          {
+            "id": "hint",
+            "x": 422,
+            "y": 193,
+            "width": 429.4,
+            "height": 36
+          }
+        ],
+        "overlaps": [],
+        "outside": [
+          "hint"
+        ]
+      }
+    ],
+    "findings": []
+  },
+  "party": {
+    "status": "passed",
+    "ms": 0,
+    "options": {},
+    "drops": []
+  },
+  "warnings": [
+    {
+      "code": "SCENE_DRAWN_AGAIN",
+      "message": "a frame draws the scene 2 times (1,244 triangles to a texture, 1,234 triangles to the screen): a mirror, water or shadows draw it again. Oncyber worlds with a reflection run under 30 frames a second 20.8% of the time on phones, against 4.5% without (desktops: 14.8% against 10.3%). Leave the extra pass out on a phone, or draw fewer things into it."
+    }
+  ],
+  "scene": {
+    "version": 1,
+    "start": {
+      "bytes": 1596666,
+      "files": 6,
+      "largest": [
+        {
+          "path": "assets/index-Cy7C7Z0I.js",
+          "bytes": 963199
+        },
+        {
+          "path": "assets/lightmap-DZsEQ8lk.png",
+          "bytes": 549850
+        },
+        {
+          "path": "assets/SpaceGrotesk-Regular-CLcxnAOH.woff2",
+          "bytes": 32136
+        }
+      ],
+      "hereMs": 2353,
+      "downloadMs": 1419,
+      "estimatedMs": 3772,
+      "budgetMs": 5000,
+      "referenceMbit": 9
+    },
+    "frame": {
+      "api": "webgl2",
+      "frames": 322,
+      "triangles": {
+        "usual": 2466,
+        "heavy": 2478,
+        "peak": 4932
+      },
+      "calls": {
+        "usual": 57,
+        "heavy": 58,
+        "peak": 114
+      },
+      "passes": [
+        {
+          "screen": false,
+          "triangles": 1244,
+          "calls": 29
+        },
+        {
+          "screen": true,
+          "triangles": 1234,
+          "calls": 29
+        }
+      ],
+      "sceneDraws": 2,
+      "textures": {
+        "count": 20,
+        "bytes": 47747108,
+        "largest": {
+          "width": 2400,
+          "height": 640
+        }
+      }
+    },
+    "phoneCanvas": {
+      "width": 824,
+      "height": 1678,
+      "layoutWidth": 412,
+      "layoutHeight": 839,
+      "devicePixelRatio": 2.625,
+      "pixelRatio": 2
+    },
+    "notes": []
+  },
+  "ui": {
+    "screens": [
+      {
+        "name": "#title",
+        "controls": 2,
+        "kit": true
+      },
+      {
+        "name": "#hud",
+        "controls": 4,
+        "kit": true
+      }
+    ]
+  },
+  "consoleErrors": [],
+  "contract": {
+    "listed": true,
+    "prefix": "oncyber:game:",
+    "version": 3,
+    "visit": {
+      "arrival": "lobby",
+      "party": 0
+    },
+    "warnings": []
+  },
+  "devices": {
+    "declared": [
+      "desktop",
+      "phone"
+    ],
+    "notes": [
+      {
+        "code": "TOUCH_CUSTOM",
+        "message": "2 action(s) name touch controls the runtime does not draw (lookX, lookY); the game's UI page must provide them"
+      }
+    ],
+    "profiles": {
+      "desktop": {
+        "status": "passed",
+        "input": "keyboard",
+        "viewport": "1280 x 720",
+        "scope": "scenario",
+        "claimed": true
+      },
+      "phone": {
+        "status": "passed",
+        "input": "touch",
+        "viewport": "412 x 839",
+        "emulates": "Pixel 7",
+        "scope": "scenario",
+        "findings": [],
+        "controls": {
+          "stick": [
+            "up",
+            "down",
+            "left",
+            "right"
+          ],
+          "buttons": [
+            "interact",
+            "jump",
+            "run"
+          ]
+        },
+        "consoleErrors": [],
+        "run": {
+          "version": 1,
+          "status": "passed",
+          "backend": "webgl2",
+          "bootMs": 2227,
+          "stages": [
+            {
+              "stage": "boot",
+              "status": "passed",
+              "ms": 2227
+            },
+            {
+              "stage": "scenario",
+              "status": "passed",
+              "ms": 23572
+            },
+            {
+              "stage": "lifecycle",
+              "status": "passed",
+              "ms": 0
+            },
+            {
+              "stage": "frames",
+              "status": "passed",
+              "ms": 28485
+            }
+          ],
+          "frames": {
+            "count": 180,
+            "medianMs": 150,
+            "p95Ms": 183.4,
+            "worstMs": 433.3
+          },
+          "inspect": {
+            "booted": true,
+            "screen": "arrival",
+            "position": [
+              0,
+              6.35
+            ],
+            "arrival": {
+              "distance": 4.75,
+              "height": 2.21,
+              "fov": 72,
+              "avatarHeight": 1.75,
+              "facingCamera": false,
+              "crouched": false,
+              "handsEmpty": true
+            },
+            "came": "lobby",
+            "standing": true,
+            "walked": true,
+            "partySize": 1,
+            "feed": "sample",
+            "screens": 15,
+            "focus": "",
+            "looking": false,
+            "near": "pool",
+            "tab": "credits",
+            "basket": 0,
+            "clicks": 0,
+            "leaving": false,
+            "avatarSelf": "stand-in",
+            "avatarSelfInFrame": true,
+            "avatarOthers": 0,
+            "avatarOthersDrawn": 0,
+            "avatarOthersVrm": 0,
+            "avatarArrival": "standing",
+            "avatarFacingCamera": false,
+            "avatarHandsEmpty": true,
+            "avatarTalking": 0,
+            "avatarEmote": "",
+            "avatarSelfChanges": 0,
+            "audioState": "running",
+            "audioRouted": true,
+            "audioBypass": 0,
+            "audioMuted": false,
+            "audioVolume": 1,
+            "audioDucked": false,
+            "audioSuspended": false,
+            "audioGain": 1,
+            "audioInput": 0.0638,
+            "audioLevel": 0.0638,
+            "hostPhase": "entered",
+            "hostFrames": 317,
+            "hostArrival": "lobby",
+            "hostParty": 0,
+            "hostPartyArrived": 0,
+            "hostInputPaused": false
+          }
+        },
+        "claimed": true
+      },
+      "gamepad": {
+        "status": "passed",
+        "input": "gamepad",
+        "viewport": "1280 x 720",
+        "scope": "scenario",
+        "findings": [],
+        "consoleErrors": [],
+        "run": {
+          "version": 1,
+          "status": "passed",
+          "backend": "webgl2",
+          "bootMs": 2441,
+          "stages": [
+            {
+              "stage": "boot",
+              "status": "passed",
+              "ms": 2441
+            },
+            {
+              "stage": "scenario",
+              "status": "passed",
+              "ms": 16198
+            },
+            {
+              "stage": "lifecycle",
+              "status": "passed",
+              "ms": 0
+            },
+            {
+              "stage": "frames",
+              "status": "passed",
+              "ms": 20537
+            }
+          ],
+          "frames": {
+            "count": 180,
+            "medianMs": 116.6,
+            "p95Ms": 133.4,
+            "worstMs": 550
+          },
+          "inspect": {
+            "booted": true,
+            "screen": "arrival",
+            "position": [
+              0,
+              6.35
+            ],
+            "arrival": {
+              "distance": 4.75,
+              "height": 2.21,
+              "fov": 58,
+              "avatarHeight": 1.75,
+              "facingCamera": false,
+              "crouched": false,
+              "handsEmpty": true
+            },
+            "came": "lobby",
+            "standing": true,
+            "walked": true,
+            "partySize": 1,
+            "feed": "sample",
+            "screens": 15,
+            "focus": "",
+            "looking": false,
+            "near": "pool",
+            "tab": "credits",
+            "basket": 0,
+            "clicks": 0,
+            "leaving": false,
+            "avatarSelf": "stand-in",
+            "avatarSelfInFrame": true,
+            "avatarOthers": 0,
+            "avatarOthersDrawn": 0,
+            "avatarOthersVrm": 0,
+            "avatarArrival": "standing",
+            "avatarFacingCamera": false,
+            "avatarHandsEmpty": true,
+            "avatarTalking": 0,
+            "avatarEmote": "",
+            "avatarSelfChanges": 0,
+            "audioState": "suspended",
+            "audioRouted": true,
+            "audioBypass": 0,
+            "audioMuted": false,
+            "audioVolume": 1,
+            "audioDucked": false,
+            "audioSuspended": false,
+            "audioGain": 1,
+            "audioInput": 0,
+            "audioLevel": 0,
+            "hostPhase": "entered",
+            "hostFrames": 317,
+            "hostArrival": "lobby",
+            "hostParty": 0,
+            "hostPartyArrived": 0,
+            "hostInputPaused": false
+          }
+        },
+        "claimed": false
+      }
+    }
+  },
+  "saved": {
+    "status": "passed",
+    "ms": 0,
+    "keys": 0,
+    "runs": []
+  },
+  "listing": {
+    "thumbnail": "thumbnail.jpg",
+    "thumbnailTaken": true,
+    "players": {
+      "min": 1,
+      "max": 32
+    },
+    "partySizes": [],
+    "devices": [
+      "desktop",
+      "phone"
+    ],
+    "tags": [
+      "social",
+      "art",
+      "market"
+    ]
+  },
+  "health": {
+    "reporting": true,
+    "errorRecorded": true,
+    "paused": true
+  },
+  "credits": {
+    "thirdParty": 5,
+    "own": 1,
+    "warnings": []
+  },
+  "run": {
+    "version": 1,
+    "status": "passed",
+    "backend": "webgl2",
+    "bootMs": 2563,
+    "stages": [
+      {
+        "stage": "boot",
+        "status": "passed",
+        "ms": 2563
+      },
+      {
+        "stage": "scenario",
+        "status": "passed",
+        "ms": 17179
+      },
+      {
+        "stage": "lifecycle",
+        "status": "passed",
+        "ms": 0
+      },
+      {
+        "stage": "frames",
+        "status": "passed",
+        "ms": 20432
+      },
+      {
+        "stage": "sound",
+        "status": "passed",
+        "ms": 5141,
+        "facts": {
+          "audioState": "running",
+          "audioRouted": true,
+          "audioBypass": 0,
+          "audioMuted": false,
+          "audioVolume": 1,
+          "audioDucked": false,
+          "audioSuspended": false,
+          "audioGain": 0.98,
+          "audioInput": 0.0647,
+          "audioLevel": 0.0633
+        }
+      }
+    ],
+    "frames": {
+      "count": 180,
+      "medianMs": 116.6,
+      "p95Ms": 133.4,
+      "worstMs": 549.9
+    },
+    "inspect": {
+      "booted": true,
+      "screen": "arrival",
+      "position": [
+        0,
+        6.35
+      ],
+      "arrival": {
+        "distance": 4.75,
+        "height": 2.21,
+        "fov": 58,
+        "avatarHeight": 1.75,
+        "facingCamera": false,
+        "crouched": false,
+        "handsEmpty": true
+      },
+      "came": "lobby",
+      "standing": true,
+      "walked": true,
+      "partySize": 1,
+      "feed": "sample",
+      "screens": 15,
+      "focus": "",
+      "looking": false,
+      "near": "pool",
+      "tab": "credits",
+      "basket": 0,
+      "clicks": 0,
+      "leaving": false,
+      "avatarSelf": "stand-in",
+      "avatarSelfInFrame": true,
+      "avatarOthers": 0,
+      "avatarOthersDrawn": 0,
+      "avatarOthersVrm": 0,
+      "avatarArrival": "standing",
+      "avatarFacingCamera": false,
+      "avatarHandsEmpty": true,
+      "avatarTalking": 0,
+      "avatarEmote": "",
+      "avatarSelfChanges": 0,
+      "audioState": "suspended",
+      "audioRouted": true,
+      "audioBypass": 0,
+      "audioMuted": false,
+      "audioVolume": 1,
+      "audioDucked": false,
+      "audioSuspended": false,
+      "audioGain": 1,
+      "audioInput": 0,
+      "audioLevel": 0,
+      "hostPhase": "entered",
+      "hostFrames": 317,
+      "hostArrival": "lobby",
+      "hostParty": 0,
+      "hostPartyArrived": 0,
+      "hostInputPaused": false
+    }
+  },
+  "keys": {
+    "status": "passed",
+    "scanned": 14,
+    "warnings": [],
+    "steps": [
+      {
+        "step": "play",
+        "delivered": 2,
+        "moved": true
+      },
+      {
+        "step": "typing",
+        "chat": 11,
+        "delivered": 0,
+        "moved": false
+      },
+      {
+        "step": "menu",
+        "delivered": 0,
+        "moved": false
+      },
+      {
+        "step": "resumed",
+        "delivered": 2,
+        "moved": true
+      }
+    ]
+  },
+  "locomotion": {
+    "status": "passed",
+    "seconds": 2.017,
+    "wallSeconds": 2.094,
+    "metres": 5.658,
+    "lobbyMetres": 5.658,
+    "tolerance": 0.05
+  },
+  "process": {
+    "status": "passed",
+    "checks": [
+      {
+        "id": "brief",
+        "rule": "The brief was written first",
+        "status": "passed",
+        "findings": []
+      },
+      {
+        "id": "offer",
+        "rule": "Respect the party",
+        "status": "passed",
+        "findings": []
+      },
+      {
+        "id": "solo",
+        "rule": "Keep a solo path",
+        "status": "passed",
+        "findings": []
+      },
+      {
+        "id": "bot",
+        "rule": "Ship a bot",
+        "status": "passed",
+        "findings": []
+      },
+      {
+        "id": "arrival",
+        "rule": "Arrive like a world",
+        "status": "passed",
+        "findings": []
+      },
+      {
+        "id": "handoff",
+        "rule": "Match the handoff",
+        "status": "passed",
+        "findings": []
+      },
+      {
+        "id": "video",
+        "rule": "Leave a recording for review",
+        "status": "skipped",
+        "note": "recording is off; run the check with --video",
+        "findings": []
+      }
+    ],
+    "findings": [],
+    "video": null,
+    "log": [
+      {
+        "at": 2.4,
+        "event": "revealed",
+        "answered": true,
+        "screen": "arrival",
+        "arrival": {
+          "distance": 5.19,
+          "height": 2.06,
+          "fov": 58,
+          "avatarHeight": 1.75,
+          "facingCamera": true,
+          "crouched": true,
+          "handsEmpty": true
+        }
+      },
+      {
+        "at": 4.9,
+        "event": "arrival",
+        "status": "passed"
+      },
+      {
+        "at": 5.7,
+        "event": "play",
+        "status": "passed"
+      },
+      {
+        "at": 6.7,
+        "event": "facts",
+        "facts": {
+          "booted": true,
+          "screen": "arrival",
+          "position": [
+            0,
+            7.45
+          ],
+          "arrival": {
+            "distance": 4.78,
+            "height": 2.07,
+            "fov": 58,
+            "avatarHeight": 1.75,
+            "facingCamera": true,
+            "crouched": false,
+            "handsEmpty": true
+          },
+          "came": "lobby",
+          "standing": true,
+          "walked": true,
+          "partySize": 1,
+          "feed": "sample",
+          "screens": 15,
+          "focus": "",
+          "looking": false,
+          "near": "pool",
+          "tab": "credits",
+          "basket": 0,
+          "clicks": 0,
+          "leaving": false,
+          "avatarSelf": "stand-in",
+          "avatarSelfInFrame": true,
+          "avatarOthers": 0,
+          "avatarOthersDrawn": 0,
+          "avatarOthersVrm": 0,
+          "avatarArrival": "standing",
+          "avatarFacingCamera": true,
+          "avatarHandsEmpty": true,
+          "avatarTalking": 0,
+          "avatarEmote": "",
+          "avatarSelfChanges": 0,
+          "audioState": "running",
+          "audioRouted": true,
+          "audioBypass": 0,
+          "audioMuted": false,
+          "audioVolume": 1,
+          "audioDucked": false,
+          "audioSuspended": false,
+          "audioGain": 1,
+          "audioInput": 0.0673,
+          "audioLevel": 0.0673,
+          "hostPhase": "entered",
+          "hostFrames": 248,
+          "hostArrival": "lobby",
+          "hostParty": 0,
+          "hostPartyArrived": 0,
+          "hostInputPaused": false,
+          "matchOpen": false,
+          "resultsSent": 0,
+          "hud": [
+            {
+              "id": "title-card",
+              "x": 460,
+              "y": 59.2,
+              "width": 360,
+              "height": 261
+            },
+            {
+              "id": "notice",
+              "x": 640,
+              "y": 16,
+              "width": 26,
+              "height": 18
+            },
+            {
+              "id": "sample",
+              "x": 12,
+              "y": 12,
+              "width": 285.5,
+              "height": 36
+            },
+            {
+              "id": "arrival-row",
+              "x": 878.9,
+              "y": 12,
+              "width": 389.1,
+              "height": 58
+            },
+            {
+              "id": "hint",
+              "x": 425.3,
+              "y": 672,
+              "width": 429.4,
+              "height": 36
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "network": {
+    "hosts": [],
+    "requested": []
+  }
+}

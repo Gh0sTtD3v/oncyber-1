@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta
+            name="viewport"
+            content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+        />
+        <meta name="theme-color" content="#f2f2f4" />
+        <title>Exchange — Oncyber</title>
+      <script type="module" crossorigin src="./assets/index-Cy7C7Z0I.js"></script>
+      <link rel="stylesheet" crossorigin href="./assets/index-DQ8Y0lK8.css">
+    </head>
+    <body class="oui">
+        <canvas
+            id="stage"
+            tabindex="0"
+            aria-label="Exchange, a trading floor for Credits, Statements and $BALANCE. Walk with W A S D or the arrow keys, Shift to run, Space to jump, drag to look around. E looks closely at the nearest screen; click a screen to use it."
+        ></canvas>
+
+        <div id="boot" class="screen show">
+            <div class="oui-panel card oui-stack">
+                <h1 class="oui-title">Exchange</h1>
+                <p class="oui-text" id="boot-text">Opening the floor…</p>
+            </div>
+        </div>
+
+        <div id="title" class="screen">
+            <div class="oui-panel card oui-stack" data-hud="title-card">
+                <span class="oui-label">Credits, Statements and $BALANCE</span>
+                <h1 class="oui-title">Exchange</h1>
+                <p class="oui-text">
+                    Jack Butcher's exchange as a trading floor. The screens are
+                    live and shared: what one person picks, everyone in the hall
+                    sees. Build a Statement together.
+                </p>
+                <div class="oui-actions">
+                    <button class="oui-button" id="title-lobby" hidden>
+                        Lobby
+                    </button>
+                    <button class="oui-button oui-button--white" id="title-go">
+                        Step onto the floor
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="hud" class="layer">
+            <p
+                class="oui-panel chip oui-text--small"
+                id="notice"
+                data-hud="notice"
+                role="status"
+            ></p>
+            <p
+                class="oui-panel chip oui-text--small"
+                id="sample"
+                data-hud="sample"
+                hidden
+            >
+                Sample data: the exchange can't be reached
+            </p>
+            <div
+                class="oui-panel chip row"
+                id="arrival-row"
+                data-hud="arrival-row"
+            >
+                <button class="oui-button" id="lobby">Lobby</button>
+                <button class="oui-button" id="avatar" hidden>Avatar</button>
+                <button class="oui-button" id="site">jack.art ↗</button>
+                <button class="oui-button oui-button--white" id="look">
+                    Look closer
+                </button>
+            </div>
+            <p class="oui-panel chip oui-text--small" id="hint" data-hud="hint">
+                Walk up to a screen and press E to look closer
+            </p>
+        </div>
+
+    </body>
+</html>

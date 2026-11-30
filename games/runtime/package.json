@@ -31,7 +31,8 @@
     "./audio-browser": "./src/audio-browser.ts",
     "./saved": "./src/saved.ts",
     "./health": "./src/health.ts",
-    "./credits": "./src/credits.ts"
+    "./credits": "./src/credits.ts",
+    "./site": "./src/site.ts"
   },
   "scripts": {
     "test": "node --experimental-strip-types --test test/*.test.mjs"

@@ -105,20 +105,22 @@ loading, sound, saved data, results, leaving, voice, health) is in one list,
 the tests on both sides fail on a kind that is used and not listed, and on a
 listed kind its file no longer handles.
 
-| From | Kind                       | Meaning                                                                                                 |
-| ---- | -------------------------- | ------------------------------------------------------------------------------------------------------- |
-| game | `hello`                    | `{ contract, arrival, party }` from `game.json`. Repeated until `identity` arrives.                     |
-| page | `identity`                 | `{ name, pfp, avatarUrl }`. The name is at most 24 characters.                                          |
-| game | `ready`                    | Prepared: the game can be entered.                                                                      |
-| page | `enter`                    | `{ arrival, trip }` for `enter()`. With `identity` on a direct visit; just before the reveal on a trip. |
-| game | `arrival-ready`            | The arrival frame is drawn.                                                                             |
-| page | `entered`                  | The game is revealed. Hold the clock from `arrival-ready` until this on a lobby trip.                   |
-| page | `party`                    | `{ party: trip }`: the trip changed (members named, someone arrived or left, the roster changed).       |
-| both | `match`                    | The party room's real-time channel: `{ data, to? }` from the game, `{ from, data }` to it.              |
-| page | `match-limit`              | `{ dropped }`: packets of this game's that broke the channel's limits.                                  |
-| page | `self`, `peers`, `net`     | The room: the visitor's room id, everyone else, relayed packets.                                        |
-| game | `pose`, `net`              | The visitor's pose, a packet for the room.                                                              |
-| both | `exit`, `error`, `dispose` | Back to the lobby, failed to load, the visit is over.                                                   |
+| From | Kind                       | Meaning                                                                                                                                                                                                                                            |
+| ---- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| game | `hello`                    | `{ contract, arrival, party }` from `game.json`. Repeated until `identity` arrives.                                                                                                                                                                |
+| page | `identity`                 | `{ name, pfp, avatarUrl }`. The name is at most 24 characters.                                                                                                                                                                                     |
+| game | `ready`                    | Prepared: the game can be entered.                                                                                                                                                                                                                 |
+| page | `enter`                    | `{ arrival, trip }` for `enter()`. With `identity` on a direct visit; just before the reveal on a trip.                                                                                                                                            |
+| game | `arrival-ready`            | The arrival frame is drawn.                                                                                                                                                                                                                        |
+| page | `entered`                  | The game is revealed. Hold the clock from `arrival-ready` until this on a lobby trip.                                                                                                                                                              |
+| page | `party`                    | `{ party: trip }`: the trip changed (members named, someone arrived or left, the roster changed).                                                                                                                                                  |
+| both | `match`                    | The party room's real-time channel: `{ data, to? }` from the game, `{ from, data }` to it.                                                                                                                                                         |
+| page | `match-limit`              | `{ dropped }`: packets of this game's that broke the channel's limits.                                                                                                                                                                             |
+| page | `self`, `peers`, `net`     | The room: the visitor's room id, everyone else, relayed packets.                                                                                                                                                                                   |
+| game | `pose`, `net`              | The visitor's pose, a packet for the room.                                                                                                                                                                                                         |
+| game | `link`                     | `{ href, label }`: a page outside Oncyber offered to the visitor. The page asks them and opens it in a new tab on their click, only for https on a host `game.json` lists in `page.links`.                                                         |
+| page | `data`                     | `{ data }`: JSON the site read for the game from the route `game.json` names in `page.data` (a path under `/api/`), sent once the game has greeted and again after each read (every 30 s). The game's frame cannot reach the site's routes itself. |
+| both | `exit`, `error`, `dispose` | Back to the lobby, failed to load, the visit is over.                                                                                                                                                                                              |
 
 ## Versions
 
@@ -160,6 +162,7 @@ build was not rebuilt after the runtime changed ([../games.md](../games.md),
 | `games/runtime/src/contract.ts`                    | Enter data (`Arrival`, `Trip`), the prefix, bounded readers, `tripPlayers` |
 | `games/runtime/src/manifest.ts`                    | `game.json` types and `validateGameJson`                                   |
 | `games/runtime/src/page.ts`                        | `connectPage()`, the game's side of the bridge                             |
+| `games/runtime/src/site.ts`                        | `connectSite()`: `link` offers and the site's `data` for a game            |
 | `frontend/features/games/contract/gameContract.ts` | The page's side: prefix, `enter` message, the trip from the party's room   |
 | `games/runtime/messages.json`                      | Every message kind, who sends it, and the file on each side                |
 | `games/runtime/test/parity.test.mjs`               | Both halves loaded and compared: version, prefix, limits, and every reader |

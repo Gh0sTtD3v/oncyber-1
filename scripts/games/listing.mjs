@@ -301,6 +301,36 @@ export function catalogEntry(id, manifest) {
     };
     if (page.socialRoom) entry.socialRoom = text(page.socialRoom);
     if (record(page.controls)) entry.controlsStyle = page.controls;
+    // Hosts of pages outside Oncyber the game may offer the visitor (the
+    // `link` message): host names only, at most eight.
+    if (page.links !== undefined) {
+        const LINK_HOST =
+            /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+        if (
+            !Array.isArray(page.links) ||
+            page.links.length > 8 ||
+            page.links.some(
+                (host) => typeof host !== "string" || !LINK_HOST.test(host)
+            )
+        )
+            throw new Error(
+                `games/${id}/game.json: page.links is up to eight host names such as "example.com"`
+            );
+        entry.links = [...new Set(page.links)];
+    }
+    // A route of the site whose JSON the page reads for the game and passes
+    // on (the `data` message): the game's frame may not reach the site.
+    if (page.data !== undefined) {
+        if (
+            typeof page.data !== "string" ||
+            !/^\/api\/[a-z0-9][a-z0-9/_-]{0,80}$/.test(page.data) ||
+            page.data.includes("..")
+        )
+            throw new Error(
+                `games/${id}/game.json: page.data is a path of the site under /api/, such as "/api/exchange/feed"`
+            );
+        entry.data = page.data;
+    }
     // The game's short address, /<slug>, beside /games/<id>.
     if (page.slug !== undefined) {
         if (typeof page.slug !== "string" || !GAME_SLUG.test(page.slug))

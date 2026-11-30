@@ -302,6 +302,20 @@
             "page": null,
             "doc": "docs/games/party.md",
             "check": true
+        },
+        "link": {
+            "from": "game",
+            "sdk": "site.ts",
+            "page": "interface/GameLinkOffer.tsx",
+            "doc": "docs/games/contract.md",
+            "note": "A page outside Oncyber the game offers the visitor; the page opens it only on the visitor's own click, and only on a host game.json lists in page.links."
+        },
+        "data": {
+            "from": "page",
+            "sdk": "site.ts",
+            "page": "interface/useGameData.ts",
+            "doc": "docs/games/contract.md",
+            "note": "Data the site reads for the game from the route game.json names in page.data (a /api/ path), sent again whenever the site reads it afresh; a game's frame may not reach the site itself."
         }
     }
 }

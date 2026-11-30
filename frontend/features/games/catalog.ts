@@ -56,6 +56,13 @@ export interface GameEntry {
     /** Where the social controls sit over the game. */
     controlsStyle?: CSSProperties;
     /**
+     * Hosts of pages outside Oncyber the game may offer the visitor with a
+     * `link` message (features/games/interface/GameLink.tsx).
+     */
+    links?: string[];
+    /** A route of the site whose JSON the page passes to the game (`data`). */
+    data?: string;
+    /**
      * Published from outside the repository and read from the registry, not
      * this catalog (docs/games/publishing.md). Its results are not recorded
      * and it has no saved data on the server yet.

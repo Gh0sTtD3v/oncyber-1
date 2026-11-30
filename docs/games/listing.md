@@ -46,7 +46,11 @@ shared room everyone playing joins), `socialRoom` (for a game with no `room`:
 the room its visitors share for chat and voice only,
 [voice-chat.md](voice-chat.md)), `relay` (pass `<id>:net` packets through
 the room), `crowdLabel` ("in the garden") and `controls` (where the social
-controls sit) and `slug` (below). Every game runs on the shared page
+controls sit), `links` (up to eight hosts of pages outside Oncyber the game
+may offer with a `link` message, [contract.md](contract.md)), `data` (a
+route of the site under `/api/` whose JSON the page reads and passes on
+with a `data` message) and `slug`
+(below). Every game runs on the shared page
 (`pages/games/[game].tsx`).
 
 ### A short address

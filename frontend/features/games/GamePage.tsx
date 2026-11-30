@@ -62,6 +62,8 @@ import { createRemoteSavedStore } from "./saved/savedDataRemote";
 import { joinedParty, rememberGameParty } from "./room/gamePartyJoin";
 import { useGameHealth } from "./health/gameHealth";
 import { useGameAvatar } from "./interface/useGameAvatar";
+import { useGameLinkOffer } from "./interface/GameLinkOffer";
+import { useGameData } from "./interface/useGameData";
 import { gameChrome } from "./interface/gameChrome";
 import {
     ActionButton,
@@ -251,6 +253,19 @@ export default function GamePage({
     // Changing avatar is the page's (docs/games/avatar-kit.md): the game
     // asks for the picker, the page shows the lobby's, saves the choice
     // and tells the game, which wears it and plays on.
+    // Pages outside Oncyber the game offers, opened on the visitor's click.
+    const linkOffer = useGameLinkOffer({
+        hosts: game.links,
+        fromGame,
+        kindOf,
+        frame,
+    });
+    // Data the site reads for the game (its `page.data` route).
+    useGameData({
+        path: game.data,
+        post: (kind, data) => postGame.current(kind, data),
+        greeted: () => sentIdentityRef.current,
+    });
     const avatarPicker = useGameAvatar({
         game: GAME,
         frame,
@@ -733,6 +748,7 @@ export default function GamePage({
             )}
             {ready && !error && results.card}
             {!error && avatarPicker}
+            {ready && !error && linkOffer}
             {error && (
                 <GameNotice role="status">
                     <p style={{ margin: 0 }}>{error}</p>

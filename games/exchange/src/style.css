@@ -1,0 +1,147 @@
+/* Exchange's own layout, on top of Oncyber's UI kit (its classes and
+   --oui-* variables). Everything a visitor reads or presses sits inside the
+   page's safe areas (--oncyber-safe-*, docs/games/safe-area.md). */
+html,
+body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #f2f2f4;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+#stage {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    outline: none;
+}
+:root {
+    --lt-top: calc(var(--oncyber-safe-top, 0px) + var(--oui-space-3));
+    --lt-right: calc(var(--oncyber-safe-right, 0px) + var(--oui-space-3));
+    --lt-bottom: calc(var(--oncyber-safe-bottom, 0px) + var(--oui-space-3));
+    --lt-left: calc(var(--oncyber-safe-left, 0px) + var(--oui-space-3));
+}
+
+/* Full-screen screens: the padding keeps the card inside the safe areas. */
+.screen {
+    position: fixed;
+    inset: 0;
+    display: none;
+    box-sizing: border-box;
+    padding: var(--lt-top) var(--lt-right) var(--lt-bottom) var(--lt-left);
+    align-items: flex-start;
+    justify-content: center;
+    pointer-events: none;
+}
+.screen.show,
+body.hud-measure .screen {
+    display: flex;
+}
+body.hud-measure .screen:not(.show),
+body.hud-measure .layer:not(.show),
+body.hud-measure .layer > * {
+    visibility: hidden;
+}
+.card {
+    pointer-events: auto;
+    width: min(360px, 100%);
+    max-height: 100%;
+    overflow-y: auto;
+    margin-top: 6vh;
+}
+#boot {
+    background: #f2f2f4;
+    align-items: center;
+}
+#boot .card {
+    margin-top: 0;
+}
+
+/* The HUD: a layer of small pieces pinned to the safe edges. */
+.layer {
+    position: fixed;
+    inset: 0;
+    display: none;
+    pointer-events: none;
+}
+.layer.show,
+body.hud-measure .layer {
+    display: block;
+}
+.layer > * {
+    position: absolute;
+    pointer-events: auto;
+    margin: 0;
+    display: none;
+}
+body.hud-measure .layer > * {
+    display: flex;
+}
+.chip {
+    flex-direction: row;
+    padding: var(--oui-space-2) var(--oui-space-3);
+    align-items: center;
+    gap: var(--oui-space-2);
+}
+#sample {
+    top: var(--lt-top);
+    left: var(--lt-left);
+}
+#notice {
+    top: var(--lt-top);
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(60vw, 420px);
+    text-align: center;
+}
+.row {
+    gap: var(--oui-space-2);
+}
+#arrival-row {
+    top: var(--lt-top);
+    right: var(--lt-right);
+}
+#hint {
+    bottom: var(--lt-bottom);
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+body[data-screen="arrival"] #arrival-row,
+body[data-screen="arrival"] #hint,
+body[data-screen="arrival"] #sample:not([hidden]),
+#notice.show {
+    display: flex;
+}
+/* On a touch screen the stick and buttons take the bottom edge. */
+@media (pointer: coarse), (max-width: 600px) {
+    #hint {
+        bottom: auto;
+        top: calc(var(--lt-top) + 52px);
+    }
+    #notice {
+        top: calc(var(--lt-top) + 104px);
+    }
+    .card {
+        margin-top: 0;
+    }
+}
+/* Leaving: the interface goes, the avatar stays (docs/games/departure.md). */
+body.leaving .screen,
+body.leaving .layer,
+body.leaving .oncyber-controls {
+    display: none !important;
+}
+/* The runtime's touch controls show where the visitor walks. */
+body[data-screen="boot"] .oncyber-controls,
+body[data-screen="title"] .oncyber-controls {
+    display: none;
+}
+/* The hall is pale: the buttons sit on the kit's dark glass. */
+#arrival-row {
+    padding: var(--oui-space-2);
+}

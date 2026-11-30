@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "game": "exchange",
+  "name": "Exchange",
+  "release": "43f7dcb687e15e2d",
+  "publishedAt": "2026-11-30T14:23:44.488Z",
+  "check": {
+    "status": "passed",
+    "checkedAt": "2026-11-30T14:23:37.661Z",
+    "backend": "webgl2",
+    "frames": {
+      "count": 180,
+      "medianMs": 116.6,
+      "p95Ms": 133.4,
+      "worstMs": 549.9
+    }
+  },
+  "files": [
+    {
+      "path": "assets/SpaceGrotesk-Medium-Du45cukc.woff2",
+      "bytes": 31856,
+      "sha256": "ca29135eeaa7eb5babe31e7baa53970e6a4149b54a005beac0d4617eb61b64c8"
+    },
+    {
+      "path": "assets/SpaceGrotesk-Regular-CLcxnAOH.woff2",
+      "bytes": 32136,
+      "sha256": "75aa6ffb32c2dd458c78c1055fff50089b56ea7177f135a64e370245e130769d"
+    },
+    {
+      "path": "assets/SpaceMono-Regular-B6K0B1Cw.woff2",
+      "bytes": 34932,
+      "sha256": "a3281287939a152ec1485709aff1a77515b4f0d657a24fcda3a5a439aa39adb2"
+    },
+    {
+      "path": "assets/basis_transcoder-VXdx5NbI.wasm",
+      "bytes": 527333,
+      "sha256": "6cf17dc889352c42e9acf8897107978d127005fe3386c36a0e3845e27967630a"
+    },
+    {
+      "path": "assets/basis_transcoder-o4Hde_L7.js",
+      "bytes": 57529,
+      "sha256": "8478b5b6d6b74e7d3082b89f6417321d8d1dc0307f2b30d4484bb11b441696a1"
+    },
+    {
+      "path": "assets/index-Cy7C7Z0I.js",
+      "bytes": 963199,
+      "sha256": "b508f126d48cd7db526452b4909c804d42305743f7a7cf16aa6734b69d07c9af"
+    },
+    {
+      "path": "assets/index-DQ8Y0lK8.css",
+      "bytes": 16446,
+      "sha256": "c811abf230395b778f418f10aa278d3c4647d5949cd0a99364b93e2521aa780c"
+    },
+    {
+      "path": "assets/lightmap-DZsEQ8lk.png",
+      "bytes": 549850,
+      "sha256": "8d6bc00a5dafae2bcb6aa11b03ac062e4523bfb66644018dc1ab56432d6557a1"
+    },
+    {
+      "path": "credits.json",
+      "bytes": 2703,
+      "sha256": "76b0548cac12e7599625e67b06486aebe17022ca603f9dbec2db49305af36817"
+    },
+    {
+      "path": "index.html",
+      "bytes": 3179,
+      "sha256": "24a6a156343e7dbf8cfc419c47f2ffd8447f841ed5bc87c8cbacc520a4a33e9b"
+    },
+    {
+      "path": "licenses/SpaceGrotesk-OFL-1.1.txt",
+      "bytes": 4402,
+      "sha256": "c6dec685825f73b18c20926fddc65e8315642e12986f15db0699170940a09efc"
+    },
+    {
+      "path": "licenses/SpaceMono-OFL-1.1.txt",
+      "bytes": 4392,
+      "sha256": "8e4ee42b2553e1e01504e61cb0d46d148cd8c9e5eacaa3622a7df2d4f2955b9f"
+    },
+    {
+      "path": "licenses/basis-universal-Apache-2.0.txt",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "path": "licenses/three-MIT.txt",
+      "bytes": 1081,
+      "sha256": "bfe119ea4fd413f5f7ca3fcd63adb0c4a073ed39daa2fe7d3e6b769e21272601"
+    },
+    {
+      "path": "licenses/three-vrm-MIT.txt",
+      "bytes": 1072,
+      "sha256": "279ec82987aec7e72ecb9850bb704a87e352d577bc7581454c30f3551a88ea92"
+    },
+    {
+      "path": "network.json",
+      "bytes": 57,
+      "sha256": "10ac30ae2a94946a4d8792f3da08a89ed439bacfb4b4cd56cf611307b35acf4b"
+    }
+  ]
+}
