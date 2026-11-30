@@ -39,14 +39,18 @@ fi
 for f in outfits.json gc/outfit.py gc/gen.py gc/drape.py gc/prep_body.py gc/design.yaml; do
     pod put "$TOOL/sewn/$f" "/work/gc/$(basename $f)" > /dev/null
 done
-if ! pod sh "test -f /work/bodies$arms/figure.obj" > /dev/null 2>&1; then
-    echo "Sending the body, arms lowered $arms degrees"
-    [ -f "$OUT/body$arms/figure.obj" ] ||
-        (cd "$TOOL" && npm run -s sewn -- body "$OUT/body$arms" 0.006 "$arms" > /dev/null)
-    tar czf "$OUT/body$arms.tgz" -C "$OUT" "body$arms"
-    pod put "$OUT/body$arms.tgz" "/work/body$arms.tgz" > /dev/null
-    pod sh "cd /work && tar xzf body$arms.tgz && python3 gc/prep_body.py body$arms bodies$arms" 90
-fi
+# The body, and the one with no head that hoods are draped on.
+for form in "" nohead; do
+    body="body$arms$form"
+    if ! pod sh "test -f /work/bodies$arms$form/figure.obj" > /dev/null 2>&1; then
+        echo "Sending the body, arms lowered $arms degrees $form"
+        [ -f "$OUT/$body/figure.obj" ] ||
+            (cd "$TOOL" && npm run -s sewn -- body "$OUT/$body" 0.006 "$arms" $form > /dev/null)
+        tar czf "$OUT/$body.tgz" -C "$OUT" "$body"
+        pod put "$OUT/$body.tgz" "/work/$body.tgz" > /dev/null
+        pod sh "cd /work && tar xzf $body.tgz && python3 gc/prep_body.py $body bodies$arms$form" 90
+    fi
+done
 echo "Draping $id: $layers"
 wait_for "/work/$id.log" OUTFIT-DONE \
     "GARMENTCODE=/work/GarmentCode python3 gc/outfit.py gc/outfits.json $id /work/bodies$arms /work/out $*"

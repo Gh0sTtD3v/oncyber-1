@@ -3,8 +3,11 @@
  * figure by a cloth simulator (see README.md). Two steps run here, either
  * side of the simulator:
  *
- *   body <dir> [cell] [arm degrees]
- *       the figure's body as the simulator wants it, and its measurements
+ *   body <dir> [cell] [arm degrees] [nohead]
+ *       the figure's body as the simulator wants it, and its measurements;
+ *       with `nohead`, its head drawn in to a stub on the neck, for
+ *       draping a hood: on a head a hood stays up, and with nothing
+ *       there it falls and lies down the back as a hood does when worn
  *   wear <outfit id> <drapes dir> <outfit .glb>
  *       an outfit of outfits.json, its garments draped in <drapes dir>,
  *       as a file the figure wears
@@ -33,6 +36,27 @@ if (command === "body") {
     mkdirSync(out, { recursive: true });
     const standing = closedSkin(figure, cell);
     const closed = lowerArms(standing, degrees);
+    if (args[3] === "nohead") {
+        const head = figure.bone("head");
+        const [cx, top, cz] = figure.joint("head");
+        const P = closed.positions;
+        for (let v = 0; v < P.length / 3; v++) {
+            let share = 0;
+            for (let k = 0; k < 4; k++)
+                if (closed.joints[v * 4 + k] === head)
+                    share += closed.weights[v * 4 + k];
+            if (share <= 0) continue;
+            // Wholly the head's: in to a low dome on the neck; shared
+            // with the neck: part of the way, so the skin stays whole.
+            const to = [
+                cx + (P[v * 3] - cx) * 0.55,
+                top + (P[v * 3 + 1] - top) * 0.12,
+                cz + (P[v * 3 + 2] - cz) * 0.55,
+            ];
+            for (let k = 0; k < 3; k++)
+                P[v * 3 + k] += (to[k] - P[v * 3 + k]) * share;
+        }
+    }
     console.log(
         `closed skin: ${closed.positions.length / 3} vertices, ${
             closed.indices.length / 3

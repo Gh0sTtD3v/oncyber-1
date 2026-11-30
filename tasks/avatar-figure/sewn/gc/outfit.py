@@ -4,6 +4,7 @@
 #
 # Writes <work dir>/<outfit id>/<layer>/<layer>_sim.obj for each layer (or
 # only those named), which `npm run sewn -- wear` makes the outfit from.
+# A layer with "body": "nohead" is draped on <bodies dir>nohead.
 import json, os, subprocess, sys
 from pathlib import Path
 
@@ -21,11 +22,15 @@ for layer in outfit['layers']:
         continue
     design = [f'{k}={text(v)}' for k, v in layer['design'].items()]
     sim = {'body_collision_thickness': 0.25, **layer.get('sim', {})}
+    # A layer may be draped on another form of the body (a hood on the
+    # one without a head): its bodies are beside the usual ones, their
+    # folder's name ending in the form's.
+    on = Path(str(Path(bodies).resolve()) + layer.get('body', ''))
     steps = [
         [sys.executable, str(here / 'gen.py'), str(here / 'design.yaml'),
          str(Path(bodies) / 'figure.yaml'), str(patterns), name, *design],
         [sys.executable, str(here / 'drape.py'), str(patterns / name),
-         str(Path(bodies).resolve()), str(drapes),
+         str(on), str(drapes),
          *[f'{k}={text(v)}' for k, v in sim.items()]],
     ]
     for step in steps:

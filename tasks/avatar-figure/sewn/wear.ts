@@ -188,6 +188,8 @@ interface Draped {
     edge: Int8Array;
     /** What each vertex's cloth is like (see Piece.cloth). */
     cloth: Float32Array;
+    /** Which of FOLLOWS each vertex's panel is, or FOLLOWS.length. */
+    part: Uint8Array;
 }
 
 /** Which way is out from the body at a point, or null far from it. */
@@ -558,7 +560,10 @@ function drapedLayer(
               ) / 0.4
             : ((layer.kind === "top" ? shoulders : waist) - y) /
               (layer.kind === "top" ? 0.38 : 0.55);
-        const hang = Math.min(1, Math.max(0, held));
+        // A hood lies loose on the back, whatever its height.
+        const hang = /hood/i.test(panel[v])
+            ? 0.75
+            : Math.min(1, Math.max(0, held));
         clothAt[v * 4] = hang * (0.3 + 0.7 * off);
         clothAt[v * 4 + 1] = (swingOf[maskOf[v]] + 0.5) / CLOTH_SWINGS.length;
         clothAt[v * 4 + 2] = fabric;
@@ -581,6 +586,7 @@ function drapedLayer(
     }
     return {
         cloth: clothAt,
+        part: maskOf,
         edge,
         layer,
         positions,
@@ -630,6 +636,139 @@ function treeOf(parts: { positions: Float32Array; indices: Uint32Array }[]) {
         base += part.positions.length / 3;
     }
     return new TriangleTree(positions, indices);
+}
+
+/** How far the arms hang from level when the figure stands and walks. */
+const HANGING = 76;
+
+/**
+ * Under the arms. The cloth was draped with the arms held off the trunk
+ * (at `outfit.arms`; lower than that and the simulator's body closes on
+ * itself), so a sleeve's underside and the side of the trunk each hang a
+ * few centimetres off their skin. When the arm comes down beside the
+ * trunk there is no room for both, and they pass through each other: a
+ * crumpled patch in every pose the figure is usually seen in.
+ *
+ * So the arms are brought down, and wherever the cloth of one lies in the
+ * gap between arm and trunk it is laid against its own skin, each taking
+ * half the gap, as cloth pressed between the two would; then the arms go
+ * back up. With the arms out the underarm is a little closer fitted than
+ * it was draped, which is seldom seen.
+ */
+function tuckUnderArms(draped: Draped, figure: Figure, limb: string[]) {
+    if (!draped.part.some((part) => part < 2)) return;
+    const count = draped.positions.length / 3;
+    const posed = lowerPoints(
+        draped.positions,
+        draped.joints,
+        draped.weights,
+        figure,
+        HANGING
+    );
+    const skin = lowerArms(figure, HANGING).positions;
+    const normals = vertexNormals(skin, figure.indices);
+    // The skin's vertices by limb, in cells, to find the nearest by.
+    const size = 0.03;
+    const cell = (x: number) => Math.floor(x / size);
+    const grids: Record<string, Map<string, number[]>> = {};
+    for (let v = 0; v < skin.length / 3; v++) {
+        const grid = (grids[limb[v]] ||= new Map());
+        const key = [0, 1, 2].map((k) => cell(skin[v * 3 + k])).join();
+        if (!grid.has(key)) grid.set(key, []);
+        grid.get(key).push(v);
+    }
+    /** How far a point stands off a limb's skin, and which way is off. */
+    const off = (limbs: string[], x: number, y: number, z: number) => {
+        let best = -1;
+        let nearest = Infinity;
+        for (const name of limbs) {
+            const grid = grids[name];
+            if (!grid) continue;
+            for (let i = -2; i <= 2; i++)
+                for (let j = -2; j <= 2; j++)
+                    for (let k = -2; k <= 2; k++) {
+                        const here = grid.get(
+                            [cell(x) + i, cell(y) + j, cell(z) + k].join()
+                        );
+                        if (!here) continue;
+                        for (const v of here) {
+                            const d = Math.hypot(
+                                skin[v * 3] - x,
+                                skin[v * 3 + 1] - y,
+                                skin[v * 3 + 2] - z
+                            );
+                            if (d < nearest) [nearest, best] = [d, v];
+                        }
+                    }
+        }
+        if (best < 0) return null;
+        const n = normals.subarray(best * 3, best * 3 + 3);
+        return {
+            n,
+            distance:
+                (x - skin[best * 3]) * n[0] +
+                (y - skin[best * 3 + 1]) * n[1] +
+                (z - skin[best * 3 + 2]) * n[2],
+        };
+    };
+    const arms = ["left_arm", "right_arm"];
+    const move = new Float32Array(count * 3);
+    for (let v = 0; v < count; v++) {
+        const part = draped.part[v];
+        if (part !== 0 && part !== 1 && part !== FOLLOWS.length) continue;
+        const [x, y, z] = posed.subarray(v * 3, v * 3 + 3);
+        const own = off(part < 2 ? [arms[part]] : ["body"], x, y, z);
+        const other = off(part < 2 ? ["body"] : arms, x, y, z);
+        if (!own || !other || other.distance > 0.04) continue;
+        // Between two skins that face each other, not round a shoulder.
+        const facing =
+            own.n[0] * other.n[0] +
+            own.n[1] * other.n[1] +
+            own.n[2] * other.n[2];
+        if (facing > -0.2) continue;
+        const room = Math.max(
+            0.002,
+            (own.distance + other.distance) / 2 - 0.0015
+        );
+        if (own.distance <= room) continue;
+        const t = Math.min(1, Math.max(0, (0.04 - other.distance) / 0.02));
+        const by = (own.distance - room) * t * t * (3 - 2 * t);
+        for (let k = 0; k < 3; k++) move[v * 3 + k] = -own.n[k] * by;
+    }
+    // Eased into the cloth round it, so the tuck leaves no step.
+    const near = neighbours(draped.indices, count);
+    for (let pass = 0; pass < 4; pass++) {
+        const before = move.slice();
+        for (let v = 0; v < count; v++) {
+            if (!near[v].length) continue;
+            for (let k = 0; k < 3; k++) {
+                let mean = 0;
+                for (const u of near[v]) mean += before[u * 3 + k];
+                mean /= near[v].length;
+                // Never less tucked than it needs to be.
+                const own = before[v * 3 + k];
+                move[v * 3 + k] =
+                    Math.abs(own) > Math.abs(mean) ? own : (own + mean) / 2;
+            }
+        }
+    }
+    let moved = 0;
+    let most = 0;
+    for (let v = 0; v < count; v++) {
+        const by = Math.hypot(move[v * 3], move[v * 3 + 1], move[v * 3 + 2]);
+        if (by < 1e-5) continue;
+        moved++;
+        most = Math.max(most, by);
+        for (let k = 0; k < 3; k++) posed[v * 3 + k] += move[v * 3 + k];
+    }
+    draped.positions.set(
+        raiseArms(posed, draped.joints, draped.weights, figure, HANGING)
+    );
+    if (moved)
+        console.log(
+            `${draped.layer.name}: ${moved} vertices tucked under the arms, ` +
+                `up to ${(most * 1000).toFixed(0)} mm`
+        );
 }
 
 export async function wear(options: {
@@ -706,6 +845,8 @@ export async function wear(options: {
                     `what is under it, up to ${(most * 1000).toFixed(0)} mm`
             );
     }
+
+    for (const draped of layers) tuckUnderArms(draped, figure, limb);
 
     // Cloth under other cloth is never seen: left out before the
     // triangles are shared out.

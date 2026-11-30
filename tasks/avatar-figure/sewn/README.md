@@ -13,7 +13,7 @@ or the legs. Each is drafted and draped on its own, then they are layered.
 
 ## Steps
 
-1. **Body.** `npm run sewn -- body <dir> [cell] [arm degrees]` writes the
+1. **Body.** `npm run sewn -- body <dir> [cell] [arm degrees] [nohead]` writes the
    figure as the simulator wants it: a closed skin (it tells inside from
    outside by the mesh), which limb each vertex follows, and the
    measurements patterns are drafted from. The arms are lowered first, so
@@ -86,9 +86,23 @@ not a simulation. A figure drawn in a crowd wears the same cloth, still.
     (a chest measured across the arms' roots, a wrist measured across a
     lowered arm).
 -   GarmentCode's lapel and tall collars crumple at this size; plain
-    necklines and short band collars drape well. A hood drapes well too,
-    but up over the head, where it cuts through any hair: no hoods until
-    one can be laid down the back.
+    necklines and short band collars drape well.
+-   A hood is draped on a body with no head (`body ... nohead`, a layer's
+    `"body": "nohead"`): on a head it stays up, where it cuts through any
+    hair. With the head drawn in to a stub on the neck and gravity
+    upright, it drops straight into where the head will be and bunches
+    round the neck; so for the first frames gravity leans toward the back
+    (`"sim": { "fall_back": 60, "fall_back_frames": 200 }`, see
+    `gc/drape.py`), the hood slides off behind, and it stays down the back
+    when gravity is upright again. Tried on the CPU build only: with CUDA
+    the simulator replays a recorded step and may not see gravity change.
+    Give it time (`max_sim_time` 1500 on a CPU): it is slow to settle.
+-   Under the arms the cloth is tucked after draping (`tuckUnderArms`):
+    it was draped with the arms 60 degrees down, a sleeve's underside and
+    the trunk's side each hanging a few centimetres off the skin, and with
+    the arms hanging (76 degrees) there is no room for both, so they
+    passed through each other. Each is laid against its own skin where
+    the two close on it.
 -   Cloth follows the forearm, the shin and the neck, never the hand,
     the foot or the head: bound to a hand, a cuff's edge is crossed by
     the wrist as soon as the hand turns.
@@ -112,9 +126,10 @@ not a simulation. A figure drawn in a crowd wears the same cloth, still.
 
 -   Nothing on the feet: shoes are not cloth. The `clothes` command's
     shoes and accessories could be laid over a sewn outfit.
--   Where a sleeve joins the trunk the cloth still crosses itself a
-    little when the arms move: it follows the bones and swings on
-    springs, it is not simulated in the app.
+-   When an arm swings far back or forward (a jog), a sleeve still
+    bunches into the trunk's cloth behind the shoulder, a wide one badly:
+    the cloth follows the bones and swings on springs, it is not
+    simulated in the app.
 -   A short sleeve's end (the tee) still shows a few small teeth.
 -   The folds are shaded per vertex. Baking them to a texture over the
     pattern's own layout (the simulator writes one) would keep more of

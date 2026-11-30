@@ -57,7 +57,7 @@ OUTFIT_FILES["stagehand-wide"] = {
  * the feet.
  */
 const SEWN: [string, string, string[]][] = [
-    ["street", "Street", ["sweatshirt", "joggers"]],
+    ["street", "Street", ["hoodie", "joggers"]],
     ["summer", "Summer", ["tee", "shorts"]],
     ["dojo", "Dojo", ["wide-sleeved top", "wide trousers"]],
     ["academy", "Academy", ["band-collar jacket", "trousers"]],

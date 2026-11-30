@@ -6,7 +6,8 @@
 # folder called <name>); <bodies dir> is what prep_body.py wrote. Settings
 # start from GarmentCode's default_sim_props.yaml; key=value pairs replace
 # any of its sim settings by name wherever it sits (config, material or
-# options), for example body_collision_thickness=0.4 max_sim_time=900.
+# options), for example body_collision_thickness=0.4 max_sim_time=900;
+# fall_back=60 fall_back_frames=200 are this script's own (see below).
 # Writes <out dir>/<name>/<name>_sim.obj, in the simulator's centimetres.
 #
 # The simulator's own pictures are skipped: they need a display driver the
@@ -19,6 +20,13 @@ GC = Path(os.environ['GARMENTCODE']).resolve()
 pattern, bodies, out = (Path(p).resolve() for p in sys.argv[1:4])
 overrides = dict(a.split('=', 1) for a in sys.argv[4:])
 name = pattern.name
+# Two settings of this script's own, not the simulator's: for the first
+# `fall_back_frames` frames, gravity leans `fall_back` degrees toward the
+# figure's back. A hood draped with no head under it otherwise drops
+# straight down into where the head will be; leaned back it slides off
+# behind, and stays on the back when gravity is upright again.
+fall_back = float(overrides.pop('fall_back', 0))
+fall_back_frames = int(overrides.pop('fall_back_frames', 0))
 
 # The simulator finds its bodies and settings through ./system.json.
 os.chdir(GC)
@@ -49,6 +57,12 @@ _run = Cloth.run_frame
 def run_frame(self):
     _run(self)
     self.current_verts = np.array(self.current_verts)
+    # The simulator turns gravity on (straight down) at one frame; from
+    # then on it is ours to lean, and to stand up again.
+    if fall_back and self.frame > self.zero_gravity_steps:
+        lean = np.radians(fall_back if self.frame < fall_back_frames else 0)
+        self.model.gravity = np.array(
+            (0.0, -9.81 * np.cos(lean), -9.81 * np.sin(lean)))
 Cloth.run_frame = run_frame
 
 props = data_config.Properties('./assets/Sim_props/default_sim_props.yaml')
