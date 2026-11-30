@@ -163,6 +163,24 @@ export interface ThingProps {
      * moving it: the avatar steps along as its position changes.
      */
     motion?: AvatarMotion;
+    /** Physics: the thing falls, rolls and is knocked about (engine/physics.ts). */
+    body?: ThingBody | null;
+}
+
+export const BODY_TYPES = ["dynamic", "static", "kinematic"] as const;
+export type BodyType = (typeof BODY_TYPES)[number];
+/**
+ * A thing's body. "dynamic" falls and is pushed, "static" never moves and
+ * stops others, "kinematic" goes where the script puts it and pushes what
+ * is in the way. A script may write just the type: body: "dynamic".
+ */
+export interface ThingBody {
+    type: BodyType;
+    /** kg; without it, from the thing's size. */
+    mass?: number;
+    /** 0 stops dead, 1 bounces back as high. */
+    bounce?: number;
+    friction?: number;
 }
 
 /** A door of the world's own model, as a script is told about it. */
@@ -205,7 +223,10 @@ export type WorldScriptOp =
     | { op: "hud-clear" }
     | { op: "player"; position: Vec3 }
     /** Swings one of the world's doors: 0 shut, 1 fully open. */
-    | { op: "door"; id: string; open: number };
+    | { op: "door"; id: string; open: number }
+    | { op: "push"; id: string; impulse: Vec3; at?: Vec3 }
+    | { op: "velocity"; id: string; velocity: Vec3 }
+    | { op: "gravity"; gravity: Vec3 };
 
 const ID = /^[a-zA-Z0-9_.:-]+$/;
 function clamp(value: number, min: number, max: number) {
@@ -273,6 +294,23 @@ const orNone =
             : check(value) || undefined;
 
 /** What the scene does when a property of a thing changes. */
+/** A thing's body as a script wrote it, checked; null takes the body away. */
+export function cleanBody(value: unknown): ThingBody | null | undefined {
+    if (value === null || value === false) return null;
+    const raw =
+        typeof value === "string"
+            ? { type: value }
+            : value && typeof value === "object"
+            ? (value as Record<string, unknown>)
+            : null;
+    if (!raw || !BODY_TYPES.includes(raw.type as BodyType)) return undefined;
+    const body: ThingBody = { type: raw.type as BodyType };
+    if (finite(raw.mass)) body.mass = clamp(raw.mass, 0.01, 100000);
+    if (finite(raw.bounce)) body.bounce = clamp(raw.bounce, 0, 1);
+    if (finite(raw.friction)) body.friction = clamp(raw.friction, 0, 1);
+    return body;
+}
+
 export type ThingPropDraws = "place" | "geometry" | "look" | "special";
 
 export interface ThingPropRule<T> {
@@ -510,6 +548,7 @@ export const THING_PROPS: {
         travels: "live",
         briefed: false,
     },
+    body: { clean: cleanBody, draws: [], travels: "live", briefed: true },
 };
 
 export type ThingPropKey = keyof ThingProps;
@@ -690,6 +729,32 @@ export function cleanOp(raw: unknown): WorldScriptOp | null {
                     : null;
             if (!id || !finite(input.open)) return null;
             return { op: "door", id, open: clamp(input.open, 0, 1) };
+        }
+        case "push":
+        case "velocity": {
+            const id = cleanId(input.id);
+            const most = WORLD_SCRIPT_LIMITS.maxPhysicsSpeed;
+            const value = cleanVec(
+                input.op === "push" ? input.impulse : input.velocity,
+                -1e7,
+                1e7
+            );
+            if (!id || !value) return null;
+            if (input.op === "velocity")
+                return {
+                    op: "velocity",
+                    id,
+                    velocity: value.map((v) => clamp(v, -most, most)) as Vec3,
+                };
+            const L = WORLD_SCRIPT_LIMITS;
+            const at = cleanVec(input.at, -L.maxCoordinate, L.maxCoordinate);
+            return at
+                ? { op: "push", id, impulse: value, at }
+                : { op: "push", id, impulse: value };
+        }
+        case "gravity": {
+            const gravity = cleanVec(input.gravity, -50, 50);
+            return gravity ? { op: "gravity", gravity } : null;
         }
         case "log": {
             const level =

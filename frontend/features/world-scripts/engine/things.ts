@@ -78,6 +78,11 @@ export function createThings(world: {
     /** Gives back the shared look a thing was drawn with. */
     releaseLook(key: string): void;
     special(id: string, holder: Object3D, shape: string): Special;
+    /** Physics, for things with a body (./physics.ts). */
+    physics?: {
+        set(id: string, object: Object3D, props: ThingProps): void;
+        remove(id: string): void;
+    };
 }) {
     const { group, solids, glides } = world;
     const things = new Map<string, Thing>();
@@ -190,6 +195,7 @@ export function createThings(world: {
             attach(thing, props.parent);
             world.draw(thing);
             applySolid(id, thing);
+            if (props.body) world.physics?.set(id, thing.object, thing.props);
         },
         /** `glide` animates the change of place over that many seconds. */
         set(id: string, props: ThingProps, glide = 0) {
@@ -239,12 +245,21 @@ export function createThings(world: {
             }
             if (props.solid !== undefined || shapeChanged)
                 applySolid(id, thing);
+            if (
+                thing.props.body &&
+                (props.body !== undefined ||
+                    shapeChanged ||
+                    props.scale !== undefined)
+            )
+                world.physics?.set(id, thing.object, thing.props);
+            else if (props.body === null) world.physics?.remove(id);
         },
         remove(id: string) {
             const thing = things.get(id);
             if (!thing) return;
             things.delete(id);
             glides.stop(id);
+            world.physics?.remove(id);
             objectToThing.delete(thing.object);
             // A part that outlives what it belonged to hangs in the scripts'
             // group (the script's own remove() takes its parts with it).

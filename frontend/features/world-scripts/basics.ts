@@ -12,6 +12,8 @@
 export const WORLD_SCRIPT_LIMITS = {
     /** Objects one script can have in the world at once. */
     maxThings: 300,
+    /** Fastest a script may set a body going (m/s); a push is capped there too. */
+    maxPhysicsSpeed: 60,
     /** Requests applied per frame; the rest are dropped. */
     maxOpsPerTick: 600,
     /** Messages a script may send between two frames before it is stopped. */

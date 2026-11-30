@@ -83,6 +83,18 @@ export interface WorldScriptSink {
     toast(text: string, seconds: number): void;
     banner(text: string | null, seconds: number): void;
     sound(name: SoundName, volume: number): void;
+    /** Physics (engine/physics.ts): absent where the world has none. */
+    push?(id: string, impulse: Vec3, at?: Vec3): void;
+    setVelocity?(id: string, velocity: Vec3): void;
+    setGravity?(gravity: Vec3 | null): void;
+    /**
+     * What the world's physics did since the last frame: where it put the
+     * things with bodies ([x, y, z, rx, ry, rz]) and what met, or null.
+     */
+    physicsFrame?(): {
+        bodies: Record<string, number[]>;
+        hits: [string, string, number][];
+    } | null;
 }
 
 export type WorldScriptStatus =
@@ -460,6 +472,7 @@ export class WorldScriptHost {
         this.sink.resetDoors();
         this.sink.clearHud();
         this.sink.banner(null, 0);
+        this.sink.setGravity?.(null);
     }
 
     private apply(op: WorldScriptOp, glide: number) {
@@ -541,6 +554,17 @@ export class WorldScriptHost {
             case "log":
                 this.events.onLog?.(op.level, op.text);
                 return;
+            case "push":
+                if (this.table.has(op.id))
+                    sink.push?.(op.id, op.impulse, op.at);
+                return;
+            case "velocity":
+                if (this.table.has(op.id))
+                    sink.setVelocity?.(op.id, op.velocity);
+                return;
+            case "gravity":
+                sink.setGravity?.(op.gravity);
+                return;
         }
     }
 
@@ -584,10 +608,21 @@ export class WorldScriptHost {
     frame(dt: number) {
         if (!this.current && !this.trial) return;
         const view = this.sink.view();
+        const physics = this.sink.physicsFrame?.() ?? null;
         for (const version of [this.current, this.trial]) {
             if (!version) continue;
             version.pendingDt += dt;
             version.heard = 0;
+            // A version that skips a frame hears its physics with the next.
+            if (physics) {
+                const pending = (version.pendingPhysics ??= {
+                    bodies: {},
+                    hits: [],
+                });
+                Object.assign(pending.bodies, physics.bodies);
+                if (pending.hits.length < 64)
+                    pending.hits.push(...physics.hits.slice(0, 64));
+            }
             version.budget = WORLD_SCRIPT_LIMITS.maxOpsPerTick;
             // A version still busy with the last frame skips this one; its
             // next tick carries the time it missed (as far as a tick may).
@@ -598,7 +633,11 @@ export class WorldScriptHost {
                 seq: ++this.seq,
                 dt: Math.min(version.pendingDt, 0.1),
                 view,
+                ...(version.pendingPhysics
+                    ? { physics: version.pendingPhysics }
+                    : {}),
             });
+            version.pendingPhysics = null;
             version.pendingDt = 0;
         }
     }

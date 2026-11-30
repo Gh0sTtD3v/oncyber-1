@@ -442,6 +442,70 @@ one is a change to the brief and a flag in the table.
     where it is and `open` from 0 to 1; a door the space made a portal is
     listed and cannot be swung.
 
+## Physics
+
+A thing with a body falls, rolls, stacks, bounces off the world's own
+floors and walls, and is knocked about by the visitor walking into it:
+
+```js
+const ball = world.add({
+    id: "ball",
+    shape: "sphere",
+    size: [0.4, 0.4, 0.4],
+    body: { type: "dynamic", bounce: 0.6 },
+});
+for (let i = 0; i < 10; i++)
+    world.add({
+        id: "pin-" + i,
+        shape: "cylinder",
+        size: [0.2, 0.6, 0.2],
+        position: [i % 4, 0.3, 6 + Math.floor(i / 4)],
+        body: "dynamic",
+    });
+input.onKeyDown((e) => {
+    if (e.code === "KeyE") ball.push([0, 1, 8]);
+});
+ball.onHit((other, speed) => {
+    if (other && speed > 2) sound.play("hit");
+});
+```
+
+-   **`body`** is `"dynamic"` (falls and is pushed), `"static"` (never
+    moves; others hit it) or `"kinematic"` (goes where the script puts it
+    and shoves what is in the way: a paddle, a gate, a lift), or
+    `{ type, mass, bounce, friction }`. `null` takes it away. A sphere is a
+    ball, a cylinder or a cone a cylinder, a capsule a capsule, anything
+    else the box around what is drawn. A part of another thing gets none.
+-   **Who owns the place.** While a dynamic thing moves, physics writes its
+    position and rotation; the script reads them as always. A script that
+    writes them puts the thing there and stops it (a reset), and a rewind
+    glides it back the same way.
+-   **`thing.push(impulse, at?)`**, **`thing.setVelocity(v)`**: a kick
+    (mass times change of speed; capped at 60 m/s of change) and a speed.
+    **`thing.onHit(fn(other, speed))`** and **`world.onHit(fn(a, b,
+speed))`** hear contacts as they begin; `other` is a thing,
+    `world.player`, or `null` for the world's own model.
+    **`world.gravity([x, y, z])`**: until the script stops.
+-   **The world and the visitor.** The world's own static collision (what
+    visitors walk on) is given to physics as triangles the first time a
+    body is made, once the world has them. The visitor is a kinematic
+    capsule as tall as they are drawn (1.75 m times the world's avatar
+    scale) that follows them, so walking into a stack knocks it over.
+
+It is tumble, the engine the games and the multiplayer server use
+([games/physics.md](games/physics.md)), stepped at 60 Hz in the world's
+frame by the host (`engine/physics.ts`), not in the script: a script in a
+worker is told where its bodies went with each frame (`physics` on the
+tick: places and the contacts that began), and one in the world's frame
+reads the scene as always. The engine is part of the site's bundle and is
+loaded the first time a script gives anything a body, so a space without
+physics never downloads it.
+
+Each visitor steps their own copy: two visitors in the same space each
+see the stack fall their own way. Physics that people share is the
+multiplayer server's ([games/physics.md](games/physics.md#a-game-in-a-party-the-server-steps-it)),
+not yet offered to world scripts.
+
 ## The engine
 
 A script's things are drawn in the real scene, so the feature has to reach
@@ -517,7 +581,8 @@ space's other updates refuse those fields
 
 ## Not yet
 
--   Shared state between visitors (multiplayer scores).
+-   Shared state between visitors (multiplayer scores), and physics they
+    share: each visitor steps their own.
 -   Models or images from outside: scripts use shapes, surfaces and text
     made from code and built-in sounds, so they never make the page fetch
     anything.
