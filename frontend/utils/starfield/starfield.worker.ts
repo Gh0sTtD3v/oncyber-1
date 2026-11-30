@@ -15,6 +15,7 @@ let height = 1;
 let pixels = 1;
 let running = false;
 let paced = pacing();
+let told = false;
 
 const next = (run: () => void) =>
     typeof self.requestAnimationFrame === "function"
@@ -25,6 +26,10 @@ function frame() {
     if (!running || !canvas || !context) return;
     paced.frame(performance.now());
     paintStars(context as any, width, height, pixels, starClock());
+    if (!told) {
+        told = true;
+        self.postMessage({ type: "drawing" });
+    }
     next(frame);
 }
 

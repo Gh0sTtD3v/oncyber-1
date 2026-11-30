@@ -76,3 +76,12 @@ test("follows the window's size until it is stopped", async () => {
     window.dispatchEvent(new Event("resize"));
     expect(canvas.width).toBe(1000);
 });
+
+test("says when its first stars are drawn, so another field can step aside", async () => {
+    const stars = startStarfield(canvasOf(800, 600));
+    let drawn = false;
+    void stars.drawing.then(() => (drawn = true));
+    await Promise.resolve();
+    expect(drawn).toBe(true);
+    await stars.stop();
+});

@@ -14,6 +14,12 @@ import { pacing, paintStars, starClock, type StarPacing } from "./stars";
 import { createStarfieldWorker } from "./starfieldWorkerFactory";
 
 export interface RunningStars {
+    /**
+     * Resolves once the first stars are on the canvas, so another star
+     * field over it (the same sky, by the clock) can step aside without a
+     * frame of black between them.
+     */
+    drawing: Promise<void>;
     /** Stops drawing. Resolves with how evenly the frames came. */
     stop(): Promise<StarPacing & { thread: "worker" | "page" }>;
 }
@@ -36,6 +42,8 @@ export function startStarfield(canvas: HTMLCanvasElement): RunningStars {
     }
 
     if (worker) {
+        let drew = () => {};
+        const drawing = new Promise<void>((resolve) => (drew = resolve));
         const offscreen = canvas.transferControlToOffscreen();
         const running = worker;
         running.postMessage(
@@ -51,6 +59,9 @@ export function startStarfield(canvas: HTMLCanvasElement): RunningStars {
         let here: RunningStars | null = null;
         let spare: HTMLCanvasElement | null = null;
         let stopped = false;
+        running.onmessage = (event) => {
+            if (event.data?.type === "drawing") drew();
+        };
         running.onerror = () => {
             if (stopped || here) return;
             window.removeEventListener("resize", resize);
@@ -58,8 +69,10 @@ export function startStarfield(canvas: HTMLCanvasElement): RunningStars {
             spare = canvas.cloneNode(false) as HTMLCanvasElement;
             canvas.replaceWith(spare);
             here = onPage(spare);
+            void here.drawing.then(drew);
         };
         return {
+            drawing,
             stop() {
                 stopped = true;
                 window.removeEventListener("resize", resize);
@@ -104,6 +117,8 @@ export function startStarfield(canvas: HTMLCanvasElement): RunningStars {
         const paced = pacing();
         let frame = 0;
         let ended = false;
+        let drew = () => {};
+        const drawing = new Promise<void>((resolve) => (drew = resolve));
         let view = measureOf(target);
         const fit = () => {
             view = measureOf(target);
@@ -122,6 +137,7 @@ export function startStarfield(canvas: HTMLCanvasElement): RunningStars {
                     view.pixels,
                     starClock()
                 );
+                drew();
             }
             frame = requestAnimationFrame(paint);
         };
@@ -129,6 +145,7 @@ export function startStarfield(canvas: HTMLCanvasElement): RunningStars {
         window.addEventListener("resize", fit);
         paint();
         return {
+            drawing,
             stop() {
                 ended = true;
                 cancelAnimationFrame(frame);
