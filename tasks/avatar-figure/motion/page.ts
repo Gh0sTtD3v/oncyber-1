@@ -42,12 +42,13 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
     );
     scene.add(avatar.root);
     const camera = new THREE.PerspectiveCamera(
-        20,
+        params.get("view") === "lobby" ? 58 : 20,
         innerWidth / innerHeight,
         0.1,
         200
     );
     const view = params.get("view") || "side";
+    const traced = (params.get("trace") || "").split(",").filter(Boolean);
     const body = state({ x: 0, y: 0, z: 0, rotation: 0 });
     let t = 0;
     let prevRot = 0;
@@ -112,12 +113,42 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
             t += dt;
         }
         const target = new THREE.Vector3(body.x, 0.9, body.z);
-        if (view === "side") camera.position.set(body.x + 9, 1.1, body.z);
+        if (view === "lobby") {
+            // Where the lobby's own camera sits: behind, over the shoulder.
+            camera.position.set(
+                body.x + 0.55,
+                1.35 + Math.sin(0.2) * 3.3,
+                body.z + Math.cos(0.2) * 3.3
+            );
+            camera.rotation.set(-0.2, 0, 0, "YXZ");
+            renderer.render(scene, camera);
+        } else if (view === "side")
+            camera.position.set(body.x + 9, 1.1, body.z);
         else if (view === "back") camera.position.set(body.x, 1.6, body.z + 9);
         else camera.position.set(body.x + 6, 2.2, body.z + 6);
-        camera.lookAt(target);
-        renderer.render(scene, camera);
+        if (view !== "lobby") {
+            camera.lookAt(target);
+            renderer.render(scene, camera);
+        }
+        // Where the traced bones are, in centimetres from the point on the
+        // floor under the avatar: to its left, up, and ahead of it.
+        const where: Record<string, number[]> = {};
+        if (traced.length) {
+            avatar.root.updateWorldMatrix(true, true);
+            avatar.root.traverse((o: any) => {
+                if (!o.isBone) return;
+                const name = traced.find((n) =>
+                    o.name.toLowerCase().endsWith(n.toLowerCase())
+                );
+                if (!name || where[name]) return;
+                const p = avatar.root.worldToLocal(
+                    o.getWorldPosition(new THREE.Vector3())
+                );
+                where[name] = [p.x, p.y, p.z].map((v) => Math.round(v * 100));
+            });
+        }
         return {
+            where,
             t,
             x: body.x,
             z: body.z,

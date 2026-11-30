@@ -7,13 +7,14 @@ import {
 /**
  * Gaits made in code, for the paces the controller moves at.
  *
- * A step clock sets each foot down, rolls it from heel to toe and swings it
- * through; the hips ride as high as the legs under them reach; each leg is
- * then solved from its hip to its ankle; and the spine, head and arms move
- * against the legs as a body's do. What comes out is a clip in the pack's
- * own form (rotations of the reference rig's bones from their T-pose, hips
- * in its centimetres), so contacts, strides, turns and crowd bakes are made
- * from it exactly as from a recorded one, and drawing it costs the same.
+ * A step clock sets each foot down, rolls it from heel to toe and carries it
+ * through the air on a runner's path; the hips ride as high as the legs
+ * under them reach; each leg is then solved from its hip to its ankle; and
+ * the spine, head and arms move against the legs as a body's do. What comes
+ * out is a clip in the pack's own form (rotations of the reference rig's
+ * bones from their T-pose, hips in its centimetres), so contacts, strides,
+ * turns and crowd bakes are made from it exactly as from a recorded one,
+ * and drawing it costs the same.
  *
  * Lengths are centimetres of the reference rig; the figure faces +z, its
  * left is +x. No renderer imports.
@@ -44,16 +45,31 @@ export interface GaitShape {
     /** Toes up at landing, heel up at push-off. */
     heel: number;
     toe: number;
-    /** Ankle's arc through the swing, and its kick up behind at the start. */
-    lift: number;
+    /** The foot through the air: how far on behind it goes after leaving
+     * and how high there, how high it passes under the hips, and how far
+     * past its landing place it reaches before coming back to it. */
+    follow: number;
     kick: number;
-    /** Arms: swing each way, held forward of the hang, elbow bend and how
-     * much it opens and closes, and how far out from the sides. */
+    lift: number;
+    over: number;
+    /** Arms: the upper arm's swing each way and how far forward of
+     * straight down it is held; the elbow's bend at the back of the swing and how
+     * much it closes coming forward; how far out from the side the arm
+     * hangs and how much further the elbow flares going back; how far the
+     * forearm comes in across the chest at the front; the shoulder's lift
+     * with it; and when the arm is furthest forward, in cycles after the
+     * foot across from it lands (a run's arm leads its landing). */
     arm: number;
     armForward: number;
     elbow: number;
     elbowSwing: number;
     armOut: number;
+    armFlare: number;
+    armIn: number;
+    shrug: number;
+    armLate: number;
+    /** Fingers curled, 0 an open hand. */
+    fist: number;
     /** Shoulders turned against the hips, as a share of the hips' turn. */
     counter: number;
 }
@@ -73,21 +89,28 @@ export const GAIT_SHAPES: Record<"WALK" | "RUN" | "SPRINT", GaitShape> = {
         lean: 4,
         heel: 22,
         toe: 45,
-        lift: 5,
-        kick: 4,
+        follow: 2,
+        kick: 7,
+        lift: 6,
+        over: 4,
         arm: 26,
-        armForward: -3,
+        armForward: -7,
         elbow: 14,
         elbowSwing: 14,
         armOut: 9,
+        armFlare: 2,
+        armIn: 12,
+        shrug: 0,
+        armLate: 0.04,
+        fist: 14,
         counter: 1,
     },
     RUN: {
         speed: 3.2,
         cycle: 0.68,
-        duty: 0.4,
+        duty: 0.34,
         reach: 0.34,
-        crouch: 4.5,
+        crouch: 3,
         bob: -3.2,
         sway: 1.2,
         twist: 8,
@@ -95,35 +118,49 @@ export const GAIT_SHAPES: Record<"WALK" | "RUN" | "SPRINT", GaitShape> = {
         lean: 16,
         heel: 8,
         toe: 48,
+        follow: 12,
+        kick: 24,
         lift: 14,
-        kick: 20,
-        arm: 30,
-        armForward: -14,
-        elbow: 74,
+        over: 12,
+        arm: 24,
+        armForward: -12,
+        elbow: 62,
         elbowSwing: 16,
-        armOut: 12,
+        armOut: 10,
+        armFlare: 20,
+        armIn: 24,
+        shrug: 3,
+        armLate: -0.08,
+        fist: 45,
         counter: 1.1,
     },
     SPRINT: {
         speed: 5.4,
         cycle: 0.5,
-        duty: 0.32,
-        reach: 0.28,
-        crouch: 5,
-        bob: -4.2,
+        duty: 0.27,
+        reach: 0.34,
+        crouch: 3.5,
+        bob: -3.6,
         sway: 0.8,
         twist: 10,
         list: 3,
         lean: 26,
         heel: 2,
         toe: 58,
-        lift: 30,
-        kick: 30,
-        arm: 40,
-        armForward: -16,
-        elbow: 80,
-        elbowSwing: 22,
-        armOut: 13,
+        follow: 24,
+        kick: 44,
+        lift: 26,
+        over: 18,
+        arm: 46,
+        armForward: -18,
+        elbow: 68,
+        elbowSwing: 42,
+        armOut: 11,
+        armFlare: 28,
+        armIn: 16,
+        shrug: 6,
+        armLate: -0.11,
+        fist: 60,
         counter: 1.2,
     },
 };
@@ -216,6 +253,37 @@ function limbFrame(down: V3, hinge: V3): M3 {
     return [cross(y, z), y, z];
 }
 
+/**
+ * A smooth path through points given as [when, along, up], leaving the
+ * first and reaching the last at the speeds given (per unit of `when`).
+ */
+function swingPath(
+    points: [number, number, number][],
+    leave: [number, number],
+    arrive: [number, number]
+) {
+    const last = points.length - 1;
+    const slope = (i: number, k: 1 | 2) =>
+        i === 0
+            ? leave[k - 1]
+            : i === last
+            ? arrive[k - 1]
+            : (points[i + 1][k] - points[i - 1][k]) /
+              (points[i + 1][0] - points[i - 1][0]);
+    return (when: number): [number, number] => {
+        let i = 0;
+        while (i < last - 1 && when > points[i + 1][0]) i++;
+        const span = points[i + 1][0] - points[i][0];
+        const t = clamp((when - points[i][0]) / span);
+        const at = (k: 1 | 2) =>
+            (2 * t ** 3 - 3 * t * t + 1) * points[i][k] +
+            (t ** 3 - 2 * t * t + t) * span * slope(i, k) +
+            (-2 * t ** 3 + 3 * t * t) * points[i + 1][k] +
+            (t ** 3 - t * t) * span * slope(i + 1, k);
+        return [at(1), at(2)];
+    };
+}
+
 /** One foot at a point of its own step (0 as it lands). */
 function footAt(shape: GaitShape, u: number, side: number) {
     const stance = shape.speed * 100 * shape.duty * shape.cycle;
@@ -248,17 +316,24 @@ function footAt(shape: GaitShape, u: number, side: number) {
     const s = (u - shape.duty) / (1 - shape.duty);
     const from = ankleOn(front - stance, -shape.toe);
     const to = ankleOn(front, shape.heel);
-    // Forward: slow off the ground, quick through, slowing to land.
-    const along = smooth(clamp(s * 1.06 - 0.02));
-    const ankle: V3 = [
-        from[0] + (to[0] - from[0]) * along,
-        from[1] + (to[1] - from[1]) * smooth(s),
-        from[2] + (to[2] - from[2]) * along,
-    ];
-    // An arc clear of the ground, and a kick up behind as it leaves.
-    ankle[1] +=
-        shape.lift * Math.sin(Math.PI * s) ** 1.2 +
-        shape.kick * Math.sin(Math.PI * clamp(s / 0.62)) ** 2;
+    // Through the air as a runner's foot goes: on back and up behind as
+    // it leaves, forward under the hips, out past where it will land,
+    // then swept back to meet the ground at the ground's own speed.
+    const ground = (-stance * (1 - shape.duty)) / shape.duty;
+    const flat = ankle0[1];
+    const path = swingPath(
+        [
+            [0, from[2], from[1]],
+            [0.22, from[2] - shape.follow, flat + shape.kick],
+            [0.62, 0, flat + shape.lift],
+            [0.88, to[2] + shape.over, flat + shape.lift * 0.5 + 3],
+            [1, to[2], to[1]],
+        ],
+        [ground, (flat + shape.kick - from[1]) * 3],
+        [ground, -(shape.lift * 0.5 + 3) * 4]
+    );
+    const [z, y] = path(s);
+    const ankle: V3 = [from[0] + (to[0] - from[0]) * smooth(s), y, z];
     // The foot lets go of its push-off, hangs, then readies its heel.
     const pitch =
         s < 0.35
@@ -446,27 +521,63 @@ function bonesAt(
         turn(X, -shape.lean * 0.25 + shape.lean * 0.08 * pose.twice)
     );
 
-    // Arms: each forward with the leg across from it.
+    // Arms: each forward with the leg across from it, at its furthest as
+    // its own side's foot leaves the ground.
     for (const side of [1, -1]) {
         const name = side > 0 ? "Left" : "Right";
-        // Forward most as the opposite foot lands.
         const u = side > 0 ? pose.uR : pose.uL;
-        const beat = Math.cos(2 * Math.PI * (u - 0.04));
-        const swing = shape.armForward + shape.arm * beat;
-        out[`${name}Shoulder`] = mul(
-            turn(Y, -side * beat * shape.arm * 0.12),
-            turn(Z, -side * 9)
+        const beatAt = (late: number) =>
+            Math.cos(2 * Math.PI * (u - shape.armLate - late));
+        const beat = beatAt(0);
+        // The forearm and hand follow the upper arm, a little behind it.
+        const after = beatAt(0.04);
+        const front = 0.5 + 0.5 * beat;
+        // The upper arm from the shoulder: swung forward and back of
+        // straight down (the chest it hangs from leans, so that is added
+        // back), and out from the side as it goes back.
+        const pitch =
+            (shape.armForward + shape.arm * beat + shape.lean * 0.9) * RAD;
+        const out_ = (shape.armOut + shape.armFlare * (1 - front)) * RAD;
+        const upper: V3 = [
+            side * Math.sin(out_),
+            -Math.cos(out_) * Math.cos(pitch),
+            Math.cos(out_) * Math.sin(pitch),
+        ];
+        // The elbow's hinge: across the body, then turned about the upper
+        // arm so the forearm comes in toward the chest as it comes up.
+        const across = side * (shape.armIn * (0.5 + 0.5 * after));
+        const about = turn(upper, across);
+        const hinge = rotate(
+            about,
+            unit(sub([-1, 0, 0], scale(upper, dot([-1, 0, 0], upper))))
         );
-        out[`${name}Arm`] = mul(
-            mul(turn(X, -swing), turn(Y, side * (6 + beat * 4))),
-            turn(Z, -side * (90 - shape.armOut - 9))
+        const bend = shape.elbow + shape.elbowSwing * (0.5 + 0.5 * after);
+        const fore = rotate(turn(hinge, bend), upper);
+        const rest = inverse(fromAxes(limbFrame([side, 0, 0], [0, -side, 0])));
+        const upperTurn = mul(fromAxes(limbFrame(upper, hinge)), rest);
+        const foreTurn = mul(fromAxes(limbFrame(fore, hinge)), rest);
+        // The shoulder itself: dropped from the T-pose, carried forward
+        // and up with the arm, back and down against it.
+        const girdle = mul(
+            turn(Y, -side * beat * shape.arm * 0.16),
+            turn(Z, -side * (9 - shape.shrug * front))
         );
-        // More bent as it comes forward.
-        out[`${name}ForeArm`] = turn(
-            Y,
-            -side * (shape.elbow + shape.elbowSwing * (0.5 + 0.5 * beat))
+        out[`${name}Shoulder`] = girdle;
+        out[`${name}Arm`] = mul(inverse(girdle), upperTurn);
+        out[`${name}ForeArm`] = mul(inverse(upperTurn), foreTurn);
+        // The wrist loose, trailing the swing; fingers curled as the
+        // gait asks (an open hand walks, a loose fist runs).
+        const drag = Math.sin(2 * Math.PI * (u - shape.armLate - 0.04));
+        out[`${name}Hand`] = mul(
+            turn(Z, -side * (4 + shape.fist * 0.08)),
+            turn(Y, side * drag * 6)
         );
-        out[`${name}Hand`] = mul(turn(Z, -side * 4), turn(X, 0));
+        for (const finger of ["Index", "Middle", "Ring", "Pinky"])
+            for (const joint of [1, 2, 3])
+                out[`${name}Hand${finger}${joint}`] = turn(
+                    Z,
+                    -side * shape.fist * (joint === 1 ? 0.75 : 1)
+                );
     }
     return out;
 }
@@ -474,7 +585,7 @@ function bonesAt(
 /**
  * A gait as a clip. `template` gives the tracks to fill (a clip of the
  * pack's): bones the gait does not move keep the pose it starts in, which
- * is how the fingers get theirs.
+ * is how the thumbs get theirs.
  */
 export function proceduralGaitClip(
     name: string,

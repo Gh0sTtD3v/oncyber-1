@@ -3,6 +3,7 @@ import {
     readGaitFeel,
     readPacedGaits,
     readProceduralGait,
+    readWalkingVisit,
     readTransportStyle,
     readRevealStyle,
 } from "./lobbyPreviewOptions";
@@ -58,4 +59,11 @@ test("a link can ask for the gaits made in code", () => {
     expect(readProceduralGait()).toBe(false);
     history.replaceState(null, "", "/?gait=procedural");
     expect(readProceduralGait()).toBe(true);
+});
+
+test("a link can make the keyboard walk", () => {
+    history.replaceState(null, "", "/?lobby=1");
+    expect(readWalkingVisit()).toBe(false);
+    history.replaceState(null, "", "/?pace=walk");
+    expect(readWalkingVisit()).toBe(true);
 });

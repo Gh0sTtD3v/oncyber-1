@@ -70,7 +70,24 @@ Native spaces load the same clips and use the same clock.
 pack: a step clock sets each foot down, rolls it from heel to toe and
 swings it through; the hips ride as high as the legs under them reach,
 their corners eased; each leg is solved from its hip to its ankle; the
-spine, head and arms move against the legs. A gait is a table of numbers
+spine, head and arms move against the legs. Two things it has from
+measuring the recorded gaits frame by frame, which is how a recorded run
+and a made one were told apart:
+
+-   **The foot's path through the air.** A running foot goes on back and
+    up after it leaves, travels forward under the hips, reaches out past
+    where it will land, and is swept back to meet the ground at the
+    ground's speed (`follow`, `kick`, `lift`, `over`). Lifted straight up
+    and set straight down, the legs pedal.
+-   **The arms.** Each is at its furthest forward as its own foot pushes
+    off, a little before the foot across from it lands (`armLate`); the
+    elbow goes out from the side as it goes back (`armFlare`); the forearm
+    comes in across the chest and up as it comes forward (`armIn`), a
+    sprinter's hand from the hip to the chest; fingers curl with the pace
+    (`fist`). Swung like a walk's, held closer, they vanish against the
+    body from behind, where the lobby's camera is.
+
+A gait is a table of numbers
 (`GaitShape`: pace, cycle, share of it on the ground, lean, arm swing and
 so on), so a pace that needs another gait, or a character that should move
 its own way, is another table and not another recording.
@@ -78,10 +95,14 @@ its own way, is another table and not another recording.
 What comes out is a clip in the pack's form, so contacts, starts, stops,
 turns and crowd bakes are made from it as from a recorded one, and drawing
 it costs the same. It replaces only WALK, RUN and SPRINT; idles, jumps and
-emotes stay recordings, and the fingers keep the pack's pose.
+emotes stay recordings, and the thumbs keep the pack's pose.
 
 It is behind a link for now (`?gait=procedural`), to be judged against the
 recorded gaits by eye and in the hand before it becomes the default.
+
+The keyboard has no walk: a walk is a stick held halfway. `?pace=walk`
+makes the keys walk for one visit, with Shift the ordinary jog, so the walk
+can be seen from a desk.
 
 A clip may say the pace it is made for (`userData.pace`, metres a second
 on the reference rig). Calibration believes it, scaled by the figure's
@@ -93,4 +114,8 @@ code say theirs exactly; the blended ones say the mix of their sources'.
 To look at motion without a GPU, bundle `features/lobby/webgpu/avatarAdapter.ts`
 into a page of its own, drive it with `multiplayer/protocol/movement` from a
 scripted key sequence, and take a picture every few frames: a film strip
-from the side shows a pose problem that numbers do not.
+from the side shows a pose problem that numbers do not. `tasks/avatar-figure`
+has it as `npm run motion` (see `motion.ts`): strips from the side, from
+behind or from where the lobby's camera sits, a film at full frame rate
+(`--video`), and where any bone is at each picture (`--trace`), which is
+what the foot paths and arm timing above were read from.

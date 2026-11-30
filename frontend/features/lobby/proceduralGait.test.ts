@@ -29,7 +29,7 @@ const mul = (a: Quat, b: Quat): Quat => [
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
-/** A clip of the pack's in miniature: the bones a gait fills, and a finger. */
+/** A clip of the pack's in miniature: the bones a gait fills, and a thumb. */
 const template: CC0AnimationClip = {
     uuid: "pack",
     blendMode: 2500,
@@ -51,6 +51,7 @@ const template: CC0AnimationClip = {
                     "ForeArm",
                     "Hand",
                     "HandIndex1",
+                    "HandThumb1",
                     "UpLeg",
                     "Leg",
                     "Foot",
@@ -67,7 +68,7 @@ const template: CC0AnimationClip = {
         values:
             track.type === "vector"
                 ? [0, 96, 0, 0, 96, 0]
-                : track.name.includes("Index")
+                : track.name.includes("Thumb")
                 ? [0.1, 0.1, -0.7, 0.7, 0.5, 0.5, 0.5, 0.5]
                 : [0, 0, 0, 1, 0, 0, 0, 1],
     })),
@@ -109,6 +110,21 @@ function ankles(clip: CC0AnimationClip, sample: number) {
     });
 }
 
+/**
+ * The left arm at a sample, as the chest sees it: which way the upper arm
+ * and the forearm point (x to its left, y up, z ahead).
+ */
+function leftArm(clip: CC0AnimationClip, sample: number) {
+    const at = (bone: string) =>
+        clip.tracks
+            .find((track) => track.name === `mixamorig${bone}.quaternion`)
+            .values.slice(sample * 4, sample * 4 + 4);
+    const upperTurn = mul(at("LeftShoulder"), at("LeftArm"));
+    const upper = rotate(upperTurn, [1, 0, 0]);
+    const fore = rotate(mul(upperTurn, at("LeftForeArm")), [1, 0, 0]);
+    return { upper, fore, hand: add(upper, fore) };
+}
+
 describe.each(Object.entries(GAIT_SHAPES))(
     "the %s made in code",
     (name, shape) => {
@@ -147,10 +163,35 @@ describe.each(Object.entries(GAIT_SHAPES))(
         });
 
         test("leaves the bones it does not move as the pack has them", () => {
-            const finger = clip.tracks.find((t) => t.name.includes("Index"));
-            expect(finger.values).toEqual([
+            const thumb = clip.tracks.find((t) => t.name.includes("Thumb"));
+            expect(thumb.values).toEqual([
                 0.1, 0.1, -0.7, 0.7, 0.1, 0.1, -0.7, 0.7,
             ]);
+        });
+
+        test("swings each arm forward with the leg across from it, the elbow always bent", () => {
+            let most = -Infinity,
+                when = 0;
+            for (let i = 0; i < samples; i++) {
+                const { upper, fore } = leftArm(clip, i);
+                if (upper[2] > most) [most, when] = [upper[2], i];
+                // The forearm is the upper arm turned up to the front,
+                // never straight and never folded shut.
+                const bend =
+                    Math.acos(
+                        upper[0] * fore[0] +
+                            upper[1] * fore[1] +
+                            upper[2] * fore[2]
+                    ) *
+                    (180 / Math.PI);
+                expect(bend).toBeGreaterThan(8);
+                expect(bend).toBeLessThan(125);
+            }
+            // Furthest forward when the gait says: around the landing of
+            // the right foot, half a cycle after the left's.
+            const asked = (GAIT_RIG.LEFT_LANDS + 0.5 + shape.armLate + 1) % 1;
+            const off = Math.abs(when / samples - asked);
+            expect(Math.min(off, 1 - off)).toBeLessThan(1.5 / samples);
         });
 
         test("puts each ankle where its step asks, within the legs' reach", () => {
@@ -226,6 +267,65 @@ test("a walk keeps a foot down, a run and a sprint fly", () => {
     expect(GAIT_SHAPES.SPRINT.cycle).toBeLessThan(GAIT_SHAPES.RUN.cycle);
     expect(stride(GAIT_SHAPES.RUN)).toBeGreaterThan(stride(GAIT_SHAPES.WALK));
     expect(stride(GAIT_SHAPES.SPRINT)).toBeGreaterThan(stride(GAIT_SHAPES.RUN));
+});
+
+test("a runner's arms pump: hands higher and further in at the front, elbows out at the back", () => {
+    const reach = (name: "WALK" | "RUN" | "SPRINT") => {
+        const clip = proceduralGaitClip(name, GAIT_SHAPES[name], template);
+        const samples = clip.tracks[0].times.length - 1;
+        const arms = Array.from({ length: samples }, (_, i) =>
+            leftArm(clip, i)
+        );
+        const front = arms.reduce((a, b) => (b.upper[2] > a.upper[2] ? b : a));
+        const back = arms.reduce((a, b) => (b.upper[2] < a.upper[2] ? b : a));
+        return { front, back };
+    };
+    const walk = reach("WALK");
+    const run = reach("RUN");
+    const sprint = reach("SPRINT");
+    // In arm lengths from the shoulder: a walking hand hangs, a jogging
+    // one rides at the waist, a sprinting one comes up to the chest.
+    expect(walk.front.hand[1]).toBeLessThan(-1.5);
+    expect(run.front.hand[1]).toBeGreaterThan(walk.front.hand[1] + 0.4);
+    expect(sprint.front.hand[1]).toBeGreaterThan(run.front.hand[1] + 0.3);
+    for (const gait of [run, sprint]) {
+        // The hand comes in across the chest (the left's toward -x) ...
+        expect(gait.front.hand[0]).toBeLessThan(gait.front.upper[0] - 0.1);
+        // ... and the elbow goes out from the side as it goes back.
+        expect(gait.back.upper[0]).toBeGreaterThan(gait.front.upper[0] + 0.1);
+    }
+    // The run's arm is at its furthest before the foot across from it
+    // lands (as its own foot pushes off); the walk's, as that foot lands.
+    expect(GAIT_SHAPES.RUN.armLate).toBeLessThan(0);
+    expect(GAIT_SHAPES.SPRINT.armLate).toBeLessThan(0);
+    expect(GAIT_SHAPES.WALK.armLate).toBeGreaterThanOrEqual(0);
+});
+
+test("a running foot follows through behind, then reaches past its landing and comes back to it", () => {
+    for (const name of ["RUN", "SPRINT"] as const) {
+        const shape = GAIT_SHAPES[name];
+        const path = Array.from(
+            { length: 200 },
+            (_, i) => gaitFeet(shape, i / 200)[0]
+        );
+        const air = path.filter((foot) => !foot.planted);
+        const ground = path.filter((foot) => foot.planted);
+        const ahead = (feet: typeof path) =>
+            Math.max(...feet.map((f) => f.ankle[2]));
+        const behind = (feet: typeof path) =>
+            Math.min(...feet.map((f) => f.ankle[2]));
+        expect(behind(air)).toBeLessThan(behind(ground) - 5);
+        expect(ahead(air)).toBeGreaterThan(ahead(ground) + 5);
+        // No jump anywhere along it: under a twentieth of a cycle's
+        // travel between two of two hundred samples.
+        for (let i = 0; i < 200; i++) {
+            const a = path[i].ankle,
+                b = path[(i + 1) % 200].ankle;
+            expect(Math.hypot(b[1] - a[1], b[2] - a[2])).toBeLessThan(
+                (shape.speed * 100 * shape.cycle) / 20
+            );
+        }
+    }
 });
 
 test("a pack's three gaits are made in code, its other clips left alone", () => {

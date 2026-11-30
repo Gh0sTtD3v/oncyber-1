@@ -22,6 +22,7 @@ import {
     createLobbyJumpInput,
     lobbyKeyCode,
     readLobbyKeyboard,
+    readLobbyPace,
 } from "./lobbyControls";
 import React, { useEffect, useRef } from "react";
 import type * as THREE from "three";
@@ -45,7 +46,7 @@ import { orientTravelViewToHeading } from "./worldTravelCamera";
 import type { LobbyTravelView } from "./lobbyJourneyProtocol";
 import { createTravelPreviewWorld } from "./testing/createTravelPreviewWorld";
 import { tuneLobbyGait, type LobbyMotionInput } from "./locomotion";
-import { readGaitFeel } from "./lobbyPreviewOptions";
+import { readGaitFeel, readWalkingVisit } from "./lobbyPreviewOptions";
 import { SpeechBubbles } from "./speechBubbles";
 import {
     WORLD_TRAVEL_HANDOFF_MS,
@@ -139,6 +140,7 @@ function isEditing(target: EventTarget | null) {
 export function createLobbyScene(backend: LobbySceneBackend) {
     // A link may ask for another gait feel, to compare by (URL-only).
     const gaitFeel = readGaitFeel();
+    const walkingVisit = readWalkingVisit();
     if (gaitFeel) tuneLobbyGait(gaitFeel);
     const THREE = backend.three;
     const createAvatar = backend.createAvatar;
@@ -2386,7 +2388,8 @@ export function createLobbyScene(backend: LobbySceneBackend) {
                         : previewMix +
                           (Number(previewing) - previewMix) *
                               (1 - Math.exp(-10 * delta));
-                    const keyboard = readLobbyKeyboard(keys, delta);
+                    const pace = readLobbyPace(keys, walkingVisit);
+                    const keyboard = readLobbyKeyboard(keys, delta, pace.press);
                     const strafe = keyboard.strafe + touchMovement.x;
                     const forward = keyboard.forward + touchMovement.y;
                     if (!previewing && !travel && !group && !arrivalLocked) {
@@ -2421,10 +2424,7 @@ export function createLobbyScene(backend: LobbySceneBackend) {
                                 : forward,
                         yaw,
                         running:
-                            !travel &&
-                            !arrivalLocked &&
-                            !group &&
-                            (keys.has("ShiftLeft") || keys.has("ShiftRight")),
+                            !travel && !arrivalLocked && !group && pace.running,
                         jump:
                             !travel &&
                             !arrivalLocked &&
@@ -2463,7 +2463,7 @@ export function createLobbyScene(backend: LobbySceneBackend) {
                             planarVelocity,
                             strafe,
                             forward,
-                            keys.has("ShiftLeft") || keys.has("ShiftRight"),
+                            pace.running,
                             delta
                         );
                         velocity.set(planarVelocity.vx, planarVelocity.vz);

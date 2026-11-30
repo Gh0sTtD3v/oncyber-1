@@ -51,6 +51,8 @@ export function readRevealStyle(): "tiles" | "sweep" {
  * How avatars move, while it is being tuned. For one visit:
  *
  *   ?gait=procedural   walk, jog and run made in code, not recorded
+ *   ?pace=walk         the keys walk (there is no walk key: a walk is a
+ *                      stick held halfway) and Shift is the ordinary jog
  *   ?motion=classic    as it was: the pack's own run and sprint, and a
  *                      gait that follows a reversal's momentary stop
  *   ?runPose=0.65      how much of the pack's run the ordinary pace is,
@@ -85,6 +87,9 @@ export function readGaitFeel(): Partial<LobbyGaitFeel> | null {
 /** `?gait=procedural`: walk, run and sprint made in code, to compare. */
 export const readProceduralGait = () =>
     readPreviewOption("gait") === "procedural";
+
+/** `?pace=walk`: the keyboard walks, so the walk can be seen without a stick. */
+export const readWalkingVisit = () => readPreviewOption("pace") === "walk";
 
 /** The gaits the paces are given, as the link has them. */
 export function readPacedGaits(): PacedGaits {

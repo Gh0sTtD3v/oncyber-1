@@ -12,10 +12,17 @@
  * at once, as wd), capitals with Shift, `~` after a key for half pressed
  * (a walk), `-` for nothing. `--from` is the
  * second the strip starts at, `--every` the frames (sixtieths) between
- * pictures. `--view` is side (the default), back or quarter. `--avatar`
+ * pictures. `--view` is side (the default), back, quarter, or lobby (where
+ * the lobby's own camera sits, behind and over the shoulder). `--avatar`
  * is an avatar URL (`/avatars/procedural/figure?outfit=street`).
  * `--classic` is the motion as it was (`?motion=classic`); `--set
  * holdGait=2` changes one number of the gait's feel (repeatable).
+ *
+ * `--video run.mp4` also writes the pictures as a film playing at the
+ * speed they were taken (`--every 1` for every frame; needs ffmpeg), and
+ * `--trace L_Hand,C_Head` prints where those bones are at each picture (by
+ * the end of their names in the avatar file), in
+ * centimetres from the floor under the avatar: left, up, ahead.
  *
  * The strip is written to `out/motion.png` unless `--out` says where.
  * Drawn by a headless browser's software WebGL, so it comes out the same
@@ -23,7 +30,17 @@
  */
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    statSync,
+    writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
@@ -43,6 +60,8 @@ const { values } = parseArgs({
         set: { type: "string", multiple: true, default: [] },
         size: { type: "string", default: "250x330" },
         out: { type: "string" },
+        video: { type: "string" },
+        trace: { type: "string" },
     },
 });
 const out = path.resolve(values.out || path.join(HERE, "out", "motion.png"));
@@ -147,6 +166,7 @@ try {
         avatar: values.avatar,
     });
     if (values.classic) query.set("motion", "classic");
+    if (values.trace) query.set("trace", values.trace);
     for (const change of values.set) {
         const [key, value] = change.split("=");
         query.set(key, value);
@@ -171,12 +191,32 @@ try {
             .join("; ")
     );
     const tiles: string[] = [];
+    const frames = values.video
+        ? mkdtempSync(path.join(tmpdir(), "motion-"))
+        : undefined;
     const first = Math.round(Number(values.from) * 60);
     for (let i = 0; i < Number(values.shots); i++) {
         const at = (await page.evaluate(
             `window.__advance(${i ? Number(values.every) : first})`
-        )) as { t: number; v: number; key: string };
+        )) as {
+            t: number;
+            v: number;
+            key: string;
+            where: Record<string, number[]>;
+        };
+        if (values.trace)
+            console.log(
+                `${at.t.toFixed(3)} ` +
+                    Object.entries(at.where)
+                        .map(([name, p]) => `${name} ${p.join(" ")}`)
+                        .join("  ")
+            );
         const picture = await page.screenshot();
+        if (frames)
+            writeFileSync(
+                path.join(frames, `${String(i).padStart(5, "0")}.png`),
+                picture
+            );
         tiles.push(
             `<figure><img src="data:image/png;base64,${picture.toString(
                 "base64"
@@ -184,6 +224,27 @@ try {
                 at.key
             } &nbsp; ${at.v.toFixed(1)} m/s</figcaption></figure>`
         );
+    }
+    if (frames) {
+        // The same pictures as a film, at the speed they were taken.
+        const film = path.resolve(values.video);
+        mkdirSync(path.dirname(film), { recursive: true });
+        execFileSync("ffmpeg", [
+            "-y",
+            "-loglevel",
+            "error",
+            "-framerate",
+            String(60 / Number(values.every)),
+            "-i",
+            path.join(frames, "%05d.png"),
+            "-pix_fmt",
+            "yuv420p",
+            "-vf",
+            "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+            film,
+        ]);
+        rmSync(frames, { recursive: true });
+        console.log(`Wrote ${path.relative(process.cwd(), film)}`);
     }
     // The strip: the pictures in rows, each under its time, key and speed.
     const columns = Math.min(Number(values.columns), tiles.length);
