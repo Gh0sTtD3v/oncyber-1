@@ -197,6 +197,20 @@ export interface FigureBuild {
     /** How large its hands and its feet are, of its own. */
     hands?: number;
     feet?: number;
+    /**
+     * How muscled it is, as a slider: 0 as the figure comes, 1 a great
+     * deal (less than 0 is taken as 0, more than 1 as 1). Flesh goes on
+     * where muscle lies: the caps of the shoulders, the chest, the back
+     * under the arms, the arms, the thighs, the calves, the neck. Taken
+     * whole, whatever `amount` says.
+     */
+    muscle?: number;
+    /**
+     * How fat it is, as a slider from 0 to 1, as `muscle` is. Flesh goes
+     * on all round, most at the belly, the waist and the seat. Taken
+     * whole, whatever `amount` says.
+     */
+    fat?: number;
 }
 
 /**
@@ -543,6 +557,8 @@ export const STAGEHAND_STYLE: FigureStyle = {
             arms: 1.2,
             legs: 1.12,
             hands: 1.08,
+            // A little muscle on him.
+            muscle: 0.25,
         },
         // His nose, as measured off his sheet from the side and the
         // front: a straight ridge to a big round tip, soft across, its

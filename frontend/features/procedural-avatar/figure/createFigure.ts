@@ -978,7 +978,8 @@ export function styleFigure(
             style.shape.build,
             tall,
             headTall,
-            reachOf()
+            reachOf(),
+            forwardZ
         );
     if (headPlace) {
         measured.head = headPlace;

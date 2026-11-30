@@ -1,6 +1,12 @@
 /** @jest-environment node */
 import * as THREE from "three/webgpu";
-import { buildOf, rebuildFigure, type Humanoid } from "./build";
+import {
+    buildOf,
+    putFlesh,
+    rebuildFigure,
+    type Humanoid,
+    type Limb,
+} from "./build";
 
 /**
  * A stick figure 1.6 m tall in a T-pose: a spine, a head, two arms and
@@ -357,5 +363,330 @@ describe("giving a figure another build", () => {
             expect(at.y).toBeCloseTo(rest.y, 6);
             expect(at.z).toBeCloseTo(rest.z, 6);
         }
+    });
+});
+
+/**
+ * A limb to put flesh on: one bone standing up the y axis for 0.4 m, and
+ * a mesh of rings of four vertices round it (front, left, back, right;
+ * the figure faces -z), 5 cm out, every 10 cm up it, joined by triangles.
+ */
+function limbToFlesh(swells: Limb["swells"], side = 0) {
+    const bone = new THREE.Bone();
+    const root = new THREE.Group();
+    root.add(bone);
+    const position: number[] = [];
+    const normal: number[] = [];
+    for (let ring = 0; ring <= 4; ring++)
+        for (const [x, z] of [
+            [0, -0.05],
+            [0.05, 0],
+            [0, 0.05],
+            [-0.05, 0],
+        ]) {
+            position.push(x, ring * 0.1, z);
+            normal.push(x * 20, 0, z * 20);
+        }
+    const indices: number[] = [];
+    for (let ring = 0; ring < 4; ring++)
+        for (let k = 0; k < 4; k++) {
+            const [a, b] = [ring * 4 + k, ring * 4 + ((k + 1) % 4)];
+            indices.push(a, b + 4, b, a, a + 4, b + 4);
+        }
+    const count = position.length / 3;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+        "position",
+        new THREE.BufferAttribute(Float32Array.from(position), 3)
+    );
+    geometry.setAttribute(
+        "normal",
+        new THREE.BufferAttribute(Float32Array.from(normal), 3)
+    );
+    geometry.setAttribute(
+        "skinIndex",
+        new THREE.BufferAttribute(new Uint16Array(count * 4), 4)
+    );
+    const weights = new Float32Array(count * 4);
+    for (let v = 0; v < count; v++) weights[v * 4] = 1;
+    geometry.setAttribute("skinWeight", new THREE.BufferAttribute(weights, 4));
+    geometry.setIndex(indices);
+    const mesh = new THREE.SkinnedMesh(geometry);
+    root.add(mesh);
+    mesh.bind(new THREE.Skeleton([bone]), new THREE.Matrix4());
+    const limb: Limb = { from: [0, 0, 0], to: [0, 0.4, 0], side, swells };
+    const at = (ring: number, k: number) => {
+        const v = ring * 4 + k;
+        const p = geometry.attributes.position;
+        return [p.getX(v), p.getY(v), p.getZ(v)];
+    };
+    return {
+        bone,
+        mesh,
+        limb,
+        limbs: new Map([[bone as THREE.Object3D, limb]]),
+        at,
+    };
+}
+
+describe("putting flesh on a figure", () => {
+    const [FRONT, LEFT, BACK, RIGHT] = [0, 1, 2, 3];
+
+    it("moves the skin out from the bone, by a part of the bone's length", () => {
+        // Muscle all round the middle of the limb: a tenth of its
+        // length at its most, 4 cm.
+        const made = limbToFlesh([{ along: [0.5, 0.5], muscle: 0.1 }]);
+        putFlesh([made.mesh], made.limbs, 1, 0, -1);
+        expect(made.at(2, FRONT)[2]).toBeCloseTo(-0.09, 6);
+        expect(made.at(2, LEFT)[0]).toBeCloseTo(0.09, 6);
+        expect(made.at(2, BACK)[2]).toBeCloseTo(0.09, 6);
+        // Straight out: no higher, and not to one side.
+        expect(made.at(2, FRONT)[0]).toBeCloseTo(0, 8);
+        expect(made.at(2, FRONT)[1]).toBeCloseTo(0.2, 6);
+        // Less towards its ends, and nothing at them.
+        const quarter = made.at(1, FRONT)[2];
+        expect(quarter).toBeLessThan(-0.05);
+        expect(quarter).toBeGreaterThan(-0.09);
+        expect(made.at(0, FRONT)[2]).toBeCloseTo(-0.05, 8);
+        expect(made.at(4, FRONT)[2]).toBeCloseTo(-0.05, 8);
+    });
+
+    it("is as much as the sliders say, muscle and fat each in its places", () => {
+        const swells: Limb["swells"] = [
+            { along: [0.5, 0.5], toward: [1, 0, 0], muscle: 0.1 },
+            { along: [0.5, 0.5], toward: [-1, 0, 0], fat: 0.2 },
+        ];
+        const out = (muscle: number, fat: number) => {
+            const made = limbToFlesh(swells);
+            putFlesh([made.mesh], made.limbs, muscle, fat, -1);
+            return [-made.at(2, FRONT)[2] - 0.05, made.at(2, BACK)[2] - 0.05];
+        };
+        // Muscle on the front of it, fat on its back; neither moves the
+        // other's side, and half the slider is half the flesh.
+        expect(out(1, 0)[0]).toBeCloseTo(0.04, 6);
+        expect(out(1, 0)[1]).toBeCloseTo(0, 8);
+        expect(out(0, 1)[0]).toBeCloseTo(0, 8);
+        expect(out(0, 1)[1]).toBeCloseTo(0.08, 6);
+        expect(out(0.5, 0.5)[0]).toBeCloseTo(0.02, 6);
+        expect(out(0.5, 0.5)[1]).toBeCloseTo(0.04, 6);
+        // With both at nothing, nothing is touched.
+        const made = limbToFlesh(swells);
+        const before = [...made.mesh.geometry.attributes.position.array];
+        putFlesh([made.mesh], made.limbs, 0, 0, -1);
+        expect([...made.mesh.geometry.attributes.position.array]).toEqual(
+            before
+        );
+    });
+
+    it("keeps to its own way round the bone, to each side alike", () => {
+        // Out to the side: on a limb down the middle of the body, to
+        // both sides; on one of the left, to the left only.
+        const swells: Limb["swells"] = [
+            { along: [0.5, 0.5], toward: [0, 0, 1], fat: 0.1 },
+        ];
+        const middle = limbToFlesh(swells);
+        putFlesh([middle.mesh], middle.limbs, 0, 1, -1);
+        expect(middle.at(2, LEFT)[0]).toBeCloseTo(0.09, 6);
+        expect(middle.at(2, RIGHT)[0]).toBeCloseTo(-0.09, 6);
+        expect(middle.at(2, FRONT)[2]).toBeCloseTo(-0.05, 8);
+        const left = limbToFlesh(swells, 1);
+        putFlesh([left.mesh], left.limbs, 0, 1, -1);
+        expect(left.at(2, LEFT)[0]).toBeCloseTo(0.09, 6);
+        expect(left.at(2, RIGHT)[0]).toBeCloseTo(-0.05, 8);
+        // Forwards is whichever way the figure faces.
+        const facing = limbToFlesh([
+            { along: [0.5, 0.5], toward: [1, 0, 0], muscle: 0.1 },
+        ]);
+        putFlesh([facing.mesh], facing.limbs, 1, 0, 1);
+        expect(facing.at(2, BACK)[2]).toBeCloseTo(0.09, 6);
+        expect(facing.at(2, FRONT)[2]).toBeCloseTo(-0.05, 8);
+    });
+
+    it("fills a body out without deepening its hollows", () => {
+        // A vertex nearer the bone than its neighbours moves as far out
+        // as they do: the dip it makes is no deeper.
+        const made = limbToFlesh([{ along: [0.5, 0.5], fat: 0.1 }]);
+        made.mesh.geometry.attributes.position.setZ(2 * 4 + FRONT, -0.03);
+        putFlesh([made.mesh], made.limbs, 0, 1, -1);
+        expect(made.at(2, FRONT)[2]).toBeCloseTo(-0.07, 6);
+        expect(made.at(2, BACK)[2]).toBeCloseTo(0.09, 6);
+    });
+
+    it("is what it grows out of, near its joint", () => {
+        // A limb that grows out of another: at its joint its flesh is
+        // all the other's, a quarter of the way along all its own.
+        const made = limbToFlesh([{ along: [0.5, 0.6], fat: 0.1 }]);
+        const other: Limb = {
+            from: [0, -0.4, 0],
+            to: [0, 0.4, 0],
+            side: 0,
+            swells: [{ along: [0.5, 1], fat: 0.05 }],
+        };
+        made.limb.under = { limb: other, until: 0.25 };
+        const alone = limbToFlesh([{ along: [0.5, 0.6], fat: 0.1 }]);
+        putFlesh([made.mesh], made.limbs, 0, 1, -1);
+        putFlesh([alone.mesh], alone.limbs, 0, 1, -1);
+        // At the joint: 5% of the other's 0.8 m, 4 cm.
+        expect(made.at(0, FRONT)[2]).toBeCloseTo(-0.09, 6);
+        // From a quarter of the way along, as it would be alone.
+        for (const ring of [1, 2, 3])
+            expect(made.at(ring, FRONT)[2]).toBeCloseTo(
+                alone.at(ring, FRONT)[2],
+                6
+            );
+    });
+
+    it("moves what lies past a bone's end away from that end, as one", () => {
+        // A bone that starts half-way up the mesh: its line runs on
+        // down through the rings under it, as a trunk's does between
+        // the legs.
+        const made = limbToFlesh([{ along: [0, 1], muscle: 0.1 }]);
+        made.limb.from = [0, 0.2, 0];
+        made.limb.to = [0, 0.6, 0];
+        putFlesh([made.mesh], made.limbs, 1, 0, -1);
+        // Beside the bone's end, the skin goes straight out, 4 cm.
+        expect(made.at(2, FRONT)[2]).toBeCloseTo(-0.09, 6);
+        expect(made.at(2, FRONT)[1]).toBeCloseTo(0.2, 6);
+        // Under it, away from the end: mostly down, and both sides of
+        // the bone's line alike, so what lies across the line is not
+        // pulled apart (22.5 mm of flesh, 11 mm between the two).
+        const [front, back] = [made.at(0, FRONT), made.at(0, BACK)];
+        expect(front[1]).toBeCloseTo(-0.021828, 5);
+        expect(back[1]).toBeCloseTo(front[1], 8);
+        expect(back[2] - front[2]).toBeCloseTo(0.110914, 5);
+    });
+
+    it("leaves what stands on the floor on it", () => {
+        const made = limbToFlesh([{ along: [0, 1], fat: 0.1 }]);
+        made.limb.from = [0, 0.2, 0];
+        made.limb.to = [0, 0.6, 0];
+        made.limb.standing = true;
+        putFlesh([made.mesh], made.limbs, 0, 1, -1);
+        // Its lowest ring spreads as it would, and goes no lower.
+        expect(made.at(0, FRONT)[1]).toBe(0);
+        expect(made.at(0, FRONT)[2]).toBeCloseTo(-0.055457, 5);
+        expect(made.at(0, LEFT)[1]).toBe(0);
+    });
+
+    it("keeps a limb of one side on its side of the body", () => {
+        // A left leg 6 cm from the body's middle, with 20 cm of fat on
+        // it all round: outwards it goes as far as it likes; inwards,
+        // to the middle and half a millimetre into the other leg.
+        const swells: Limb["swells"] = [{ along: [0.5, 0.5], fat: 0.5 }];
+        const made = limbToFlesh(swells, 1);
+        made.limb.middle = -0.06;
+        putFlesh([made.mesh], made.limbs, 0, 1, -1);
+        expect(made.at(2, LEFT)[0]).toBeCloseTo(0.25, 6);
+        expect(made.at(2, RIGHT)[0]).toBeCloseTo(-0.0605, 6);
+        expect(made.at(2, FRONT)[2]).toBeCloseTo(-0.25, 6);
+        // What was already past the middle is taken no further past.
+        const past = limbToFlesh(swells, 1);
+        past.limb.middle = -0.04;
+        putFlesh([past.mesh], past.limbs, 0, 1, -1);
+        expect(past.at(2, RIGHT)[0]).toBeCloseTo(-0.05, 8);
+        expect(past.at(2, LEFT)[0]).toBeCloseTo(0.25, 6);
+        // A limb down the middle of the body has no side to keep to.
+        const trunk = limbToFlesh(swells);
+        trunk.limb.middle = -0.04;
+        putFlesh([trunk.mesh], trunk.limbs, 0, 1, -1);
+        expect(trunk.at(2, RIGHT)[0]).toBeCloseTo(-0.25, 6);
+    });
+
+    it("turns the skin's normals as its surface turns, and keeps what was drawn", () => {
+        const swells: Limb["swells"] = [
+            { along: [0.5, 0.3], toward: [1, 0, 0], muscle: 0.2 },
+        ];
+        const lean = (made: ReturnType<typeof limbToFlesh>) =>
+            // One normal is drawn leaning to one side of the way its
+            // surface faces, as at a crease.
+            made.mesh.geometry.attributes.normal.setXYZ(
+                12,
+                0.5,
+                0,
+                -Math.sqrt(0.75)
+            );
+        const of = (made: ReturnType<typeof limbToFlesh>, v: number) => {
+            const normal = made.mesh.geometry.attributes.normal;
+            return [normal.getX(v), normal.getY(v), normal.getZ(v)];
+        };
+        // Drawn facing as its surface does, the skin over the bulge now
+        // leans back from it and up; under it, back and down.
+        const plain = limbToFlesh(swells);
+        putFlesh([plain.mesh], plain.limbs, 1, 0, -1);
+        const [above, below] = [of(plain, 12), of(plain, 4)];
+        expect(Math.hypot(...above)).toBeCloseTo(1, 6);
+        expect(above[1]).toBeGreaterThan(0.2);
+        expect(Math.hypot(...below)).toBeCloseTo(1, 6);
+        expect(below[1]).toBeLessThan(-0.2);
+        // A normal drawn leaning thirty degrees to one side of the way
+        // its surface faces still leans thirty degrees from it.
+        const made = limbToFlesh(swells);
+        lean(made);
+        putFlesh([made.mesh], made.limbs, 1, 0, -1);
+        const leaning = of(made, 12);
+        expect(Math.hypot(...leaning)).toBeCloseTo(1, 6);
+        expect(
+            leaning[0] * above[0] +
+                leaning[1] * above[1] +
+                leaning[2] * above[2]
+        ).toBeCloseTo(Math.sqrt(0.75), 5);
+        expect(leaning[0]).toBeGreaterThan(above[0] + 0.3);
+        // A bone whose skin is spared keeps the way it faced.
+        const spared = limbToFlesh(swells);
+        lean(spared);
+        const kept = [...spared.mesh.geometry.attributes.normal.array];
+        putFlesh([spared.mesh], spared.limbs, 1, 0, -1, () => true);
+        expect([...spared.mesh.geometry.attributes.normal.array]).toEqual(kept);
+        expect(spared.at(2, FRONT)[2]).toBeCloseTo(-0.13, 6);
+    });
+});
+
+describe("a build's muscle and fat", () => {
+    it("are put on without moving a bone", () => {
+        const figure = stickFigure();
+        const before = Float32Array.from(figure.position);
+        const faced = [...figure.normal];
+        const lifted = [...figure.morph];
+        expect(figure.rebuild({ muscle: 1 })).toBeNull();
+        // Nothing else of it is touched: not the way a vertex faces, nor
+        // what an expression moves it by.
+        expect([...figure.normal]).toEqual(faced);
+        expect([...figure.morph]).toEqual(lifted);
+        // The arm's vertex stands further off its bone; its bones are
+        // where they were, and its head is untouched.
+        const upperArm = [4 * 3, 4 * 3 + 1, 4 * 3 + 2].map(
+            (i) => figure.position[i] - before[i]
+        );
+        expect(Math.hypot(...upperArm)).toBeGreaterThan(0.003);
+        expect(figure.rest("leftUpperArm").x).toBeCloseTo(0.15, 9);
+        expect(figure.rest("leftHand").x).toBeCloseTo(0.55, 9);
+        for (const v of [0, 1])
+            for (let k = 0; k < 3; k++)
+                expect(figure.position[v * 3 + k]).toBe(before[v * 3 + k]);
+    });
+
+    it("are sliders from none to the most there is", () => {
+        const [most, more, none, less] = [1, 3, 0, -1].map((fat) => {
+            const figure = stickFigure();
+            const before = [...figure.position];
+            figure.rebuild({ fat });
+            return { now: [...figure.position], before };
+        });
+        // More than all of it is all of it; less than none is none.
+        expect(more.now).toEqual(most.now);
+        expect(most.now).not.toEqual(most.before);
+        expect(none.now).toEqual(none.before);
+        expect(less.now).toEqual(less.before);
+    });
+
+    it("are taken whole, whatever part of the build is taken", () => {
+        const [some, none] = [stickFigure(), stickFigure()];
+        some.rebuild({ amount: 0, heads: 10, fat: 0.5 });
+        none.rebuild({ fat: 0.5 });
+        expect([...some.position]).toEqual([...none.position]);
+        // The belly's vertex has come forwards (the figure faces -z);
+        // 0 of ten heads leaves the head as it was.
+        expect(some.position[10 * 3 + 2]).toBeGreaterThan(0.06);
+        expect(some.position[1]).toBeCloseTo(1.6, 6);
     });
 });

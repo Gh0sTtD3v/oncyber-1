@@ -26,14 +26,16 @@ const CALM = ["stand", "easy", "look"];
  * face still moves.
  *
  * Query: `style` (`stagehand`, the default, or `plain` for the bare
- * figure), `form=basic` (the form a world draws: it blinks and opens its
- * mouth, and has no other expression), `expression` (one to hold, such as
- * `happy` or `aa`; the basic form has `aa` only), `stance` (`stand`,
- * `wave`, ...), `crowd` (a number: that many of the character drawn as
- * one, each a little different, and each with as much of its mesh as its
- * size on screen can show: `pixels` says to within how much of a pixel, a
- * quarter unless given, 0 for every figure whole), `yaw` (degrees, stops
- * the turntable), `zoom=face`, `renderer=webgl`.
+ * figure), `muscle` and `fat` (each from 0 to 1, in place of what the
+ * style's build gives: `?muscle=0.6&fat=0.2`), `form=basic` (the form a
+ * world draws: it blinks and opens its mouth, and has no other
+ * expression), `expression` (one to hold, such as `happy` or `aa`; the
+ * basic form has `aa` only), `stance` (`stand`, `wave`, ...), `crowd` (a
+ * number: that many of the character drawn as one, each a little
+ * different, and each with as much of its mesh as its size on screen can
+ * show: `pixels` says to within how much of a pixel, a quarter unless
+ * given, 0 for every figure whole), `yaw` (degrees, stops the turntable),
+ * `zoom=face`, `renderer=webgl`.
  */
 export default function FigureAvatarFixture() {
     const ref = useRef<HTMLDivElement>(null);
@@ -45,7 +47,21 @@ export default function FigureAvatarFixture() {
             typeof router.query[key] === "string"
                 ? (router.query[key] as string)
                 : "";
-        const style = FIGURE_STYLES[text("style")] || STAGEHAND_STYLE;
+        const chosen = FIGURE_STYLES[text("style")] || STAGEHAND_STYLE;
+        // Muscle and fat, where given, in place of the style's own.
+        const flesh: { muscle?: number; fat?: number } = {};
+        for (const key of ["muscle", "fat"] as const)
+            if (text(key) !== "")
+                flesh[key] = Math.min(1, Math.max(0, Number(text(key)) || 0));
+        const style: typeof chosen = Object.keys(flesh).length
+            ? {
+                  ...chosen,
+                  shape: {
+                      ...chosen.shape,
+                      build: { ...chosen.shape.build, ...flesh },
+                  },
+              }
+            : chosen;
         const many = Math.min(
             1024,
             Math.max(0, Math.floor(Number(text("crowd")) || 0))

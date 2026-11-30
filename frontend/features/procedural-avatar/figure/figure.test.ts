@@ -705,6 +705,298 @@ describe("the figure's build", () => {
         expect(drawnAt(unbuilt.frames, [1, 2, 3])).toEqual([1, 2, 3]);
     });
 
+    type Places = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
+
+    /** The Stagehand with something more, or else, in his build. */
+    const fleshed = async (more: FigureStyle["shape"]["build"]) => {
+        const vrm = await load();
+        const figure = styleFigure(vrm, {
+            ...STAGEHAND_STYLE,
+            shape: {
+                ...STAGEHAND_STYLE.shape,
+                build: { ...STAGEHAND_STYLE.shape.build, ...more },
+            },
+        });
+        vrm.scene.updateMatrixWorld(true);
+        const joint = (name: string) =>
+            vrm.humanoid
+                .getRawBoneNode(name)
+                .getWorldPosition(new THREE.Vector3());
+        const body: THREE.SkinnedMesh = figure.meshes.body;
+        const { position, skinIndex, skinWeight } = body.geometry.attributes;
+        return {
+            figure,
+            joint,
+            bone: (name: string): THREE.Object3D =>
+                vrm.humanoid.getRawBoneNode(name),
+            /**
+             * How thick a limb is about its middle: how far from its
+             * bone the skin that is mostly its own stands, on average.
+             */
+            thick(name: string, next: string) {
+                const [from, to] = [joint(name), joint(next)];
+                const axis = to.clone().sub(from);
+                const bone = vrm.humanoid.getRawBoneNode(name);
+                const at = new THREE.Vector3();
+                let [sum, count] = [0, 0];
+                for (let v = 0; v < position.count; v++) {
+                    let own = 0;
+                    for (let k = 0; k < 4; k++)
+                        if (
+                            body.skeleton.bones[
+                                skinIndex.getComponent(v, k)
+                            ] === bone
+                        )
+                            own += skinWeight.getComponent(v, k);
+                    if (own < 0.5) continue;
+                    at.fromBufferAttribute(position, v).sub(from);
+                    const along = at.dot(axis) / axis.lengthSq();
+                    if (along < 0.35 || along > 0.65) continue;
+                    sum += at.addScaledVector(axis, -along).length();
+                    count++;
+                }
+                expect(count).toBeGreaterThan(20);
+                return sum / count;
+            },
+            /** How deep the trunk is, front to back, between heights. */
+            deep(low: number, high: number) {
+                let [front, back] = [Infinity, -Infinity];
+                for (let v = 0; v < position.count; v++) {
+                    const y = position.getY(v);
+                    if (y < low || y > high) continue;
+                    if (Math.abs(position.getX(v)) > 0.2) continue;
+                    front = Math.min(front, position.getZ(v));
+                    back = Math.max(back, position.getZ(v));
+                }
+                return back - front;
+            },
+        };
+    };
+    const belly = (made: Awaited<ReturnType<typeof fleshed>>) =>
+        made.deep(made.joint("hips").y + 0.05, made.joint("hips").y + 0.2);
+    const chest = (made: Awaited<ReturnType<typeof fleshed>>) =>
+        made.deep(
+            made.joint("upperChest").y - 0.02,
+            made.joint("upperChest").y + 0.08
+        );
+    const LIMBS = [
+        ["leftUpperArm", "leftLowerArm"],
+        ["leftLowerArm", "leftHand"],
+        ["rightUpperLeg", "rightLowerLeg"],
+        ["rightLowerLeg", "rightFoot"],
+    ];
+
+    it("gives the Stagehand a little muscle, and no more than a little", async () => {
+        const { muscle, fat } = STAGEHAND_STYLE.shape.build;
+        expect(muscle).toBeGreaterThan(0.1);
+        expect(muscle).toBeLessThan(0.4);
+        expect(fat ?? 0).toBe(0);
+        const [none, his] = [await fleshed({ muscle: 0 }), await fleshed({})];
+        // His arms and legs are a few parts in a hundred thicker, his
+        // chest a centimetre or so deeper; his belly hardly at all.
+        for (const [name, next] of LIMBS) {
+            const more = his.thick(name, next) / none.thick(name, next);
+            expect(more).toBeGreaterThan(1.02);
+            expect(more).toBeLessThan(1.1);
+        }
+        expect(chest(his) - chest(none)).toBeGreaterThan(0.008);
+        expect(chest(his) - chest(none)).toBeLessThan(0.02);
+        expect(belly(his) - belly(none)).toBeLessThan(0.005);
+        // He is as tall, his head as large, his reach and his shoulders
+        // as wide: flesh moves no bone.
+        for (const length of ["height", "heads", "span", "shoulders"] as const)
+            expect(his.figure.build[length]).toBeCloseTo(
+                none.figure.build[length],
+                9
+            );
+        for (const name of ["leftHand", "head", "rightFoot"])
+            expect(his.joint(name).distanceTo(none.joint(name))).toBe(0);
+    });
+
+    it("takes muscle and fat as sliders, each on its own places", async () => {
+        const [none, half, strong, heavy] = [
+            await fleshed({ muscle: 0 }),
+            await fleshed({ muscle: 0.5 }),
+            await fleshed({ muscle: 1 }),
+            await fleshed({ muscle: 0, fat: 1 }),
+        ];
+        // Half the slider is half the flesh, on every limb (to half a
+        // millimetre: a little less of it where the legs come to meet).
+        for (const [name, next] of LIMBS) {
+            const [a, b, c] = [none, half, strong].map((made) =>
+                made.thick(name, next)
+            );
+            expect(c).toBeGreaterThan(a * 1.1);
+            expect(b - a).toBeCloseTo((c - a) / 2, 3);
+        }
+        // Muscle is the chest's far more than the belly's; fat the
+        // belly's far more than the chest's.
+        const [chestOwn, bellyOwn] = [chest(none), belly(none)];
+        expect(chest(strong) - chestOwn).toBeGreaterThan(0.04);
+        expect(belly(strong) - bellyOwn).toBeLessThan(0.02);
+        expect(belly(heavy) - bellyOwn).toBeGreaterThan(0.1);
+        expect(belly(heavy) - bellyOwn).toBeGreaterThan(
+            (chest(heavy) - chestOwn) * 1.5
+        );
+        // Fat thickens the limbs too, the thigh most.
+        const thigh = (made: typeof none) =>
+            made.thick("rightUpperLeg", "rightLowerLeg");
+        expect(thigh(heavy)).toBeGreaterThan(thigh(none) * 1.3);
+        expect(thigh(heavy)).toBeGreaterThan(thigh(strong));
+    });
+
+    it("keeps its head, its feet on the floor and its skin whole under any flesh", async () => {
+        const none = await fleshed({ muscle: 0 });
+        const most = await fleshed({ muscle: 1, fat: 1 });
+        // The face and what is drawn on it are untouched.
+        for (const mesh of ["face", "ink"] as const)
+            for (const name of ["position", "normal"]) {
+                const [was, now] = [none, most].map(
+                    (made) => made.figure.meshes[mesh].geometry.attributes[name]
+                );
+                if (was) expect([...now.array]).toEqual([...was.array]);
+            }
+        // So is the body's skin where it meets the face.
+        const [was, now] = [none, most].map(
+            (made) => made.figure.meshes.body.geometry
+        );
+        const place = (attribute: Places, v: number) =>
+            [attribute.getX(v), attribute.getY(v), attribute.getZ(v)]
+                .map((c) => Math.round(c * 1e5))
+                .join();
+        const edge = new Set<string>();
+        const face = none.figure.meshes.face.geometry.attributes.position;
+        for (let v = 0; v < face.count; v++) edge.add(place(face, v));
+        let shared = 0;
+        for (let v = 0; v < was.attributes.position.count; v++) {
+            if (!edge.has(place(was.attributes.position, v))) continue;
+            shared++;
+            for (const name of ["position", "normal"])
+                for (let c = 0; c < 3; c++)
+                    expect(now.attributes[name].getComponent(v, c)).toBe(
+                        was.attributes[name].getComponent(v, c)
+                    );
+        }
+        expect(shared).toBeGreaterThan(30);
+        // It stands on the floor, as tall as it was.
+        now.computeBoundingBox();
+        expect(now.boundingBox.min.y).toBeCloseTo(0, 5);
+        expect(most.figure.build).toEqual(none.figure.build);
+        // Its legs have met in the middle, and neither is in the other
+        // by more than half a millimetre.
+        const middle = most.joint("hips").x;
+        const body: THREE.SkinnedMesh = most.figure.meshes.body;
+        let [met, least] = [0, Infinity];
+        for (const side of ["left", "right"])
+            for (const part of ["UpperLeg", "LowerLeg", "Foot"]) {
+                const bone = most.bone(`${side}${part}`);
+                const sign = Math.sign(most.joint(`${side}${part}`).x - middle);
+                for (let v = 0; v < now.attributes.position.count; v++) {
+                    let own = 0;
+                    for (let k = 0; k < 4; k++)
+                        if (
+                            body.skeleton.bones[
+                                now.attributes.skinIndex.getComponent(v, k)
+                            ] === bone
+                        )
+                            own += now.attributes.skinWeight.getComponent(v, k);
+                    if (own < 0.5) continue;
+                    const off =
+                        (now.attributes.position.getX(v) - middle) * sign;
+                    least = Math.min(least, off);
+                    if (off < 0.001) met++;
+                }
+            }
+        expect(least).toBeGreaterThan(-0.00051);
+        expect(met).toBeGreaterThan(8);
+        // No triangle of it is turned over, and every normal is whole.
+        const index = was.index.array;
+        const corner = (geometry: THREE.BufferGeometry, v: number) =>
+            new THREE.Vector3().fromBufferAttribute(
+                geometry.attributes.position,
+                v
+            );
+        const facing = (geometry: THREE.BufferGeometry, t: number) => {
+            const [a, b, c] = [0, 1, 2].map((k) =>
+                corner(geometry, index[t + k])
+            );
+            return b.sub(a).cross(c.sub(a));
+        };
+        for (let t = 0; t < index.length; t += 3)
+            expect(facing(was, t).dot(facing(now, t))).toBeGreaterThan(0);
+        const normal = now.attributes.normal;
+        for (let v = 0; v < normal.count; v += 7)
+            expect(
+                Math.hypot(normal.getX(v), normal.getY(v), normal.getZ(v))
+            ).toBeCloseTo(1, 5);
+        // And its skin is as closed as it was.
+        const open = (made: typeof none) => {
+            const positions: number[] = [];
+            const indices: number[] = [];
+            for (const mesh of [
+                made.figure.meshes.body,
+                made.figure.meshes.face,
+            ]) {
+                const base = positions.length / 3;
+                const part = mesh.geometry.getAttribute("part");
+                positions.push(...mesh.geometry.attributes.position.array);
+                const own = mesh.geometry.index.array;
+                for (let t = 0; t < own.length; t += 3)
+                    if (
+                        !part ||
+                        Math.round(part.getX(own[t]) * 255) === partId("skin")
+                    )
+                        indices.push(
+                            own[t] + base,
+                            own[t + 1] + base,
+                            own[t + 2] + base
+                        );
+            }
+            return boundaryLoops(
+                Uint32Array.from(indices),
+                weld(Float32Array.from(positions))
+            )
+                .map((loop) => loop.length)
+                .sort((a, b) => b - a);
+        };
+        expect(open(most)).toEqual(open(none));
+    });
+
+    it("keeps a crease that was drawn into it, under flesh", async () => {
+        // Where the figure's skin is drawn creased, two normals stand in
+        // one place, facing apart. Flesh turns both as the surface
+        // turns, and they still face as far apart.
+        const [none, his] = [await fleshed({ muscle: 0 }), await fleshed({})];
+        const [was, now] = [none, his].map(
+            (made) => made.figure.meshes.body.geometry.attributes
+        );
+        const at = (attribute: Places, v: number) =>
+            new THREE.Vector3().fromBufferAttribute(attribute, v);
+        const places = new Map<string, number[]>();
+        for (let v = 0; v < was.position.count; v++) {
+            const key = [0, 1, 2]
+                .map((c) => Math.round(was.position.getComponent(v, c) * 2e4))
+                .join();
+            places.set(key, [...(places.get(key) ?? []), v]);
+        }
+        let creased = 0;
+        for (const [first, second] of places.values()) {
+            if (second === undefined) continue;
+            const apart = at(was.normal, first).angleTo(at(was.normal, second));
+            if (apart < 0.5) continue;
+            if (
+                at(was.position, first).distanceTo(at(now.position, first)) <
+                0.002
+            )
+                continue;
+            creased++;
+            expect(
+                at(now.normal, first).angleTo(at(now.normal, second))
+            ).toBeCloseTo(apart, 3);
+        }
+        expect(creased).toBeGreaterThan(4);
+    });
+
     it("still stands in its bones, however it is driven", async () => {
         const vrm = await load();
         const figure = styleFigure(vrm, STAGEHAND_STYLE);

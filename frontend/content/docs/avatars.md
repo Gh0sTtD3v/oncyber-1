@@ -167,6 +167,26 @@ style and an outfit. The parts it is made from are shared.
     it; what is drawn on the face is still worked out where the head
     was measured, and `drawnAt` says where a place on it went.
     `figure.build` gives the same lengths for any figure.
+-   **Muscle and fat.** A build has two sliders, `muscle` and `fat`,
+    each from 0 (the figure as it comes) to 1 (a great deal). They put
+    flesh on round the bones, where a body carries it: muscle on the
+    caps of the shoulders, the chest, the back under the arms, the
+    arms, the thighs and the calves; fat all round, most at the belly,
+    the waist and the seat. The skin is moved out from the bone by so
+    much of the bone's length, the same over a dip as over a ridge, so
+    a body fills out without its hollows deepening, and half a slider
+    is half the flesh. No bone moves: the figure is as tall, reaches as
+    far and poses as before, its feet stay on the floor, and its head
+    and face are not touched. Legs that fill out meet at the body's
+    middle and press flat there, as thighs do, and the skin's normals
+    turn with the surface, so a crease drawn into the figure stays a
+    crease. Both sliders are taken whole, whatever `amount` says, and a
+    style with no other build can have them. The Stagehand has a little
+    muscle (0.25: arms and thighs about a fifteenth thicker, the chest
+    a good centimetre deeper).
+    `/dev/figure-avatar?muscle=0.6&fat=0.2` shows either style with
+    other values, and `compare` takes them as
+    `--set shape.build.muscle=0.6`.
 -   **Two forms of a figure.** `styleFigure` makes a figure in one of two
     forms. The _full_ form keeps every expression, played as a VRM's
     are: for a figure seen close, such as a visitor's own. The _basic_
