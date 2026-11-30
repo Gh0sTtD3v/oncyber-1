@@ -102,6 +102,20 @@ export function playerHeight(): number | null {
     return typeof y === "number" && Number.isFinite(y) ? y : null;
 }
 
+/**
+ * Whether the visitor stands on a floor, as the walking controls found it
+ * last frame, or null where there are no such controls.
+ */
+export function playerOnFloor(): boolean | null {
+    try {
+        const collisions = (Camera as any).currentControls?.world?.collisions;
+        const on = collisions?.playerOnFloor;
+        return typeof on === "boolean" ? on : null;
+    } catch {
+        return null;
+    }
+}
+
 /** Puts the visitor somewhere. The controls refuse while travelling. */
 export function teleport(position: Vec3) {
     try {

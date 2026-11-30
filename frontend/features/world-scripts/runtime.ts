@@ -210,7 +210,7 @@ export function createLocalRuntime(
             throw new Error(WORLD_NOT_UP);
         }
         const [
-            { createEngineSink, engineReady, playerHeight },
+            { createEngineSink, engineReady, playerHeight, playerOnFloor },
             { WorldScriptHost },
             { InWorldVersion },
         ] = await Promise.all([
@@ -227,6 +227,7 @@ export function createLocalRuntime(
         if (playerHeight)
             await waitForLanding({
                 height: playerHeight,
+                onFloor: playerOnFloor,
                 pause: () => new Promise((resolve) => setTimeout(resolve, 50)),
                 stop: () => disposed,
             });
