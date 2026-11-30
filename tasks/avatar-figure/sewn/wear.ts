@@ -190,6 +190,8 @@ interface Draped {
     cloth: Float32Array;
     /** Which of FOLLOWS each vertex's panel is, or FOLLOWS.length. */
     part: Uint8Array;
+    /** Vertices of a hood. */
+    hood: Uint8Array;
 }
 
 /** Which way is out from the body at a point, or null far from it. */
@@ -360,6 +362,9 @@ function drapedLayer(
         .slice(0, count)
         .map((l) => l.trim());
     const seam = (name: string) => !name || name.startsWith("stitch");
+    // Where panels are stitched together, before those vertices are
+    // given to a panel.
+    const stitched = Uint8Array.from(panel, (name) => (seam(name) ? 1 : 0));
     const colours = layer.colours.map(([re]) => new RegExp(re));
     const triangles = cloth.indices.length / 3;
     const group = new Int8Array(triangles).fill(-1);
@@ -412,6 +417,66 @@ function drapedLayer(
                     next.push(u);
                 }
         ring = next;
+    }
+    // The simulator leaves the cloth finely crumpled where it is pressed
+    // or still settling (a hood on the back most of all): noise at the
+    // size of a few of its triangles, which shades as dirt and dents.
+    // Smoothed without shrinking (a step in, a step out), so the folds a
+    // hand could take hold of stay and the crumple goes.
+    const open = edgeRings(cloth.indices, count, 0);
+    const smoothAll = (amount: number) => {
+        const before = cloth.positions.slice();
+        for (let v = 0; v < count; v++) {
+            // An open edge is smoothed along itself, so it keeps its
+            // place while the cloth behind it moves.
+            const from =
+                open[v] === 0 ? near[v].filter((u) => open[u] === 0) : near[v];
+            if (from.length < 2) continue;
+            for (let k = 0; k < 3; k++) {
+                let mean = 0;
+                for (const u of from) mean += before[u * 3 + k];
+                cloth.positions[v * 3 + k] +=
+                    (mean / from.length - before[v * 3 + k]) * amount;
+            }
+        }
+    };
+    for (let pass = 0; pass < 12; pass++) {
+        smoothAll(0.5);
+        smoothAll(-0.53);
+    }
+    // A stitched seam is left as a ridge or a pinched line (the pattern
+    // has seams a knitted garment does not: down the middle of the back
+    // and front). Flattened into the cloth either side of it.
+    const fromStitch = new Int8Array(count).fill(-1);
+    let front: number[] = [];
+    for (let v = 0; v < count; v++)
+        if (stitched[v]) {
+            fromStitch[v] = 0;
+            front.push(v);
+        }
+    for (let step = 1; step <= 3 && front.length; step++) {
+        const next: number[] = [];
+        for (const v of front)
+            for (const u of near[v])
+                if (fromStitch[u] < 0) {
+                    fromStitch[u] = step;
+                    next.push(u);
+                }
+        front = next;
+    }
+    const flatten = [0.6, 0.45, 0.3, 0.15];
+    for (let pass = 0; pass < 14; pass++) {
+        const before = cloth.positions.slice();
+        for (let v = 0; v < count; v++) {
+            const ring = fromStitch[v];
+            if (ring < 0 || open[v] === 0 || !near[v].length) continue;
+            for (let k = 0; k < 3; k++) {
+                let mean = 0;
+                for (const u of near[v]) mean += before[u * 3 + k];
+                cloth.positions[v * 3 + k] +=
+                    (mean / near[v].length - before[v * 3 + k]) * flatten[ring];
+            }
+        }
     }
     const limbOnly = FOLLOWS.map(([, limbs]) =>
         Uint8Array.from(limb, (l) => (l === limbs[0] ? 1 : 0))
@@ -586,6 +651,7 @@ function drapedLayer(
     }
     return {
         cloth: clothAt,
+        hood: Uint8Array.from(panel, (name) => (/hood/i.test(name) ? 1 : 0)),
         part: maskOf,
         edge,
         layer,
@@ -853,6 +919,181 @@ export async function wear(options: {
     const visible = layers.map((draped, l) => {
         const triangles = draped.indices.length / 3;
         const seen = new Uint8Array(triangles).fill(1);
+        // A hood lying down the back is a bag fallen flat: two sheets of
+        // it, or more, a few millimetres apart, that cross wherever they
+        // touch. What lies under more of the hood is drawn in toward the
+        // body, a centimetre at most and eased into the cloth round it,
+        // so the sheets keep apart. (Leaving the hidden sheet out cuts a
+        // ragged line where it comes back into sight.)
+        if (draped.hood.some((h) => h)) {
+            const own = treeOf([draped]);
+            const { positions, indices } = draped;
+            const count = positions.length / 3;
+            const sink = new Float32Array(count);
+            const dirs = new Float32Array(count * 3);
+            for (let v = 0; v < count; v++) {
+                if (!draped.hood[v]) continue;
+                const [x, y, z] = positions.subarray(v * 3, v * 3 + 3);
+                const d = outward(body, x, y, z);
+                if (!d) continue;
+                dirs.set(d, v * 3);
+                const from = 0.004;
+                const hit = own.cast(
+                    x + d[0] * from,
+                    y + d[1] * from,
+                    z + d[2] * from,
+                    d[0],
+                    d[1],
+                    d[2],
+                    0.05
+                );
+                if (hit < 0.05)
+                    sink[v] = Math.min(
+                        0.012,
+                        Math.max(0, body.skin.eval(x, y, z) - 0.004)
+                    );
+            }
+            const near = neighbours(indices, count);
+            for (let pass = 0; pass < 3; pass++) {
+                const before = sink.slice();
+                for (let v = 0; v < count; v++) {
+                    if (!draped.hood[v] || !near[v].length) continue;
+                    let mean = 0;
+                    for (const u of near[v]) mean += before[u];
+                    sink[v] = Math.max(
+                        before[v],
+                        (mean / near[v].length) * 0.8
+                    );
+                }
+            }
+            for (let v = 0; v < count; v++)
+                for (let k = 0; k < 3; k++)
+                    positions[v * 3 + k] -= dirs[v * 3 + k] * sink[v];
+            // And the hood lies on the back of its own garment, which is
+            // cloth of the same piece and comes through it in patches:
+            // the hood is brought out over it, as a garment over another
+            // is, from a few centimetres away from where it is sewn on.
+            const rest: number[] = [];
+            for (let t = 0; t < indices.length; t += 3)
+                if (
+                    !draped.hood[indices[t]] &&
+                    !draped.hood[indices[t + 1]] &&
+                    !draped.hood[indices[t + 2]]
+                )
+                    rest.push(indices[t], indices[t + 1], indices[t + 2]);
+            const back = new TriangleTree(positions, Uint32Array.from(rest));
+            const sewnOn = new Int8Array(count).fill(-1);
+            let ring: number[] = [];
+            for (let v = 0; v < count; v++)
+                if (draped.hood[v] && near[v].some((u) => !draped.hood[u])) {
+                    sewnOn[v] = 0;
+                    ring.push(v);
+                }
+            for (let step = 1; step <= 4 && ring.length; step++) {
+                const next: number[] = [];
+                for (const v of ring)
+                    for (const u of near[v])
+                        if (draped.hood[u] && sewnOn[u] < 0) {
+                            sewnOn[u] = step;
+                            next.push(u);
+                        }
+                ring = next;
+            }
+            const lift = new Float32Array(count);
+            for (let v = 0; v < count; v++) {
+                if (!draped.hood[v] || sewnOn[v] === 0) continue;
+                const [x, y, z] = positions.subarray(v * 3, v * 3 + 3);
+                const d = dirs.subarray(v * 3, v * 3 + 3);
+                if (!d[0] && !d[1] && !d[2]) continue;
+                const free = sewnOn[v] < 0 ? 1 : sewnOn[v] / 4;
+                // The garment outside the hood here: out past it.
+                const over = back.cast(x, y, z, d[0], d[1], d[2], 0.04);
+                // Or just under it: clear of it.
+                const below = back.cast(x, y, z, -d[0], -d[1], -d[2], 0.008);
+                if (over < 0.04) lift[v] = (over + 0.008) * free;
+                else if (below < 0.008) lift[v] = (0.008 - below) * free;
+            }
+            for (let pass = 0; pass < 4; pass++) {
+                const before = lift.slice();
+                for (let v = 0; v < count; v++) {
+                    if (!draped.hood[v] || !near[v].length) continue;
+                    let mean = 0;
+                    for (const u of near[v]) mean += before[u];
+                    lift[v] = Math.max(
+                        before[v],
+                        (mean / near[v].length) * 0.8
+                    );
+                    if (sewnOn[v] === 0) lift[v] = 0;
+                }
+            }
+            for (let v = 0; v < count; v++)
+                for (let k = 0; k < 3; k++)
+                    positions[v * 3 + k] += dirs[v * 3 + k] * lift[v];
+            // Near where it is sewn on the hood cannot be lifted, so
+            // there the garment under it is drawn in instead.
+            const hoodOnly: number[] = [];
+            for (let t = 0; t < indices.length; t += 3)
+                if (
+                    draped.hood[indices[t]] ||
+                    draped.hood[indices[t + 1]] ||
+                    draped.hood[indices[t + 2]]
+                )
+                    hoodOnly.push(indices[t], indices[t + 1], indices[t + 2]);
+            const over = new TriangleTree(
+                positions,
+                Uint32Array.from(hoodOnly)
+            );
+            const tuck = new Float32Array(count);
+            const out = new Float32Array(count * 3);
+            for (let v = 0; v < count; v++) {
+                if (draped.hood[v] || draped.part[v] !== FOLLOWS.length)
+                    continue;
+                const [x, y, z] = positions.subarray(v * 3, v * 3 + 3);
+                const d = outward(body, x, y, z);
+                if (!d) continue;
+                out.set(d, v * 3);
+                // Not the vertices the hood is sewn to.
+                if (near[v].some((u) => draped.hood[u])) continue;
+                const from = 0.002;
+                const hit = over.cast(
+                    x + d[0] * from,
+                    y + d[1] * from,
+                    z + d[2] * from,
+                    d[0],
+                    d[1],
+                    d[2],
+                    0.03
+                );
+                const under = over.cast(x, y, z, -d[0], -d[1], -d[2], 0.01);
+                if (hit < 0.03 || under < 0.01)
+                    tuck[v] = Math.min(
+                        0.012,
+                        Math.max(0, body.skin.eval(x, y, z) - 0.003)
+                    );
+            }
+            for (let pass = 0; pass < 3; pass++) {
+                const before = tuck.slice();
+                for (let v = 0; v < count; v++) {
+                    if (draped.hood[v] || !near[v].length) continue;
+                    let mean = 0;
+                    for (const u of near[v]) mean += before[u];
+                    tuck[v] = Math.max(
+                        before[v],
+                        (mean / near[v].length) * 0.8
+                    );
+                }
+            }
+            for (let v = 0; v < count; v++) {
+                if (!tuck[v]) continue;
+                const [x, y, z] = positions.subarray(v * 3, v * 3 + 3);
+                const by = Math.min(
+                    tuck[v],
+                    Math.max(0, body.skin.eval(x, y, z) - 0.003)
+                );
+                for (let k = 0; k < 3; k++)
+                    positions[v * 3 + k] -= out[v * 3 + k] * by;
+            }
+        }
         if (l === layers.length - 1) return seen;
         const over = treeOf(layers.slice(l + 1));
         const { positions, indices } = draped;
@@ -992,8 +1233,26 @@ export async function wear(options: {
         const close = spread(fine);
         const shade = Float32Array.from(
             { length: count },
-            (_, v) => (0.6 + 0.4 * wide(v)) * (0.78 + 0.22 * close(v))
+            (_, v) => (0.62 + 0.38 * wide(v)) * (0.88 + 0.12 * close(v))
         );
+        // A hood down the back is sheets of one cloth lying on each
+        // other; where a sliver of the one under shows past the edge of
+        // the one over, a deep shadow on it reads as a hole. Its
+        // shadows are kept light.
+        for (let v = 0; v < count; v++)
+            if (draped.hood[v]) shade[v] += (0.93 - shade[v]) * 0.75;
+        // Evened out a little: shading that changes from one vertex to
+        // the next reads as blotches, not as folds.
+        const beside = neighbours(draped.indices, count);
+        for (let pass = 0; pass < 3; pass++) {
+            const before = shade.slice();
+            for (let v = 0; v < count; v++) {
+                if (!beside[v].length) continue;
+                let mean = 0;
+                for (const u of beside[v]) mean += before[u];
+                shade[v] = (before[v] + mean / beside[v].length) / 2;
+            }
+        }
         return { normals, shade };
     });
 

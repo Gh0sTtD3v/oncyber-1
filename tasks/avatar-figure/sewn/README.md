@@ -122,6 +122,25 @@ not a simulation. A figure drawn in a crowd wears the same cloth, still.
     `npm run motion -- --avatar "/avatars/procedural/figure?outfit=<id>"`
     as well, standing and jogging.
 
+## How it is made to look like cloth
+
+-   The simulator leaves fine crumple where cloth is pressed or still
+    settling, and a ridge or pinch along every stitched seam (the pattern
+    has seams down the middle of the back and front that a knitted top
+    does not). The wear step smooths the first without shrinking the
+    cloth and flattens the second, before anything else.
+-   The weave is wrapped round what the cloth is on (an angle about the
+    trunk, an arm, a leg: `weave` in `figure/shading.ts`), so it runs
+    unbroken all the way round. Read off the nearest flat side, it met
+    itself in a line down each side of the body.
+-   Sewn cloth has its own lighting (`litFabric`): it deepens where it
+    turns from the light and from the eye, and its shadows are its own
+    colour made richer, not grey. Lit as flat matte it was one colour
+    from every side.
+-   A hood down the back is sheets of one cloth lying on each other and
+    on the garment's back: the sheets are kept apart, the hood brought
+    out over the back, and its baked shadows kept light.
+
 ## Not done yet
 
 -   Nothing on the feet: shoes are not cloth. The `clothes` command's
@@ -130,7 +149,9 @@ not a simulation. A figure drawn in a crowd wears the same cloth, still.
     bunches into the trunk's cloth behind the shoulder, a wide one badly:
     the cloth follows the bones and swings on springs, it is not
     simulated in the app.
--   A short sleeve's end (the tee) still shows a few small teeth.
+-   A short sleeve's end (the tee) and the shorts' hem still show a few
+    small teeth, and the hood's rim a few notches where its inner sheet
+    shows past the outer.
 -   The folds are shaded per vertex. Baking them to a texture over the
     pattern's own layout (the simulator writes one) would keep more of
     them at this triangle count.

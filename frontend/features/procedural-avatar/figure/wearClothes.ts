@@ -160,6 +160,28 @@ export async function wearClothes(
     body.parent.add(mesh);
     mesh.bind(skeleton, body.bindMatrix);
     if (sewn) {
+        // Where the resting figure's arm, leg and trunk run, for the
+        // weave to wrap round (the bones as they were bound).
+        const rest = (ending: string) => {
+            const at = skeleton.bones.findIndex((bone) =>
+                bone.name.endsWith(ending)
+            );
+            return at < 0
+                ? null
+                : new THREE.Vector3().setFromMatrixPosition(
+                      skeleton.boneInverses[at].clone().invert()
+                  );
+        };
+        const arm = rest("_L_UpperArm");
+        const thigh = rest("_L_UpperLeg");
+        const spine = rest("_C_Spine");
+        if (arm && thigh && spine)
+            material.userData.axes.value.set(
+                arm.y,
+                arm.z,
+                Math.abs(thigh.x),
+                spine.z
+            );
         // The figure's bones are named for their side and part
         // ("J_Bip_L_LowerArm"), as the hair finds its head.
         const ending = (name: string) =>

@@ -1194,6 +1194,38 @@ export function blinkNode(seconds: Node, seed: Node): Node {
 }
 
 /**
+ * Soft cloth under the figure's lights. The lights are fixed to the view,
+ * so a matte surface lit by them alone is the same flat colour from every
+ * side; what gives cloth its roundness in a drawing is that it deepens
+ * where it turns from the light and from the eye, and that its shadows
+ * are its own colour made richer, not greyer (a yellow's shadow is
+ * ochre). `sheen` is the glow of its fuzz at the edges.
+ */
+function litFabric(s: Surface, albedo: Node, sheen: Node): Node {
+    const key = smoothstep(-0.3, 0.85, s.ndl);
+    const fill = pow(saturate(dot(s.n, FILL).mul(0.5).add(0.5)), 2);
+    const facing = smoothstep(0.05, 0.95, dot(s.n, s.v));
+    // The cloth's own hue, at full strength, to tint its shadows with.
+    const hue = albedo.div(max(max(albedo.x, albedo.y), max(albedo.z, 1e-3)));
+    const deep = mix(vec3(0.5), pow(hue, vec3(1.5)).mul(0.82), 0.72);
+    const round = mix(deep, vec3(1), key.mul(0.65).add(0.35));
+    const turned = mix(deep.mul(1.08), vec3(1), facing);
+    const light = KEY_LIGHT.mul(key)
+        .mul(0.66)
+        .add(mix(FLOOR, SKY, s.upward.mul(0.5).add(0.5)).mul(0.42))
+        .add(FILL_LIGHT.mul(fill).mul(0.12));
+    const fuzz = pow(saturate(f32(1).sub(dot(s.n, s.v))), 2.2);
+    const behind = saturate(dot(s.n, BEHIND).mul(0.5).add(0.6));
+    return albedo
+        .mul(light)
+        .mul(round)
+        .mul(turned)
+        .add(
+            SKY.mul(fuzz).mul(behind).mul(sheen).mul(albedo.mul(0.75).add(0.08))
+        );
+}
+
+/**
  * Fabric, worked out per pixel from where the point is on the resting
  * garment: the stitches of a knit or the ridges of a twill, the ribs of a
  * cuff or a hem's band, and the uneven dye of spun yarn. Darkens `albedo`
@@ -1201,26 +1233,30 @@ export function blinkNode(seconds: Node, seed: Node): Node {
  * knit's fuzz more than a twill). Each pattern fades to its average where
  * a pixel is too big to show it, so a figure far off does not shimmer.
  */
-function weave(albedo: Node, s: Surface): Node {
+function weave(albedo: Node, s: Surface, axes: Node): Node {
     const cloth = attribute("_cloth", "vec4");
     const p = positionGeometry;
-    const n = abs(normalGeometry);
-    // Along the garment and across it, metres. A sleeve lies along x on
-    // the resting figure, everything else hangs down y.
+    // Round the garment and along it. Round is an angle about what the
+    // cloth is wrapped on (the trunk, an arm held out along x, a leg), so
+    // the weave runs unbroken all the way round where coordinates read
+    // off the nearest flat side would meet in a line; the counts below
+    // close the stitches on themselves at the trunk's size.
     const swing = floor(cloth.y.mul(CLOTH_SWINGS.length));
     const sleeve = swing.greaterThan(0.5).and(swing.lessThan(2.5));
-    const facesX = n.x.greaterThan(max(n.y, n.z));
-    const facesY = n.y.greaterThan(n.z);
-    const across = select(
+    const leg = swing.greaterThan(2.5);
+    const side = p.x.sign();
+    const turn = select(
         sleeve,
-        select(facesX, p.z, select(facesY, p.z, p.y)),
-        select(facesX, p.z, p.x)
+        atan(p.y.sub(axes.x), p.z.sub(axes.y)),
+        select(
+            leg,
+            atan(p.x.sub(side.mul(axes.z)), p.z.sub(axes.w)),
+            atan(p.x, p.z.sub(axes.w))
+        )
     );
-    const along = select(
-        sleeve,
-        select(facesX, p.y, p.x),
-        select(facesX, p.y, select(facesY, p.z, p.y))
-    );
+    const girth = select(sleeve, f32(0.28), select(leg, f32(0.5), f32(1.02)));
+    const across = turn.div(Math.PI * 2).mul(girth);
+    const along = select(sleeve, p.x, p.y);
     const TAU = Math.PI * 2;
     // How much of a pattern of this size a pixel can still show.
     const shown = (size: number) =>
@@ -1272,7 +1308,7 @@ function weave(albedo: Node, s: Surface): Node {
         .mul(sin(f.y.mul(1.1).add(sin(f.z).mul(1.3))))
         .mul(sin(f.z.mul(1.2).add(sin(f.x).mul(1.9))))
         .mul(shown(0.003));
-    albedo.mulAssign(mottle.mul(0.035).add(fleck.mul(0.045)).add(1));
+    albedo.mulAssign(mottle.mul(0.012).add(fleck.mul(0.03)).add(1));
     void s;
     return mix(
         f32(0.16),
@@ -1347,6 +1383,11 @@ export function createClothMaterial(
         // Painted garments are single sheets, seen from both sides.
         material.side = THREE.DoubleSide;
     }
+    // What a sewn garment's weave is wrapped round, on the resting
+    // figure: an arm's height and depth, a leg's distance from the middle,
+    // and the trunk's depth. `material.userData.axes.value` to set.
+    const axes = uniform(new THREE.Vector4(1.38, -0.02, 0.09, 0));
+    material.userData.axes = axes;
     const stripeColour = uniform(linear(stripes.colour));
     const period = uniform(stripes.period);
     const width = uniform(stripes.width);
@@ -1373,17 +1414,13 @@ export function createClothMaterial(
         );
         albedo.assign(mix(albedo, stripeColour, band.mul(striped)));
         const sheen = f32(0.06).toVar();
-        if (sewn) sheen.assign(weave(albedo, s));
-        const lit = litMatte(s, albedo, f32(1)).toVar();
-        // Cloth catches light at its edges: a little for a smooth one,
-        // a soft glow all round a fuzzy one.
-        if (sewn)
-            lit.addAssign(
-                SKY.mul(pow(saturate(f32(1).sub(dot(s.n, s.v))), 2))
-                    .mul(sheen)
-                    .mul(albedo.mul(0.7).add(0.1))
-            );
-        else lit.addAssign(SKY.mul(s.fresnel).mul(0.06).mul(albedo.add(0.2)));
+        if (sewn) sheen.assign(weave(albedo, s, axes));
+        const lit = (
+            sewn ? litFabric(s, albedo, sheen) : litMatte(s, albedo, f32(1))
+        ).toVar();
+        // Cloth catches light at its edges.
+        if (!sewn)
+            lit.addAssign(SKY.mul(s.fresnel).mul(0.06).mul(albedo.add(0.2)));
         // Polish: a tight highlight from the key, and the sky at the edges.
         const polished = smoothstep(1, 0.75, kind).mul(
             smoothstep(0.55, 0.65, kind)
