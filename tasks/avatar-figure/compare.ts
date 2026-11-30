@@ -12,8 +12,10 @@
  *
  * Without a reference it writes the fixed views of the style to
  * `out/<style>/`: `face`, `three-quarter`, `side`, `back`, `eye-left`,
- * `eye-right`, `nose`, `nose-three-quarter`, `nose-side`, `body`,
- * `body-back`, and a row of expressions.
+ * `eye-right`, `nose`, `nose-three-quarter`, `nose-side`, `profile`,
+ * `body`, `body-back`, and a row of expressions. It also says what the
+ * figure's head measures in eye widths, from the front and from the
+ * side, in the words a style is written in.
  *
  * With a reference (a front view of the character, eyes open) it also
  * writes:
@@ -34,6 +36,19 @@
  *   style's nose are read off, as far as a view from the front shows
  *   them. How far the tip stands off the face is read off a picture of
  *   the character from the side.
+ *
+ * `--side side.png` is a picture of the character from the side, which
+ * is what its nose, lips and chin are read off. A style counts those from
+ * the place where the nose meets the lip, so that is what the picture is
+ * set by: `--side-root x,y` says where it is, in the picture's pixels (run
+ * with `--side` alone first for `measure-side-picture.png`, the picture
+ * under a grid of its own pixels). `measure-side.png` is then the picture
+ * with the figure's outline drawn over it, and the figure beside it, both
+ * under a grid in eye widths from that place: forwards, and up. The width
+ * of an eye in the picture is taken from `--eyes` where the two pictures
+ * are drawn to one scale, as on a character sheet, or given as
+ * `--side-eye pixels`. `--side-faces left` is for a picture that faces
+ * the other way.
  *
  * `--eyes` says where the picture's eyes are, in its pixels from its top
  * left corner: the inner then the outer corner of the eye on the viewer's
@@ -77,6 +92,7 @@ import {
     FACE_SPAN,
     FACE_SPAN_WITH_HAIR,
     NOSE_VIEW,
+    PROFILE_VIEW,
     VIEWS,
 } from "./compare/views.ts";
 
@@ -93,6 +109,10 @@ const { values } = parseArgs({
         style: { type: "string", default: "stagehand" },
         reference: { type: "string" },
         eyes: { type: "string" },
+        side: { type: "string" },
+        "side-root": { type: "string" },
+        "side-eye": { type: "string" },
+        "side-faces": { type: "string", default: "right" },
         set: { type: "string", multiple: true, default: [] },
         expression: { type: "string" },
         form: { type: "string", default: "full" },
@@ -145,6 +165,8 @@ await build({
 const reference = values.reference && path.resolve(values.reference);
 if (reference && !existsSync(reference))
     throw new Error(`No picture at ${reference}`);
+const side = values.side && path.resolve(values.side);
+if (side && !existsSync(side)) throw new Error(`No picture at ${side}`);
 const hair = values.hair && path.resolve(values.hair);
 if (hair && !existsSync(hair)) throw new Error(`No model at ${hair}`);
 // With hair on, the face views take in more above the head.
@@ -153,6 +175,7 @@ const served: Record<string, () => string> = {
     "/page.js": () => bundle,
     "/figure.vrm": () => FIGURE,
     "/reference": () => reference,
+    "/side": () => side,
     "/hair.vrm": () => hair,
 };
 const server = createServer((request, response) => {
@@ -237,6 +260,8 @@ type Tile = {
     crop?: number[];
     at: number[];
     label?: string;
+    flip?: boolean;
+    outline?: { src: string; flip?: boolean };
     // As page.ts draws it.
     grid?: {
         origin: number[];
@@ -265,6 +290,7 @@ try {
     if (reference && values.eyes)
         for (const view of ["face", "eye-left", "eye-right", "nose"])
             if (!wanted.includes(view)) wanted.push(view);
+    if (side && !wanted.includes("profile")) wanted.push("profile");
     let measured: Result | null = null;
     for (const view of wanted) {
         if (!VIEWS[view]) throw new Error(`No view called ${view}`);
@@ -289,6 +315,23 @@ try {
                 widths
                     .map(([down, half]: number[]) => `${two(half)} at ${down}`)
                     .join(", ")
+        );
+    }
+    if (measured?.head?.side) {
+        const { tip, root, upperLip, lowerLip, chin } = measured.head.side;
+        const two = (n: number) => n.toFixed(2);
+        const stands = (n: number) =>
+            n < 0 ? `${two(-n)} behind it` : `${two(n)} in front of it`;
+        console.log(
+            `  from the side, in eye widths: the nose meets the lip ` +
+                `${two(root)} below the eyes; its tip is ${two(
+                    tip[0]
+                )} above ` +
+                `that place and ${two(tip[1])} in front of it; the upper ` +
+                `lip stands ${stands(upperLip)}, the lower ${stands(
+                    lowerLip
+                )}, ` +
+                `the chin ${stands(chin)}`
         );
     }
     if (measured?.hair)
@@ -560,6 +603,109 @@ try {
             "  compare-face.png, compare-eyes.png, measure-eyes.png, " +
                 "measure-face.png, measure-nose.png"
         );
+    }
+    if (side && measured) {
+        // The picture from the side and the figure, both set by the place
+        // where the nose meets the lip, under a grid in eye widths from
+        // that place: forwards, and up. It is what a style's nose, lips
+        // and chin are read off.
+        const [pw, ph] = VIEWS.profile;
+        const { front, above, below } = PROFILE_VIEW;
+        const unit = ph / (above + below);
+        const right = values["side-faces"] !== "left";
+        const origin = [right ? pw - front * unit : front * unit, above * unit];
+        const grid = {
+            origin,
+            from: [0, 0],
+            unit,
+            across: right ? 1 : -1,
+            up: 1,
+            step: 0.1,
+            numbered: 5,
+            places: 1,
+        };
+        if (!values["side-root"]) {
+            // Nothing to set it by yet: the picture under a grid of its
+            // own pixels, to find the place on.
+            const { sizes } = await layOut("measure-side-picture", 8, 8, [
+                { src: "/side", at: [0, 0, 8, 8] },
+            ]);
+            const whole = [0, 0, ...sizes["/side"]];
+            const region = values.region
+                ? values.region.split(",").map(Number)
+                : whole;
+            const zoom = 1600 / region[2];
+            const step = [1, 2, 5, 10, 20, 50, 100].find((s) => s * zoom >= 12);
+            await layOut(
+                "measure-side-picture",
+                1600,
+                Math.round(region[3] * zoom),
+                [
+                    {
+                        src: "/side",
+                        crop: region,
+                        at: [0, 0, 1600, Math.round(region[3] * zoom)],
+                        grid: {
+                            origin: [0, 0],
+                            from: [region[0], region[1]],
+                            unit: zoom,
+                            across: 1,
+                            up: -1,
+                            step: step ?? 100,
+                            numbered: 5,
+                            places: 0,
+                        },
+                    },
+                ]
+            );
+            console.log(
+                "  measure-side-picture.png: the picture from the side under " +
+                    "a grid of its own pixels. Find the place where the nose " +
+                    "meets the lip on it and pass it as --side-root x,y."
+            );
+        } else {
+            const root = values["side-root"].split(",").map(Number);
+            if (root.length !== 2 || root.some(Number.isNaN))
+                throw new Error("--side-root takes two numbers: x, y");
+            // The width of an eye in the picture: as given, or as in the
+            // picture from the front where the two are drawn to one scale.
+            const n = values.eyes ? values.eyes.split(",").map(Number) : [];
+            const eyePixels = values["side-eye"]
+                ? Number(values["side-eye"])
+                : n.length === 8
+                ? (Math.abs(n[2] - n[0]) + Math.abs(n[6] - n[4])) / 2
+                : NaN;
+            if (!(eyePixels > 0))
+                throw new Error(
+                    "--side needs the width of an eye in its picture: " +
+                        "--side-eye pixels, or --eyes for a picture from " +
+                        "the front drawn to the same scale"
+                );
+            const zoom = unit / eyePixels;
+            await layOut("measure-side", pw * 2 + 10, ph, [
+                {
+                    src: "/side",
+                    crop: [
+                        root[0] - origin[0] / zoom,
+                        root[1] - origin[1] / zoom,
+                        pw / zoom,
+                        ph / zoom,
+                    ],
+                    at: [0, 0, pw, ph],
+                    label: "Picture, with the figure's outline",
+                    outline: { src: "/drawn/profile.png", flip: right },
+                    grid,
+                },
+                {
+                    src: "/drawn/profile.png",
+                    at: [pw + 10, 0, pw, ph],
+                    label: "Figure",
+                    flip: right,
+                    grid,
+                },
+            ]);
+            console.log("  measure-side.png");
+        }
     }
     console.log(`Wrote ${path.relative(process.cwd(), outDir) || "."}`);
 } finally {

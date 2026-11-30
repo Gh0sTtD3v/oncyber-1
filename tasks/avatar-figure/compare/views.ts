@@ -12,6 +12,14 @@ export const EYE_VIEW = { inwards: 0.42, outwards: 1.53, down: 0.49, up: 1.09 };
  */
 export const NOSE_VIEW = { across: 1, up: 0.4, down: 2.2 };
 
+/**
+ * What the view of the face from the side takes in, in eye widths from
+ * the place where the nose meets the lip: in front of it and behind, and
+ * above and below. It is what a style's nose, lips and chin are counted
+ * from.
+ */
+export const PROFILE_VIEW = { front: 1, back: 1.2, above: 1.8, below: 2 };
+
 /** How much of the figure a view of the face shows, top to bottom, metres. */
 export const FACE_SPAN = 0.36;
 /** The same with hair tried on: more room above the head. */
@@ -28,6 +36,7 @@ export const VIEWS: Record<string, [number, number]> = {
     nose: [692, 900],
     "nose-three-quarter": [692, 900],
     "nose-side": [692, 900],
+    profile: [528, 912],
     body: [640, 1040],
     "body-back": [640, 1040],
 };

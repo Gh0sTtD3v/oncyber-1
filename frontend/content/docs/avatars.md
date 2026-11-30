@@ -104,8 +104,8 @@ style and an outfit. The parts it is made from are shared.
     humanoid that characters are made from: `public/models/figure_male.vrm`,
     built by `tasks/avatar-figure` from a public-domain base model. It
     keeps that model's skin, skeleton, weights and all 54 of its face
-    expressions, and none of its images: about 11,200 triangles in three
-    draw calls, 565 kB. Twelve of the expressions are exact sums of
+    expressions, and none of its images: about 11,350 triangles in three
+    draw calls, 578 kB. Twelve of the expressions are exact sums of
     others (a blink is each eye's own); the file holds their parts, and
     what drives them is given those. What a texture would have held is stored on the
     vertices (how open each point is to the light, what stands between it
@@ -118,22 +118,32 @@ style and an outfit. The parts it is made from are shared.
     how its eyes, lids and brows are drawn (in eye widths, so the numbers
     suit any figure), the outline of its eyes as measured off a character
     sheet, which expressions it wears at rest, how round and how hollow
-    its ears are, what nose it has, how long its face is and what its
-    outline is, and how its face is reshaped locally. Reshaping carries
+    its ears are, what nose, lips and chin it has, how long its face is
+    and what its outline is, and how its face is reshaped locally. Reshaping carries
     every expression along, so a restyled eye still blinks. The body's proportions stay the figure's
     own. It has no hair or clothes yet. `/dev/figure-avatar` shows it
     locally (`style=plain` for the bare figure).
--   **A nose of its own.** A style can give a character its nose in a
-    few lengths read off its sheet (`shape.nose`): where the tip is and
-    how far it stands off the face, where the wings meet the cheeks, how
-    broad the ridge is between the eyes and at the tip, how far its
-    edges are rounded. The figure's nose is made a wedge of that size (a
-    flat ridge, a side falling to each wing, a flat underside back to
-    the lip) and shaded as one: what faces the floor is in the nose's
-    own shade. Only the nose moves; the eyes, cheeks, lip and mouth
-    stay where they were. The base's nose is a dozen vertices, so the
-    builder cuts that part of the face finer (about 300 triangles) without changing its
-    shape, and an unstyled figure looks as it did.
+-   **A nose, lips and a chin of its own.** A style names these parts
+    of a face and gives each a few lengths, in eye widths, read off
+    pictures of the character from the side and the front
+    (`shape.nose`, `shape.lips`, `shape.chin`). They are counted from
+    the place where the nose meets the lip, which any side view shows,
+    so a nose sits right against the mouth whatever the height of the
+    character's eyes. A nose is where its tip is (how far above that
+    place, how far in front of it), how round the tip is, how wide it
+    is at its wings and up its ridge, how full it is across, and how
+    softly its sides are lit. The figure's own nose is smoothed away
+    and the character's raised in its place: seen from the side, a
+    line drawn tight from between the eyes over the ball of the tip
+    and back to the lip; across, a crest with a flat side to each
+    hand, and a flat underside in the nose's own shade. Lips have a
+    width and how far each stands; a chin a breadth, a length and how
+    far it stands. Only that part of the face moves, and every
+    expression still plays. The base's nose is a dozen vertices, so
+    the builder cuts that part of the face finer (480 triangles)
+    without changing its shape; an unstyled figure differs only in
+    the shade under its nose, by a few hundredths of full brightness. `figure.head.side` gives the same lengths for any figure, as
+    it stands.
 -   **Two forms of a figure.** `styleFigure` makes a figure in one of two
     forms. The _full_ form keeps every expression, played as a VRM's
     are: for a figure seen close, such as a visitor's own. The _basic_
@@ -161,7 +171,7 @@ style and an outfit. The parts it is made from are shared.
     `tasks/avatar-figure`'s `compare` draws them (`--form basic`,
     `--crowd 60`, and `--as-crowd` to check a crowd of one against the
     figure alone).
--   **Detail by size on screen.** A figure is about 11,200 triangles,
+-   **Detail by size on screen.** A figure is about 11,350 triangles,
     all of which show when it fills the screen. Smaller, most of them are
     under a pixel. The figure's file says for every vertex what a view
     would lose by drawing the figure without it, in metres
@@ -180,11 +190,16 @@ view)`): anything costing under a quarter of a pixel is left out, so a
     draws the styled figure from fixed views and sets it beside the
     picture, framed alike, and it shows each eye of the picture under a
     grid in eye widths, the unit a style is written in, and both faces
-    and both noses under one for the head's own shape and the nose's. The numbers are read off the
+    and both noses under one for the head's own shape and the nose's.
+    Given a picture from the side as well (`--side`), it draws the
+    figure's outline over it, both set by the place where the nose
+    meets the lip, under a grid from that place: where a nose's tip,
+    the lips and the chin are read off. The numbers are read off the
     grids into the style, the command is run again, and what still
-    differs shows side by side. The picture needs a front view
-    with the eyes open; what it cannot show (how far the nose or the
-    ears stand out) wants a side view too. `--hair` tries another
+    differs shows side by side; the command also prints what the
+    figure itself measures, in the same words. The picture needs a
+    front view with the eyes open; what that cannot show (how far the
+    nose, lips, chin or ears stand out) wants the side view. `--hair` tries another
     model's hair on the figure, fitted to its head, to judge a
     hairstyle by.
 -   **A described humanoid.** A sculpted character is not hand-placed

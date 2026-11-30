@@ -29,7 +29,7 @@ import {
     standFigure,
     variedLook,
 } from "../../../frontend/features/procedural-avatar/figure/index.ts";
-import { EYE_VIEW, FACE_SPAN, NOSE_VIEW } from "./views.ts";
+import { EYE_VIEW, FACE_SPAN, NOSE_VIEW, PROFILE_VIEW } from "./views.ts";
 
 const params = new URLSearchParams(location.search);
 const state = window as unknown as { __compare?: unknown };
@@ -123,6 +123,64 @@ function drawGrid(
     );
 }
 
+/**
+ * Draw the outline of what a picture shows over a tile: for each of its
+ * rows, where what is not its background (the colour of its top left
+ * corner) begins and ends.
+ */
+async function drawOutline(
+    ctx: CanvasRenderingContext2D,
+    src: string,
+    flip: boolean | undefined,
+    [x, y, w, h]: number[]
+) {
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    const [across, down] = [image.naturalWidth, image.naturalHeight];
+    const canvas = document.createElement("canvas");
+    canvas.width = across;
+    canvas.height = down;
+    const own = canvas.getContext("2d", { willReadFrequently: true });
+    own.drawImage(image, 0, 0);
+    const { data } = own.getImageData(0, 0, across, down);
+    const differs = (i: number, j: number) => {
+        const at = (j * across + i) * 4;
+        return (
+            Math.abs(data[at] - data[0]) +
+                Math.abs(data[at + 1] - data[1]) +
+                Math.abs(data[at + 2] - data[2]) >
+            36
+        );
+    };
+    const edges: [number, number][][] = [[], []];
+    for (let j = 0; j < down; j++) {
+        let first = 0;
+        while (first < across && !differs(first, j)) first++;
+        if (first === across) continue;
+        let last = across - 1;
+        while (!differs(last, j)) last--;
+        edges[0].push([first, j]);
+        edges[1].push([last + 1, j]);
+    }
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(0,200,255,0.95)";
+    for (const edge of edges) {
+        ctx.beginPath();
+        edge.forEach(([i, j], n) => {
+            const px = x + ((flip ? across - i : i) / across) * w;
+            const py = y + ((j + 0.5) / down) * h;
+            // A new stroke after a gap, or where the edge jumps.
+            const apart = n
+                ? Math.hypot(i - edge[n - 1][0], j - edge[n - 1][1])
+                : Infinity;
+            if (apart > 12) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+    }
+}
+
 /** Pictures side by side on one canvas, with labels and measuring grids. */
 async function sheet(spec: {
     width: number;
@@ -133,8 +191,15 @@ async function sheet(spec: {
         crop?: [number, number, number, number];
         at: [number, number, number, number];
         label?: string;
+        /** Shown as in a mirror, left for right. */
+        flip?: boolean;
         /** Lines over the tile to measure by. */
         grid?: Grid;
+        /**
+         * Another picture, framed as this one is, whose outline is drawn
+         * over this one: the edge of whatever in it is not background.
+         */
+        outline?: { src: string; flip?: boolean };
     }[];
 }) {
     const canvas = document.createElement("canvas");
@@ -162,7 +227,20 @@ async function sheet(spec: {
         ctx.beginPath();
         ctx.rect(x, y, w, h);
         ctx.clip();
+        if (tile.flip) {
+            ctx.save();
+            ctx.translate(2 * x + w, 0);
+            ctx.scale(-1, 1);
+        }
         ctx.drawImage(image, crop[0], crop[1], crop[2], crop[3], x, y, w, h);
+        if (tile.flip) ctx.restore();
+        if (tile.outline)
+            await drawOutline(ctx, tile.outline.src, tile.outline.flip, [
+                x,
+                y,
+                w,
+                h,
+            ]);
         if (tile.grid) drawGrid(ctx, tile.grid, [x, y, w, h]);
         ctx.restore();
         if (tile.label) {
@@ -545,6 +623,20 @@ async function figure() {
             yaw = 90;
             target.z = tip - 0.55 * unit;
         }
+    } else if (view === "profile") {
+        // The face from the side, set by the place where the nose meets
+        // the lip: that place is always at the same spot in the picture.
+        const side = styled.head?.side;
+        if (!side) throw new Error("This face has no middle line to see");
+        const unit = (eyes.left.width + eyes.right.width) / 2;
+        const { front, back, above, below } = PROFILE_VIEW;
+        span = (above + below) * unit;
+        yaw = 90;
+        target = new THREE.Vector3(
+            0,
+            side.at[0] + ((above - below) / 2) * unit,
+            side.at[1] - ((back - front) / 2) * unit
+        );
     }
     // A long lens, as a character sheet is drawn.
     const fov = 8;
@@ -577,6 +669,7 @@ async function figure() {
         // The head in eye widths: its levels, and half its width at
         // each half an eye width below the eyes.
         head: styled.head && {
+            side: styled.head.side,
             levels: styled.head.levels,
             widths: [0, 0.5, 1, 1.5, 2, 2.5].map((down) => [
                 down,
