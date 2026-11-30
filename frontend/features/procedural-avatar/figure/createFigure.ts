@@ -9,6 +9,7 @@ import {
     partId,
     type FigureInfo,
 } from "./format";
+import { buildOf, rebuildFigure, type HeadPlace, type Humanoid } from "./build";
 import { createFigureLevels, levelFor } from "./levels";
 import {
     BROW_SHADOW_REACH,
@@ -59,9 +60,11 @@ import type { FigureStyle } from "./style";
 /** What this needs of a loaded VRM. */
 interface Vrm {
     scene: THREE.Object3D;
-    humanoid: { getRawBoneNode(name: string): THREE.Object3D | null };
+    humanoid: Humanoid;
     /** What plays the figure's expressions, where it has them. */
     expressionManager?: unknown;
+    /** What turns its eyes, where it has that. */
+    lookAt?: { offsetFromHeadBone?: THREE.Vector3 };
 }
 
 /**
@@ -930,6 +933,68 @@ export function styleFigure(
         hips: hips ? restPlace(hips, vrm.scene, "y") : 1,
         hipsZ: hips ? restPlace(hips, vrm.scene, "z") : 0,
     };
+    // Where the face's own landmarks are: read before the body is given
+    // another build, as everything measured above was.
+    const marks = marksNow();
+    // The body's build, where the character has its own. Everything on
+    // the face was worked out where the head came; the drawing is told
+    // where the head went.
+    const reachOf = () => {
+        const { position } = body.geometry.attributes;
+        let [least, most] = [Infinity, -Infinity];
+        for (let v = 0; v < position.count; v++) {
+            least = Math.min(least, position.getX(v));
+            most = Math.max(most, position.getX(v));
+        }
+        return most - least;
+    };
+    const tall = (() => {
+        let top = -Infinity;
+        for (const mesh of [face, body]) {
+            const { position } = mesh.geometry.attributes;
+            for (let v = 0; v < position.count; v++)
+                top = Math.max(top, position.getY(v));
+        }
+        return top;
+    })();
+    const headTall =
+        tall -
+        faceLevels(
+            facePosition.array,
+            isSkin,
+            info.landmarks,
+            forwardZ,
+            (corners.left.x + corners.right.x) / 2
+        ).chin;
+    let headPlace: HeadPlace | null = null;
+    if (style.shape.build)
+        headPlace = rebuildFigure(
+            vrm.humanoid,
+            vrm.scene,
+            [face, ink, body].map((mesh, i) => ({
+                mesh,
+                morphs: shapes[i].morphs,
+            })),
+            style.shape.build,
+            tall,
+            headTall,
+            reachOf()
+        );
+    if (headPlace) {
+        measured.head = headPlace;
+        // Where its eyes turn about is counted from its head's bone.
+        vrm.lookAt?.offsetFromHeadBone?.multiplyScalar(headPlace.scale);
+    }
+    for (const mesh of [face, ink, body])
+        for (const morph of mesh.geometry.morphAttributes.position || [])
+            morph.needsUpdate = true;
+    const built = buildOf(
+        vrm.humanoid,
+        vrm.scene,
+        tall,
+        headTall * (headPlace?.scale ?? 1),
+        reachOf()
+    );
     const materials = createFigureMaterials(style, measured);
     // The basic form's face: its two motions leave the morph targets for
     // a pair of plain vertex attributes, and nothing plays expressions.
@@ -979,9 +1044,16 @@ export function styleFigure(
         style,
         /** What the whole figure stands in: the scene it was loaded as. */
         root: vrm.scene,
+        /**
+         * Where its features are, as measured before it was given a
+         * build of its own: `frames.head` says where its head then went
+         * (see `drawnAt`).
+         */
         frames: measured,
-        marks: marksNow(),
+        marks,
         head: headNow,
+        /** Its build, in the lengths a style gives one in. */
+        build: built,
         materials,
         meshes: { body, face, ink },
         /**
@@ -1012,6 +1084,21 @@ export function styleFigure(
             materials.dispose();
         },
     };
+}
+
+/**
+ * Where a place on a figure's head is drawn, given where it was measured:
+ * the same place unless the figure was given a build of its own, which
+ * can move its head and change its size.
+ */
+export function drawnAt(
+    frames: Pick<FigureFrames, "head">,
+    place: readonly number[]
+): [number, number, number] {
+    const { head } = frames;
+    return [0, 1, 2].map((k) =>
+        head ? head.to[k] + (place[k] - head.from[k]) * head.scale : place[k]
+    ) as [number, number, number];
 }
 
 /** A figure made into a character. */

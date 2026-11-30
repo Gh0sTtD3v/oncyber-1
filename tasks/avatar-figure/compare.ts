@@ -13,7 +13,7 @@
  * Without a reference it writes the fixed views of the style to
  * `out/<style>/`: `face`, `three-quarter`, `side`, `back`, `eye-left`,
  * `eye-right`, `nose`, `nose-three-quarter`, `nose-side`, `profile`,
- * `body`, `body-back`, and a row of expressions. It also says what the
+ * `body`, `body-back`, `body-side`, and a row of expressions. It also says what the
  * figure's head measures in eye widths, from the front and from the
  * side, in the words a style is written in.
  *
@@ -36,6 +36,18 @@
  *   style's nose are read off, as far as a view from the front shows
  *   them. How far the tip stands off the face is read off a picture of
  *   the character from the side.
+ *
+ * `--body body.png` is a picture of the whole character from the front,
+ * standing with its arms out, which is what its build is read off: how
+ * many heads tall it is, how far its arms reach, how broad its shoulders
+ * are. `--body-ends crown,sole` says how far down the picture the crown
+ * of its head (under any hair) and the soles of its feet are, in the
+ * picture's pixels; run with `--body` alone first to find them.
+ * `measure-body.png` is then the picture with the figure's outline drawn
+ * over it, and the figure beside it, each from crown to sole under a grid
+ * in parts of that height. `--body-middle x` is for a character that is
+ * not in the middle of its picture. The command also prints the figure's
+ * own build in the same parts.
  *
  * `--side side.png` is a picture of the character from the side, which
  * is what its nose, lips and chin are read off. A style counts those from
@@ -88,6 +100,7 @@ import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import {
+    BODY_SPAN,
     EYE_VIEW,
     FACE_SPAN,
     FACE_SPAN_WITH_HAIR,
@@ -109,6 +122,9 @@ const { values } = parseArgs({
         style: { type: "string", default: "stagehand" },
         reference: { type: "string" },
         eyes: { type: "string" },
+        body: { type: "string" },
+        "body-ends": { type: "string" },
+        "body-middle": { type: "string" },
         side: { type: "string" },
         "side-root": { type: "string" },
         "side-eye": { type: "string" },
@@ -165,6 +181,8 @@ await build({
 const reference = values.reference && path.resolve(values.reference);
 if (reference && !existsSync(reference))
     throw new Error(`No picture at ${reference}`);
+const whole = values.body && path.resolve(values.body);
+if (whole && !existsSync(whole)) throw new Error(`No picture at ${whole}`);
 const side = values.side && path.resolve(values.side);
 if (side && !existsSync(side)) throw new Error(`No picture at ${side}`);
 const hair = values.hair && path.resolve(values.hair);
@@ -176,6 +194,7 @@ const served: Record<string, () => string> = {
     "/figure.vrm": () => FIGURE,
     "/reference": () => reference,
     "/side": () => side,
+    "/body": () => whole,
     "/hair.vrm": () => hair,
 };
 const server = createServer((request, response) => {
@@ -291,6 +310,7 @@ try {
         for (const view of ["face", "eye-left", "eye-right", "nose"])
             if (!wanted.includes(view)) wanted.push(view);
     if (side && !wanted.includes("profile")) wanted.push("profile");
+    if (whole && !wanted.includes("body")) wanted.push("body");
     let measured: Result | null = null;
     for (const view of wanted) {
         if (!VIEWS[view]) throw new Error(`No view called ${view}`);
@@ -315,6 +335,15 @@ try {
                 widths
                     .map(([down, half]: number[]) => `${two(half)} at ${down}`)
                     .join(", ")
+        );
+    }
+    if (measured?.head?.build) {
+        const { height, heads, span, shoulders } = measured.head.build;
+        console.log(
+            `  its build: ${height.toFixed(3)} m tall, ${heads.toFixed(2)} ` +
+                `heads; over its height, ${span.toFixed(3)} from fingertip ` +
+                `to fingertip and ${shoulders.toFixed(3)} from one arm's ` +
+                `joint to the other's`
         );
     }
     if (measured?.head?.mouth) {
@@ -609,6 +638,92 @@ try {
             "  compare-face.png, compare-eyes.png, measure-eyes.png, " +
                 "measure-face.png, measure-nose.png"
         );
+    }
+    if (whole && measured) {
+        // The picture of the whole character and the figure, each from
+        // the crown of its head to the soles of its feet, under a grid
+        // in parts of that height: across from its middle, and down from
+        // its crown. It is what a style's build is read off.
+        const { sizes } = await layOut("measure-body", 8, 8, [
+            { src: "/body", at: [0, 0, 8, 8] },
+        ]);
+        const [pictureWide, pictureTall] = sizes["/body"];
+        if (!values["body-ends"]) {
+            const zoom = 1600 / pictureWide;
+            const step = [1, 2, 5, 10, 20, 50, 100].find((s) => s * zoom >= 12);
+            await layOut("measure-body", 1600, Math.round(pictureTall * zoom), [
+                {
+                    src: "/body",
+                    at: [0, 0, 1600, Math.round(pictureTall * zoom)],
+                    grid: {
+                        origin: [0, 0],
+                        from: [0, 0],
+                        unit: zoom,
+                        across: 1,
+                        up: -1,
+                        step: step ?? 100,
+                        numbered: 5,
+                        places: 0,
+                    },
+                },
+            ]);
+            console.log(
+                "  measure-body.png: the picture under a grid of its own " +
+                    "pixels. Find how far down the crown of the head (under " +
+                    "any hair) and the soles of the feet are, and pass them " +
+                    "as --body-ends crown,sole; --body-middle x if the " +
+                    "character is not in the middle of the picture."
+            );
+        } else {
+            const ends = values["body-ends"].split(",").map(Number);
+            if (
+                ends.length !== 2 ||
+                ends.some(Number.isNaN) ||
+                ends[1] <= ends[0]
+            )
+                throw new Error("--body-ends takes two numbers: crown, sole");
+            const middle = values["body-middle"]
+                ? Number(values["body-middle"])
+                : pictureWide / 2;
+            const [bw, bh] = VIEWS.body;
+            // A view of the body takes in the figure's height and a
+            // little more, the figure in the middle of it.
+            const tall = bh / BODY_SPAN;
+            const top = (bh - tall) / 2;
+            const zoom = tall / (ends[1] - ends[0]);
+            const grid = {
+                origin: [bw / 2, top],
+                from: [0, 0],
+                unit: tall,
+                across: 1,
+                up: -1,
+                step: 0.02,
+                numbered: 5,
+                places: 1,
+            };
+            await layOut("measure-body", bw * 2 + 10, bh, [
+                {
+                    src: "/body",
+                    crop: [
+                        middle - bw / 2 / zoom,
+                        ends[0] - top / zoom,
+                        bw / zoom,
+                        bh / zoom,
+                    ],
+                    at: [0, 0, bw, bh],
+                    label: "Picture, with the figure's outline",
+                    outline: { src: "/drawn/body.png" },
+                    grid,
+                },
+                {
+                    src: "/drawn/body.png",
+                    at: [bw + 10, 0, bw, bh],
+                    label: "Figure",
+                    grid,
+                },
+            ]);
+            console.log("  measure-body.png");
+        }
     }
     if (side && measured) {
         // The picture from the side and the figure, both set by the place

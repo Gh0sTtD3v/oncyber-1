@@ -29,7 +29,13 @@ import {
     standFigure,
     variedLook,
 } from "../../../frontend/features/procedural-avatar/figure/index.ts";
-import { EYE_VIEW, FACE_SPAN, NOSE_VIEW, PROFILE_VIEW } from "./views.ts";
+import {
+    BODY_SPAN,
+    EYE_VIEW,
+    FACE_SPAN,
+    NOSE_VIEW,
+    PROFILE_VIEW,
+} from "./views.ts";
 
 const params = new URLSearchParams(location.search);
 const state = window as unknown as { __compare?: unknown };
@@ -590,10 +596,10 @@ async function figure() {
     } else if (view === "back") {
         yaw = 180;
         target.z = 0;
-    } else if (view === "body" || view === "body-back") {
+    } else if (view.startsWith("body")) {
         target = new THREE.Vector3(0, (box.min.y + box.max.y) / 2, 0);
-        span = (box.max.y - box.min.y) * 1.08;
-        yaw = view === "body" ? 0 : 180;
+        span = (box.max.y - box.min.y) * BODY_SPAN;
+        yaw = view === "body" ? 0 : view === "body-side" ? 90 : 180;
     } else if (view === "eye-left" || view === "eye-right") {
         const eye = view === "eye-left" ? eyes.left : eyes.right;
         const out = Math.sign(eye.x);
@@ -638,6 +644,18 @@ async function figure() {
             side.at[1] - ((back - front) / 2) * unit
         );
     }
+    // A figure given a build of its own may have its head elsewhere,
+    // and another size, than where its face was measured: views of the
+    // head follow it there, and take in as much of it as before.
+    const { head } = styled.frames;
+    if (head && !view.startsWith("body")) {
+        // (Turned to face the camera, as the figure is.)
+        const turned = (p: number[]) => new THREE.Vector3(-p[0], p[1], -p[2]);
+        target = turned(head.to).add(
+            target.sub(turned(head.from)).multiplyScalar(head.scale)
+        );
+        span *= head.scale;
+    }
     // A long lens, as a character sheet is drawn.
     const fov = 8;
     const distance = span / 2 / Math.tan((fov * Math.PI) / 360);
@@ -671,6 +689,7 @@ async function figure() {
         head: styled.head && {
             side: styled.head.side,
             mouth: styled.head.mouth,
+            build: styled.build,
             levels: styled.head.levels,
             widths: [0, 0.5, 1, 1.5, 2, 2.5].map((down) => [
                 down,

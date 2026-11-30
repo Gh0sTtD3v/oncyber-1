@@ -120,8 +120,9 @@ style and an outfit. The parts it is made from are shared.
     sheet, which expressions it wears at rest, how round and how hollow
     its ears are, what nose, lips and chin it has, how long its face is
     and what its outline is, and how its face is reshaped locally. Reshaping carries
-    every expression along, so a restyled eye still blinks. The body's proportions stay the figure's
-    own. It has no hair or clothes yet. `/dev/figure-avatar` shows it
+    every expression along, so a restyled eye still blinks. Its body
+    is the figure's own unless the style gives it a build. It has no
+    hair or clothes yet. `/dev/figure-avatar` shows it
     locally (`style=plain` for the bare figure).
 -   **A nose, lips and a chin of its own.** A style names these parts
     of a face and gives each a few lengths, in eye widths, read off
@@ -150,6 +151,19 @@ style and an outfit. The parts it is made from are shared.
     only in the shade under its nose, by a few hundredths of full
     brightness. `figure.head` gives the same lengths for any figure,
     as it stands.
+-   **A build of its own.** A style can also give a character its
+    build (`shape.build`): how many of its own heads tall it stands,
+    how far its arms reach and how broad its shoulders are, each read
+    off a picture of the whole character as a part of its height, and
+    how thick its chest, waist, neck and limbs are as multiples of the
+    figure's, since that is what clothes hide. The figure keeps its
+    height and stays on its feet; each bone's share of the body is
+    made longer, thicker or larger about the bone, and the bones move
+    with it, so it stands, poses and is drawn in a crowd as before. A
+    head that changes size takes the face and its expressions with
+    it; what is drawn on the face is still worked out where the head
+    was measured, and `drawnAt` says where a place on it went.
+    `figure.build` gives the same lengths for any figure.
 -   **Two forms of a figure.** `styleFigure` makes a figure in one of two
     forms. The _full_ form keeps every expression, played as a VRM's
     are: for a figure seen close, such as a visitor's own. The _basic_
@@ -197,6 +211,9 @@ view)`): anything costing under a quarter of a pixel is left out, so a
     picture, framed alike, and it shows each eye of the picture under a
     grid in eye widths, the unit a style is written in, and both faces
     and both noses under one for the head's own shape and the nose's.
+    Given a picture of the whole character (`--body`), it draws the
+    figure's outline over it, both from crown to sole under a grid in
+    parts of that height: what a build is read off.
     Given a picture from the side as well (`--side`), it draws the
     figure's outline over it, both set by the place where the nose
     meets the lip, under a grid from that place: where a nose's tip,

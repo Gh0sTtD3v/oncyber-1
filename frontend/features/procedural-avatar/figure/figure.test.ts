@@ -5,7 +5,7 @@ import * as THREE from "three/webgpu";
 import { VRMLoaderPlugin } from "@pixiv/three-vrm";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { boundaryLoops, weld } from "./bake";
-import { styleFigure } from "./createFigure";
+import { drawnAt, styleFigure } from "./createFigure";
 import {
     FIGURE_COMPOSITES,
     FIGURE_FORMAT,
@@ -33,6 +33,15 @@ async function load() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return gltf.userData.vrm as any;
 }
+
+/**
+ * The Stagehand with the figure's own build: his face is then where its
+ * parts are measured, which is what the tests of his face compare.
+ */
+const UNBUILT: FigureStyle = {
+    ...STAGEHAND_STYLE,
+    shape: { ...STAGEHAND_STYLE.shape, build: undefined },
+};
 
 const meshesOf = (vrm: { scene: THREE.Object3D }) => {
     const found: Record<string, THREE.SkinnedMesh> = {};
@@ -232,8 +241,8 @@ describe("the figure's ears", () => {
         const vrm = await load();
         // His ears alone: the head they are on left as the figure's.
         const figure = styleFigure(vrm, {
-            ...STAGEHAND_STYLE,
-            shape: { ...STAGEHAND_STYLE.shape, head: undefined },
+            ...UNBUILT,
+            shape: { ...UNBUILT.shape, head: undefined },
         });
         const before =
             meshesOf(untouched)[FIGURE_MATERIALS.face].geometry.attributes
@@ -599,6 +608,126 @@ describe("the figure's lips and chin, seen from the side", () => {
     });
 });
 
+describe("the figure's build", () => {
+    it("is the figure's own unless a style gives another", async () => {
+        const plain = styleFigure(await load(), PLAIN_STYLE);
+        // Under seven heads tall, its arms shorter than it is tall.
+        expect(plain.build.height).toBeGreaterThan(1.7);
+        expect(plain.build.heads).toBeGreaterThan(6);
+        expect(plain.build.heads).toBeLessThan(7.2);
+        expect(plain.build.span).toBeLessThan(0.95);
+        expect(plain.frames.head ?? null).toBeNull();
+        // The Stagehand with the figure's build is built the same, but
+        // for the head his style reshapes, which is a hair shorter.
+        const unbuilt = styleFigure(await load(), UNBUILT);
+        expect(unbuilt.build.span).toBeCloseTo(plain.build.span, 2);
+        expect(unbuilt.build.shoulders).toBeCloseTo(plain.build.shoulders, 2);
+        expect(unbuilt.build.height).toBeLessThan(plain.build.height);
+    });
+
+    it("is the Stagehand's as his style gives it, at the figure's height", async () => {
+        const unbuilt = styleFigure(await load(), UNBUILT);
+        const figure = styleFigure(await load(), STAGEHAND_STYLE);
+        const { build } = STAGEHAND_STYLE.shape;
+        expect(figure.build.heads).toBeCloseTo(build.heads, 2);
+        expect(figure.build.span).toBeCloseTo(build.span, 3);
+        expect(figure.build.shoulders).toBeCloseTo(build.shoulders, 3);
+        expect(figure.build.height).toBeCloseTo(unbuilt.build.height, 4);
+        // Its feet are on the floor, and its hips where they were.
+        const body = figure.meshes.body.geometry;
+        body.computeBoundingBox();
+        expect(body.boundingBox.min.y).toBeCloseTo(0, 4);
+        expect(figure.frames.hips).toBeCloseTo(unbuilt.frames.hips, 6);
+    });
+
+    it("draws the face where the head went, as it was measured", async () => {
+        const unbuilt = styleFigure(await load(), UNBUILT);
+        const figure = styleFigure(await load(), STAGEHAND_STYLE);
+        const { head } = figure.frames;
+        // A smaller head, carried higher on a longer neck.
+        expect(head.scale).toBeCloseTo(
+            unbuilt.build.heads / STAGEHAND_STYLE.shape.build.heads,
+            3
+        );
+        expect(head.to[1]).toBeGreaterThan(head.from[1] + 0.02);
+        // Everything measured on the face is where it was measured.
+        expect(figure.frames.eyes).toEqual(unbuilt.frames.eyes);
+        expect(figure.frames.mouth).toEqual(unbuilt.frames.mouth);
+        expect(figure.marks).toEqual(unbuilt.marks);
+        // And each vertex of the face is drawn where that place went.
+        const [was, now] = [unbuilt, figure].map(
+            (f) => f.meshes.face.geometry.attributes.position
+        );
+        for (let v = 0; v < now.count; v += 11) {
+            const at = drawnAt(figure.frames, [
+                was.getX(v),
+                was.getY(v),
+                was.getZ(v),
+            ]);
+            expect(now.getX(v)).toBeCloseTo(at[0], 5);
+            expect(now.getY(v)).toBeCloseTo(at[1], 5);
+            expect(now.getZ(v)).toBeCloseTo(at[2], 5);
+        }
+        // Its expressions are the size of its head.
+        const blink = (f: typeof figure) => {
+            const morph = f.meshes.face.geometry.morphAttributes.position[0];
+            let most = 0;
+            for (let v = 0; v < morph.count; v++)
+                most = Math.max(
+                    most,
+                    Math.hypot(morph.getX(v), morph.getY(v), morph.getZ(v))
+                );
+            return most;
+        };
+        expect(blink(figure)).toBeCloseTo(blink(unbuilt) * head.scale, 6);
+        // With nothing moved, a place is drawn where it is.
+        expect(drawnAt(unbuilt.frames, [1, 2, 3])).toEqual([1, 2, 3]);
+    });
+
+    it("still stands in its bones, however it is driven", async () => {
+        const vrm = await load();
+        const figure = styleFigure(vrm, STAGEHAND_STYLE);
+        vrm.scene.updateMatrixWorld(true);
+        const drawn = (mesh: THREE.SkinnedMesh, v: number) => {
+            const { position, skinIndex, skinWeight } =
+                mesh.geometry.attributes;
+            const p = new THREE.Vector3().fromBufferAttribute(position, v);
+            const out = new THREE.Vector3();
+            for (let k = 0; k < 4; k++) {
+                const weight = skinWeight.getComponent(v, k);
+                if (!weight) continue;
+                const i = skinIndex.getComponent(v, k);
+                out.addScaledVector(
+                    p
+                        .clone()
+                        .applyMatrix4(mesh.skeleton.boneInverses[i])
+                        .applyMatrix4(mesh.skeleton.bones[i].matrixWorld),
+                    weight
+                );
+            }
+            return [p, out];
+        };
+        const check = () => {
+            vrm.scene.updateMatrixWorld(true);
+            for (const mesh of [figure.meshes.body, figure.meshes.face]) {
+                const count = mesh.geometry.attributes.position.count;
+                for (let v = 0; v < count; v += 97) {
+                    const [p, out] = drawn(mesh, v);
+                    expect(out.distanceTo(p)).toBeLessThan(1e-5);
+                }
+            }
+        };
+        // At rest, every vertex is drawn where it is.
+        check();
+        // Put back to rest through what drives a VRM, it is still there.
+        vrm.humanoid.resetNormalizedPose();
+        vrm.humanoid.update();
+        check();
+        vrm.humanoid.resetRawPose();
+        check();
+    });
+});
+
 describe("styling a figure", () => {
     it("draws it with three materials and leaves its triangles alone", async () => {
         const vrm = await load();
@@ -641,7 +770,7 @@ describe("styling a figure", () => {
         const plain = await load();
         const styled = await load();
         styleFigure(plain, PLAIN_STYLE);
-        styleFigure(styled, STAGEHAND_STYLE);
+        styleFigure(styled, UNBUILT);
         const a = meshesOf(plain)["figure-body"].geometry.attributes.position;
         const b = meshesOf(styled)["figure-body"].geometry.attributes.position;
         let moved = 0;
@@ -764,8 +893,8 @@ describe("styling a figure", () => {
     it("gives the Stagehand his own eyes and brows, which still blink", async () => {
         const plain = styleFigure(await load(), PLAIN_STYLE);
         const vrm = await load();
-        const figure = styleFigure(vrm, STAGEHAND_STYLE);
-        const { eyes } = STAGEHAND_STYLE;
+        const figure = styleFigure(vrm, UNBUILT);
+        const { eyes } = UNBUILT;
         // Larger eyes, set closer, and not as tall for their width.
         expect(figure.frames.eyeWidth).toBeCloseTo(
             plain.frames.eyeWidth * eyes.size,

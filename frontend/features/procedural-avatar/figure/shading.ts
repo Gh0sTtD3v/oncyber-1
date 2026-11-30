@@ -105,6 +105,12 @@ export interface FigureFrames {
      * is, 0 to 1.
      */
     noseShade: { centre: V3; reach: V3; depth: number };
+    /**
+     * Where the head went, if the figure was given another build: a
+     * point of it as measured here is drawn at `to + (point - from) *
+     * scale`. Everything else in these frames is where the head was.
+     */
+    head?: { from: V3; to: V3; scale: number } | null;
     /** Height of the hip joint off the floor, and how far forward it is. */
     hips: number;
     hipsZ: number;
@@ -153,6 +159,11 @@ function shapeUniforms(style: FigureStyle, frames: FigureFrames) {
         noseShade: uniform(v3(frames.noseShade.centre)),
         noseReach: uniform(v3(frames.noseShade.reach)),
         noseDepth: uniform(frames.noseShade.depth),
+        // Where the head is drawn against where it was measured.
+        headFrom: uniform(v3(frames.head?.from ?? [0, 0, 0])),
+        headTo: uniform(v3(frames.head?.to ?? [0, 0, 0])),
+        headScale: uniform(frames.head?.scale ?? 1),
+        headMoved: !!frames.head,
         leftSign: uniform(frames.leftSign),
         forwardZ: uniform(frames.forwardZ),
         // Per opening: where it is, and its two axes.
@@ -270,8 +281,18 @@ function lookNodes(looks: FigureLooks, row: Node) {
 
 type Uniforms = ReturnType<typeof shapeUniforms> & ReturnType<typeof lookNodes>;
 
-/** What the lighting needs to know about a pixel. */
-const surface = () => {
+/**
+ * Where a point of the head is on the figure as it was measured: what is
+ * drawn on a face is worked out there, wherever the head is drawn and
+ * whatever its size.
+ */
+const resting = (u: { headMoved: boolean } & Record<string, Node>): Node =>
+    u.headMoved
+        ? u.headFrom.add(positionGeometry.sub(u.headTo).div(u.headScale))
+        : positionGeometry;
+
+/** What the lighting needs to know about a pixel at a resting place. */
+const surface = (p: Node = positionGeometry) => {
     const n = normalize(normalView).toVar();
     const v = normalize(positionView.negate()).toVar();
     return {
@@ -281,7 +302,7 @@ const surface = () => {
         ndl: dot(n, KEY).toVar(),
         fresnel: pow(saturate(f32(1).sub(dot(n, v))), 3).toVar(),
         // How much of the figure a pixel covers, for soft edges on ink.
-        pixel: length(fwidth(positionGeometry)).mul(0.7).toVar(),
+        pixel: length(fwidth(p)).mul(0.7).toVar(),
     };
 };
 type Surface = ReturnType<typeof surface>;
@@ -525,10 +546,10 @@ const alongEdge = (widths: Node, t: Node) =>
 /** The face: skin with its drawn features, eye whites, the mouth. */
 function faceColour(u: Uniforms) {
     return Fn(() => {
-        const p = positionGeometry;
+        const p = resting(u);
         const bake = attribute("bake", "vec4");
         const part = attribute("part", "vec4").x.mul(255);
-        const s = surface();
+        const s = surface(p);
         const colour = vec3(0).toVar();
         // Which eye the point is nearer: 0 the left, 1 the right.
         const which = select(
@@ -815,7 +836,7 @@ function bodyColour(u: Uniforms) {
 /** The face's ink: irises and brows, with soft edges, over what is behind. */
 function inkColour(u: Uniforms) {
     return Fn(() => {
-        const p = positionGeometry;
+        const p = resting(u);
         const part = attribute("part", "vec4").x.mul(255);
         const at = uv();
         const pixel = length(fwidth(p)).mul(0.7).toVar();

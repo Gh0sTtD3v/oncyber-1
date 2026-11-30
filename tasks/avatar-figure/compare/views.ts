@@ -25,6 +25,13 @@ export const FACE_SPAN = 0.36;
 /** The same with hair tried on: more room above the head. */
 export const FACE_SPAN_WITH_HAIR = 0.46;
 
+/**
+ * How much a view of the whole body takes in, top to bottom: the figure's
+ * height and this much more. From the front and the back it is wide
+ * enough for arms held out.
+ */
+export const BODY_SPAN = 1.08;
+
 /** The views there are, and the size of the picture of each, pixels. */
 export const VIEWS: Record<string, [number, number]> = {
     face: [900, 900],
@@ -37,6 +44,7 @@ export const VIEWS: Record<string, [number, number]> = {
     "nose-three-quarter": [692, 900],
     "nose-side": [692, 900],
     profile: [528, 912],
-    body: [640, 1040],
-    "body-back": [640, 1040],
+    body: [1200, 1040],
+    "body-back": [1200, 1040],
+    "body-side": [640, 1040],
 };

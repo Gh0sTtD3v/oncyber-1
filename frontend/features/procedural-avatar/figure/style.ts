@@ -155,6 +155,44 @@ export interface FaceFeature {
 }
 
 /**
+ * A character's own build, where it is not the figure's. The figure keeps
+ * its height and where its shoulders, hips and feet are; what is given
+ * here is fitted round that.
+ *
+ * What shows on a picture of the character clothed is given as it is read
+ * off one, in parts of its height from crown to sole. What clothes hide
+ * is given as a multiple of the figure's own.
+ */
+export interface FigureBuild {
+    /**
+     * How many of its own heads tall it stands. Its head is made the size
+     * that takes, with everything on it, and its neck as long as leaves
+     * its crown where it was.
+     */
+    heads?: number;
+    /** From one middle fingertip to the other, arms out, over its height. */
+    span?: number;
+    /** From one arm's joint to the other's, over its height. */
+    shoulders?: number;
+    /**
+     * How much higher than the figure's its arms' joints are carried,
+     * over its height: square shoulders against sloping ones.
+     */
+    square?: number;
+    /** Its chest, waist and hips: each [how wide, how deep], of its own. */
+    chest?: [number, number];
+    waist?: [number, number];
+    hips?: [number, number];
+    /** How thick its neck, its arms and its legs are, of its own. */
+    neck?: number;
+    arms?: number;
+    legs?: number;
+    /** How large its hands and its feet are, of its own. */
+    hands?: number;
+    feet?: number;
+}
+
+/**
  * A character's own nose, where it is not the figure's: lengths in eye
  * widths, as for the eyes, read off pictures of it from the side and from
  * the front. Seen from the side it runs straight down its ridge from
@@ -271,6 +309,8 @@ export interface FigureShape {
     ears?: { round: number; size?: number; cup?: number };
     /** The nose, where it is not the figure's own. */
     nose?: FaceNose;
+    /** The body's build, where it is not the figure's own. */
+    build?: FigureBuild;
     /** The lips, where they are not the figure's own. */
     lips?: FaceLips;
     /** The chin, where it is not the figure's own. */
@@ -477,6 +517,23 @@ export const STAGEHAND_STYLE: FigureStyle = {
                 [0.27, 2.72],
                 [0, 2.75],
             ],
+        },
+        // His build, off his sheet: over eight heads tall where the
+        // figure is under seven, long in the arm, with broad shoulders
+        // carried square. His shirt and trousers are loose, so how
+        // thick his chest and limbs are is a reading of how they hang:
+        // lean, not thin. His waist is the figure's (his belt is no
+        // wider than it).
+        build: {
+            heads: 8.3,
+            span: 1.046,
+            shoulders: 0.2,
+            square: 0.012,
+            chest: [1.12, 1.15],
+            waist: [1, 1.08],
+            arms: 1.2,
+            legs: 1.12,
+            hands: 1.08,
         },
         // His nose, as measured off his sheet from the side and the
         // front: a straight ridge to a big round tip, soft across, its

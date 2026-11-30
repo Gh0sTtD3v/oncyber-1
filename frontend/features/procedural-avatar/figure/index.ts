@@ -1,4 +1,6 @@
+export type { BuildNow, HeadPlace } from "./build";
 export {
+    drawnAt,
     styleFigure,
     type FigureFace,
     type FigureForm,
@@ -31,6 +33,7 @@ export {
     STAGEHAND_STYLE,
     type FaceFeature,
     type FaceNose,
+    type FigureBuild,
     type FigureShape,
     type FigureStyle,
 } from "./style";
