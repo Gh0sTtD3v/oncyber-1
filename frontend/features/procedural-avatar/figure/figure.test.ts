@@ -15,7 +15,7 @@ import {
     type FigureInfo,
 } from "./format";
 import { RIM_POINTS } from "./shape";
-import { PLAIN_STYLE, STAGEHAND_STYLE } from "./style";
+import { PLAIN_STYLE, STAGEHAND_STYLE, type FigureStyle } from "./style";
 
 const FILE = path.join(__dirname, "../../../public/models/figure_male.vrm");
 
@@ -98,7 +98,7 @@ describe("the figure file", () => {
         const info: FigureInfo = json.scenes[0].extras.figure;
         expect(info.format).toBe(FIGURE_FORMAT);
         expect(info.source.license).toBe("CC0");
-        expect(info.triangles.body + info.triangles.face).toBeLessThan(10_500);
+        expect(info.triangles.body + info.triangles.face).toBeLessThan(10_700);
         expect(json.extensions.VRM.meta.licenseName).toBe("CC0");
     });
 
@@ -300,7 +300,7 @@ describe("the figure's nose", () => {
             expect(Math.round(part.getX(v) * 255)).toBe(partId("skin"));
         }
         // Finer than the face round it: none of its triangles has an
-        // edge over a centimetre.
+        // edge over six millimetres.
         const within = new Set(nose);
         const index = face.geometry.index;
         let longest = 0;
@@ -319,16 +319,31 @@ describe("the figure's nose", () => {
                 );
             }
         }
-        expect(longest).toBeLessThan(0.0101);
+        expect(longest).toBeLessThan(0.0061);
+    });
+
+    /**
+     * The Stagehand with nothing said of how far his lips and chin stand:
+     * those are set against where the nose meets the lip, so they would
+     * follow a change of nose.
+     */
+    const NOSE_ONLY: FigureStyle = {
+        ...STAGEHAND_STYLE,
+        shape: {
+            ...STAGEHAND_STYLE.shape,
+            lips: { width: STAGEHAND_STYLE.shape.lips.width },
+            chin: { ...STAGEHAND_STYLE.shape.chin, forward: undefined },
+        },
+    };
+    const noseless = (style: FigureStyle): FigureStyle => ({
+        ...style,
+        shape: { ...style.shape, nose: undefined },
     });
 
     it("is made a character's own, and the rest of the face left alone", async () => {
-        const without = styleFigure(await load(), {
-            ...STAGEHAND_STYLE,
-            shape: { ...STAGEHAND_STYLE.shape, nose: undefined },
-        });
+        const without = styleFigure(await load(), noseless(NOSE_ONLY));
         const { vrm, info } = await parts();
-        const figure = styleFigure(vrm, STAGEHAND_STYLE);
+        const figure = styleFigure(vrm, NOSE_ONLY);
         const before = without.meshes.face.geometry.attributes.position;
         const after = figure.meshes.face.geometry.attributes.position;
         const nose = new Set(info.landmarks.nose);
@@ -346,8 +361,8 @@ describe("the figure's nose", () => {
         // few millimetres.
         expect(moved).toBeGreaterThan(0.004);
         // The body was not touched at all. The ink lies on the skin, so
-        // the ends of the brows nearest the ridge follow it: by a
-        // fraction of a millimetre, and nothing else of the ink moves.
+        // the brows follow it where they come nearest the ridge: a few
+        // of their vertices, by a fraction of a millimetre.
         expect([
             ...figure.meshes.body.geometry.attributes.position.array,
         ]).toEqual([...without.meshes.body.geometry.attributes.position.array]);
@@ -355,6 +370,7 @@ describe("the figure's nose", () => {
             without.meshes.ink.geometry.attributes.position,
             figure.meshes.ink.geometry.attributes.position,
         ];
+        let followed = 0;
         for (let v = 0; v < inkAfter.count; v++) {
             const apart = Math.hypot(
                 inkAfter.getX(v) - inkBefore.getX(v),
@@ -362,19 +378,9 @@ describe("the figure's nose", () => {
                 inkAfter.getZ(v) - inkBefore.getZ(v)
             );
             expect(apart).toBeLessThan(0.0005);
-            if (Math.abs(inkAfter.getX(v)) > 0.02) expect(apart).toBe(0);
+            if (apart > 0) followed++;
         }
-        // Its tip is where his style puts it: so far under the eyes,
-        // and broader than the figure's own.
-        const { corners } = figure.frames;
-        const unit = (corners.left.width + corners.right.width) / 2;
-        const eyeLine = (corners.left.y + corners.right.y) / 2;
-        const down = (eyeLine - figure.marks.nose[1]) / unit;
-        expect(Math.abs(down - STAGEHAND_STYLE.shape.nose.tip[0])).toBeLessThan(
-            0.08
-        );
-        const proud = (f: typeof figure) => f.marks.nose[2] * f.frames.forwardZ;
-        expect(proud(figure)).toBeGreaterThan(proud(without) + 0.002);
+        expect(followed).toBeLessThan(12);
         // Its normals are whole, and under it the skin is in its shade.
         const normal = figure.meshes.face.geometry.attributes.normal;
         const bake = figure.meshes.face.geometry.getAttribute("bake");
@@ -384,35 +390,75 @@ describe("the figure's nose", () => {
             expect(
                 Math.hypot(normal.getX(v), normal.getY(v), normal.getZ(v))
             ).toBeCloseTo(1, 4);
-            if (normal.getY(v) < -0.5 && bake.getY(v) < was.getY(v) - 0.2)
+            if (normal.getY(v) < -0.5 && bake.getY(v) < was.getY(v) - 0.1)
                 shaded++;
         }
         expect(shaded).toBeGreaterThan(5);
     });
 
-    it("is left the figure's own when a style takes none of it", async () => {
-        const without = styleFigure(await load(), {
-            ...STAGEHAND_STYLE,
-            shape: { ...STAGEHAND_STYLE.shape, nose: undefined },
-        });
-        const none = styleFigure(await load(), {
-            ...STAGEHAND_STYLE,
-            shape: {
-                ...STAGEHAND_STYLE.shape,
-                nose: { ...STAGEHAND_STYLE.shape.nose, amount: 0 },
-            },
-        });
+    it("measures as its style says, against where it meets the lip", async () => {
+        const figure = styleFigure(await load(), STAGEHAND_STYLE);
+        const { tip } = STAGEHAND_STYLE.shape.nose;
+        const { side } = figure.head;
+        // How far above where it meets the lip its tip is, and how far
+        // in front: to within a few hundredths of an eye's width, which
+        // is what the vertices it is made of allow.
+        expect(Math.abs(side.tip[0] - tip[0])).toBeLessThan(0.04);
+        expect(Math.abs(side.tip[1] - tip[1])).toBeLessThan(0.04);
+        // It stands well forward of the figure's own.
+        const own = styleFigure(await load(), noseless(STAGEHAND_STYLE));
+        expect(side.tip[1]).toBeGreaterThan(own.head.side.tip[1] + 0.1);
+        // A figure with the nose it came with says where that is too.
+        const plain = styleFigure(await load(), PLAIN_STYLE).head.side;
+        expect(plain.tip[0]).toBeGreaterThan(0.2);
+        expect(plain.tip[1]).toBeGreaterThan(0.2);
+        expect(plain.root).toBeGreaterThan(plain.tip[0]);
+    });
+
+    it("is lit softly up its sides, as far as the style says", async () => {
+        const lit = (soft: number) =>
+            styleFigure(await_(), {
+                ...NOSE_ONLY,
+                shape: {
+                    ...NOSE_ONLY.shape,
+                    nose: { ...NOSE_ONLY.shape.nose, soft },
+                },
+            });
+        // (Two figures from two loads of the file.)
+        const loads = [await load(), await load()];
+        const await_ = () => loads.pop();
+        const hard = lit(0);
+        const soft = lit(1);
+        const { info } = await parts();
+        // The same surface either way.
         expect([
-            ...none.meshes.face.geometry.attributes.position.array,
-        ]).toEqual([...without.meshes.face.geometry.attributes.position.array]);
+            ...soft.meshes.face.geometry.attributes.position.array,
+        ]).toEqual([...hard.meshes.face.geometry.attributes.position.array]);
+        // How far to the side its normals lean, summed over the nose:
+        // less when lit softly. What faces the floor is left as it is.
+        const sideways = (f: typeof hard) => {
+            const normal = f.meshes.face.geometry.attributes.normal;
+            let total = 0;
+            for (const v of info.landmarks.nose)
+                total += Math.abs(normal.getX(v));
+            return total;
+        };
+        expect(sideways(soft)).toBeLessThan(sideways(hard) * 0.8);
+        const [a, b] = [hard, soft].map(
+            (f) => f.meshes.face.geometry.attributes.normal
+        );
+        let under = 0;
+        for (const v of info.landmarks.nose)
+            if (a.getY(v) < -0.8) {
+                under++;
+                expect(b.getY(v)).toBeLessThan(-0.6);
+            }
+        expect(under).toBeGreaterThan(3);
     });
 
     it("still moves with the face's expressions", async () => {
         const figure = styleFigure(await load(), STAGEHAND_STYLE);
-        const without = styleFigure(await load(), {
-            ...STAGEHAND_STYLE,
-            shape: { ...STAGEHAND_STYLE.shape, nose: undefined },
-        });
+        const without = styleFigure(await load(), noseless(STAGEHAND_STYLE));
         // What each expression does to the face is what it did before:
         // as many vertices moved by each.
         const morphs = (f: typeof figure) =>
@@ -426,11 +472,64 @@ describe("the figure's nose", () => {
     });
 });
 
+describe("the figure's lips and chin, seen from the side", () => {
+    it("stand where a style says, against where the nose meets the lip", async () => {
+        const figure = styleFigure(await load(), STAGEHAND_STYLE);
+        const { lips } = STAGEHAND_STYLE.shape;
+        const { side } = figure.head;
+        expect(Math.abs(side.upperLip - lips.upper)).toBeLessThan(0.01);
+        expect(Math.abs(side.lowerLip - lips.lower)).toBeLessThan(0.01);
+        // Left unsaid, they are where the figure's own are for him: his
+        // lower lip stands further back from where his nose ends.
+        const own = styleFigure(await load(), {
+            ...STAGEHAND_STYLE,
+            shape: {
+                ...STAGEHAND_STYLE.shape,
+                lips: { width: lips.width },
+            },
+        }).head.side;
+        expect(own.lowerLip).toBeLessThan(lips.lower - 0.03);
+    });
+
+    it("bring a chin forward without moving the mouth or the eyes", async () => {
+        const without = styleFigure(await load(), STAGEHAND_STYLE);
+        const forward = without.head.side.chin + 0.08;
+        const with_ = styleFigure(await load(), {
+            ...STAGEHAND_STYLE,
+            shape: {
+                ...STAGEHAND_STYLE.shape,
+                chin: { ...STAGEHAND_STYLE.shape.chin, forward },
+            },
+        });
+        expect(Math.abs(with_.head.side.chin - forward)).toBeLessThan(0.02);
+        // The lips are held where the style has them, the eyes where
+        // they were, and the body is not touched.
+        expect(with_.head.side.upperLip).toBeCloseTo(
+            without.head.side.upperLip,
+            1
+        );
+        expect(with_.frames.corners).toEqual(without.frames.corners);
+        expect(with_.frames.mouth.centre[1]).toBeCloseTo(
+            without.frames.mouth.centre[1],
+            4
+        );
+        const [a, b] = [without, with_].map(
+            (f) => f.meshes.body.geometry.attributes.position
+        );
+        for (let v = 0; v < a.count; v += 3)
+            if (a.getY(v) < 1.36)
+                for (const axis of [0, 1, 2])
+                    expect(b.getComponent(v, axis)).toBe(
+                        a.getComponent(v, axis)
+                    );
+    });
+});
+
 describe("styling a figure", () => {
     it("draws it with three materials and leaves its triangles alone", async () => {
         const vrm = await load();
         const figure = styleFigure(vrm, PLAIN_STYLE);
-        expect(figure.triangles).toBe(11182);
+        expect(figure.triangles).toBe(11348);
         const { body, face, ink } = figure.meshes;
         expect(body.material).toBe(figure.materials.body);
         expect(face.material).toBe(figure.materials.face);

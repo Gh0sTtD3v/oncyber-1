@@ -99,6 +99,11 @@ export interface FigureFrames {
     cheek: V3;
     /** The tip of the nose. */
     nose: V3;
+    /**
+     * The shade the nose casts under itself: where its middle is, and how
+     * far it reaches across, up and down, and in depth.
+     */
+    noseShade: { centre: V3; reach: V3 };
     /** Height of the hip joint off the floor, and how far forward it is. */
     hips: number;
     hipsZ: number;
@@ -144,6 +149,8 @@ function shapeUniforms(style: FigureStyle, frames: FigureFrames) {
     return {
         cheek: uniform(v3(frames.cheek)),
         nose: uniform(v3(frames.nose)),
+        noseShade: uniform(v3(frames.noseShade.centre)),
+        noseReach: uniform(v3(frames.noseShade.reach)),
         leftSign: uniform(frames.leftSign),
         forwardZ: uniform(frames.forwardZ),
         // Per opening: where it is, and its two axes.
@@ -544,13 +551,13 @@ function faceColour(u: Uniforms) {
             ).mul(u.flush);
             albedo.assign(mix(albedo, u.blush, flushed));
 
-            // What the nose keeps the light off: just under its tip.
-            const under = vec3(nose.x.mul(0.55), nose.y.add(0.0075), nose.z);
+            // What the nose keeps the light off: under it.
+            const under = p.sub(u.noseShade).div(u.noseReach);
             albedo.assign(
                 mix(
                     albedo,
                     albedo.mul(vec3(0.66, 0.56, 0.56)),
-                    smoothstep(0.011, 0.002, length(under)).mul(0.55)
+                    smoothstep(1, 2 / 11, length(under)).mul(0.55)
                 )
             );
 

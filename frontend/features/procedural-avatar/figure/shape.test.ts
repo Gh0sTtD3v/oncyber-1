@@ -1,26 +1,28 @@
 import {
     RIM_POINTS,
-    depthAmong,
     eyeWarp,
     faceWarp,
     layBrow,
     levelsWarp,
     measureBrow,
     measureNose,
+    measureProfile,
     monotone,
-    noseRootWarp,
-    noseWarp,
+    noseLine,
     openingFrame,
     outlineWarp,
+    partFeatures,
     profileOf,
+    pushWarp,
+    raiseNose,
     renewNormals,
     resample,
+    ridged,
     roundEar,
     roundOff,
     silhouette,
     smoothCurve,
     surfacePatch,
-    turnNormals,
     warpGeometry,
     wearMorphs,
     type FaceMarks,
@@ -861,17 +863,28 @@ function smallFace() {
             const y = 1.5 + j * 0.002;
             position.push(x, y, -forward(x, y));
         }
+    // Its triangles mirror each other across the middle, as a face's do.
     const indices: number[] = [];
     for (let j = 0; j + 1 < rows; j++)
         for (let i = 0; i + 1 < columns; i++)
-            indices.push(
-                at(i, j),
-                at(i + 1, j),
-                at(i + 1, j + 1),
-                at(i, j),
-                at(i + 1, j + 1),
-                at(i, j + 1)
-            );
+            if (i >= 20)
+                indices.push(
+                    at(i, j),
+                    at(i + 1, j),
+                    at(i + 1, j + 1),
+                    at(i, j),
+                    at(i + 1, j + 1),
+                    at(i, j + 1)
+                );
+            else
+                indices.push(
+                    at(i, j),
+                    at(i + 1, j),
+                    at(i, j + 1),
+                    at(i + 1, j),
+                    at(i + 1, j + 1),
+                    at(i, j + 1)
+                );
     // The mouth: a few vertices along 1.52, enough to say how high it is.
     const mouth = [18, 19, 20, 21, 22].map((i) => at(i, 10));
     const landmarks = {
@@ -925,39 +938,47 @@ describe("a face's middle line", () => {
 
 describe("a nose of a character's own", () => {
     const wanted: FaceNose = {
-        tip: [1.1, 0.5],
-        wings: [0.3, 1.15],
-        bridge: [0.06, 0.15],
-        round: 0.5,
+        tip: [0.3, 0.5],
+        ball: 0.15,
+        wings: [0.3, 0.15],
+        bridge: [0.15, 0.25],
+        full: 0.3,
     };
-    /** The small face with a nose made on it: as a figure is styled. */
+    /**
+     * The small face with a nose made on it, as a figure is styled: the
+     * part of it round its nose taken as a patch, its own nose smoothed
+     * away, the new one raised.
+     */
     const made = (nose: FaceNose) => {
         const face = smallFace();
         const frame = face.measure(face.position);
-        const depthAt = (x: number, y: number) => -face.forward(x, y);
-        const { draw, form } = noseWarp(nose, frame, depthAt);
         const position = Float32Array.from(face.position);
-        const each = (warp: (p: V3) => V3) => {
-            for (let v = 0; v < position.length; v += 3)
-                position.set(
-                    warp([position[v], position[v + 1], position[v + 2]]),
-                    v
-                );
-        };
-        each(draw);
-        each(form);
-        return { face, frame, position, draw, form };
+        const part: number[] = [];
+        for (let v = 0; v < position.length / 3; v++)
+            if (
+                Math.abs(position[v * 3]) < 0.0241 &&
+                position[v * 3 + 1] > 1.5299 &&
+                position[v * 3 + 1] < 1.6121
+            )
+                part.push(v);
+        const patch = surfacePatch(position, face.indices, part);
+        patch.smooth(60, 0.7);
+        const smoothed = Float32Array.from(position);
+        const stands = raiseNose(position, patch, nose, frame);
+        return { face, frame, position, part, patch, smoothed, stands };
     };
 
     it("is measured down the middle of the face", () => {
         const face = smallFace();
         const frame = face.measure(face.position);
-        expect(frame.tip[0]).toBeCloseTo(1.56, 6);
-        expect(frame.tip[1]).toBeCloseTo(0.116, 6);
-        // It meets the lip between its underside and where the lip
-        // stands forward, and its ridge starts where it leaves the face.
-        expect(frame.root[0]).toBeGreaterThan(1.528);
-        expect(frame.root[0]).toBeLessThan(1.55);
+        // Its tip is read between the vertices: to within a millimetre
+        // of the sharp one this face has.
+        expect(Math.abs(frame.tip[0] - 1.56)).toBeLessThan(0.001);
+        expect(Math.abs(frame.tip[1] - 0.116)).toBeLessThan(0.0003);
+        // It meets the lip where its underside comes down to it, and its
+        // ridge starts where it leaves the face.
+        expect(frame.root[0]).toBeCloseTo(1.548, 6);
+        expect(frame.root[1]).toBeCloseTo(0.1, 6);
         expect(frame.lip[0]).toBeCloseTo(1.524, 6);
         expect(frame.top[0]).toBeGreaterThan(1.6);
         expect(frame.top[0]).toBeLessThan(1.612);
@@ -975,58 +996,109 @@ describe("a nose of a character's own", () => {
         ).toBeNull();
     });
 
-    it("puts its tip where the character has it", () => {
-        const { face, frame, position } = made(wanted);
-        const after = face.measure(position);
-        // 1.1 eye widths under the eyes, and half an eye's width in
-        // front of where the nose meets the lip: to within the 2 mm the
-        // face's vertices are apart.
-        expect(after.tip[0]).toBeGreaterThan(1.6 - 1.1 * 0.04 - 0.003);
-        expect(after.tip[0]).toBeLessThan(1.6 - 1.1 * 0.04 + 0.003);
-        expect(after.tip[1] - frame.root[1]).toBeGreaterThan(0.02 - 0.0015);
-        expect(after.tip[1] - frame.root[1]).toBeLessThan(0.02 + 0.0005);
+    it("finds where it meets the lip between two vertices", () => {
+        // A middle line whose vertices miss the corner under the nose:
+        // its underside comes down a metre for a metre to a lip that
+        // stands at 0.1, which it would reach at 1.545.
+        const line: V2[] = [
+            [1.519, 0.1],
+            [1.521, 0.1005],
+            [1.524, 0.103],
+            [1.53, 0.1],
+            [1.54, 0.1],
+            [1.555, 0.11],
+            [1.56, 0.115],
+            [1.565, 0.12],
+            [1.575, 0.116],
+            [1.59, 0.108],
+            [1.599, 0.104],
+            [1.61, 0.102],
+        ];
+        const position = Float32Array.from(
+            line.flatMap(([y, forward]) => [0, y, -forward])
+        );
+        const frame = measureNose(
+            position,
+            () => true,
+            {
+                eyes: {
+                    left: { loop: [], turn: 0 },
+                    right: { loop: [], turn: 0 },
+                },
+                mouth: { loop: [0, 1], turn: 1 },
+                ears: {
+                    left: { all: [], root: [] },
+                    right: { all: [], root: [] },
+                },
+                nose: [],
+            },
+            -1,
+            0,
+            1.6,
+            0.04
+        );
+        expect(frame.root[0]).toBeCloseTo(1.545, 5);
+        expect(frame.root[1]).toBeCloseTo(0.1, 5);
     });
 
-    /**
-     * How far from level the surface is across the middle of the ridge,
-     * half way down it: the most and the least forward of the vertices
-     * within 3 mm of the middle of the face there.
-     */
-    const acrossRidge = (position: ArrayLike<number>) => {
-        const forward: number[] = [];
-        for (let v = 0; v < position.length / 3; v++)
-            if (
-                Math.abs(position[v * 3]) < 0.003 &&
-                Math.abs(position[v * 3 + 1] - 1.58) < 0.0015
-            )
-                forward.push(-position[v * 3 + 2]);
-        return Math.max(...forward) - Math.min(...forward);
-    };
+    it("puts its tip where the character has it", () => {
+        const { face, position } = made(wanted);
+        const after = face.measure(position);
+        // 0.3 eye widths above where it meets the lip and half an eye's
+        // width in front of it, of eyes 40 mm wide: to within the 2 mm
+        // the face's vertices are apart.
+        expect(Math.abs(after.tip[0] - after.root[0] - 0.012)).toBeLessThan(
+            0.002
+        );
+        expect(Math.abs(after.tip[1] - after.root[1] - 0.02)).toBeLessThan(
+            0.001
+        );
+    });
 
-    it("is a wedge: a flat ridge, and wings that sit on the face", () => {
-        const { face, position } = made({ ...wanted, round: 0 });
-        const moved = (i: number, j: number) =>
-            Math.hypot(
-                ...[0, 1, 2].map(
-                    (k) =>
-                        position[face.at(i, j) * 3 + k] -
-                        face.position[face.at(i, j) * 3 + k]
-                )
-            );
-        // At the wings' height (1.15 eye widths under the eyes: row 27),
-        // 12 mm out, the face is where it was to within a millimetre.
-        expect(moved(20 + 6, 27)).toBeLessThan(0.001);
-        expect(moved(20 - 6, 27)).toBeLessThan(0.001);
-        // The nose it was made from fell away from a sharp ridge; this
-        // one's ridge is a band, level across.
-        expect(acrossRidge(face.position)).toBeGreaterThan(0.002);
-        expect(acrossRidge(position)).toBeLessThan(0.0005);
-        // And nothing of it has gone back into the face: not by half a
-        // millimetre anywhere.
-        for (let v = 0; v < position.length / 3; v++)
-            expect(-position[v * 3 + 2]).toBeGreaterThan(
-                0.1 - 1.5 * position[v * 3] ** 2 - 5e-4
-            );
+    it("follows a line drawn tight over its tip, seen from the side", () => {
+        const { face, position, frame } = made(wanted);
+        const profile = profileOf(
+            position,
+            () => true,
+            0,
+            -1,
+            frame.root[0] - 1e-6,
+            frame.top[0] + 1e-6
+        );
+        // Nowhere does the line dip between its neighbours: from between
+        // the eyes to the lip it only ever turns one way.
+        for (let i = 1; i + 1 < profile.length; i++) {
+            const [a, b, c] = [profile[i - 1], profile[i], profile[i + 1]];
+            const between =
+                a[1] + ((c[1] - a[1]) * (b[0] - a[0])) / (c[0] - a[0]);
+            expect(b[1]).toBeGreaterThan(between - 0.0002);
+        }
+        // Its ridge is straight: half way down it, as far forward as
+        // half way between the points a centimetre above and below.
+        const at = (y: number) =>
+            profile.reduce((a, b) =>
+                Math.abs(b[0] - y) < Math.abs(a[0] - y) ? b : a
+            )[1];
+        const tip = face.measure(position).tip[0];
+        const middle = (tip + frame.top[0]) / 2 + 0.004;
+        expect(
+            Math.abs(at(middle) - (at(middle - 0.006) + at(middle + 0.006)) / 2)
+        ).toBeLessThan(0.0003);
+    });
+
+    it("stands off the face down its middle and not at all past its sides", () => {
+        const { stands, frame, face, position } = made(wanted);
+        const tip = face.measure(position).tip[0];
+        // Highest down the middle, lower to each side alike, nothing
+        // past its wings or below where it meets the lip.
+        expect(stands(0, tip)).toBeGreaterThan(0.015);
+        expect(stands(0.004, tip)).toBeLessThan(stands(0, tip));
+        expect(stands(0.004, tip)).toBeCloseTo(stands(-0.004, tip), 9);
+        expect(stands(0.3 * 0.04 + 1e-4, tip)).toBe(0);
+        expect(stands(0, frame.root[0] - 0.001)).toBe(0);
+        expect(stands(0, frame.top[0] + 0.001)).toBe(0);
+        // It comes down to the face without a step at its edge.
+        expect(stands(0.3 * 0.04 - 2e-4, tip)).toBeLessThan(0.0002);
     });
 
     it("is the same on both sides", () => {
@@ -1034,121 +1106,210 @@ describe("a nose of a character's own", () => {
         for (let j = 0; j < 61; j += 3)
             for (let i = 1; i <= 20; i += 2) {
                 const [a, b] = [face.at(20 + i, j), face.at(20 - i, j)];
-                expect(position[a * 3]).toBeCloseTo(-position[b * 3], 6);
-                expect(position[a * 3 + 1]).toBeCloseTo(position[b * 3 + 1], 6);
-                expect(position[a * 3 + 2]).toBeCloseTo(position[b * 3 + 2], 6);
+                expect(position[a * 3]).toBeCloseTo(-position[b * 3], 5);
+                expect(position[a * 3 + 1]).toBeCloseTo(position[b * 3 + 1], 5);
+                expect(position[a * 3 + 2]).toBeCloseTo(position[b * 3 + 2], 5);
             }
     });
 
-    it("leaves the face it stands on where it was", () => {
-        const { face, frame, position, form, draw } = made(wanted);
+    it("moves its own part of the face and nothing else", () => {
+        const { face, position, part, patch } = made(wanted);
+        const inner = new Set(patch.inner);
+        let moved = 0;
         for (let v = 0; v < position.length / 3; v++) {
-            const y = face.position[v * 3 + 1];
-            const x = face.position[v * 3];
-            // Below where it meets the lip, above where its ridge
-            // starts, and out past its wings.
-            if (
-                y < frame.root[0] - 0.04 * 0.04 - 1e-6 ||
-                y > frame.top[0] + 0.1 * 0.04 + 1e-6 ||
-                Math.abs(x) > 0.03
-            )
-                for (let k = 0; k < 3; k++)
-                    expect(position[v * 3 + k]).toBe(face.position[v * 3 + k]);
+            const apart = Math.hypot(
+                ...[0, 1, 2].map(
+                    (k) => position[v * 3 + k] - face.position[v * 3 + k]
+                )
+            );
+            // The patch's own edge holds it to the face round it.
+            if (!inner.has(v)) expect(apart).toBe(0);
+            else moved = Math.max(moved, apart);
         }
-        // Nor does it move what is not the front of the face at all:
-        // the back of the head, level with the nose.
-        const behind: V3 = [0.004, 1.556, 0.09];
-        expect(form(behind)).toEqual(behind);
-        expect(draw(behind)).toEqual(behind);
+        expect(part.length).toBeGreaterThan(inner.size);
+        expect(moved).toBeGreaterThan(0.005);
     });
 
-    it("takes as much of the nose as it is asked to", () => {
-        const none = made({ ...wanted, amount: 0 });
-        expect([...none.position]).toEqual([...none.face.position]);
-        const half = made({ ...wanted, amount: 0.5 });
-        const whole = made(wanted);
-        const tip = (m: typeof whole) => m.face.measure(m.position).tip[1];
-        expect(tip(half)).toBeGreaterThan(tip(none));
-        expect(tip(half)).toBeLessThan(tip(whole));
+    it("lays its vertices on the surface it describes", () => {
+        const { position, patch, smoothed, stands } = made(wanted);
+        // Each vertex stands as far off the smoothed face as the nose
+        // does at the place it ended up: the smoothed face there is not
+        // known exactly, so this holds to within what the face curves
+        // over the couple of millimetres a vertex may slide.
+        let most = 0;
+        for (const v of patch.inner) {
+            const raised = -position[v * 3 + 2] - -smoothed[v * 3 + 2];
+            const wanted = stands(position[v * 3], position[v * 3 + 1]);
+            most = Math.max(most, Math.abs(raised - wanted));
+        }
+        expect(most).toBeLessThan(0.002);
     });
 
-    it("rounds its edges off as far as it is asked to", () => {
-        // Crisp, its ridge is a flat band with corners; rounded, the
-        // band bows over into its sides.
-        const crisp = made({ ...wanted, round: 0 });
-        const round = made({ ...wanted, round: 1 });
-        expect(acrossRidge(round.position)).toBeGreaterThan(
-            acrossRidge(crisp.position) + 0.0002
-        );
+    it("has no room above where its ridge starts", () => {
+        const { stands } = made({ ...wanted, tip: [3, 0.5] });
+        expect(stands).toBeNull();
     });
 });
 
-describe("where a nose meets the lip", () => {
-    it("moves to where it is asked, the lip giving way to it", () => {
-        const face = smallFace();
-        const frame = face.measure(face.position);
-        const now = (1.6 - frame.root[0]) / 0.04;
-        const warp = noseRootWarp(
-            { tip: [1, 0.4], wings: [0.3, 1], root: now + 0.1 },
-            frame
-        );
-        const root: V3 = [0, frame.root[0], -frame.root[1]];
-        const moved = warp(root);
-        // A tenth of an eye's width lower: 4 mm.
-        expect(moved[1]).toBeCloseTo(frame.root[0] - 0.004, 6);
-        expect(moved[0]).toBe(0);
-        expect(moved[2]).toBe(root[2]);
-        // The tip, the lip where it stands forward, the mouth, and the
-        // cheeks out to the sides stay.
-        for (const still of [
-            [0, frame.tip[0], -frame.tip[1]],
-            [0, frame.lip[0], -frame.lip[1]],
-            [0, 1.52, -0.1],
-            [0.035, frame.root[0], -0.098],
-        ] as V3[])
-            expect(warp(still)).toEqual(still);
-        // What lies well behind the face there is not the face.
-        const inside: V3 = [0, frame.root[0], -0.07];
-        expect(warp(inside)).toEqual(inside);
+describe("a nose's line from the side", () => {
+    const top: V2 = [1.6, 0.1];
+    const root: V2 = [1.55, 0.1];
+    const tip: V2 = [1.565, 0.12];
+    const line = noseLine(top, root, tip, 0.006);
+
+    it("runs from between the eyes over the tip to the lip", () => {
+        expect(line(1.6)).toBeCloseTo(0.1, 6);
+        expect(line(1.55)).toBeCloseTo(0.1, 6);
+        // The tip is the furthest forward it gets.
+        expect(line(1.565)).toBeCloseTo(0.12, 4);
+        for (let y = 1.55; y <= 1.6; y += 0.001)
+            expect(line(y)).toBeLessThan(0.12 + 1e-6);
+        // Above and below the nose there is no line.
+        expect(line(1.61)).toBeNull();
+        expect(line(1.54)).toBeNull();
     });
 
-    it("stays where it is unless a style says otherwise, and short of the lip", () => {
-        const face = smallFace();
-        const frame = face.measure(face.position);
+    it("is straight down its ridge and round at its tip", () => {
+        // Straight: three places down the ridge lie on one line.
+        expect(line(1.585)).toBeCloseTo((line(1.58) + line(1.59)) / 2, 5);
+        // Round: across the tip it bows by what a ball of 6 mm does over
+        // 2 mm each way, a third of a millimetre.
+        const bow = line(1.565) - (line(1.563) + line(1.567)) / 2;
+        expect(bow).toBeGreaterThan(0.0002);
+        expect(bow).toBeLessThan(0.0005);
+        // A sharper tip bows more over the same stretch.
+        const sharp = noseLine(top, root, tip, 0.003);
         expect(
-            noseRootWarp({ tip: [1, 0.4], wings: [0.3, 1] }, frame)
-        ).toBeNull();
-        // Asked to go below the mouth, it stops above where the lip
-        // stands forward.
-        const far = noseRootWarp(
-            { tip: [1, 0.4], wings: [0.3, 1], root: 3 },
-            frame
-        );
-        expect(far([0, frame.root[0], -frame.root[1]])[1]).toBeGreaterThan(
-            frame.lip[0]
-        );
+            sharp(1.565) - (sharp(1.563) + sharp(1.567)) / 2
+        ).toBeGreaterThan(bow);
     });
 });
+
+describe("a ridge seen end on", () => {
+    it("is whole down its middle and nothing at its edge", () => {
+        expect(ridged(0, 0.2)).toBeCloseTo(1, 9);
+        expect(ridged(1, 0.2)).toBe(0);
+        expect(ridged(1.5, 0.2)).toBe(0);
+        expect(ridged(-0.4, 0.2)).toBeCloseTo(ridged(0.4, 0.2), 9);
+        for (let a = 0.05; a < 1; a += 0.05)
+            expect(ridged(a, 0.2)).toBeLessThan(ridged(a - 0.05, 0.2));
+    });
+
+    it("has flat sides between a rounded top and a soft landing", () => {
+        const slope = (a: number, crest: number) =>
+            (ridged(a + 1e-4, crest) - ridged(a - 1e-4, crest)) / 2e-4;
+        // Level along its top and where it lands.
+        expect(Math.abs(slope(0, 0.2))).toBeLessThan(1e-3);
+        expect(Math.abs(slope(0.9999, 0.2))).toBeLessThan(1e-3);
+        // One slope from the edge of the crest to where it lands.
+        expect(slope(0.3, 0.2)).toBeCloseTo(slope(0.6, 0.2), 6);
+        expect(slope(0.3, 0.2)).toBeLessThan(-1);
+    });
+
+    it("is fuller the broader its crest", () => {
+        expect(ridged(0.3, 0.6)).toBeGreaterThan(ridged(0.3, 0.1));
+        expect(ridged(0.5, 0.6)).toBeGreaterThan(ridged(0.5, 0.1));
+    });
+});
+
+describe("a face's lips and chin from the side", () => {
+    it("are read off its middle line, from where the nose meets the lip", () => {
+        const face = smallFace();
+        const frame = face.measure(face.position);
+        const profile = measureProfile(
+            face.position,
+            () => true,
+            face.landmarks,
+            -1,
+            0,
+            frame.root,
+            1.5
+        );
+        // The lip stands 3 mm proud just above the mouth; under the
+        // mouth this face is flat, level with where the nose ends.
+        expect(profile.upper[0]).toBeCloseTo(1.524, 6);
+        expect(profile.upper[1]).toBeCloseTo(0.003, 6);
+        expect(profile.lower[0]).toBeLessThanOrEqual(1.52 + 1e-6);
+        expect(profile.lower[1]).toBeCloseTo(0.001, 6);
+        expect(profile.chin[0]).toBeLessThan(1.51);
+        expect(profile.chin[1]).toBeCloseTo(0, 6);
+    });
+
+    it("are brought forwards or back with what lies round them", () => {
+        const warp = pushWarp([0, 1.5, -0.1], 0.02, 0.004, -1);
+        // The place itself by all of it, forwards as the figure faces,
+        // and neither up nor across.
+        const moved = warp([0, 1.5, -0.1]);
+        expect(moved.slice(0, 2)).toEqual([0, 1.5]);
+        expect(moved[2]).toBeCloseTo(-0.104, 9);
+        // Half way out, by a little over half; at the edge, not at all.
+        expect(warp([0.01, 1.5, -0.1])[2]).toBeCloseTo(
+            -0.1 - 0.004 * 0.5625,
+            9
+        );
+        const edge: V3 = [0, 1.52, -0.1];
+        expect(warp(edge)).toBe(edge);
+        // Back, for a figure facing the other way.
+        expect(
+            pushWarp([0, 1.5, 0.1], 0.02, -0.004, 1)([0, 1.5, 0.1])[2]
+        ).toBeCloseTo(0.096, 9);
+    });
+
+    it("become local changes to the mouth and the chin", () => {
+        expect(partFeatures(undefined, undefined, 0.04)).toEqual([]);
+        expect(partFeatures({ width: 1 }, { width: 1 }, 0.04)).toEqual([]);
+        const [mouth, chin] = partFeatures(
+            { width: 0.75 },
+            { width: 1.32, longer: 0.05 },
+            0.04
+        );
+        expect(mouth.at).toBe("mouth");
+        expect(mouth.scale).toEqual([0.75, 1, 1]);
+        // A broader chin is a little deeper, and longer by a part of an
+        // eye's width, downwards.
+        expect(chin.at).toBe("chin");
+        expect(chin.scale[0]).toBe(1.32);
+        expect(chin.scale[2]).toBeCloseTo(1.06, 6);
+        expect(chin.move[1]).toBeCloseTo(-0.002, 9);
+        // How far the lips stand is not a local change of this kind.
+        expect(
+            partFeatures({ upper: 0.1, lower: -0.1 }, undefined, 0.04)
+        ).toEqual([]);
+    });
+});
+
+/**
+ * A flat square of `side` by `side` vertices a centimetre apart, the
+ * middle one raised by `peak`.
+ */
+function square(peak = 0, side = 5) {
+    const position: number[] = [];
+    const middle = (side - 1) / 2;
+    for (let j = 0; j < side; j++)
+        for (let i = 0; i < side; i++)
+            position.push(
+                i * 0.01,
+                j * 0.01,
+                i === middle && j === middle ? peak : 0
+            );
+    const indices: number[] = [];
+    for (let j = 0; j + 1 < side; j++)
+        for (let i = 0; i + 1 < side; i++) {
+            const a = j * side + i;
+            indices.push(a, a + 1, a + side + 1, a, a + side + 1, a + side);
+        }
+    /** Its vertices at least `rings` in from its edge. */
+    const within = (rings: number) => {
+        const found: number[] = [];
+        for (let j = rings; j < side - rings; j++)
+            for (let i = rings; i < side - rings; i++) found.push(j * side + i);
+        return found;
+    };
+    return { position: Float32Array.from(position), indices, within };
+}
 
 describe("rounding a part of a surface off", () => {
-    /** A flat square of 5 by 5 vertices with its middle one raised. */
-    const peaked = () => {
-        const position: number[] = [];
-        for (let j = 0; j < 5; j++)
-            for (let i = 0; i < 5; i++)
-                position.push(
-                    i * 0.01,
-                    j * 0.01,
-                    i === 2 && j === 2 ? 0.01 : 0
-                );
-        const indices: number[] = [];
-        for (let j = 0; j < 4; j++)
-            for (let i = 0; i < 4; i++) {
-                const a = j * 5 + i;
-                indices.push(a, a + 1, a + 6, a, a + 6, a + 5);
-            }
-        return { position: Float32Array.from(position), indices };
-    };
+    const peaked = () => square(0.01);
     const inner = [6, 7, 8, 11, 12, 13, 16, 17, 18];
 
     it("lowers a peak, more with every pass", () => {
@@ -1166,9 +1327,12 @@ describe("rounding a part of a surface off", () => {
     it("keeps the edge of what it is given where it was", () => {
         const { position, indices } = peaked();
         const before = Float32Array.from(position);
-        surfacePatch(position, indices, inner).smooth(4);
+        const patch = surfacePatch(position, indices, inner);
+        patch.smooth(4);
         // The middle nine were given; of those, only the one all of
         // whose neighbours were given may move.
+        expect(patch.inner).toEqual([12]);
+        expect(patch.all.slice().sort((a, b) => a - b)).toEqual(inner);
         for (let v = 0; v < 25; v++)
             if (v !== 12)
                 for (let k = 0; k < 3; k++)
@@ -1189,33 +1353,99 @@ describe("rounding a part of a surface off", () => {
     });
 });
 
-describe("normals after a reshaping", () => {
-    it("gives what moved the surface's own, and leaves the rest", () => {
-        // Two triangles in the plane z = 0, given normals that lean.
-        const lean = [0.6, 0, 0.8];
-        const before = Float32Array.from([
-            0, 0, 0, 0.01, 0, 0, 0.01, 0.01, 0, 0, 0.01, 0,
-        ]);
-        const position = Float32Array.from(before);
-        const normal = Float32Array.from([...lean, ...lean, ...lean, ...lean]);
-        // One corner is lifted 2 mm, one a tenth of that, two stay.
-        position[2 * 3 + 2] = 0.002;
-        position[3 * 3 + 2] = 0.0002;
-        turnNormals(position, before, normal, [0, 1, 2, 0, 2, 3]);
-        expect([...normal.slice(0, 6)]).toEqual(
-            [...lean, ...lean].map(Math.fround)
+describe("putting a part of a surface on another shape", () => {
+    // A slope that steepens to one side.
+    const height = (_: number, x: number, y: number) =>
+        4 * (x - 0.02) ** 2 + 0.2 * y;
+
+    it("lays every vertex inside the part on it and holds its edge", () => {
+        // Seven by seven; the part is all but the outermost ring, and
+        // what is inside the part all but the next.
+        const { position, indices, within } = square(0, 7);
+        const before = Float32Array.from(position);
+        const patch = surfacePatch(position, indices, within(1));
+        const free = within(2);
+        expect(patch.inner.slice().sort((a, b) => a - b)).toEqual(free);
+        patch.settle(height, 8);
+        for (let v = 0; v < 49; v++) {
+            if (free.includes(v))
+                expect(position[v * 3 + 2]).toBeCloseTo(
+                    height(v, position[v * 3], position[v * 3 + 1]),
+                    6
+                );
+            else
+                for (let k = 0; k < 3; k++)
+                    expect(position[v * 3 + k]).toBe(before[v * 3 + k]);
+        }
+    });
+
+    it("slides its vertices along the surface to even them out", () => {
+        const { position, indices, within } = square(0, 7);
+        const patch = surfacePatch(position, indices, within(1));
+        patch.settle(height, 8);
+        // Seen from the front, something has moved off the grid it was
+        // on, and nothing has left the part.
+        let slid = 0;
+        for (const v of within(2)) {
+            slid = Math.max(
+                slid,
+                Math.abs(position[v * 3] - (v % 7) * 0.01),
+                Math.abs(position[v * 3 + 1] - Math.floor(v / 7) * 0.01)
+            );
+            expect(position[v * 3]).toBeGreaterThan(0.01);
+            expect(position[v * 3]).toBeLessThan(0.05);
+        }
+        expect(slid).toBeGreaterThan(0.0002);
+        // With no passes they are only dropped onto it where they stood.
+        const still = square(0, 7);
+        surfacePatch(still.position, still.indices, still.within(1)).settle(
+            height,
+            0
         );
-        // The one that moved most faces as its triangles do: tilted
-        // back from the lifted corner, no longer leaning sideways as
-        // it was given.
-        const own = [normal[6], normal[7], normal[8]];
-        expect(Math.hypot(...own)).toBeCloseTo(1, 6);
-        expect(own[0]).toBeLessThan(0);
-        expect(own[2]).toBeGreaterThan(0.9);
-        // The one that moved a little is in between.
-        expect(normal[9]).toBeGreaterThan(own[0]);
-        expect(normal[9]).toBeLessThan(0.6);
-        expect(Math.hypot(normal[9], normal[10], normal[11])).toBeCloseTo(1, 6);
+        expect(still.position[24 * 3]).toBe(Math.fround(0.03));
+        expect(still.position[24 * 3 + 2]).toBeCloseTo(
+            height(24, 0.03, 0.03),
+            6
+        );
+    });
+
+    it("keeps to its own upright what is told to", () => {
+        const { position, indices, within } = square(0, 7);
+        const patch = surfacePatch(position, indices, within(1));
+        // The middle column: free to go up and down it, not off it.
+        patch.settle(height, 8, (v) => v % 7 === 3);
+        for (const v of within(2))
+            if (v % 7 === 3) expect(position[v * 3]).toBe(Math.fround(0.03));
+    });
+});
+
+describe("numbers that go with a part of a surface", () => {
+    it("are made over across it from what its edge has", () => {
+        const { position, indices, within } = square(0, 7);
+        const part = within(1);
+        const patch = surfacePatch(position, indices, part);
+        const inside = new Set(within(2));
+        // Along the part's edge, a number that goes up evenly from left
+        // to right; inside, anything at all.
+        const given = part.map((v) => (inside.has(v) ? 99 : (v % 7) * 10));
+        const made = patch.inherit(given);
+        // Inside it now runs evenly across as well.
+        part.forEach((v, i) => expect(made[i]).toBeCloseTo((v % 7) * 10, 3));
+    });
+
+    it("are evened out over it, a little more each pass", () => {
+        const { position, indices, within } = square(0, 7);
+        const part = within(1);
+        const patch = surfacePatch(position, indices, part);
+        const spike = part.map((v) => (v === 24 ? 1 : 0));
+        const of = (values: Float32Array, v: number) => values[part.indexOf(v)];
+        const once = patch.even(spike, 1);
+        const more = patch.even(spike, 4);
+        expect(of(once, 24)).toBeCloseTo(0.5, 6);
+        expect(of(once, 25)).toBeGreaterThan(0);
+        expect(of(once, 8)).toBe(0);
+        expect(of(more, 24)).toBeLessThan(of(once, 24));
+        expect(of(more, 8)).toBeGreaterThan(0);
     });
 });
 
@@ -1265,28 +1495,5 @@ describe("how sharply a part of a surface turns", () => {
             inner
         ).turn(Float32Array.from(level)))
             expect(Math.abs(value)).toBeLessThan(1e-6);
-    });
-});
-
-describe("how far forward the skin is, found the plain way", () => {
-    it("is the nearest surface seen from the front, or nothing", () => {
-        // Two squares facing -z: one at 0.1 forward, a smaller one in
-        // front of part of it at 0.12.
-        const position = Float32Array.from([
-            -0.02, 1.5, -0.1, 0.02, 1.5, -0.1, 0.02, 1.54, -0.1, -0.02, 1.54,
-            -0.1, 0, 1.5, -0.12, 0.02, 1.5, -0.12, 0.02, 1.52, -0.12, 0, 1.52,
-            -0.12,
-        ]);
-        const indices = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7];
-        const depth = depthAmong(position, indices, -1);
-        expect(depth(-0.01, 1.51)).toBeCloseTo(-0.1, 6);
-        expect(depth(0.01, 1.51)).toBeCloseTo(-0.12, 6);
-        expect(depth(0.01, 1.53)).toBeCloseTo(-0.1, 6);
-        expect(depth(0.05, 1.51)).toBeNull();
-        // Facing the other way, the other one is in front.
-        expect(depthAmong(position, indices, 1)(0.01, 1.51)).toBeCloseTo(
-            -0.1,
-            6
-        );
     });
 });

@@ -89,7 +89,7 @@ describe("the levels a figure is drawn at", () => {
         const { levels } = figure;
         // The whole mesh first: the very list the mesh has.
         expect(levels.index("face", 0)).toBe(figure.meshes.face.geometry.index);
-        expect(levels.triangles(0)).toBe(11182);
+        expect(levels.triangles(0)).toBe(11348);
         let before = Infinity;
         for (let level = 0; level < LEVEL_COUNT; level++) {
             const triangles = levels.triangles(level);
@@ -101,10 +101,10 @@ describe("the levels a figure is drawn at", () => {
             );
         }
         // Nothing can go for a quarter of a millimetre...
-        expect(levels.triangles(1)).toBeGreaterThan(11182 * 0.98);
+        expect(levels.triangles(1)).toBeGreaterThan(11348 * 0.98);
         // ...half of it for half a centimetre, and most by the last.
-        expect(levels.triangles(levelFor(0.005))).toBeLessThan(11182 * 0.55);
-        expect(before).toBeLessThan(11182 * 0.2);
+        expect(levels.triangles(levelFor(0.005))).toBeLessThan(11348 * 0.55);
+        expect(before).toBeLessThan(11348 * 0.2);
         // Every level is a list of whole triangles over the same
         // vertices, and still has the rims of the eyes and the mouth.
         const { eyes, mouth } = (vrm.scene.userData.figure as FigureInfo)
@@ -129,7 +129,7 @@ describe("the levels a figure is drawn at", () => {
         const whole = figure.meshes.body.geometry.index;
         const drawn = figure.setDetail(0.004);
         expect(drawn).toBe(figure.levels.triangles(levelFor(0.004)));
-        expect(drawn).toBeLessThan(11182 * 0.6);
+        expect(drawn).toBeLessThan(11348 * 0.6);
         expect(figure.meshes.body.geometry.index).not.toBe(whole);
         expect(
             (figure.meshes.body.geometry.index.count +
@@ -138,8 +138,8 @@ describe("the levels a figure is drawn at", () => {
                 3
         ).toBe(drawn);
         // The figure is still all there to go back to.
-        expect(figure.triangles).toBe(11182);
-        expect(figure.setDetail(0)).toBe(11182);
+        expect(figure.triangles).toBe(11348);
+        expect(figure.setDetail(0)).toBe(11348);
         expect(figure.meshes.body.geometry.index).toBe(whole);
     });
 });

@@ -1,6 +1,12 @@
 import { TriangleTree } from "./bake";
 import type { FigureLandmarks, FigureRim } from "./format";
-import type { FaceFeature, FaceLandmark, FaceNose } from "./style";
+import type {
+    FaceChin,
+    FaceFeature,
+    FaceLandmark,
+    FaceLips,
+    FaceNose,
+} from "./style";
 
 /**
  * The geometry a style needs from a figure, and does to it: where its
@@ -583,24 +589,62 @@ export function faceLevels(
     }
     const profile = profileOf(position, isSkin, centre, forwardZ, mouth, eyes);
     // The tip of the nose stands furthest forward; the lip is what stands
-    // furthest forward just above the mouth. The nose ends where the
-    // profile lies deepest behind the line between the two.
+    // furthest forward just above the mouth.
     const tip = profile.reduce((a, b) => (b[1] > a[1] ? b : a), [mouth, -1]);
     const lip = profile
         .filter((p) => p[0] < mouth + 0.008)
         .reduce((a, b) => (b[1] > a[1] ? b : a), [mouth, -1]);
-    let nose = tip[0] - (tip[0] - mouth) * 0.4;
+    const end = noseEnd(profile, tip, lip);
+    return {
+        nose: end ? end[0] : tip[0] - (tip[0] - mouth) * 0.4,
+        mouth,
+        chin,
+    };
+}
+
+/**
+ * Where a nose meets the lip, on the line down the middle of a face
+ * (points [height, how far forward], in order of height) between the
+ * nose's `tip` and the `lip` where it stands furthest forward: the place
+ * deepest behind the straight line from one to the other. A surface
+ * seldom has a vertex in that corner itself, so where the underside of
+ * the nose is straight above the deepest vertex, it is carried on down
+ * to the line of the lip, and the corner is where the two meet.
+ */
+function noseEnd(line: V2[], tip: V2, lip: V2): V2 | null {
+    // One point to a height.
+    const points = line.filter(
+        (p, i) => !i || Math.abs(p[0] - line[i - 1][0]) > 1e-5
+    );
+    let at = -1;
     let deepest = 0;
-    for (const p of profile) {
-        if (p[0] >= tip[0] || p[0] <= lip[0]) continue;
+    points.forEach((p, i) => {
+        if (p[0] >= tip[0] || p[0] <= lip[0]) return;
         const along = (tip[0] - p[0]) / (tip[0] - lip[0]);
         const behind = tip[1] + (lip[1] - tip[1]) * along - p[1];
         if (behind > deepest) {
             deepest = behind;
-            nose = p[0];
+            at = i;
         }
-    }
-    return { nose, mouth, chin };
+    });
+    if (at < 0) return null;
+    const found = points[at];
+    const [under, over, further] = [
+        points[at - 1],
+        points[at + 1],
+        points[at + 2],
+    ];
+    if (!under || !over || !further || further[0] > tip[0] + 1e-6) return found;
+    // Forward for each metre of height: along the lip below, and along
+    // the nose's underside above.
+    const ofLip = (found[1] - under[1]) / (found[0] - under[0]);
+    const ofNose = (further[1] - over[1]) / (further[0] - over[0]);
+    if (Math.abs(ofNose - ofLip) < 1e-9) return found;
+    const y =
+        (found[1] - over[1] + ofNose * over[0] - ofLip * found[0]) /
+        (ofNose - ofLip);
+    if (!(y > found[0] && y < over[0])) return found;
+    return [y, found[1] + ofLip * (y - found[0])];
 }
 
 /**
@@ -1089,6 +1133,119 @@ export function roundEar(
     };
 }
 
+/**
+ * The local changes that give a face the mouth's width and the chin's
+ * breadth and length a style asks for: each about its own landmark, so
+ * that nothing else of the face moves. `eye` is the width of an eye.
+ */
+export function partFeatures(
+    lips: FaceLips | undefined,
+    chin: FaceChin | undefined,
+    eye: number
+): FaceFeature[] {
+    const features: FaceFeature[] = [];
+    if (lips?.width !== undefined && lips.width !== 1)
+        features.push({
+            name: "mouth's width",
+            at: "mouth",
+            radius: 0.04,
+            scale: [lips.width, 1, 1],
+        });
+    const broad = chin?.width ?? 1;
+    const longer = chin?.longer ?? 0;
+    if (broad !== 1 || longer)
+        // Centred low, so that the mouth stays as it is; a broader chin
+        // is a little deeper too.
+        features.push({
+            name: "chin",
+            at: "chin",
+            offset: [0, -0.018, 0],
+            radius: 0.034,
+            scale: [broad, 1, 1 + (broad - 1) * 0.1875],
+            move: [0, -longer * eye, 0],
+        });
+    return features;
+}
+
+/**
+ * Where a face's lips and chin stand, seen from the side: how far in
+ * front of the place where the nose meets the lip each is (behind is
+ * negative), with the height it was read at. All in metres.
+ */
+export interface FaceProfile {
+    /** Where the nose meets the lip: [height, how far forward]. */
+    root: V2;
+    /** Just above the mouth, just under it, and the chin's front. */
+    upper: V2;
+    lower: V2;
+    chin: V2;
+}
+
+/** Read a face's lips and chin off its middle line. */
+export function measureProfile(
+    position: ArrayLike<number>,
+    isSkin: (vertex: number) => boolean,
+    landmarks: FigureLandmarks,
+    forwardZ: number,
+    centre: number,
+    root: V2,
+    chinBottom: number
+): FaceProfile | null {
+    const rim = landmarks.mouth.loop.map((v) => position[v * 3 + 1]);
+    const [mouthTop, mouthBottom] = [Math.max(...rim), Math.min(...rim)];
+    const line = profileOf(
+        position,
+        isSkin,
+        centre,
+        forwardZ,
+        chinBottom,
+        root[0] + 1e-4
+    );
+    if (line.length < 4) return null;
+    const furthest = (low: number, high: number): V2 | null => {
+        let best: V2 | null = null;
+        for (const p of line)
+            if (p[0] >= low && p[0] <= high && (!best || p[1] > best[1]))
+                best = p;
+        return best;
+    };
+    const reach = root[0] - mouthTop;
+    const upper = furthest(mouthTop, mouthTop + reach * 0.35);
+    const lower = furthest(mouthBottom - reach * 0.8, mouthBottom);
+    // The chin's front is the lower part of it: above that the face is
+    // still coming back from the lip.
+    const chin = furthest(
+        chinBottom + (mouthBottom - chinBottom) * 0.12,
+        chinBottom + (mouthBottom - chinBottom) * 0.45
+    );
+    if (!upper || !lower || !chin) return null;
+    const behind = (p: V2): V2 => [p[0], p[1] - root[1]];
+    return {
+        root,
+        upper: behind(upper),
+        lower: behind(lower),
+        chin: behind(chin),
+    };
+}
+
+/**
+ * The reshaping that brings a place on the middle of the face forwards
+ * or back by `forward`, with what lies round it within `radius`: most at
+ * the place itself, nothing at the edge.
+ */
+export function pushWarp(
+    at: V3,
+    radius: number,
+    forward: number,
+    forwardZ: number
+): (p: V3) => V3 {
+    return (p) => {
+        const t = Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) / radius;
+        if (t >= 1) return p;
+        return [p[0], p[1], p[2] + forward * (1 - t * t) ** 2 * forwardZ];
+    };
+}
+
 /** A nose as a figure has it, measured down the middle of its face. */
 export interface NoseFrame {
     /** The middle of the face, the eyes' inner corners, an eye's width. */
@@ -1105,6 +1262,40 @@ export interface NoseFrame {
     top: V2;
     /** The lip above the mouth, where it stands furthest forward. */
     lip: V2;
+}
+
+/**
+ * The place furthest forward on a line of points, each [height, how far
+ * forward], in order of height. The points are a surface's vertices and
+ * the place is seldom one of them: it is read off the curve through the
+ * foremost point and the one to each side of it.
+ */
+function foremost(line: V2[]): V2 {
+    let at = 0;
+    for (let i = 1; i < line.length; i++) if (line[i][1] > line[at][1]) at = i;
+    const b = line[at];
+    // The nearest point each way that is not in the same place.
+    const beside = (step: number) => {
+        for (let i = at + step; i >= 0 && i < line.length; i += step)
+            if (Math.abs(line[i][0] - b[0]) > 1e-5) return line[i];
+        return null;
+    };
+    const [a, c] = [beside(-1), beside(1)];
+    if (!a || !c) return b;
+    const [ba, bc] = [b[0] - a[0], b[0] - c[0]];
+    const [fa, fc] = [b[1] - a[1], b[1] - c[1]];
+    const under = ba * fc - bc * fa;
+    if (Math.abs(under) < 1e-12) return b;
+    const y = Math.min(
+        c[0],
+        Math.max(a[0], b[0] - (0.5 * (ba * ba * fc - bc * bc * fa)) / under)
+    );
+    // The curve's height there.
+    const forward =
+        (a[1] * (y - b[0]) * (y - c[0])) / ((a[0] - b[0]) * (a[0] - c[0])) +
+        (b[1] * (y - a[0]) * (y - c[0])) / ((b[0] - a[0]) * (b[0] - c[0])) +
+        (c[1] * (y - a[0]) * (y - b[0])) / ((c[0] - a[0]) * (c[0] - b[0]));
+    return [y, Math.max(b[1], forward)];
 }
 
 /** Where a figure's nose is, or null if its face has no middle line. */
@@ -1130,29 +1321,20 @@ export function measureNose(
     );
     if (profile.length < 4) return null;
     const below = profile.filter((p) => p[0] < eyeLine);
-    const tip = below.reduce((a, b) => (b[1] > a[1] ? b : a));
+    const tip = foremost(below);
     const lip = below
         .filter((p) => p[0] < mouth + 0.008)
         .reduce((a, b) => (b[1] > a[1] ? b : a), [mouth, -Infinity] as V2);
     if (!(lip[1] > -Infinity) || tip[0] <= lip[0]) return null;
-    // The nose ends where the profile lies deepest behind the line from
-    // its tip to the lip.
-    let root: V2 = [tip[0] - (tip[0] - lip[0]) * 0.6, tip[1]];
-    let deepest = -Infinity;
-    for (const p of below) {
-        if (p[0] >= tip[0] || p[0] <= lip[0]) continue;
-        const along = (tip[0] - p[0]) / (tip[0] - lip[0]);
-        const behind = tip[1] + (lip[1] - tip[1]) * along - p[1];
-        if (behind > deepest) {
-            deepest = behind;
-            root = p;
-        }
-    }
+    const root: V2 = noseEnd(below, tip, lip) ?? [
+        tip[0] - (tip[0] - lip[0]) * 0.6,
+        tip[1],
+    ];
     // Its ridge starts between the eyes, where the profile lies deepest
     // behind the line from the tip to the brow.
     const brow = profile[profile.length - 1];
     let top: V2 = brow;
-    deepest = -Infinity;
+    let deepest = -Infinity;
     for (const p of profile) {
         if (p[0] <= tip[0] || p[0] >= brow[0]) continue;
         const along = (p[0] - tip[0]) / (brow[0] - tip[0]);
@@ -1171,211 +1353,247 @@ const ramp = (from: number, to: number, x: number) => {
 };
 
 /**
- * The reshaping that sets where a nose meets the lip: the nose above that
- * place grows longer or shorter down to it, and the lip below, as far as
- * where it stands furthest forward, takes up the difference. The mouth
- * and everything to the sides stay where they are.
+ * A nose seen from the side, as a line a character's sheet shows: straight
+ * down its ridge from where that starts, round its tip, and back along its
+ * underside to where it meets the lip. `top` and `root` are those two ends
+ * on the face, `tip` the place furthest forward and `radius` how round the
+ * tip is; each place is [height, how far forward]. Gives how far forward
+ * the line is at a height, or null above and below the nose.
  */
-export function noseRootWarp(
-    nose: FaceNose,
-    frame: NoseFrame
-): ((p: V3) => V3) | null {
-    const { centre, eyeLine, unit, forwardZ, tip, root, top, lip } = frame;
-    if (nose.root === undefined) return null;
-    const wanted = eyeLine - nose.root * unit;
-    const to = root[0] + (wanted - root[0]) * (nose.amount ?? 1);
-    // Never past the lip, nor above the tip.
-    const low = lip[0] + (root[0] - lip[0]) * 0.25;
-    const high = tip[0] - (tip[0] - root[0]) * 0.25;
-    const set = Math.min(high, Math.max(low, to));
-    if (Math.abs(set - root[0]) < 1e-6) return null;
-    const plane = (y: number) =>
-        top[1] + ((root[1] - top[1]) * (top[0] - y)) / (top[0] - root[0]);
-    return (p) => {
-        if (p[1] <= lip[0] || p[1] >= tip[0]) return p;
-        const moved =
-            p[1] < root[0]
-                ? lip[0] +
-                  ((p[1] - lip[0]) * (set - lip[0])) / (root[0] - lip[0])
-                : tip[0] -
-                  ((tip[0] - p[1]) * (tip[0] - set)) / (tip[0] - root[0]);
-        const w =
-            (1 - ramp(0.5 * unit, 0.75 * unit, Math.abs(p[0] - centre))) *
-            // What lies well behind the face (the inside of the mouth)
-            // is not the face.
-            ramp(
-                -0.016,
-                -0.008,
-                p[2] * forwardZ - Math.min(plane(p[1]), root[1])
-            );
-        return w ? [p[0], p[1] + (moved - p[1]) * w, p[2]] : p;
+export function noseLine(
+    top: V2,
+    root: V2,
+    tip: V2,
+    radius: number
+): (y: number) => number | null {
+    // The ball of the tip, as points round it; the line is what a string
+    // drawn tight over the ball from one end to the other would follow.
+    const points: V2[] = [top, root];
+    const steps = 64;
+    for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        points.push([
+            tip[0] + Math.sin(a) * radius,
+            tip[1] - radius + Math.cos(a) * radius,
+        ]);
+    }
+    const hull = hullOf(points);
+    const at = (y: number) => {
+        let most = -Infinity;
+        for (let i = 0; i < hull.length; i++) {
+            const [a, b] = [hull[i], hull[(i + 1) % hull.length]];
+            if ((a[0] - y) * (b[0] - y) > 0) continue;
+            const t = a[0] === b[0] ? 0 : (y - a[0]) / (b[0] - a[0]);
+            most = Math.max(most, a[1] + (b[1] - a[1]) * t);
+        }
+        return most;
+    };
+    // It is asked for many times over: read off a table of it.
+    const rows = 256;
+    const span = top[0] - root[0];
+    const table = Float64Array.from({ length: rows + 1 }, (_, i) =>
+        at(root[0] + (span * i) / rows)
+    );
+    return (y) => {
+        if (y > top[0] || y < root[0] || !(span > 0)) return null;
+        const along = ((y - root[0]) / span) * rows;
+        const i = Math.min(rows - 1, Math.floor(along));
+        return table[i] + (table[i + 1] - table[i]) * (along - i);
     };
 }
 
 /**
- * The reshaping that makes a figure's nose a character's own, in two
- * steps a caller applies in turn.
- *
- * `draw` moves the tip towards where the character has it. Everything
- * between comes along by as much as it stands off the face: the ridge
- * grows longer or shorter, the underside tilts, and where the nose meets
- * the face nothing moves at all, so the eyes, cheeks and lip stay put.
- *
- * `form` gives it the character's form: a wedge with its ridge running
- * from between the eyes to the tip, a flat side falling from the ridge to
- * each wing, and a flat underside from the tip back to the lip, its edges
- * and its tip rounded off. Whatever of the figure's nose lies inside the
- * wedge is pushed out to its surface, with a soft join to the face.
- * `depthAt` says where along z the face is at a place seen from the
- * front (see `depthFinder`): the wings sit on it.
+ * A ridge seen end on: how high it stands at a place `across` it (0 down
+ * its middle, 1 at its edge), as a part of its height. Its top is rounded
+ * as far out as `crest`, its sides are flat, and it comes down to the
+ * ground without a crease.
  */
-export function noseWarp(
+export function ridged(across: number, crest: number): number {
+    const land = 0.3;
+    const top = Math.max(0.01, Math.min(crest, 1 - land));
+    const t = Math.min(1, Math.abs(across));
+    const peak = 1 - land / 2 - top / 2;
+    if (t >= 1 - land) return (1 - t) ** 2 / (2 * land) / peak;
+    if (t <= top) return (peak - (t * t) / (2 * top)) / peak;
+    return (1 - land / 2 - t) / peak;
+}
+
+/**
+ * Give a face the nose a style describes. `patch` is the nose's part of
+ * the face, taken with the figure's own nose already smoothed away (see
+ * `surfacePatch`): on it the new one is raised, as high down the middle
+ * as the nose's line from the side says, and falling away to nothing at
+ * its edges, which lie as far out at each height as the nose is wide
+ * there seen from the front. Across its ridge it is a crest with a flat
+ * side to each hand, across its tip the ball of the tip.
+ *
+ * The patch's vertices are spread evenly over the new surface, which is
+ * steep where the old one was not. Gives how far the nose stands off the
+ * skin at a place, or null if there was no making it.
+ */
+export function raiseNose(
+    position: Float32Array,
+    patch: ReturnType<typeof surfacePatch>,
     nose: FaceNose,
-    frame: NoseFrame,
-    depthAt: (x: number, y: number) => number | null
-): { draw: (p: V3) => V3; form: (p: V3) => V3 } {
-    const { centre, eyeLine, forwardZ, tip, root, top } = frame;
-    // An eye's width: what the nose's lengths are given in.
-    const eye = frame.unit;
-    const amount = nose.amount ?? 1;
-    // The face under the nose: a line from where its ridge starts to
-    // where it meets the lip.
-    const plane = (y: number) =>
-        top[1] + ((root[1] - top[1]) * (top[0] - y)) / (top[0] - root[0]);
-    const stands = tip[1] - plane(tip[0]);
-    /** How much of the nose a point is: 1 at its tip, 0 on the face. */
-    const share = (p: V3) => {
-        if (stands <= 0) return 0;
-        const off = (p[2] * forwardZ - plane(p[1])) / stands;
-        if (off <= 0) return 0;
-        const s = Math.min(1, off);
-        return (
-            s *
-            s *
-            (3 - 2 * s) *
-            ramp(root[0], root[0] + 0.08 * eye, p[1]) *
-            (1 - ramp(top[0], top[0] + 0.1 * eye, p[1])) *
-            (1 - ramp(0.45 * eye, 0.6 * eye, Math.abs(p[0] - centre)))
+    frame: NoseFrame
+): ((x: number, y: number) => number) | null {
+    const { centre, unit: eye, forwardZ, top, root } = frame;
+    const [high, low] = [top[0], root[0]];
+    // The face without its nose, as a smooth surface: how far forward it
+    // is at a place, fitted to the patch (alike on both sides, gently
+    // curved). Each vertex keeps what it differs from that by.
+    const scale = 0.02;
+    const middleY = (high + low) / 2;
+    const terms = (x: number, y: number) => {
+        const [u, v] = [(x - centre) / scale, (y - middleY) / scale];
+        return [1, v, v * v, v * v * v, u * u, u * u * v, u * u * u * u];
+    };
+    const count = terms(0, 0).length;
+    const sums: number[][] = Array.from({ length: count }, () =>
+        new Array(count + 1).fill(0)
+    );
+    for (const v of patch.all) {
+        const t = terms(position[v * 3], position[v * 3 + 1]);
+        const forward = position[v * 3 + 2] * forwardZ;
+        for (let i = 0; i < count; i++) {
+            for (let j = 0; j < count; j++) sums[i][j] += t[i] * t[j];
+            sums[i][count] += t[i] * forward;
+        }
+    }
+    const fitted = solve(sums);
+    if (!fitted) return null;
+    const skin = (x: number, y: number) =>
+        terms(x, y).reduce((sum, term, i) => sum + term * fitted[i], 0);
+    const off = new Map<number, number>();
+    for (const v of patch.all)
+        off.set(
+            v,
+            position[v * 3 + 2] * forwardZ -
+                skin(position[v * 3], position[v * 3 + 1])
         );
+
+    // The middle of the face as it now lies, nose smoothed away: the
+    // fitted surface, and what the patch differs from it by at each
+    // height. The nose is raised off that.
+    const middle: V2[] = [];
+    // The tip stands forward of the lip the nose comes down to: the
+    // furthest back the middle of the face is from there down.
+    let lip = Infinity;
+    for (const v of patch.all) {
+        if (Math.abs(position[v * 3] - centre) >= 0.0006) continue;
+        const y = position[v * 3 + 1];
+        middle.push([y, off.get(v)]);
+        if (y <= low + 1e-6)
+            lip = Math.min(lip, position[v * 3 + 2] * forwardZ);
+    }
+    middle.sort((a, b) => a[0] - b[0]);
+    const base = (y: number) => {
+        let differs = 0;
+        if (middle.length) {
+            let i = 1;
+            while (i < middle.length - 1 && middle[i][0] < y) i++;
+            const [a, b] = [middle[Math.max(0, i - 1)], middle[i] ?? middle[0]];
+            const t =
+                b[0] > a[0]
+                    ? Math.min(1, Math.max(0, (y - a[0]) / (b[0] - a[0])))
+                    : 0;
+            differs = a[1] + (b[1] - a[1]) * t;
+        }
+        return skin(centre, y) + differs;
     };
-    // In a frame of its own: across the face from its middle, up, and
-    // forwards.
-    const T: V3 = [0, eyeLine - nose.tip[0] * eye, root[1] + nose.tip[1] * eye];
-    const N: V3 = [0, top[0], top[1]];
-    const R: V3 = [0, root[0], root[1]];
-    const wingY = eyeLine - nose.wings[1] * eye;
-    const wingX = nose.wings[0] * eye;
-    const faceAt = (x: number) => {
-        const z = depthAt(x, wingY);
-        return z === null ? plane(wingY) : z * forwardZ;
-    };
-    const W: V3 = [
-        wingX,
-        wingY,
-        Math.min(faceAt(centre + wingX), faceAt(centre - wingX)),
-    ];
-    // A place inside it, on the face under the nose.
-    const C: V3 = [
-        0,
-        N[1] + (R[1] - N[1]) * 0.6,
-        N[2] + (R[2] - N[2]) * 0.6 + 0.0005,
-    ];
-    // How sharp its edges are left: the higher, the sharper.
-    const edge = 12 - 8 * Math.min(1, Math.max(0, nose.round ?? 0));
+    if (lip === Infinity) lip = base(low);
+    const tip: V2 = [low + nose.tip[0] * eye, lip + nose.tip[1] * eye];
+    if (tip[0] >= high) return null;
+    const radius = Math.min(
+        (nose.ball ?? 0.15) * eye,
+        (tip[1] - base(tip[0])) * 0.9
+    );
+    if (radius <= 0) return null;
+    const line = noseLine([high, base(high)], [low, base(low)], tip, radius);
+    // How wide it is at each height, from where its ridge starts to where
+    // it meets the lip: slim between the eyes, broadening down the ridge
+    // to the ball, widest at the wings, and drawn in again under them.
     const [slim, broad] = nose.bridge
         ? [nose.bridge[0] * eye, nose.bridge[1] * eye]
-        : [wingX * 0.2, wingX * 0.45];
-    const mirror = (p: V3): V3 => [-p[0], p[1], p[2]];
-    /** The wedge with its tip at a place: how far out a point is. */
-    const wedge = (tipAt: V3) => {
-        /** A face through three places. */
-        const faceOf = (a: V3, b: V3, c: V3) => {
-            let n = unit(cross(sub(b, a), sub(c, a)));
-            let d = dot(n, sub(a, C));
-            if (d < 0) {
-                n = [-n[0], -n[1], -n[2]];
-                d = -d;
+        : [nose.wings[0] * eye * 0.35, nose.wings[0] * eye * 0.6];
+    const wide = nose.wings[0] * eye;
+    const wingY = Math.min(
+        tip[0] - 0.02 * eye,
+        Math.max(low + 0.02 * eye, low + nose.wings[1] * eye)
+    );
+    const ballTop = Math.min(high - 0.02 * eye, tip[0] + radius * 0.8);
+    const knots: V2[] = [
+        [low, wide * 0.8],
+        [wingY, wide],
+        [ballTop, broad],
+        [high, slim],
+    ];
+    const widthAt = (y: number) => {
+        for (let i = 1; i < knots.length; i++)
+            if (y <= knots[i][0]) {
+                const [a, b] = [knots[i - 1], knots[i]];
+                return a[1] + (b[1] - a[1]) * ramp(a[0], b[0], y);
             }
-            return (q: V3) => dot(n, q) / (d || 1);
-        };
-        // Its ridge is a flat band, slim between the eyes and broad at
-        // the tip; a side falls from each edge of the band to a wing;
-        // and the underside runs from the tip's corners and the wings
-        // back to where the nose meets the lip.
-        const top: V3 = [slim, N[1], N[2]];
-        const corner: V3 = [broad, tipAt[1], tipAt[2]];
-        const faces = [
-            faceOf(mirror(top), top, corner),
-            faceOf(top, corner, W),
-            faceOf(mirror(top), mirror(corner), mirror(W)),
-            faceOf(corner, W, R),
-            faceOf(mirror(corner), mirror(W), R),
-        ];
-        return (q: V3) => {
-            let sum = 0;
-            for (const face of faces) {
-                const g = face(q);
-                if (g > 0) sum += g ** edge;
-            }
-            return sum ** (1 / edge);
-        };
+        return slim;
     };
-    // Rounding draws the tip in: the wedge is made that much longer, so
-    // that its rounded tip is where the tip was asked for.
-    const toTip = sub(T, C);
-    let longer = 1;
-    let gauge = wedge(T);
-    for (let i = 0; i < 6; i++) {
-        longer *= gauge(toTip);
-        gauge = wedge([
-            C[0] + toTip[0] * longer,
-            C[1] + toTip[1] * longer,
-            C[2] + toTip[2] * longer,
-        ]);
+    // What it is across. Down its ridge, a crest with a flat side falling
+    // to the face from each edge of it: the crest is as broad as the nose
+    // is full, and at the tip it is the ball of the tip itself. Under the
+    // tip it is a flat thing between its wings.
+    const full = Math.min(1, Math.max(0, nose.full ?? 0.5));
+    const onRidge = 0.1 + 0.65 * full;
+    const onBall = Math.min(0.75, Math.max(onRidge, radius / widthAt(tip[0])));
+    /** How much of its height the nose has at a place: 1 down its middle. */
+    const share = (x: number, y: number) => {
+        if (line(y) === null) return 0;
+        const across = Math.abs(x - centre) / widthAt(y);
+        if (across >= 1) return 0;
+        if (y >= tip[0]) {
+            const ball = 1 - ramp(tip[0], ballTop, y);
+            return ridged(across, onRidge + (onBall - onRidge) * ball);
+        }
+        const flat = (1 - across ** 5) ** 2;
+        const round = ridged(across, onBall);
+        return flat + (round - flat) * ramp(wingY, tip[0], y);
+    };
+    /** How far the nose stands off the skin at a place. */
+    const stands = (x: number, y: number) => {
+        const part = share(x, y);
+        return part ? (line(y) - base(y)) * part : 0;
+    };
+    // What lies down the middle of the face stays there: the nose's
+    // crest and its tip are made of it.
+    const down = new Set(
+        patch.all.filter((v) => Math.abs(position[v * 3] - centre) < 0.0006)
+    );
+    patch.settle(
+        (v, x, y) => (skin(x, y) + (off.get(v) ?? 0) + stands(x, y)) * forwardZ,
+        16,
+        (v) => down.has(v)
+    );
+    return stands;
+}
+
+/**
+ * The numbers that answer a set of equations, each row its multipliers
+ * and then what they come to; null if they have no one answer.
+ */
+function solve(rows: number[][]): number[] | null {
+    const n = rows.length;
+    const m = rows.map((row) => [...row]);
+    for (let col = 0; col < n; col++) {
+        let best = col;
+        for (let r = col + 1; r < n; r++)
+            if (Math.abs(m[r][col]) > Math.abs(m[best][col])) best = r;
+        if (Math.abs(m[best][col]) < 1e-14) return null;
+        [m[col], m[best]] = [m[best], m[col]];
+        for (let r = 0; r < n; r++) {
+            if (r === col) continue;
+            const by = m[r][col] / m[col][col];
+            for (let c = col; c <= n; c++) m[r][c] -= by * m[col][c];
+        }
     }
-    // The figure's own nose is first drawn to lie inside the wedge: its
-    // tip most of the way to where the wedge's is.
-    const inside = 0.72;
-    const down = (C[1] + (T[1] - C[1]) * inside - tip[0]) * amount;
-    const out = (C[2] + (T[2] - C[2]) * inside - tip[1]) * amount;
-    const draw = (p: V3): V3 => {
-        const w = share(p);
-        return w ? [p[0], p[1] + down * w, p[2] + out * w * forwardZ] : p;
-    };
-    // How wide the join between the nose and the face is, as a part of
-    // the nose's own size there.
-    const join = 0.3;
-    const form = (p: V3): V3 => {
-        const q: V3 = [
-            p[0] - centre - C[0],
-            p[1] - C[1],
-            p[2] * forwardZ - C[2],
-        ];
-        // Only the front of the face is the nose: not what lies well
-        // behind it, nor far to either side.
-        if (q[2] < -0.02 || Math.abs(q[0]) > wingX + 0.5 * eye) return p;
-        const r = gauge(q);
-        if (r >= 1 + join || r < 1e-4) return p;
-        // A smooth larger-of: the wedge's surface where the point is
-        // inside it, the point itself where it is well outside.
-        const k = Math.max(0, join - Math.abs(r - 1)) / join;
-        const pushed = Math.max(r, 1) + (k * k * join) / 4;
-        // Nothing below where the nose meets the lip is the nose, nor
-        // anything above where its ridge starts.
-        const grow =
-            (pushed / r - 1) *
-            amount *
-            ramp(-0.02, -0.012, q[2]) *
-            ramp(root[0] - 0.04 * eye, root[0] + 0.04 * eye, p[1]) *
-            (1 - ramp(top[0], top[0] + 0.1 * eye, p[1]));
-        if (!grow) return p;
-        return [
-            p[0] + q[0] * grow,
-            p[1] + q[1] * grow,
-            p[2] + q[2] * grow * forwardZ,
-        ];
-    };
-    return { draw, form };
+    return m.map((row, i) => row[n] / row[i]);
 }
 
 /**
@@ -1438,6 +1656,69 @@ export function surfacePatch(
     );
     const first = (at: number) => members[at][0] * 3;
     return {
+        /** The vertices inside the part: all but those that hold its edge. */
+        inner: free.flatMap((at) => members[at]),
+        /** Every vertex of the part, its edge included. */
+        all: [...wanted].flatMap((at) => members[at]),
+        /**
+         * Put the part on a surface, given as where along z the surface
+         * is for a vertex standing at a place (x, y), and spread its
+         * places evenly over it: `passes` times, each slides along the
+         * surface towards the middle of its neighbours. The part's edge
+         * does not move, and a vertex `upright` slides only up and down
+         * (for those down the middle of a face, which belong there).
+         */
+        settle(
+            heightAt: (vertex: number, x: number, y: number) => number,
+            passes: number,
+            upright?: (vertex: number) => boolean
+        ) {
+            const kept = free.map((at) =>
+                members[at].some((v) => upright?.(v))
+            );
+            const drop = (at: number) => {
+                const v = members[at][0];
+                const z = heightAt(v, position[v * 3], position[v * 3 + 1]);
+                for (const m of members[at]) position[m * 3 + 2] = z;
+            };
+            free.forEach(drop);
+            const step = 0.0002;
+            const next = new Float64Array(free.length * 2);
+            for (let pass = 0; pass < passes; pass++) {
+                free.forEach((at, i) => {
+                    const own = first(at);
+                    const v = members[at][0];
+                    const [x, y] = [position[own], position[own + 1]];
+                    // Towards the middle of its neighbours, less what of
+                    // that would take it off the surface.
+                    const to = [0, 0, 0];
+                    for (const other of around[at])
+                        for (let k = 0; k < 3; k++)
+                            to[k] +=
+                                (position[first(other) + k] -
+                                    position[own + k]) /
+                                around[at].length;
+                    const slopeX =
+                        (heightAt(v, x + step, y) - heightAt(v, x - step, y)) /
+                        (2 * step);
+                    const slopeY =
+                        (heightAt(v, x, y + step) - heightAt(v, x, y - step)) /
+                        (2 * step);
+                    const length = Math.hypot(slopeX, slopeY, 1);
+                    const n = [-slopeX / length, -slopeY / length, 1 / length];
+                    const out = to[0] * n[0] + to[1] * n[1] + to[2] * n[2];
+                    next[i * 2] = kept[i] ? x : x + (to[0] - out * n[0]) * 0.6;
+                    next[i * 2 + 1] = y + (to[1] - out * n[1]) * 0.6;
+                });
+                free.forEach((at, i) => {
+                    for (const m of members[at]) {
+                        position[m * 3] = next[i * 2];
+                        position[m * 3 + 1] = next[i * 2 + 1];
+                    }
+                    drop(at);
+                });
+            }
+        },
         /**
          * Round the part off: each place moves `strength` of the way to
          * the middle of its neighbours, `passes` times over. Its edge
@@ -1464,6 +1745,68 @@ export function surfacePatch(
                             position[v * 3 + k] = next[i * 3 + k];
                 });
             }
+        },
+        /**
+         * Numbers that go with the vertices given, with those inside the
+         * part made over from those on its edge: each inside takes what
+         * its neighbours come to, over and over, so that across the part
+         * the numbers run smoothly from one side of its edge to the
+         * other. For what a surface carries that no longer suits it once
+         * the part has been given another shape.
+         */
+        inherit(values: ArrayLike<number>, passes = 80): Float32Array {
+            const now = new Float64Array(members.length);
+            const seen = new Float64Array(members.length);
+            vertices.forEach((v, i) => {
+                now[of.get(v)] += values[i];
+                seen[of.get(v)]++;
+            });
+            for (let at = 0; at < now.length; at++) now[at] /= seen[at] || 1;
+            // What lies outside the part altogether has no number: it
+            // stands out of the reckoning.
+            const counts = (at: number) => seen[at] > 0;
+            for (let pass = 0; pass < passes; pass++)
+                for (const at of free) {
+                    let total = 0;
+                    let among = 0;
+                    for (const other of around[at])
+                        if (counts(other)) {
+                            total += now[other];
+                            among++;
+                        }
+                    if (among) now[at] = total / among;
+                }
+            return Float32Array.from(vertices, (v) => now[of.get(v)]);
+        },
+        /**
+         * Numbers that go with the vertices given, evened out over the
+         * part: each is mixed half and half with its neighbours',
+         * `passes` times. A number for a vertex outside the part counts
+         * as nothing.
+         */
+        even(values: ArrayLike<number>, passes: number): Float32Array {
+            let now = new Float64Array(members.length);
+            const seen = new Float64Array(members.length);
+            vertices.forEach((v, i) => {
+                now[of.get(v)] += values[i];
+                seen[of.get(v)]++;
+            });
+            for (let at = 0; at < now.length; at++) now[at] /= seen[at] || 1;
+            for (let pass = 0; pass < passes; pass++) {
+                const next = new Float64Array(now.length);
+                for (let at = 0; at < now.length; at++) {
+                    if (!around[at].length) {
+                        next[at] = now[at];
+                        continue;
+                    }
+                    let total = 0;
+                    for (const other of around[at]) total += now[other];
+                    next[at] =
+                        now[at] * 0.5 + (total / around[at].length) * 0.5;
+                }
+                now = next;
+            }
+            return Float32Array.from(vertices, (v) => now[of.get(v)]);
         },
         /**
          * How sharply the surface turns at each of the vertices given,
@@ -1564,99 +1907,6 @@ export function renewNormals(
         normal[v * 3 + 1] = n[1];
         normal[v * 3 + 2] = n[2];
     }
-}
-
-/**
- * Normals for the vertices a reshaping moved, given where they all were
- * before it. One that moved `within` or more takes the surface's own; one
- * that moved less keeps part of what it had, so that the reshaped part
- * runs into the rest without a line showing.
- */
-export function turnNormals(
-    position: Float32Array,
-    before: ArrayLike<number>,
-    normal: Float32Array,
-    indices: ArrayLike<number>,
-    within = 0.001
-) {
-    const moved: number[] = [];
-    const by: number[] = [];
-    for (let v = 0; v < position.length / 3; v++) {
-        const d = Math.hypot(
-            position[v * 3] - before[v * 3],
-            position[v * 3 + 1] - before[v * 3 + 1],
-            position[v * 3 + 2] - before[v * 3 + 2]
-        );
-        if (d > 1e-7) {
-            moved.push(v);
-            by.push(d);
-        }
-    }
-    if (!moved.length) return;
-    const own = Float32Array.from(normal);
-    renewNormals(position, own, indices, moved);
-    moved.forEach((v, i) => {
-        const t = ramp(0, within, by[i]);
-        const n = unit([
-            normal[v * 3] + (own[v * 3] - normal[v * 3]) * t,
-            normal[v * 3 + 1] + (own[v * 3 + 1] - normal[v * 3 + 1]) * t,
-            normal[v * 3 + 2] + (own[v * 3 + 2] - normal[v * 3 + 2]) * t,
-        ]);
-        normal[v * 3] = n[0];
-        normal[v * 3 + 1] = n[1];
-        normal[v * 3 + 2] = n[2];
-    });
-}
-
-/**
- * Where along z the skin is at a place seen from the front, like
- * `depthFinder`, but by trying every triangle: for the few places a nose
- * asks about, that is quicker than the finder's tree is to make.
- */
-export function depthAmong(
-    position: ArrayLike<number>,
-    indices: ArrayLike<number>,
-    forwardZ: number
-): (x: number, y: number) => number | null {
-    return (x, y) => {
-        let found: number | null = null;
-        for (let t = 0; t < indices.length; t += 3) {
-            const [a, b, c] = [
-                indices[t] * 3,
-                indices[t + 1] * 3,
-                indices[t + 2] * 3,
-            ];
-            const [ax, ay] = [position[a] - x, position[a + 1] - y];
-            const [bx, by] = [position[b] - x, position[b + 1] - y];
-            const [cx, cy] = [position[c] - x, position[c + 1] - y];
-            if (
-                (ax > 0 && bx > 0 && cx > 0) ||
-                (ax < 0 && bx < 0 && cx < 0) ||
-                (ay > 0 && by > 0 && cy > 0) ||
-                (ay < 0 && by < 0 && cy < 0)
-            )
-                continue;
-            // How much of each corner the place is, seen from the front.
-            const wa = bx * cy - cx * by;
-            const wb = cx * ay - ax * cy;
-            const wc = ax * by - bx * ay;
-            const area = wa + wb + wc;
-            if (
-                Math.abs(area) < 1e-14 ||
-                wa * area < 0 ||
-                wb * area < 0 ||
-                wc * area < 0
-            )
-                continue;
-            const z =
-                (wa * position[a + 2] +
-                    wb * position[b + 2] +
-                    wc * position[c + 2]) /
-                area;
-            if (found === null || z * forwardZ > found * forwardZ) found = z;
-        }
-        return found;
-    };
 }
 
 /** How far forward the skin is at a place seen from the front. */

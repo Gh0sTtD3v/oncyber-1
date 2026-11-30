@@ -18,7 +18,6 @@ import {
     type FigureFrames,
 } from "./shading";
 import {
-    depthAmong,
     depthFinder,
     expressionOf,
     eyeWarp,
@@ -29,21 +28,25 @@ import {
     levelsWarp,
     measureBrow,
     measureNose,
-    noseRootWarp,
-    noseWarp,
+    measureProfile,
+    partFeatures,
+    pushWarp,
     openingFrame,
     outlineWarp,
+    raiseNose,
     renewNormals,
     roundEar,
     silhouette,
     surfacePatch,
-    turnNormals,
     warpGeometry,
     wearMorphs,
     type BrowLine,
     type EarFrame,
+    type FaceProfile,
     type ShapeGeometry,
 } from "./shape";
+
+type FaceStand = Pick<FaceProfile, "upper" | "lower" | "chin">;
 import type { FigureStyle } from "./style";
 
 /** What this needs of a loaded VRM. */
@@ -180,9 +183,19 @@ export function styleFigure(
     // gives in eye widths is counted in these, made the style's size.
     const own = { left: cornerOf(eyes.left), right: cornerOf(eyes.right) };
     const eyeScale = style.eyes.outline ? style.eyes.size ?? 1 : 1;
-    if (style.shape.features.length) {
+    // The mouth's width and the chin's breadth and length, then whatever
+    // else the style changes locally.
+    const features = [
+        ...partFeatures(
+            style.shape.lips,
+            style.shape.chin,
+            ((own.left.width + own.right.width) / 2) * eyeScale
+        ),
+        ...style.shape.features,
+    ];
+    if (features.length) {
         const marks = marksNow();
-        const warp = faceWarp(style.shape.features, marks, forwardZ);
+        const warp = faceWarp(features, marks, forwardZ);
         for (const shape of shapes) warpGeometry(shape, warp);
     }
 
@@ -191,6 +204,9 @@ export function styleFigure(
     // the head, and the skin's normals turn with it.
     const { head } = style.shape;
     let headNow: FigureHead | null = null;
+    let profileOfFace: FaceProfile | null = null;
+    // Where a nose of the character's own casts its shade, if it has one.
+    let noseShade: FigureFrames["noseShade"] | null = null;
     {
         const unit = ((own.left.width + own.right.width) / 2) * eyeScale;
         const centre = (own.left.x + own.right.x) / 2;
@@ -384,9 +400,9 @@ export function styleFigure(
             body.geometry.attributes.normal.needsUpdate = true;
         }
         // The nose, where the character has its own: the figure's is
-        // drawn out towards where the character's tip is, then made the
-        // character's wedge. Only the nose moves. What it is made of was
-        // cut finer for this when the figure was built.
+        // smoothed away and the character's raised in its place. Only the
+        // nose's part of the face moves. What it is made of was cut finer
+        // for this when the figure was built.
         const { nose } = style.shape;
         const noseNow = () =>
             measureNose(
@@ -400,86 +416,155 @@ export function styleFigure(
             );
         if (nose && noseNow()) {
             const positions = facePosition.array as Float32Array;
-            const before = Float32Array.from(positions);
-            // First where it meets the lip, then the nose above that.
-            const settle = noseRootWarp(nose, noseNow());
-            if (settle) for (const shape of shapes) warpGeometry(shape, settle);
-            const settled = Float32Array.from(positions);
-            const { draw, form } = noseWarp(
-                nose,
-                noseNow(),
-                depthAmong(positions, face.geometry.index.array, forwardZ)
-            );
-            const shaped = () => {
-                for (const shape of shapes) warpGeometry(shape, form);
-            };
-            const patch = surfacePatch(
-                positions,
-                face.geometry.index.array,
-                info.landmarks.nose
-            );
-            for (const shape of shapes) warpGeometry(shape, draw);
-            // Evened out, then shaped; and again, since each undoes a
-            // little of the other.
-            const much = nose.amount ?? 1;
-            patch.smooth(2, 0.5 * much);
-            shaped();
-            patch.smooth(2, 0.5 * much);
-            shaped();
-            patch.smooth(1, 0.25 * much);
-            shaped();
-            turnNormals(
-                positions,
-                before,
-                normalsOf(face),
-                face.geometry.index.array
-            );
-            face.geometry.attributes.normal.needsUpdate = true;
+            const index = face.geometry.index.array;
+            const normals = normalsOf(face);
+            const bake = face.geometry.getAttribute("bake");
+            const part = info.landmarks.nose;
+            const had = Float32Array.from(normals);
+            const frame = noseNow();
+            const patch = surfacePatch(positions, index, part);
+            const inner = new Set(patch.inner);
+            patch.smooth(60, 0.7);
+            // Which way the face is turned there with no nose on it: the
+            // nose's sides are lit partly as that, as a drawn face's are.
+            const plain = Float32Array.from(normals);
+            renewNormals(positions, plain, index, part);
+            const stands = raiseNose(positions, patch, nose, frame);
+            const whole = noseNow();
+            // Its normals are its own surface's; along its edge, half
+            // way between that and what the skin had, so that the two
+            // run into each other.
+            renewNormals(positions, normals, index, part);
+            for (const v of part) {
+                if (inner.has(v)) continue;
+                const n = new THREE.Vector3(
+                    normals[v * 3] + had[v * 3],
+                    normals[v * 3 + 1] + had[v * 3 + 1],
+                    normals[v * 3 + 2] + had[v * 3 + 2]
+                ).normalize();
+                normals.set([n.x, n.y, n.z], v * 3);
+            }
             // What the skin knows of itself there is the figure's own
             // nose's: how sharply it turns is worked out again, the flesh
             // behind it is deeper by as far as it was pushed out, and
             // what of it now faces the floor has the nose itself between
             // it and the light.
-            const moved: number[] = [];
-            // How much of each is the nose's new form: all of it once
-            // that has moved it a millimetre.
-            const share: number[] = [];
-            const apart = (from: Float32Array, v: number) =>
-                Math.hypot(
-                    positions[v * 3] - from[v * 3],
-                    positions[v * 3 + 1] - from[v * 3 + 1],
-                    positions[v * 3 + 2] - from[v * 3 + 2]
-                );
-            for (let v = 0; v < facePosition.count; v++) {
-                if (!apart(before, v)) continue;
-                moved.push(v);
-                share.push(Math.min(1, apart(settled, v) / 0.001));
-            }
-            const bake = face.geometry.getAttribute("bake");
-            const normals = normalsOf(face);
-            const turns = patch.turn(normals);
-            const turn = new Map(
-                info.landmarks.nose.map((v, i) => [v, turns[i]])
+            const turns = patch.even(patch.turn(normals), 3);
+            const under = patch.even(
+                part.map((v) => {
+                    if (!inner.has(v)) return 0;
+                    // Facing the floor more than the viewer.
+                    const down = Math.min(
+                        1,
+                        Math.max(0, (-0.3 - normals[v * 3 + 1]) / 0.45)
+                    );
+                    return down * down * (3 - 2 * down);
+                }),
+                4
             );
-            moved.forEach((v, i) => {
-                let pushed = 0;
-                for (let k = 0; k < 3; k++)
-                    pushed +=
-                        (positions[v * 3 + k] - before[v * 3 + k]) *
-                        normals[v * 3 + k];
-                const up = normals[v * 3 + 1];
-                const under = Math.min(1, Math.max(0, (0.1 - up) / 0.65));
-                const sheltered = under * under * (3 - 2 * under) * share[i];
-                bake.setX(v, bake.getX(v) * (1 - 0.25 * sheltered));
-                bake.setY(v, bake.getY(v) * (1 - 0.55 * sheltered));
-                if (turn.has(v)) bake.setZ(v, encodeRound(turn.get(v)));
-                bake.setW(
-                    v,
-                    encodeThin(decodeThin(bake.getW(v)) + Math.max(0, pushed))
+            // How open to the light, how lit from above and how deep in
+            // flesh each vertex was is what it was on the old nose, and
+            // it is somewhere else now: across the new one these run
+            // from what the skin round it has.
+            const [open, sky, thin] = [0, 1, 3].map((channel) =>
+                patch.inherit(part.map((v) => bake.getComponent(v, channel)))
+            );
+            // Lit softly up its ridge and down its sides; the ball of its
+            // tip and its underside as they are turned.
+            const soft = Math.min(1, Math.max(0, nose.soft ?? 0.5));
+            const ball = (nose.ball ?? 0.15) * unit;
+            const softAt = (v: number) => {
+                if (!whole) return soft;
+                const from = Math.hypot(
+                    positions[v * 3] - centre,
+                    positions[v * 3 + 1] - whole.tip[0],
+                    positions[v * 3 + 2] * forwardZ - (whole.tip[1] - ball)
                 );
+                const t = Math.min(1, Math.max(0, from / ball - 1) / 1.2);
+                return soft * t * t * (3 - 2 * t);
+            };
+            part.forEach((v, i) => {
+                if (!inner.has(v)) return;
+                const proud = stands
+                    ? stands(positions[v * 3], positions[v * 3 + 1])
+                    : 0;
+                bake.setX(v, open[i] * (1 - 0.25 * under[i]));
+                bake.setY(v, sky[i] * (1 - 0.55 * under[i]));
+                bake.setZ(v, encodeRound(turns[i]));
+                bake.setW(v, encodeThin(decodeThin(thin[i]) + proud));
+                const w = softAt(v) * (1 - under[i]);
+                const n = new THREE.Vector3(
+                    normals[v * 3] + (plain[v * 3] - normals[v * 3]) * w,
+                    normals[v * 3 + 1] +
+                        (plain[v * 3 + 1] - normals[v * 3 + 1]) * w,
+                    normals[v * 3 + 2] +
+                        (plain[v * 3 + 2] - normals[v * 3 + 2]) * w
+                ).normalize();
+                normals.set([n.x, n.y, n.z], v * 3);
             });
+            face.geometry.attributes.normal.needsUpdate = true;
             (bake as THREE.InterleavedBufferAttribute).data.needsUpdate = true;
+            // Its shade lies under it: on its underside and on the lip
+            // where they meet, as wide as its wings.
+            const made = noseNow();
+            if (made) {
+                const [tipY, tipF] = made.tip;
+                const [rootY, rootF] = made.root;
+                noseShade = {
+                    centre: [
+                        centre,
+                        rootY + (tipY - rootY) * 0.3,
+                        (rootF + (tipF - rootF) * 0.3) * forwardZ,
+                    ],
+                    reach: [
+                        nose.wings[0] * unit * 1.15,
+                        Math.max(0.006, (tipY - rootY) * 0.7),
+                        Math.max(0.008, (tipF - rootF) * 0.75),
+                    ],
+                };
+            }
         }
+        // The lips and the chin, where a style says how far they stand
+        // seen from the side: each is brought to it and measured again,
+        // since moving one moves its neighbours a little.
+        const profileNow = () => {
+            const made = noseNow();
+            return (
+                made &&
+                measureProfile(
+                    facePosition.array,
+                    isSkin,
+                    info.landmarks,
+                    forwardZ,
+                    centre,
+                    made.root,
+                    levelsNow().chin
+                )
+            );
+        };
+        const stand: [keyof FaceStand, number | undefined, number][] = [
+            ["chin", style.shape.chin?.forward, 0.45],
+            ["lower", style.shape.lips?.lower, 0.4],
+            ["upper", style.shape.lips?.upper, 0.35],
+        ];
+        if (stand.some(([, wanted]) => wanted !== undefined)) {
+            for (let round = 0; round < 3; round++)
+                for (const [part, wanted, reach] of stand) {
+                    const now = profileNow();
+                    if (wanted === undefined || !now) continue;
+                    const [y, forward] = now[part];
+                    const warp = pushWarp(
+                        [centre, y, (now.root[1] + forward) * forwardZ],
+                        reach * unit,
+                        wanted * unit - forward,
+                        forwardZ
+                    );
+                    skinned.forEach((shape) => warpGeometry(shape, warp));
+                }
+            face.geometry.attributes.normal.needsUpdate = true;
+            body.geometry.attributes.normal.needsUpdate = true;
+        }
+        profileOfFace = profileNow();
         // The head as it now is, in eye widths: what a style's own
         // numbers are set against.
         const levels = levelsNow();
@@ -492,6 +577,21 @@ export function styleFigure(
                 crown: (crownNow() - eyeLine) / unit,
             },
             halfWidth: (down) => width(eyeLine - down * unit) / unit,
+            side: (() => {
+                const made = noseNow();
+                if (!made || !profileOfFace) return null;
+                return {
+                    tip: [
+                        (made.tip[0] - made.root[0]) / unit,
+                        (made.tip[1] - made.root[1]) / unit,
+                    ],
+                    root: (eyeLine - made.root[0]) / unit,
+                    at: [made.root[0], made.root[1]],
+                    upperLip: profileOfFace.upper[1] / unit,
+                    lowerLip: profileOfFace.lower[1] / unit,
+                    chin: profileOfFace.chin[1] / unit,
+                };
+            })(),
         };
     }
 
@@ -691,6 +791,15 @@ export function styleFigure(
             (frames.left.centre[2] + frames.right.centre[2]) / 2,
         ],
         nose: marksNow().nose,
+        // A figure's own small nose shades just under its tip.
+        noseShade: noseShade ?? {
+            centre: [
+                marksNow().nose[0],
+                marksNow().nose[1] - 0.0075,
+                marksNow().nose[2],
+            ],
+            reach: [0.02, 0.011, 0.011],
+        },
         // The hips' height in the figure's own space: its place under
         // the bones above it, which do not turn at rest.
         hips: hips ? restPlace(hips, vrm.scene, "y") : 1,
@@ -827,6 +936,22 @@ export interface FigureHead {
     levels: { nose: number; mouth: number; chin: number; crown: number };
     /** Half the face's width at a depth below the eyes. */
     halfWidth: (down: number) => number;
+    /**
+     * The face from the side, as a style's nose, lips and chin are
+     * written: how far below the eyes' inner corners the nose meets the
+     * lip; where its tip is from that place ([above it, in front of
+     * it]); and how far in front of that place each lip and the chin
+     * stand. Null for a face with no middle line.
+     */
+    side: {
+        tip: [number, number];
+        root: number;
+        /** That place itself: its height and how far forward, metres. */
+        at: [number, number];
+        upperLip: number;
+        lowerLip: number;
+        chin: number;
+    } | null;
 }
 
 const normalsOf = (mesh: THREE.Mesh) =>

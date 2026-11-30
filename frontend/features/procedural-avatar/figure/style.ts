@@ -150,41 +150,72 @@ export interface FaceFeature {
 
 /**
  * A character's own nose, where it is not the figure's: lengths in eye
- * widths, as for the eyes, read off pictures of it from the front and
- * from the side. The figure's nose is made a wedge of that size: a ridge
- * from between the eyes to the tip, a side falling from the ridge to each
- * wing, and an underside from the tip back to the lip. The face round it
- * stays where it is.
+ * widths, as for the eyes, read off pictures of it from the side and from
+ * the front. Seen from the side it runs straight down its ridge from
+ * between the eyes, round its tip, and back along its underside to the
+ * lip; across, it swells softly off the face. The face round it stays
+ * where it is.
  */
 export interface FaceNose {
     /**
-     * Where its tip is: how far below the inner corners of the eyes, and
-     * how far in front of the place where the nose meets the lip.
+     * Where its tip is, the place furthest forward, counted from the
+     * place where the nose meets the lip: how far above that, and how
+     * far in front of it.
      */
     tip: [number, number];
+    /** How round its tip is, seen from the side: the radius of its ball. */
+    ball?: number;
     /**
-     * Where its wings meet the cheeks: how far out from the middle of the
-     * face, and how far below the inner corners of the eyes.
+     * Where it is widest, at its wings: how far out from the middle of
+     * the face, and how far above the place where it meets the lip.
      */
     wings: [number, number];
     /**
-     * Its ridge, a flat band: half its width where it starts between the
-     * eyes, and half its width at the tip. Left out, a slim one.
+     * How far out from the middle of the face its sides come down to the
+     * face: where its ridge starts between the eyes, and where the ridge
+     * reaches the ball of the tip. Left out, a slim one.
      */
     bridge?: [number, number];
     /**
-     * How far below the inner corners of the eyes it meets the lip. The
-     * lip above the mouth gives way to it: the mouth stays where it is.
-     * Left out, it ends where the figure's does.
+     * How full it is across: 0 is a narrow crest with flat sides, 1 is
+     * rounded right across. Half way if left out.
      */
-    root?: number;
+    full?: number;
     /**
-     * How far its edges and tip are rounded off: 0 leaves them crisp, 1
-     * rounds them well.
+     * How softly its sides are lit: 0 as the surface is turned, which
+     * shades one side of it, 1 as if the face were smooth there, as a
+     * drawn character's nose often is. Its underside stays in its own
+     * shade either way. Half way if left out.
      */
-    round?: number;
-    /** How much of all this the figure takes, 0 to 1: all if left out. */
-    amount?: number;
+    soft?: number;
+}
+
+/**
+ * A character's own lips, where they are not the figure's. How far a lip
+ * stands is read off a picture from the side, in eye widths in front of
+ * the place where the nose meets the lip (behind it is negative).
+ */
+export interface FaceLips {
+    /** How wide the mouth is, as a multiple of the figure's. */
+    width?: number;
+    /** How far the upper lip stands, just above the mouth. */
+    upper?: number;
+    /** How far the lower lip stands, just under the mouth. */
+    lower?: number;
+}
+
+/** A character's own chin, where it is not the figure's. */
+export interface FaceChin {
+    /** How broad its tip is, as a multiple of the figure's. */
+    width?: number;
+    /** How much lower its tip is than the figure's, in eye widths. */
+    longer?: number;
+    /**
+     * How far its front stands, read off a picture from the side: eye
+     * widths in front of the place where the nose meets the lip (behind
+     * it is negative).
+     */
+    forward?: number;
 }
 
 export interface FigureShape {
@@ -203,6 +234,10 @@ export interface FigureShape {
     ears?: { round: number; size?: number; cup?: number };
     /** The nose, where it is not the figure's own. */
     nose?: FaceNose;
+    /** The lips, where they are not the figure's own. */
+    lips?: FaceLips;
+    /** The chin, where it is not the figure's own. */
+    chin?: FaceChin;
     /**
      * The head, where it is not the figure's own: how long the face is
      * and what its outline is, seen from the front. Lengths are in eye
@@ -404,36 +439,25 @@ export const STAGEHAND_STYLE: FigureStyle = {
                 [0, 2.75],
             ],
         },
-        // His nose, as measured off his sheet from the front and the
-        // side: a straight ridge to a broad, blunt tip, flat sides that
-        // widen to the cheeks, a flat underside. On his sheet it ends a
-        // third of an eye's width lower: his eyes sit higher on his head
-        // than the figure's, and this one meets the lip where the
-        // figure's does.
+        // His nose, as measured off his sheet from the side and the
+        // front: a straight ridge to a big round tip, soft across, its
+        // underside running back up to the lip. Set against his mouth
+        // as on the sheet; his eyes sit higher on his head than the
+        // figure's, so his ridge is longer there.
         nose: {
-            tip: [0.9, 0.46],
-            wings: [0.27, 0.95],
-            bridge: [0.05, 0.18],
-            round: 0.75,
+            tip: [0.37, 0.49],
+            ball: 0.2,
+            wings: [0.33, 0.19],
+            bridge: [0.2, 0.3],
+            full: 0.15,
+            soft: 0.6,
         },
-        features: [
-            {
-                name: "small mouth",
-                at: "mouth",
-                radius: 0.04,
-                scale: [0.75, 1, 1],
-            },
-            {
-                // A little more chin: broader at its tip, and a touch
-                // longer. Centred low, so that the mouth stays as it is.
-                name: "chin",
-                at: "chin",
-                offset: [0, -0.018, 0],
-                radius: 0.034,
-                scale: [1.32, 1, 1.06],
-                move: [0, -0.0022, 0],
-            },
-        ],
+        // A small mouth, set as on his sheet from the side: the upper lip
+        // straight down from the nose, the lower just behind it.
+        lips: { width: 0.75, upper: 0, lower: -0.11 },
+        // A little more chin: broader at its tip, and a touch longer.
+        chin: { width: 1.32, longer: 0.0491 },
+        features: [],
     },
 };
 
