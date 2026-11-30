@@ -358,7 +358,7 @@ export default function WorldFrameView({
             if (kind !== "hello") return;
             const said =
                 typeof event.data.doc === "string"
-                    ? event.data.doc.slice(0, 60)
+                    ? event.data.doc.slice(0, 40)
                     : "";
             if (said && speaking.current && said !== speaking.current) {
                 // A new document: it has been told nothing yet.
