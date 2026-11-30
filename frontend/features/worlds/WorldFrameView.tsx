@@ -19,6 +19,8 @@ import { SCRIPT_MESSAGE } from "@features/world-scripts/basics";
 import { deferred, liveSpace, signedOutLiveSpace } from "@utils/liveSpace";
 import { sayLoadStage } from "@utils/loadTimings";
 import { relayLobbyDestination } from "@utils/lobbyDestinationBridge";
+import { finishWorldTravel } from "@utils/nativeWorldTravel";
+import { finishSpaceEntrance } from "@utils/spaceEntrance";
 import { WORLD_GAME_ID } from "./worldDocument";
 import type { RoomIdentity } from "./roomRelay";
 import {
@@ -425,6 +427,16 @@ export default function WorldFrameView({
             ),
         [frame.world]
     );
+
+    // A visit begun on this page (a card's stars, a trip's held frame) is
+    // ended by the engine when it is ready, and the engine is in the frame:
+    // its call ends nothing here. So the page ends it, once the world has
+    // drawn or failed, or at once for a gated world, whose prompt must show.
+    useEffect(() => {
+        if (loading.phase === "loading" && !gated) return;
+        finishSpaceEntrance();
+        if (loading.phase !== "loading") finishWorldTravel();
+    }, [loading.phase, gated]);
 
     // Any word from the world while it loads: it is alive and working.
     const heard = useRef(0);
