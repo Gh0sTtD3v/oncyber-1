@@ -312,7 +312,17 @@ export default function FramedWorld({
                     setConnection(line);
                 }}
                 onVoice={setVoice}
-                onStalled={setStalled}
+                onStalled={(now) => {
+                    // A world script runs on the world's thread
+                    // (features/world-scripts/inWorld): a world that froze
+                    // while one ran is loaded again at once, and skips the
+                    // script that froze it (features/world-scripts/frozen).
+                    if (now && scriptRuntime.current?.busy()) {
+                        scriptRuntime.current.froze();
+                        return reload();
+                    }
+                    setStalled(now);
+                }}
                 onFile={offers.offerFile}
                 onSignIn={signIn}
                 onAvatarPicker={avatars.open}

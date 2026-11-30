@@ -307,7 +307,71 @@ the whole machine, and shader compilers are a larger surface than the checked
 messages. A tree of at most 96 known blocks with no loops has a bounded
 cost, and still covers water, fire, flowing paint, holograms and dissolves.
 
-## The sandbox
+## Where a script runs
+
+Where a world runs decides where its script runs.
+
+-   **In a framed world** (`NEXT_PUBLIC_WORLD_ORIGIN`,
+    [plans/framed-worlds.md](plans/framed-worlds.md)), the world is a
+    document on a host of its own with no account, no session and no
+    wallet. That frame is the sandbox, and a script runs in it, on the
+    world's thread, beside the scene (`features/world-scripts/inWorld.ts`).
+-   **In a world that runs in the signed-in page** (no world host set), the
+    script runs where it always did: in an opaque frame and a worker,
+    below.
+
+### In the world's frame
+
+A thing a script has made is placed by writing to the scene:
+`thing.position.x += 1` moves the mesh then and there, with nothing
+compared, copied or sent. Each write is checked on the way in as a request
+would be: a number, inside the world's bounds (`PLACE_LIMITS` in
+`protocol.ts`). Everything that is not a place goes through the same
+checked requests as from a worker: making and removing things, a colour, a
+look, text, the HUD, sounds, moving the player, artworks and doors. Those
+are what the host still counts, limits and refuses; they now travel by
+reference, within the frame they were made in.
+
+Measured with `throughput.test.ts` (300 boxes, each moved and turned every
+frame, Node on one thread, including the scene's matrix update):
+
+| Path                                  | A frame  | Updates a millisecond |
+| ------------------------------------- | -------- | --------------------- |
+| Sandbox (worker, copied, checked)     | ~4.7 ms  | ~60                   |
+| In the world's frame                  | ~0.25 ms | ~1,200                |
+| Plain three.js, writing to the meshes | ~0.09 ms | ~3,000                |
+
+What is left between the world's frame and plain three.js is the SDK
+looking for changes to the properties that are not a place, and the
+checks on each write.
+
+What a script can name there is what it is given in a worker: the SDK's
+names and the language's own objects (`Math`, `JSON`, `Array`...). The
+world's globals are out of its sight (`window`, `document`, `fetch`,
+`globalThis`, `eval`, `setTimeout`: each is undefined to it), a function's
+`constructor` refuses to compile text, and a source with `import` in it is
+refused before it runs. That keeps a script off the network and away from
+the page in everything it is offered. It is not a wall the way a worker in
+an opaque frame is: code that tampers with the language's shared objects
+(their prototypes) can reach what the world's own code reaches, which is
+the network and the page's message bridge. The world's frame holds no
+account, no session and no wallet, and the page carries out only its fixed
+list of requests from it, for the space it opened
+(`features/worlds/pageAuthority.ts`).
+
+**A script that never stops.** A loop that never ends freezes the world's
+thread, and nothing on that thread can stop it. The page, in its own
+process, hears the world go silent (`features/frame/frameStall.ts`, 8
+seconds) and, when a script was running or being tried, loads the world
+again at once instead of offering to. Each call into a script is noted
+first (`frozen.ts`, in the tab's session storage) and the note is rubbed
+out when the call returns, so the world loading again knows which script
+froze it and does not run it again in that visit: not as the space's saved
+script, not from a push, not from the sidebar. A run the sidebar was
+waiting for is answered as the script's fault, so the model is told and
+writes a fix.
+
+### In an opaque frame (unframed worlds)
 
 Each version runs in a frame sandboxed with `allow-scripts` only, so its
 origin is opaque: no cookies, storage, account, wallet or page access. The
@@ -409,10 +473,10 @@ Where worlds are framed ([plans/framed-worlds.md](plans/framed-worlds.md)),
 world scripts are split along the same line as everything else: what needs
 the account is the page's, what needs the world is the world's.
 
-| Where                          | What                                                                                                    |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| The page (`PageWorldScripts`)  | who may edit, the AI button and sidebar, the calls to the model, the save, undo (`controller.ts`)       |
-| The world (`WorldScriptLayer`) | the sandbox, the engine it draws through, the HUD, and starting the space's saved script (`runtime.ts`) |
+| Where                          | What                                                                                                                                           |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| The page (`PageWorldScripts`)  | who may edit, the AI button and sidebar, the calls to the model, the save, undo (`controller.ts`)                                              |
+| The world (`WorldScriptLayer`) | running the script beside the scene (`inWorld.ts`), the engine it draws through, the HUD, and starting the space's saved script (`runtime.ts`) |
 
 The page's controller drives the world's runtime through messages
 (`runtimeRelay.ts`): run this source (in this style), give up on that run,

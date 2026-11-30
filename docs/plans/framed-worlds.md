@@ -266,8 +266,11 @@ default.
     road and paints a room inside.
 
     A script written by the AI (`features/world-scripts/`,
-    [../world-scripts.md](../world-scripts.md)) runs in an opaque sandbox
-    inside the world and changes the scene through checked messages. It
+    [../world-scripts.md](../world-scripts.md)) runs in the world's own
+    frame, on its thread, and places its things by writing to the scene;
+    what is not a place (a new thing, a look, the HUD) is still a checked
+    request. A script that freezes the world has the page load it again
+    without that script. It
     is split along the frame's own line: the sandbox, the engine it draws
     through and what it shows on screen are the world's
     (`runtime.ts`); who may edit, the AI sidebar and its button in the

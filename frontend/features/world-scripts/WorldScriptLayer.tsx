@@ -132,14 +132,20 @@ function Layer({ experience }: { experience: LayerExperience }) {
                 () => runtime,
                 (open) => setWorldScripts({ panelOpen: open })
             );
+            // The world's frame has no account in it, so a script runs
+            // here, beside the scene (./inWorld.ts).
             runtime = tracked(
-                createLocalRuntime(saved, {
-                    ...served.events,
-                    onStatus(status) {
-                        setWorldScripts({ status });
-                        served.events.onStatus(status);
+                createLocalRuntime(
+                    saved,
+                    {
+                        ...served.events,
+                        onStatus(status) {
+                            setWorldScripts({ status });
+                            served.events.onStatus(status);
+                        },
                     },
-                })
+                    { inWorld: true }
+                )
             );
             const unfollow = follow();
             return () => {

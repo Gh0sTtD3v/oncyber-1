@@ -96,6 +96,7 @@ export function createEngineSink(
         addThing: things.add,
         setThing: things.set,
         removeThing: things.remove,
+        place: things.place,
         setArtwork: artworks.set,
         resetArtworks: artworks.reset,
         // Reading a world's doors must never keep a script from starting.

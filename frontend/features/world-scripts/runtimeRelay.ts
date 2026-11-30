@@ -25,6 +25,7 @@ import type {
 import { SCRIPT_MESSAGE } from "./basics";
 import { watchSilence, type Timers } from "./silence";
 import { cleanStyle } from "./style";
+import { FROZE_REASON } from "./frozen";
 
 export { SCRIPT_MESSAGE };
 /**
@@ -123,6 +124,17 @@ export function readLog(data: any) {
 export interface RemoteRuntime extends WorldScriptRuntime {
     /** A `script-` message from the world. */
     receive(kind: string, data: any): void;
+    /**
+     * A script is running in the world, or one is being tried there: when
+     * the world goes silent now, a script may be what froze it.
+     */
+    busy(): boolean;
+    /**
+     * The world froze while a script ran, and is being loaded again
+     * without it (./frozen.ts): a run still waiting is answered so, as the
+     * script's fault, so whoever wrote it can fix it.
+     */
+    froze(): void;
 }
 
 export interface RemoteEvents {
@@ -145,6 +157,8 @@ export function createRemoteRuntime(
     let ready = false;
     let disposed = false;
     let asked = 0;
+    let running = false;
+    let trying = 0;
     const waiting = new Map<number, (data: any) => void>();
     /**
      * Told whenever this space's world says anything at all, and when the
@@ -191,12 +205,13 @@ export function createRemoteRuntime(
         async run(source: string, mode: SwapMode, style) {
             if (!ready)
                 return { ok: false, reason: WORLD_LOADING, fault: "world" };
+            trying++;
             const answer = await request(
                 "run",
                 { source, mode, ...(style ? { style } : {}) },
                 RUN_ANSWER_MS,
                 true
-            );
+            ).finally(() => trying--);
             if (answer) return readRunResult(answer);
             // Given up on here, so given up on there: a version that lands
             // later would run in a world whose page thinks it did not.
@@ -236,6 +251,10 @@ export function createRemoteRuntime(
                     return waiting.get(data.n)?.(data);
                 case "status": {
                     const status = readStatus(data);
+                    if (status)
+                        running =
+                            status.state === "starting" ||
+                            status.state === "running";
                     return status ? events.onStatus?.(status) : undefined;
                 }
                 case "log": {
@@ -245,6 +264,16 @@ export function createRemoteRuntime(
                         : undefined;
                 }
             }
+        },
+        busy: () => !disposed && (running || trying > 0),
+        froze() {
+            running = false;
+            const answer = {
+                ok: false,
+                reason: FROZE_REASON,
+                fault: "script",
+            };
+            [...waiting.values()].forEach((settle) => settle(answer));
         },
         dispose() {
             disposed = true;
@@ -274,12 +303,17 @@ export function serveRuntime(
 ) {
     const send = (kind: string, data: object = {}) =>
         link.send(SCRIPT_MESSAGE + kind, { ...data, space });
+    let last: WorldScriptStatus | null = null;
     const release = link.listen((kind, data) => {
         if (!kind.startsWith(SCRIPT_MESSAGE) || data?.space !== space) return;
         const target = runtime();
         switch (kind.slice(SCRIPT_MESSAGE.length)) {
             case "hello":
-                return target?.ready() ? send("ready") : undefined;
+                if (!target?.ready()) return;
+                send("ready");
+                // A script that started before the page was listening.
+                if (last) send("status", { status: last });
+                return;
             case "run": {
                 const mode: SwapMode = data.mode === "keep" ? "keep" : "fresh";
                 const answer = (result: RunResult) =>
@@ -324,7 +358,10 @@ export function serveRuntime(
         events: {
             onReady: (failed?: string) =>
                 send("ready", failed ? { failed } : {}),
-            onStatus: (status: WorldScriptStatus) => send("status", { status }),
+            onStatus: (status: WorldScriptStatus) => {
+                last = status;
+                send("status", { status });
+            },
             onLog: (level: "log" | "warn" | "error", text: string) =>
                 send("log", { level, text: text.slice(0, 2000) }),
         },

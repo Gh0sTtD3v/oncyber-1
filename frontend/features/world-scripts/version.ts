@@ -31,6 +31,11 @@ export abstract class ScriptVersion {
     budget: number = WORLD_SCRIPT_LIMITS.maxOpsPerTick;
     errors = 0;
     closed = false;
+    /**
+     * Whether a thing, once in the scene, is placed by the script writing
+     * to the scene itself (./inWorld.ts). A version in a worker is not.
+     */
+    readonly binds: boolean = false;
 
     constructor(readonly source: string) {}
 
@@ -44,6 +49,9 @@ export abstract class ScriptVersion {
     protected receive(message: unknown) {
         this.listeners.forEach((listener) => listener(message));
     }
+
+    /** The thing `id` is in the scene now, placed as `place` says. */
+    bind(_id: string, _place: import("./inWorld").ThingPlace | null) {}
 
     on(listener: Listener) {
         this.listeners.add(listener);

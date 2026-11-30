@@ -65,7 +65,7 @@ export function readName(source) {
 const NOT_GIVEN = [
     [/\b(document|window|globalThis|localStorage)\b/, "the page"],
     [/\b(fetch|XMLHttpRequest|WebSocket)\b/, "the network"],
-    [/^\s*import\s|\brequire\s*\(/m, "modules"],
+    [/^\s*import\s|\bimport\s*\(|\brequire\s*\(/m, "modules"],
     [/\bTHREE\b/, "three.js"],
     [
         /\bMath\.random\s*\(/,

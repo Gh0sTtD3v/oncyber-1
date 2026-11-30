@@ -298,6 +298,18 @@ export interface ThingPropRule<T> {
 const L = WORLD_SCRIPT_LIMITS;
 
 /**
+ * The bounds of a thing's place, the same as its checks below: what a
+ * script in the world's own frame may write straight into the scene
+ * (sdk.ts, bindThing).
+ */
+export const PLACE_LIMITS = {
+    coordinate: L.maxCoordinate,
+    angle: ANGLE,
+    minScale: L.minScale,
+    maxScale: L.maxScale,
+};
+
+/**
  * Every property a thing has, once: the check it passes on the way in,
  * what it changes in the scene, how it travels from the script, and
  * whether the model is told of it. `cleanThingProps`, the engine's lists of

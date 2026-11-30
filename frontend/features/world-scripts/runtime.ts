@@ -13,6 +13,7 @@ import { TRIAL_REPLACED, type TrialFault } from "./trial";
 import { NEUTRAL_STYLE, WorldStyle } from "./style";
 import { readContext } from "./runtimeRelay";
 import { worldHasScene } from "./engine/worldUp";
+import { froze, FROZE_REASON, takeFrozenNote } from "./frozen";
 import {
     getWorldScriptScreen,
     resetWorldScriptScreen,
@@ -152,9 +153,23 @@ const said = (error: unknown) =>
  */
 export function createLocalRuntime(
     saved: { source?: string; style?: WorldStyle | null },
-    events: RuntimeEvents = {}
+    events: RuntimeEvents = {},
+    {
+        inWorld = false,
+    }: {
+        /**
+         * This document is a framed world, with no account in it: scripts
+         * run here, beside the scene (./inWorld.ts), not in a sandbox frame.
+         */
+        inWorld?: boolean;
+    } = {}
 ): WorldScriptRuntime {
     let disposed = false;
+    // A script that froze this world's last load is not run again this
+    // visit (./frozen.ts): not the saved one, not one the page sends.
+    if (inWorld) takeFrozenNote();
+    const frozen = (source: string | undefined) =>
+        inWorld && !!source && froze(source);
     let host: import("./host").WorldScriptHost | null = null;
     let engine: ReturnType<
         typeof import("./engineAdapter").createEngineSink
@@ -193,29 +208,45 @@ export function createLocalRuntime(
             if (disposed) return;
             throw new Error(WORLD_NOT_UP);
         }
-        const [{ createEngineSink, engineReady }, { WorldScriptHost }] =
-            await Promise.all([import("./engineAdapter"), import("./host")]);
+        const [
+            { createEngineSink, engineReady },
+            { WorldScriptHost },
+            { InWorldVersion },
+        ] = await Promise.all([
+            import("./engineAdapter"),
+            import("./host"),
+            inWorld ? import("./inWorld") : Promise.resolve({} as never),
+        ]);
         if (!(await until(engineReady))) {
             if (disposed) return;
             throw new Error(WORLD_NOT_UP);
         }
         const sink = createEngineSink(ui, style || undefined);
         engine = sink;
-        host = new WorldScriptHost(document.body, sink.sink, {
-            onStatus(status) {
-                // Drawn every frame only while something runs.
-                sink.setActive(
-                    status.state === "starting" || status.state === "running"
-                );
-                events.onStatus?.(status);
+        const open = inWorld
+            ? (source: string) => new InWorldVersion(source)
+            : undefined;
+        host = new WorldScriptHost(
+            document.body,
+            sink.sink,
+            {
+                onStatus(status) {
+                    // Drawn every frame only while something runs.
+                    sink.setActive(
+                        status.state === "starting" ||
+                            status.state === "running"
+                    );
+                    events.onStatus?.(status);
+                },
+                onLog: events.onLog,
+                // A version that came with a style has landed.
+                onStyle(next) {
+                    style = next as WorldStyle;
+                    sink.setStyle(style);
+                },
             },
-            onLog: events.onLog,
-            // A version that came with a style has landed.
-            onStyle(next) {
-                style = next as WorldStyle;
-                sink.setStyle(style);
-            },
-        });
+            open
+        );
         // A world with no style of its own still hands scripts a palette.
         host.style = style || NEUTRAL_STYLE;
         sink.bind({
@@ -233,7 +264,12 @@ export function createLocalRuntime(
             throw error;
         }));
 
-    if (saved.source) {
+    if (saved.source && frozen(saved.source)) {
+        // It froze the last load: the world comes up without it.
+        void world.then((up) => {
+            if (up) announce(FROZE_REASON);
+        });
+    } else if (saved.source) {
         void booted().then(
             async () => {
                 if (!host) return;
@@ -258,6 +294,8 @@ export function createLocalRuntime(
         // With a saved script, not before it has had its start.
         ready: () => !!host || (worldUp() && (!saved.source || announced)),
         async run(source, mode, runStyle) {
+            if (frozen(source))
+                return { ok: false, reason: FROZE_REASON, fault: "script" };
             try {
                 await booted();
             } catch (error) {
@@ -273,6 +311,7 @@ export function createLocalRuntime(
                 : { ok: false, reason: result.reason, fault: result.fault };
         },
         restart(source) {
+            if (frozen(source)) return;
             void booted().then(
                 () => {
                     if (!host) return;

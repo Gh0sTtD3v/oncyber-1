@@ -339,3 +339,60 @@ describe("what the page takes from a world's word", () => {
         expect(readLog({ level: "shout", text: "boom" })).toBeNull();
     });
 });
+
+describe("a world that froze while a script ran", () => {
+    test("is busy while a script runs or is tried, and not otherwise", async () => {
+        const { page, served } = joined();
+        await settle();
+        expect(page.busy()).toBe(false);
+        served.events.onStatus({ state: "running", version: 1 });
+        await settle();
+        expect(page.busy()).toBe(true);
+        served.events.onStatus({ state: "idle" });
+        await settle();
+        expect(page.busy()).toBe(false);
+    });
+
+    test("a run still waiting is answered as the script's fault", async () => {
+        // A world that is ready and never answers a run.
+        const page = createRemoteRuntime("space-1", () => {});
+        page.receive("script-ready", { space: "space-1" });
+        const run = page.run("while (true) {}", "fresh");
+        expect(page.busy()).toBe(true);
+        page.froze();
+        const result = await run;
+        expect(result.ok).toBe(false);
+        expect(result.fault).toBe("script");
+        expect(result.reason).toMatch(/froze the world/);
+        expect(page.busy()).toBe(false);
+        page.dispose();
+    });
+
+    test("a page that starts listening late hears the script that runs", async () => {
+        const heard: Array<[string, any]> = [];
+        const handlers = new Set<(kind: string, data: any) => void>();
+        const served = serveRuntime(
+            "space-1",
+            {
+                send: (kind, data) => void heard.push([kind, data]),
+                listen(handler) {
+                    handlers.add(handler);
+                    return () => void handlers.delete(handler);
+                },
+            },
+            () => ({ ready: () => true } as any)
+        );
+        served.events.onStatus({ state: "running", version: 2 });
+        heard.length = 0;
+        // The page's hello.
+        handlers.forEach((handler) =>
+            handler("script-hello", { space: "space-1" })
+        );
+        expect(heard.map(([kind]) => kind)).toEqual([
+            "script-ready",
+            "script-status",
+        ]);
+        expect(heard[1][1].status).toEqual({ state: "running", version: 2 });
+        served.dispose();
+    });
+});

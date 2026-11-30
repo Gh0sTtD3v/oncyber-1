@@ -73,6 +73,11 @@ export interface WorldScriptSink {
     setDoor(id: string, open: number): void;
     resetDoors(): void;
     movePlayer(position: Vec3): void;
+    /**
+     * Where a thing is in the scene, as objects a script in the world's own
+     * frame writes to (./inWorld.ts). Absent where scripts run elsewhere.
+     */
+    place?(id: string): import("./inWorld").ThingPlace | null;
     hud(key: string, text: string | null, corner: HudCorner): void;
     clearHud(): void;
     toast(text: string, seconds: number): void;
@@ -215,7 +220,9 @@ export class WorldScriptHost {
             return this.refuse(TRIAL_REPLACED, "world", true);
         const carried: Record<string, ThingProps> = {};
         if (mode === "keep")
-            this.table.forEach((props, id) => (carried[id] = props));
+            this.table.forEach(
+                (props, id) => (carried[id] = { ...props, ...this.placed(id) })
+            );
 
         const next = this.open(source);
         this.trial = next;
@@ -276,6 +283,7 @@ export class WorldScriptHost {
             else if (op.op === "hud") shown.add(op.key);
             this.apply(op, glide);
         }
+        this.bindAdded(next, buffered);
         // Objects the new version doesn't make are gone, and so are the
         // HUD lines it doesn't show.
         for (const id of [...this.table.keys()])
@@ -400,6 +408,7 @@ export class WorldScriptHost {
                     version.awaitingTick = false;
                     const { ops, dropped } = this.take(version, message.ops);
                     for (const op of ops) this.apply(op, 0);
+                    this.bindAdded(version, ops);
                     if (dropped)
                         this.events.onLog?.(
                             "warn",
@@ -533,6 +542,34 @@ export class WorldScriptHost {
                 this.events.onLog?.(op.level, op.text);
                 return;
         }
+    }
+
+    /**
+     * A version that writes to the scene itself (./inWorld.ts) is handed
+     * each thing it made that is now in the scene. From then on the thing's
+     * place is the scene's, and the table's copy of it is not kept up.
+     */
+    private bindAdded(version: ScriptVersion, ops: WorldScriptOp[]) {
+        if (!version.binds || !this.sink.place) return;
+        for (const op of ops)
+            if (op.op === "add" && this.table.has(op.id))
+                version.bind(op.id, this.sink.place(op.id));
+    }
+
+    /** Where a thing is now, read from the scene where it is placed there. */
+    private placed(id: string): ThingProps {
+        const place = this.sink.place?.(id);
+        if (!place) return {};
+        const at = (v: { x: number; y: number; z: number }): Vec3 => [
+            v.x,
+            v.y,
+            v.z,
+        ];
+        return {
+            position: at(place.position),
+            rotation: at(place.rotation),
+            scale: at(place.scale),
+        };
     }
 
     private count(shape: ThingProps["shape"]) {

@@ -43,6 +43,12 @@ export interface Thing {
     special?: Special;
     /** A plain shape with a collider of its own. */
     solid?: boolean;
+    /**
+     * Where it was last seen, for a thing whose place matters beyond its
+     * mesh (a collider, an avatar, text): a script in the world's own frame
+     * moves it by writing to the scene, and no request says it moved.
+     */
+    seen?: number[];
 }
 
 /** Shapes a script can make solid by saying so. */
@@ -55,6 +61,11 @@ function isInside(node: Object3D, ancestor: Object3D) {
     for (let n: Object3D | null = node; n; n = n.parent)
         if (n === ancestor) return true;
     return false;
+}
+
+function placeOf(object: Object3D) {
+    const { position: p, rotation: r, scale: s } = object;
+    return [p.x, p.y, p.z, r.x, r.y, r.z, s.x, s.y, s.z];
 }
 
 export function createThings(world: {
@@ -109,6 +120,24 @@ export function createThings(world: {
         }
         object.name = `world-script:${id}`;
         return { object, props: { ...props }, material, geometry };
+    }
+
+    /** A thing moved by writing to the scene: what depends on it follows. */
+    function noticeMoves(id: string, thing: Thing) {
+        const now = placeOf(thing.object);
+        const seen = thing.seen!;
+        let moved = false;
+        let scaled = false;
+        for (let i = 0; i < 9; i++)
+            if (now[i] !== seen[i]) {
+                moved = true;
+                if (i >= 6) scaled = true;
+            }
+        if (!moved) return;
+        thing.seen = now;
+        thing.special?.moved?.();
+        if (thing.solid) solids.moved(id);
+        if (scaled && thing.props.shape === "text") world.draw(thing);
     }
 
     function dispose(thing: Thing, id?: string) {
@@ -234,7 +263,23 @@ export function createThings(world: {
         },
         /** Once a frame: what follows its holder (an avatar) catches up. */
         frame() {
-            things.forEach((thing) => thing.special?.frame?.());
+            things.forEach((thing, id) => {
+                if (thing.seen) noticeMoves(id, thing);
+                thing.special?.frame?.();
+            });
+        },
+        /**
+         * Where a thing is, as the scene objects a script in the world's
+         * own frame writes to (../inWorld.ts). From then on its moves are
+         * noticed here, once a frame, where they matter beyond its mesh.
+         */
+        place(id: string) {
+            const thing = things.get(id);
+            if (!thing) return null;
+            if (thing.special || thing.solid || thing.props.shape === "text")
+                thing.seen ||= placeOf(thing.object);
+            const { position, rotation, scale } = thing.object;
+            return { position, rotation, scale };
         },
         get size() {
             return things.size;

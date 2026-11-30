@@ -11,7 +11,7 @@
  * (THING_PROPS). The lists this code sends properties by are made from
  * that table; scriptApi.test.ts holds the rest of it to both.
  */
-import { GIVEN_KEYS, LIVE_KEYS, PLACE_KEYS } from "./protocol";
+import { GIVEN_KEYS, LIVE_KEYS, PLACE_KEYS, PLACE_LIMITS } from "./protocol";
 import { SCRIPT_GLOBALS } from "./scriptApi";
 
 export const WORLD_SCRIPT_SDK = String.raw`
@@ -91,25 +91,51 @@ export const WORLD_SCRIPT_SDK = String.raw`
     }
 
     // The properties of a thing that are not as the host was last told, or
-    // null when it knows them all: only what changed travels.
+    // null when it knows them all: only what changed travels. A number, a
+    // flag or a word is compared as it is; a place by its three numbers;
+    // anything else (a shader's tree) by its text. Nothing is copied or
+    // written out for a property that did not change.
+    var LIVE = ${JSON.stringify(LIVE_KEYS)};
+    var GIVEN = ${JSON.stringify(GIVEN_KEYS)};
+    var PLACE = ${JSON.stringify(PLACE_KEYS)};
+    var LIVE_PLACE = LIVE.filter(function (key) { return PLACE.indexOf(key) >= 0; });
+    var LIVE_OTHER = LIVE.filter(function (key) { return PLACE.indexOf(key) < 0; });
     function changedProps(id, thing) {
-        var props = thingProps(thing);
         var last = sent[id] || (sent[id] = {});
         var changed = null;
-        for (var key in props) {
-            var value = JSON.stringify(props[key]);
-            if (value === last[key]) continue;
-            last[key] = value;
-            (changed = changed || {})[key] = props[key];
+        var i, key, value;
+        // In the world's own frame a placed thing's position, turn and size
+        // are the scene's: written there, never sent.
+        if (!thing._bound) {
+            for (i = 0; i < LIVE_PLACE.length; i++) {
+                key = LIVE_PLACE[i];
+                value = thing[key];
+                var seen = last[key];
+                if (seen && value && seen[0] === value.x && seen[1] === value.y && seen[2] === value.z) continue;
+                var now = arr(fromAny(value, v3(0, 0, 0)));
+                last[key] = now;
+                (changed = changed || {})[key] = now.slice();
+            }
+        }
+        for (i = 0; i < LIVE_OTHER.length; i++) {
+            key = LIVE_OTHER[i];
+            value = thing[key];
+            if (value === null || typeof value !== "object") {
+                if (last[key] === value && (value !== undefined || key in last)) continue;
+                last[key] = value;
+                (changed = changed || {})[key] = value;
+                continue;
+            }
+            var text = JSON.stringify(value);
+            if (last[key] === text) continue;
+            last[key] = text;
+            (changed = changed || {})[key] = value;
         }
         return changed;
     }
     // A thing's properties as they travel (protocol.ts, THING_PROPS): LIVE
     // whenever the script changes them, GIVEN once from what it was made
     // with. Where it is and how big (PLACE) is {x, y, z} here, an array there.
-    var LIVE = ${JSON.stringify(LIVE_KEYS)};
-    var GIVEN = ${JSON.stringify(GIVEN_KEYS)};
-    var PLACE = ${JSON.stringify(PLACE_KEYS)};
     function thingProps(thing) {
         var props = {};
         for (var i = 0; i < LIVE.length; i++) {
@@ -117,6 +143,65 @@ export const WORLD_SCRIPT_SDK = String.raw`
             props[key] = PLACE.indexOf(key) < 0 ? thing[key] : arr(thing[key]);
         }
         return props;
+    }
+
+    // In the world's own frame (inWorld.ts) a thing, once it is in the
+    // scene, is placed by writing to the scene: its position, rotation and
+    // scale read and write the scene object's own, through a BoundVector.
+    // Each write is checked as the host checks a request (protocol.ts): a
+    // number, inside the world's bounds. One shape for every one of them,
+    // so a script's loop over its things stays as fast as plain code.
+    var PLACE_LIMITS = ${JSON.stringify(PLACE_LIMITS)};
+    var PLACE_RANGE = {
+        position: [-PLACE_LIMITS.coordinate, PLACE_LIMITS.coordinate],
+        rotation: [-PLACE_LIMITS.angle, PLACE_LIMITS.angle],
+        scale: [PLACE_LIMITS.minScale, PLACE_LIMITS.maxScale],
+    };
+    function BoundVector(target, range) {
+        this.t = target;
+        this.lo = range[0];
+        this.hi = range[1];
+    }
+    function within(vector, value) {
+        value = +value;
+        return value !== value ? null : value < vector.lo ? vector.lo : value > vector.hi ? vector.hi : value;
+    }
+    Object.defineProperties(BoundVector.prototype, {
+        x: { get: function () { return this.t.x; }, set: function (v) { v = within(this, v); if (v !== null) this.t.x = v; } },
+        y: { get: function () { return this.t.y; }, set: function (v) { v = within(this, v); if (v !== null) this.t.y = v; } },
+        z: { get: function () { return this.t.z; }, set: function (v) { v = within(this, v); if (v !== null) this.t.z = v; } },
+        toJSON: { value: function () { return { x: this.t.x, y: this.t.y, z: this.t.z }; } },
+    });
+    function copyInto(vector, value) {
+        var next = fromAny(value, null);
+        if (next) { vector.x = next.x; vector.y = next.y; vector.z = next.z; }
+    }
+    function bindThing(id, place) {
+        var thing = things[id];
+        if (!thing || thing._bound || thing.removed) return;
+        var bound = {};
+        for (var i = 0; i < PLACE.length; i++) {
+            var key = PLACE[i];
+            if (!place[key] || !PLACE_RANGE[key]) return;
+            bound[key] = new BoundVector(place[key], PLACE_RANGE[key]);
+            copyInto(bound[key], thing[key]);
+        }
+        for (var j = 0; j < PLACE.length; j++) thing[PLACE[j]] = bound[PLACE[j]];
+        thing._place = bound;
+        thing._bound = true;
+    }
+    // A bound thing given a new place as a whole (thing.position = [1, 2, 3])
+    // holds a plain value now: it is written to the scene and the thing's
+    // own BoundVector put back.
+    function settleBound(thing) {
+        var bound = thing._place;
+        for (var i = 0; i < PLACE.length; i++) {
+            var key = PLACE[i];
+            if (thing[key] !== bound[key]) {
+                copyInto(bound[key], thing[key]);
+                thing[key] = bound[key];
+            }
+        }
     }
 
     // A point as a script may write it ([x, y, z] or {x, y, z}), as an array.
@@ -180,6 +265,8 @@ export const WORLD_SCRIPT_SDK = String.raw`
             lamp: spec.lamp || undefined,
             _rev: 0,
             _sentRev: 0,
+            _bound: false,
+            _place: null,
             parent: spec.parent ? String(spec.parent.id || spec.parent) : null,
             opacity: spec.opacity == null ? 1 : spec.opacity,
             visible: spec.visible !== false,
@@ -394,6 +481,7 @@ export const WORLD_SCRIPT_SDK = String.raw`
     function flush(seq) {
         for (var id in things) {
             var thing = things[id];
+            if (thing._bound) settleBound(thing);
             var props = changedProps(id, thing);
             // A model's parts travel only when they have changed.
             if (thing._rev !== thing._sentRev) {
@@ -455,6 +543,9 @@ export const WORLD_SCRIPT_SDK = String.raw`
     var handed = { world: world, input: input, ui: ui, sound: sound, keep: keep, wait: wait, every: every, random: random, distance: distance, console: con };
     var userMain = null;
     self.__defineScript = function (main) { userMain = main; };
+    // Only the world's own frame hands its scene over (inWorld.ts); a
+    // worker has nothing to bind to.
+    self.__bindThing = bindThing;
 
     self.onmessage = function (event) {
         var message = event.data || {};
