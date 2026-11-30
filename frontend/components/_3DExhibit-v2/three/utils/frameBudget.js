@@ -28,6 +28,7 @@ export function createSharpenGate({
     longFrameMs = 50,
     maxLongFrameShare = 0.05,
     maxGapMs = MAX_FRAME_GAP_MS,
+    graceMs = ARRIVAL_GRACE_MS,
 } = {}) {
     let settled = 0;
     let measured = 0;
@@ -71,6 +72,9 @@ export const QUALITY_RESOLUTION_MULTIPLIER = {
     low: LOW_RESOLUTION_MULTIPLIER,
 };
 
+/** How long after arrival the resolution governor starts counting. */
+export const ARRIVAL_GRACE_MS = 6000;
+
 /**
  * Lowers the render resolution in steps when frames stay slow, so a phone
  * or weak GPU keeps a usable frame rate instead of stuttering.
@@ -91,6 +95,14 @@ export const QUALITY_RESOLUTION_MULTIPLIER = {
  * - a step up that is followed by a step down sets a ceiling: the governor
  *   does not try that size again, so it cannot keep swinging between two.
  *
+ * - the first `graceMs` of frames after it starts are not counted. Arrival
+ *   is the slowest stretch of a visit and says nothing of the device: the
+ *   world's first shaders and uploads, a script starting, and in a framed
+ *   world the page's loading cover, under which the browser slows the
+ *   world's frames on purpose (features/worlds/worldFrames.ts). Counted,
+ *   they stepped down a fast GPU four seconds in, and on a first visit the
+ *   resize that followed froze the screen for seconds.
+ *
  * observe(frameMs) returns the new scale when it changes, otherwise null.
  */
 export function createResolutionGovernor({
@@ -103,6 +115,7 @@ export function createResolutionGovernor({
     fastWindows = 5,
     step = 0.1,
     maxGapMs = MAX_FRAME_GAP_MS,
+    graceMs = ARRIVAL_GRACE_MS,
 } = {}) {
     // A capped frame lands on the cap's interval, give or take the jitter
     // the cap itself tolerates (utils/frameCap.ts).
@@ -124,6 +137,7 @@ export function createResolutionGovernor({
     let settling = false;
     let ceiling = 1;
     let steppedUp = false;
+    let grace = graceMs;
     const round = (value) => Math.round(value * 100) / 100;
     return {
         get scale() {
@@ -133,7 +147,12 @@ export function createResolutionGovernor({
             return minScale;
         },
         observe(frameMs) {
-            if (!(frameMs > 0) || frameMs > maxGapMs) return null;
+            if (!(frameMs > 0)) return null;
+            if (grace > 0) {
+                grace -= frameMs;
+                return null;
+            }
+            if (frameMs > maxGapMs) return null;
             measured += frameMs;
             frames++;
             if (measured < windowMs) return null;
