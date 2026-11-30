@@ -1,15 +1,15 @@
 {
   "version": 1,
   "game": "exchange",
-  "checkedAt": "2026-11-30T14:23:37.661Z",
+  "checkedAt": "2026-11-30T15:45:24.219Z",
   "status": "passed",
   "scope": "scenario",
   "files": {
-    "count": 16,
-    "bytes": 2241525,
+    "count": 19,
+    "bytes": 3250112,
     "largest": {
-      "path": "assets/index-Cy7C7Z0I.js",
-      "bytes": 963199
+      "path": "assets/index-HJ0Aw30b.js",
+      "bytes": 956548
     }
   },
   "avatars": {
@@ -17,7 +17,7 @@
     "party": 2,
     "findings": [],
     "skipped": [],
-    "ms": 8645,
+    "ms": 21228,
     "facts": {
       "arrival": {
         "booted": true,
@@ -100,11 +100,11 @@
             "height": 36
           },
           {
-            "id": "arrival-row",
-            "x": 878.9,
-            "y": 12,
-            "width": 389.1,
-            "height": 58
+            "id": "actions",
+            "x": 640,
+            "y": 638,
+            "width": 18,
+            "height": 18
           },
           {
             "id": "hint",
@@ -166,7 +166,7 @@
         "audioInput": 0,
         "audioLevel": 0,
         "hostPhase": "entered",
-        "hostFrames": 10,
+        "hostFrames": 14,
         "hostArrival": "lobby",
         "hostParty": 2,
         "hostPartyArrived": 2,
@@ -196,11 +196,11 @@
             "height": 36
           },
           {
-            "id": "arrival-row",
-            "x": 878.9,
-            "y": 12,
-            "width": 389.1,
-            "height": 58
+            "id": "actions",
+            "x": 640,
+            "y": 638,
+            "width": 18,
+            "height": 18
           },
           {
             "id": "hint",
@@ -262,7 +262,7 @@
         "audioInput": 0,
         "audioLevel": 0,
         "hostPhase": "entered",
-        "hostFrames": 15,
+        "hostFrames": 19,
         "hostArrival": "lobby",
         "hostParty": 2,
         "hostPartyArrived": 2,
@@ -292,11 +292,11 @@
             "height": 36
           },
           {
-            "id": "arrival-row",
-            "x": 878.9,
-            "y": 12,
-            "width": 389.1,
-            "height": 58
+            "id": "actions",
+            "x": 640,
+            "y": 638,
+            "width": 18,
+            "height": 18
           },
           {
             "id": "hint",
@@ -358,7 +358,7 @@
         "audioInput": 0,
         "audioLevel": 0,
         "hostPhase": "entered",
-        "hostFrames": 35,
+        "hostFrames": 41,
         "hostArrival": "lobby",
         "hostParty": 2,
         "hostPartyArrived": 2,
@@ -388,11 +388,11 @@
             "height": 36
           },
           {
-            "id": "arrival-row",
-            "x": 878.9,
-            "y": 12,
-            "width": 389.1,
-            "height": 58
+            "id": "actions",
+            "x": 640,
+            "y": 638,
+            "width": 18,
+            "height": 18
           },
           {
             "id": "hint",
@@ -408,18 +408,18 @@
   "hosted": {
     "status": "passed",
     "backend": "local",
-    "release": "43f7dcb687e15e2d",
-    "files": 16,
-    "verified": 16,
-    "bootMs": 2447,
-    "ms": 2666
+    "release": "0884c36b7ee7bc11",
+    "files": 19,
+    "verified": 19,
+    "bootMs": 3337,
+    "ms": 3650
   },
   "findings": [],
   "loading": {
     "status": "passed",
-    "firstFrameMs": 2353,
+    "firstFrameMs": 3379,
     "firstFrameBudgetMs": 5000,
-    "gameFirstFrameMs": 1413,
+    "gameFirstFrameMs": 1614,
     "progress": {
       "messages": 3,
       "labels": [
@@ -461,7 +461,7 @@
   "social": {
     "stage": "social",
     "status": "passed",
-    "ms": 5794,
+    "ms": 12014,
     "facts": {
       "chatCarried": true,
       "chatDelivered": true,
@@ -543,11 +543,11 @@
             "height": 36
           },
           {
-            "id": "arrival-row",
-            "x": 878.9,
-            "y": 141,
-            "width": 389.1,
-            "height": 58
+            "id": "actions",
+            "x": 640,
+            "y": 576,
+            "width": 18,
+            "height": 18
           },
           {
             "id": "hint",
@@ -617,11 +617,11 @@
             "height": 36
           },
           {
-            "id": "arrival-row",
-            "x": 20,
-            "y": 141,
-            "width": 358,
-            "height": 57.5
+            "id": "actions",
+            "x": 195,
+            "y": 297,
+            "width": 18,
+            "height": 18
           },
           {
             "id": "hint",
@@ -693,11 +693,11 @@
             "height": 36
           },
           {
-            "id": "arrival-row",
-            "x": 442.9,
-            "y": 141,
-            "width": 389.1,
-            "height": 57.5
+            "id": "actions",
+            "x": 422,
+            "y": 297,
+            "width": 18,
+            "height": 18
           },
           {
             "id": "hint",
@@ -723,67 +723,76 @@
   },
   "warnings": [
     {
+      "code": "SCENE_FIRST_FRAME_WAIT",
+      "message": "2.3 MiB arrive before the first frame: about 2.1 s on a 9 Mbit/s connection, plus 3.4 s here, against a budget of 5.0 s. The largest: assets/index-HJ0Aw30b.js (0.9 MiB), assets/hall-B4C4Oa7m.glb (0.6 MiB), assets/lightmap-FGznoucH.jpg (0.5 MiB). Load after the first frame what the first frame does not show. Of 100 visits that open an Oncyber world, 33 wait long enough to start it."
+    },
+    {
       "code": "SCENE_DRAWN_AGAIN",
-      "message": "a frame draws the scene 2 times (1,244 triangles to a texture, 1,234 triangles to the screen): a mirror, water or shadows draw it again. Oncyber worlds with a reflection run under 30 frames a second 20.8% of the time on phones, against 4.5% without (desktops: 14.8% against 10.3%). Leave the extra pass out on a phone, or draw fewer things into it."
+      "message": "a frame draws the scene 2 times (10,114 triangles to the screen, 10,126 triangles to a texture): a mirror, water or shadows draw it again. Oncyber worlds with a reflection run under 30 frames a second 20.8% of the time on phones, against 4.5% without (desktops: 14.8% against 10.3%). Leave the extra pass out on a phone, or draw fewer things into it."
     }
   ],
   "scene": {
     "version": 1,
     "start": {
-      "bytes": 1596666,
-      "files": 6,
+      "bytes": 2403250,
+      "files": 8,
       "largest": [
         {
-          "path": "assets/index-Cy7C7Z0I.js",
-          "bytes": 963199
+          "path": "assets/index-HJ0Aw30b.js",
+          "bytes": 956548
         },
         {
-          "path": "assets/lightmap-DZsEQ8lk.png",
-          "bytes": 549850
+          "path": "assets/hall-B4C4Oa7m.glb",
+          "bytes": 621784
         },
         {
-          "path": "assets/SpaceGrotesk-Regular-CLcxnAOH.woff2",
-          "bytes": 32136
+          "path": "assets/lightmap-FGznoucH.jpg",
+          "bytes": 530292
         }
       ],
-      "hereMs": 2353,
-      "downloadMs": 1419,
-      "estimatedMs": 3772,
+      "hereMs": 3379,
+      "downloadMs": 2136,
+      "estimatedMs": 5515,
       "budgetMs": 5000,
       "referenceMbit": 9
     },
     "frame": {
       "api": "webgl2",
-      "frames": 322,
+      "frames": 320,
       "triangles": {
-        "usual": 2466,
-        "heavy": 2478,
-        "peak": 4932
+        "usual": 20230,
+        "heavy": 20242,
+        "peak": 40460
       },
       "calls": {
-        "usual": 57,
-        "heavy": 58,
-        "peak": 114
+        "usual": 55,
+        "heavy": 56,
+        "peak": 110
       },
       "passes": [
         {
+          "screen": true,
+          "triangles": 10114,
+          "calls": 27
+        },
+        {
           "screen": false,
-          "triangles": 1244,
-          "calls": 29
+          "triangles": 10126,
+          "calls": 28
         },
         {
           "screen": true,
-          "triangles": 1234,
-          "calls": 29
+          "triangles": 2,
+          "calls": 1
         }
       ],
       "sceneDraws": 2,
       "textures": {
         "count": 20,
-        "bytes": 47747108,
+        "bytes": 65138724,
         "largest": {
-          "width": 2400,
-          "height": 640
+          "width": 2048,
+          "height": 2048
         }
       }
     },
@@ -800,13 +809,8 @@
   "ui": {
     "screens": [
       {
-        "name": "#title",
+        "name": ".oui-actions",
         "controls": 2,
-        "kit": true
-      },
-      {
-        "name": "#hud",
-        "controls": 4,
         "kit": true
       }
     ]
@@ -866,17 +870,17 @@
           "version": 1,
           "status": "passed",
           "backend": "webgl2",
-          "bootMs": 2227,
+          "bootMs": 3833,
           "stages": [
             {
               "stage": "boot",
               "status": "passed",
-              "ms": 2227
+              "ms": 3833
             },
             {
               "stage": "scenario",
               "status": "passed",
-              "ms": 23572
+              "ms": 60793
             },
             {
               "stage": "lifecycle",
@@ -886,14 +890,14 @@
             {
               "stage": "frames",
               "status": "passed",
-              "ms": 28485
+              "ms": 81055
             }
           ],
           "frames": {
             "count": 180,
-            "medianMs": 150,
-            "p95Ms": 183.4,
-            "worstMs": 433.3
+            "medianMs": 450,
+            "p95Ms": 516.6,
+            "worstMs": 733.2
           },
           "inspect": {
             "booted": true,
@@ -943,8 +947,8 @@
             "audioDucked": false,
             "audioSuspended": false,
             "audioGain": 1,
-            "audioInput": 0.0638,
-            "audioLevel": 0.0638,
+            "audioInput": 0.0805,
+            "audioLevel": 0.0805,
             "hostPhase": "entered",
             "hostFrames": 317,
             "hostArrival": "lobby",
@@ -966,17 +970,17 @@
           "version": 1,
           "status": "passed",
           "backend": "webgl2",
-          "bootMs": 2441,
+          "bootMs": 3853,
           "stages": [
             {
               "stage": "boot",
               "status": "passed",
-              "ms": 2441
+              "ms": 3853
             },
             {
               "stage": "scenario",
               "status": "passed",
-              "ms": 16198
+              "ms": 42877
             },
             {
               "stage": "lifecycle",
@@ -986,14 +990,14 @@
             {
               "stage": "frames",
               "status": "passed",
-              "ms": 20537
+              "ms": 57105
             }
           ],
           "frames": {
             "count": 180,
-            "medianMs": 116.6,
-            "p95Ms": 133.4,
-            "worstMs": 550
+            "medianMs": 316.6,
+            "p95Ms": 366.7,
+            "worstMs": 750
           },
           "inspect": {
             "booted": true,
@@ -1087,25 +1091,30 @@
     "paused": true
   },
   "credits": {
-    "thirdParty": 5,
-    "own": 1,
-    "warnings": []
+    "thirdParty": 6,
+    "own": 2,
+    "warnings": [
+      {
+        "code": "RIGHTS_UNCONFIRMED",
+        "message": "Lobby locomotion and emote clips: LicenseRef-Oncyber-Lobby-Motion is outside the allow list and nobody has confirmed it. The avatar kit's copies of frontend/public/lobby/native-avatar-motion.json and four clips of native-avatar-emotes.json. The lobby's source manifests pin the locomotion clips by hash but record no author or licence, and nothing in the repository records where the emotes came from."
+      }
+    ]
   },
   "run": {
     "version": 1,
     "status": "passed",
     "backend": "webgl2",
-    "bootMs": 2563,
+    "bootMs": 3979,
     "stages": [
       {
         "stage": "boot",
         "status": "passed",
-        "ms": 2563
+        "ms": 3979
       },
       {
         "stage": "scenario",
         "status": "passed",
-        "ms": 17179
+        "ms": 41757
       },
       {
         "stage": "lifecycle",
@@ -1115,12 +1124,12 @@
       {
         "stage": "frames",
         "status": "passed",
-        "ms": 20432
+        "ms": 56040
       },
       {
         "stage": "sound",
         "status": "passed",
-        "ms": 5141,
+        "ms": 9664,
         "facts": {
           "audioState": "running",
           "audioRouted": true,
@@ -1129,17 +1138,17 @@
           "audioVolume": 1,
           "audioDucked": false,
           "audioSuspended": false,
-          "audioGain": 0.98,
-          "audioInput": 0.0647,
-          "audioLevel": 0.0633
+          "audioGain": 0.981,
+          "audioInput": 0.0596,
+          "audioLevel": 0.0584
         }
       }
     ],
     "frames": {
       "count": 180,
-      "medianMs": 116.6,
-      "p95Ms": 133.4,
-      "worstMs": 549.9
+      "medianMs": 300.1,
+      "p95Ms": 350,
+      "worstMs": 700
     },
     "inspect": {
       "booted": true,
@@ -1201,7 +1210,7 @@
   },
   "keys": {
     "status": "passed",
-    "scanned": 14,
+    "scanned": 11,
     "warnings": [],
     "steps": [
       {
@@ -1211,7 +1220,7 @@
       },
       {
         "step": "typing",
-        "chat": 11,
+        "chat": 14,
         "delivered": 0,
         "moved": false
       },
@@ -1229,10 +1238,10 @@
   },
   "locomotion": {
     "status": "passed",
-    "seconds": 2.017,
-    "wallSeconds": 2.094,
-    "metres": 5.658,
-    "lobbyMetres": 5.658,
+    "seconds": 2.05,
+    "wallSeconds": 2.138,
+    "metres": 5.764,
+    "lobbyMetres": 5.764,
     "tolerance": 0.05
   },
   "process": {
@@ -1286,7 +1295,7 @@
     "video": null,
     "log": [
       {
-        "at": 2.4,
+        "at": 3.3,
         "event": "revealed",
         "answered": true,
         "screen": "arrival",
@@ -1301,17 +1310,17 @@
         }
       },
       {
-        "at": 4.9,
+        "at": 5.9,
         "event": "arrival",
         "status": "passed"
       },
       {
-        "at": 5.7,
+        "at": 6.8,
         "event": "play",
         "status": "passed"
       },
       {
-        "at": 6.7,
+        "at": 7.8,
         "event": "facts",
         "facts": {
           "booted": true,
@@ -1361,10 +1370,10 @@
           "audioDucked": false,
           "audioSuspended": false,
           "audioGain": 1,
-          "audioInput": 0.0673,
-          "audioLevel": 0.0673,
+          "audioInput": 0.0759,
+          "audioLevel": 0.0759,
           "hostPhase": "entered",
-          "hostFrames": 248,
+          "hostFrames": 126,
           "hostArrival": "lobby",
           "hostParty": 0,
           "hostPartyArrived": 0,
@@ -1394,11 +1403,11 @@
               "height": 36
             },
             {
-              "id": "arrival-row",
-              "x": 878.9,
-              "y": 12,
-              "width": 389.1,
-              "height": 58
+              "id": "actions",
+              "x": 640,
+              "y": 638,
+              "width": 18,
+              "height": 18
             },
             {
               "id": "hint",
@@ -1413,7 +1422,9 @@
     ]
   },
   "network": {
-    "hosts": [],
+    "hosts": [
+      "cyber.mypinata.cloud"
+    ],
     "requested": []
   }
 }

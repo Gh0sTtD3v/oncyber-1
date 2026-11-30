@@ -1,5 +1,7 @@
 {
   "version": 1,
-  "hosts": [],
+  "hosts": [
+    "cyber.mypinata.cloud"
+  ],
   "inlineScripts": []
 }

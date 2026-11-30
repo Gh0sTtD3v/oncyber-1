@@ -13,8 +13,6 @@
         "three": "0.180.0"
     },
     "devDependencies": {
-        "pngjs": "^7.0.0",
-        "three-mesh-bvh": "^0.9.17",
         "vite": "^6.0.0"
     }
 }

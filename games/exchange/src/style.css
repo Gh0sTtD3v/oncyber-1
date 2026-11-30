@@ -101,17 +101,12 @@ body.hud-measure .layer > * {
 .row {
     gap: var(--oui-space-2);
 }
-#arrival-row {
-    top: var(--lt-top);
-    right: var(--lt-right);
-}
 #hint {
     bottom: var(--lt-bottom);
     left: 50%;
     transform: translateX(-50%);
     white-space: nowrap;
 }
-body[data-screen="arrival"] #arrival-row,
 body[data-screen="arrival"] #hint,
 body[data-screen="arrival"] #sample:not([hidden]),
 #notice.show {
@@ -141,7 +136,23 @@ body[data-screen="boot"] .oncyber-controls,
 body[data-screen="title"] .oncyber-controls {
     display: none;
 }
-/* The hall is pale: the buttons sit on the kit's dark glass. */
-#arrival-row {
+
+/* Looking at a screen: its controls as the kit's buttons, above the hint. */
+#actions {
+    bottom: calc(var(--lt-bottom) + 56px);
+    left: 50%;
+    transform: translateX(-50%);
     padding: var(--oui-space-2);
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: min(92vw, 900px);
+}
+body[data-screen="arrival"] #actions:not([hidden]) {
+    display: flex;
+}
+@media (pointer: coarse), (max-width: 600px) {
+    #actions {
+        bottom: auto;
+        top: calc(var(--lt-top) + 156px);
+    }
 }

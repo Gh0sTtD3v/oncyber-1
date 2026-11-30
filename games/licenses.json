@@ -70,6 +70,12 @@
             "confirmedBy": null
         },
         {
+            "game": "exchange",
+            "license": "LicenseRef-Oncyber-Lobby-Motion",
+            "reason": "The avatar kit's copies of frontend/public/lobby/native-avatar-motion.json and four clips of native-avatar-emotes.json. The lobby's source manifests pin the locomotion clips by hash but record no author or licence, and nothing in the repository records where the emotes came from.",
+            "confirmedBy": null
+        },
+        {
             "game": "garden",
             "license": "LicenseRef-Oncyber-Lobby-Motion",
             "reason": "A copy of frontend/public/lobby/native-avatar-motion.json. The lobby's source manifests pin the clips by hash but record no author or licence.",

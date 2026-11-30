@@ -130,8 +130,8 @@ function painter(ctx, regions) {
             return ctx.measureText(String(value)).width;
         },
         /** Something that can be clicked: what to do is `action`. */
-        region(x, y, w, h, action) {
-            regions.push({ x, y, w, h, action });
+        region(x, y, w, h, action, label = "", active = false) {
+            regions.push({ x, y, w, h, action, label, active });
         },
         button(label, x, y, w, h, action, options = {}) {
             const { dark = false, active = false, size = 24 } = options;
@@ -151,7 +151,7 @@ function painter(ctx, regions) {
                 baseline: "middle",
                 color: dark ? "#ffffff" : INK.text,
             });
-            if (action) g.region(x, y, w, h, action);
+            if (action) g.region(x, y, w, h, action, label, active);
         },
         /** A row of tabs in a pale tray; `current` is the active id. */
         tabs(items, current, x, y, h, onPick, size = 24) {
@@ -172,7 +172,7 @@ function painter(ctx, regions) {
                     baseline: "middle",
                     color: id === current ? INK.text : INK.muted,
                 });
-                g.region(at, y, w, h, () => onPick(id));
+                g.region(at, y, w, h, () => onPick(id), label, id === current);
                 at += w + 6;
             });
             return width;

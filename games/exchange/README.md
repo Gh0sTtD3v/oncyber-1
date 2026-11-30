@@ -12,22 +12,22 @@ npm ci
 npm run dev                     # standalone, sample data: ?arrive, ?look=listings
 npm run dev -- --open '?feed=http://localhost:13000/api/exchange/feed'
 npm test                        # shared screens, the Statement, the walls
-node scripts/bake.mjs           # bake the lightmap again (about 4 min, CPU)
+node scripts/layout-json.mjs > /tmp/layout.json
+python scripts/hall.py /tmp/layout.json  # build the hall in Blender and bake its light (bpy)
 pnpm games:publish exchange     # from the repository root: build, check, release
 ```
 
-| File               | What                                                                                |
-| ------------------ | ----------------------------------------------------------------------------------- |
-| `src/layout.js`    | The plan in metres: hall, screens, post, plinths, walls. Pure.                      |
-| `src/room.js`      | Everything that never moves, as quads with lightmap rectangles. Pure.               |
-| `scripts/bake.mjs` | Traces the panels' and screens' light, two bounces, into `src/assets/lightmap.png`. |
-| `src/hall.js`      | The quads drawn with the lightmap, and the reflecting floor.                        |
-| `src/screens.js`   | What each screen shows, in the exchange's own layout.                               |
-| `src/ui.js`        | Canvas screens and the regions a click lands in.                                    |
-| `src/shared.js`    | The state everyone shares, over the room's relay. Pure.                             |
-| `src/feed.js`      | The site's `/api/exchange/feed`, passed on by the page; a sample until it arrives.  |
-| `src/art.js`       | The giant Credit, the Balance's columns and the ticker.                             |
-| `src/game.js`      | The lifecycle game: walking, looking closer, clicking, leaving.                     |
+| File              | What                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `src/layout.js`   | The plan in metres: hall, screens, post, plinths, walls. Pure.                                                     |
+| `scripts/hall.py` | Builds the hall in Blender from the layout, bakes it with Cycles, writes `src/assets/hall.glb` and `lightmap.jpg`. |
+| `src/hall.js`     | The baked hall: each paint times its light, with grain, and the polished floor's soft reflection.                  |
+| `src/screens.js`  | What each screen shows, in the exchange's own layout.                                                              |
+| `src/ui.js`       | Canvas screens and the regions a click lands in.                                                                   |
+| `src/shared.js`   | The state everyone shares, over the room's relay. Pure.                                                            |
+| `src/feed.js`     | The site's `/api/exchange/feed`, passed on by the page; a sample until it arrives.                                 |
+| `src/art.js`      | The giant Credit, the Balance's columns and the ticker.                                                            |
+| `src/game.js`     | The lifecycle game: walking, looking closer, clicking, leaving.                                                    |
 
 The data: the exchange publishes its market as JSON, but its page can't be
 framed and its JSON has no CORS header, so the site reads it once for

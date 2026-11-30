@@ -2,17 +2,17 @@
   "version": 1,
   "game": "exchange",
   "name": "Exchange",
-  "release": "43f7dcb687e15e2d",
-  "publishedAt": "2026-11-30T14:23:44.488Z",
+  "release": "0884c36b7ee7bc11",
+  "publishedAt": "2026-11-30T15:45:32.227Z",
   "check": {
     "status": "passed",
-    "checkedAt": "2026-11-30T14:23:37.661Z",
+    "checkedAt": "2026-11-30T15:45:24.219Z",
     "backend": "webgl2",
     "frames": {
       "count": 180,
-      "medianMs": 116.6,
-      "p95Ms": 133.4,
-      "worstMs": 549.9
+      "medianMs": 300.1,
+      "p95Ms": 350,
+      "worstMs": 700
     }
   },
   "files": [
@@ -42,29 +42,44 @@
       "sha256": "8478b5b6d6b74e7d3082b89f6417321d8d1dc0307f2b30d4484bb11b441696a1"
     },
     {
-      "path": "assets/index-Cy7C7Z0I.js",
-      "bytes": 963199,
-      "sha256": "b508f126d48cd7db526452b4909c804d42305743f7a7cf16aa6734b69d07c9af"
+      "path": "assets/emotes-hP_wzozT.json",
+      "bytes": 201043,
+      "sha256": "b60a863f42b40c729d417ae0a7d4e97f713c701f8adec55b22951eb7af6fb989"
     },
     {
-      "path": "assets/index-DQ8Y0lK8.css",
-      "bytes": 16446,
-      "sha256": "c811abf230395b778f418f10aa278d3c4647d5949cd0a99364b93e2521aa780c"
+      "path": "assets/hall-B4C4Oa7m.glb",
+      "bytes": 621784,
+      "sha256": "fe31f0fe378453d7bf2a6ed781f294edbb5d45f75d6a4f26c2c87d9bfb03d7c2"
     },
     {
-      "path": "assets/lightmap-DZsEQ8lk.png",
-      "bytes": 549850,
-      "sha256": "8d6bc00a5dafae2bcb6aa11b03ac062e4523bfb66644018dc1ab56432d6557a1"
+      "path": "assets/index-5IjxkIoV.css",
+      "bytes": 16643,
+      "sha256": "5333c895f55cd3d5d6beda1308f3e49c1658f986f027eeb060f9fec36e69ce56"
+    },
+    {
+      "path": "assets/index-HJ0Aw30b.js",
+      "bytes": 956548,
+      "sha256": "0162022fc3ba4fcb4e1a431ae885affb229ef335b21086ff1e75e66104c8df92"
+    },
+    {
+      "path": "assets/lightmap-FGznoucH.jpg",
+      "bytes": 530292,
+      "sha256": "d174ea60e6d113a8c19bbb932372202681ab808743da9db66406cb0b96aef6c0"
+    },
+    {
+      "path": "assets/locomotion-DBQJaU7P.json",
+      "bytes": 211080,
+      "sha256": "fc8945b1d6aedd912ac78000c421cc8c735a07128502d07b491cd164c42718c2"
     },
     {
       "path": "credits.json",
-      "bytes": 2703,
-      "sha256": "76b0548cac12e7599625e67b06486aebe17022ca603f9dbec2db49305af36817"
+      "bytes": 3633,
+      "sha256": "49f2d97929ce1a5748c21c18c005a8ed1552aa29047eb66599f0a4a33191d233"
     },
     {
       "path": "index.html",
-      "bytes": 3179,
-      "sha256": "24a6a156343e7dbf8cfc419c47f2ffd8447f841ed5bc87c8cbacc520a4a33e9b"
+      "bytes": 2911,
+      "sha256": "1812256471702e21e1773910ca4e656644746324f17a55e65e025f5384da9049"
     },
     {
       "path": "licenses/SpaceGrotesk-OFL-1.1.txt",
@@ -93,8 +108,8 @@
     },
     {
       "path": "network.json",
-      "bytes": 57,
-      "sha256": "10ac30ae2a94946a4d8792f3da08a89ed439bacfb4b4cd56cf611307b35acf4b"
+      "bytes": 87,
+      "sha256": "622bc8f2d2734dc0a5c2795529e550d4a01736c6d92ddb5d3a82dd6d682cd993"
     }
   ]
 }

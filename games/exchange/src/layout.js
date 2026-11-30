@@ -1,7 +1,7 @@
 // The trading floor's plan, in metres: one hall, the big board on the north
 // wall, the trading post in the middle, a section on each other wall, and
 // the solid things a visitor walks around. Pure: the lightmap bake
-// (scripts/bake.mjs) and the game read the same numbers.
+// (scripts/hall.py, through scripts/layout-json.mjs) and the game read the same numbers.
 
 /** Half the hall's width (x) and depth (z), and its height. */
 export const HALL = { x: 18, z: 14, height: 8 };

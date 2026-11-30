@@ -17,7 +17,7 @@
         "links": ["jack.art", "uniswap.org", "opensea.io"],
         "data": "/api/exchange/feed"
     },
-    "network": [],
+    "network": ["cyber.mypinata.cloud"],
     "format": "world",
     "devices": ["desktop", "phone"],
     "avatars": {
@@ -109,14 +109,32 @@
             "lookY": {
                 "touch": "drag",
                 "gamepad": "right-stick-y"
+            },
+            "wave": {
+                "keyboard": ["KeyG"]
+            },
+            "dance": {
+                "keyboard": ["KeyB"]
+            },
+            "sit": {
+                "keyboard": ["KeyV"]
             }
         }
     },
     "credits": [
         {
             "origin": "own",
-            "files": ["assets/lightmap-*.png"],
-            "note": "The hall's light, baked for this game (scripts/bake.mjs)."
+            "files": ["assets/lightmap-*.jpg", "assets/hall-*.glb"],
+            "note": "The hall and its light, built and baked in Blender for this game (scripts/hall.py)."
+        },
+        {
+            "title": "Lobby locomotion and emote clips",
+            "kind": "motion",
+            "files": ["assets/locomotion-*.json", "assets/emotes-*.json"],
+            "author": "Not recorded; Oncyber's lobby motion set",
+            "source": "https://github.com/oncyberio/oncyber/blob/main/frontend/public/lobby/locomotion/source-manifest.json",
+            "license": "LicenseRef-Oncyber-Lobby-Motion",
+            "note": "Bundled from Oncyber's avatar kit (games/kits/avatar/motion): a copy of frontend/public/lobby/native-avatar-motion.json and four emotes (hip hop, moonwalk, praying, sitting) from native-avatar-emotes.json. The lobby's source manifests pin the locomotion clips by hash but record no author or licence; nothing in the repository records where the emotes came from."
         },
         {
             "title": "three.js",

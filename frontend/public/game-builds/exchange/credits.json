@@ -2,7 +2,7 @@
   "version": 1,
   "game": "exchange",
   "name": "Exchange",
-  "own": 1,
+  "own": 2,
   "credits": [
     {
       "title": "Space Grotesk",
@@ -34,6 +34,22 @@
       ],
       "note": "Regular, bundled from Oncyber's UI kit (games/kits/ui/fonts).",
       "confirmed": true
+    },
+    {
+      "title": "Lobby locomotion and emote clips",
+      "kind": "motion",
+      "author": "Not recorded; Oncyber's lobby motion set",
+      "source": "https://github.com/oncyberio/oncyber/blob/main/frontend/public/lobby/locomotion/source-manifest.json",
+      "license": "LicenseRef-Oncyber-Lobby-Motion",
+      "licenseName": "Oncyber Lobby Motion",
+      "licenseUrl": null,
+      "licenseFile": null,
+      "files": [
+        "assets/emotes-hP_wzozT.json",
+        "assets/locomotion-DBQJaU7P.json"
+      ],
+      "note": "Bundled from Oncyber's avatar kit (games/kits/avatar/motion): a copy of frontend/public/lobby/native-avatar-motion.json and four emotes (hip hop, moonwalk, praying, sitting) from native-avatar-emotes.json. The lobby's source manifests pin the locomotion clips by hash but record no author or licence; nothing in the repository records where the emotes came from.",
+      "confirmed": false
     },
     {
       "title": "Basis Universal transcoder",

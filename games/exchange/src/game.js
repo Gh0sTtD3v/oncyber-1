@@ -10,6 +10,8 @@ import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import basisScript from "three/addons/libs/basis/basis_transcoder.js?url";
 import basisWasm from "three/addons/libs/basis/basis_transcoder.wasm?url";
 import { createAvatarKit, loadVRM } from "@oncyber/avatar-kit";
+import locomotionUrl from "@oncyber/avatar-kit/motion/locomotion.json?url";
+import emotesUrl from "@oncyber/avatar-kit/motion/emotes.json?url";
 import {
     GAMEPAD,
     applyCameraPose,
@@ -28,12 +30,10 @@ import { createArt } from "./art.js";
 import { createFeed, sampleFeed } from "./feed.js";
 import { createHall } from "./hall.js";
 import { FACING, SCREENS, SPAWN, keepInHall } from "./layout.js";
-import { createMotion } from "./motion.js";
-import { DRAW, EXCHANGE_URL, tickerItems } from "./screens.js";
+import { DRAW, tickerItems } from "./screens.js";
 import { createShared } from "./shared.js";
 import { createSound } from "./sound.js";
 import { createScreen } from "./ui.js";
-import { createBearer } from "./world.js";
 
 /**
  * What the host and the game hand each other outside the lifecycle: the
@@ -60,8 +60,8 @@ export default function createGame(context) {
         antialias: graphics.pixelRatio >= 1,
         powerPreference: "high-performance",
     });
-    renderer.toneMapping = THREE.NeutralToneMapping;
-    renderer.toneMappingExposure = 1.4;
+    renderer.toneMapping = THREE.AgXToneMapping;
+    renderer.toneMappingExposure = 0.8;
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xf2f2f4);
     const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 120);
@@ -69,7 +69,6 @@ export default function createGame(context) {
 
     let hall = null,
         art = null,
-        bearer = null,
         kit = null,
         sound = null,
         ktx = null,
@@ -142,6 +141,7 @@ export default function createGame(context) {
         if (!booted && !screens.size) return;
         const m = model();
         for (const screen of screens.values()) screen.redraw(m);
+        renderActions();
         if (!art) return;
         const feed = state.feed;
         const picked = shared.state.selected ?? feed?.credits.listings[0]?.id;
@@ -172,8 +172,32 @@ export default function createGame(context) {
         state.noticeUntil = state.clock + 4;
     }
 
+    /**
+     * The screen being looked at, as the UI kit's buttons over it: each
+     * labelled control the screen draws (its tabs and buttons), doing the
+     * same as a click on it. Rows and pictures stay clicks on the screen.
+     */
+    function renderActions() {
+        const bar = $("#actions");
+        if (!bar) return;
+        const screen = state.focus ? screens.get(state.focus) : null;
+        const controls = (screen?.regions ?? []).filter((r) => r.label);
+        bar.hidden = !controls.length;
+        bar.replaceChildren(
+            ...controls.map((r) => {
+                const button = document.createElement("button");
+                button.className =
+                    "oui-button" + (r.active ? " oui-button--white" : "");
+                button.textContent = r.label;
+                button.setAttribute("aria-pressed", String(!!r.active));
+                button.addEventListener("click", () => r.action());
+                return button;
+            })
+        );
+    }
+
     function hint() {
-        $("#look").textContent = state.focus ? "Step back" : "Look closer";
+        renderActions();
         $("#hint").textContent = state.focus
             ? "Click the screen to use it. Walk or press E to step back."
             : "Walk up to a screen and press E to look closer. Click a screen to use it.";
@@ -428,7 +452,6 @@ export default function createGame(context) {
         placePlayer(walker.state);
         placeCamera();
         kit.update(0.3, camera);
-        bearer.crouch(0);
         leaving.active = true;
         leaving.t = 0;
         return new Promise((resolve) => {
@@ -514,10 +537,19 @@ export default function createGame(context) {
                 walker.state.z - from.z
             );
         placePlayer(pose);
+        // The lobby's motion: walk and run by speed, in the air during a
+        // jump; G waves, B dances, V sits, and moving ends an emote.
         const pace = walker.speed();
-        kit.self.motion = pose.floor
-            ? { speed: pace }
-            : { air: true, speed: pace };
+        if (walking && !moving) {
+            if (pressed.wave) kit.self.motion = { wave: true };
+            else if (pressed.dance) kit.emote("HIPHOP");
+            else if (pressed.sit) kit.emote("SITTING");
+            if (kit.self.motion.wave && !(context.input.wave > 0))
+                kit.self.motion = {};
+        }
+        if (!pose.floor) kit.self.motion = { air: true, speed: pace };
+        else if (moving || !(kit.self.motion.emote || kit.self.motion.wave))
+            kit.self.motion = { speed: pace };
 
         // The market, the shared screens, the clock on the board.
         feedReader?.update(seconds);
@@ -534,8 +566,6 @@ export default function createGame(context) {
 
         placeCamera();
         kit.update(seconds, camera);
-        bearer.root.visible = kit.self.kind !== "vrm";
-        bearer.crouch(kit.arrival.crouch);
         art.update(seconds);
 
         const at = performance.now();
@@ -614,10 +644,13 @@ export default function createGame(context) {
         ]);
         feedReader.fallback();
         redrawAll();
-        bearer = createBearer(HEIGHT);
+        // The lobby's own walk, run, jump and emotes.
+        const json = (url) => () =>
+            fetch(url, { signal }).then((r) => r.json());
         kit = createAvatarKit({
             services,
-            motion: async () => createMotion(),
+            motion: json(locomotionUrl),
+            emotes: json(emotesUrl),
             load: (bytes) => {
                 if (!ktx) {
                     const manager = new THREE.LoadingManager();
@@ -637,10 +670,11 @@ export default function createGame(context) {
             },
             height: HEIGHT,
             heading: Math.PI,
-            standIn: false,
+            // The kit's stand-in, with the visitor's name, until it loads.
+            standIn: true,
             signal,
         });
-        player.add(kit.self.root, bearer.root);
+        player.add(kit.self.root);
         scene.add(player, kit.group);
         sound = createSound(context.audio);
         progress(0.6, "Finding your avatar…");
@@ -654,7 +688,6 @@ export default function createGame(context) {
         ]);
         progress(1, "Ready");
         booted = true;
-        bearer.root.visible = kit.self.kind !== "vrm";
         bindPointer();
         render();
     }
@@ -663,27 +696,10 @@ export default function createGame(context) {
         trip = continuity.trip ?? null;
         state.came = continuity.arrival?.from === "lobby" ? "lobby" : "direct";
         $("#title-lobby").hidden = !config.embedded;
-        $("#avatar").hidden = !bridge.changeAvatar;
-        $("#avatar").addEventListener("click", () => bridge.changeAvatar?.());
         $("#title-go").addEventListener("click", () => goArrival(null));
-        $("#look").addEventListener("click", () => {
-            if (state.screen !== "arrival") return;
-            if (state.focus) {
-                state.focus = null;
-                hint();
-            } else {
-                const near = nearestScreen();
-                if (near) lookAt(near);
-                else notice("Walk up to a screen to look at it");
-            }
-        });
-        $("#site").addEventListener("click", () =>
-            link(EXCHANGE_URL, "the exchange")
-        );
         const lobby = () =>
             services.call("travel", "lobby", null, signal).catch(() => {});
-        for (const id of ["lobby", "title-lobby"])
-            $(`#${id}`).addEventListener("click", lobby);
+        $("#title-lobby").addEventListener("click", lobby);
 
         goArrival(state.came === "lobby" ? continuity.arrival.view : null);
         if (state.came !== "lobby" && !config.check && !config.look)
@@ -790,7 +806,6 @@ export default function createGame(context) {
         feedReader?.dispose();
         sound?.dispose();
         kit?.dispose();
-        bearer?.dispose();
         art?.dispose();
         hall?.dispose();
         for (const screen of screens.values()) screen.dispose();

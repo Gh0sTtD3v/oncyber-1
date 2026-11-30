@@ -3,16 +3,16 @@
   "game": "ace",
   "name": "ACE! Tennis",
   "release": "50f6e76e7e54818b",
-  "publishedAt": "2026-11-26T01:03:47.124Z",
+  "publishedAt": "2026-11-30T15:12:21.186Z",
   "check": {
     "status": "passed",
-    "checkedAt": "2026-11-26T01:01:12.343Z",
+    "checkedAt": "2026-11-30T15:09:12.185Z",
     "backend": "webgl2",
     "frames": {
       "count": 180,
-      "medianMs": 333.3,
-      "p95Ms": 366.7,
-      "worstMs": 400
+      "medianMs": 650,
+      "p95Ms": 883.3,
+      "worstMs": 983.3
     }
   },
   "files": [

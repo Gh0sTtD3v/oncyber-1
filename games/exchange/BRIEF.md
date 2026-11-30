@@ -82,13 +82,14 @@ screen uses it. `?look=<screen>` arrives looking at one screen.
      docs/games/devices.md, docs/games/safe-area.md. -->
 
 Desktop and phone. Keyboard: W A S D or arrows walk, Shift runs, Space
-jumps, E looks closer, Backspace steps back; drag to look; click a screen
-to use it. Touch: the runtime's stick, Jump, Run and Look buttons, drag to
+jumps, E looks closer, Backspace steps back; G waves, B dances, V sits;
+drag to look; click a screen to use it. Touch: the runtime's stick, Jump, Run and Look buttons, drag to
 look, tap a screen to use it. A gamepad walks and looks (left and right
 sticks, A jumps, X looks closer) but cannot press a screen, so it is not
-claimed. Escape, Enter, NumpadEnter and M are the page's. The HUD (buttons
-top right, notices top centre, the hint at the bottom) sits inside the
-page's safe areas.
+claimed. Escape, Enter, NumpadEnter and M are the page's. The game adds no
+buttons of its own: the page's bar has the way back to the lobby, and the
+HUD (notices top centre, the hint at the bottom) sits inside the page's
+safe areas.
 
 ## Kits
 
@@ -98,7 +99,9 @@ page's safe areas.
      docs/games/avatar-kit.md, docs/games/locomotion.md, docs/games/ui-kit.md. -->
 
 The avatar kit draws the visitor and everyone in the room as their
-Oncyber avatars, with the arrival pose. The locomotion kit walks, runs,
+Oncyber avatars, with the arrival pose, the lobby's own walk, run and
+jump clips and its emotes (the kit's motion/locomotion.json and
+emotes.json). The locomotion kit walks, runs,
 jumps and frames the camera as the lobby does. The UI kit styles the title
 card and the HUD; the screens in the hall are drawn on canvases in the
 exchange's own look.
