@@ -19,7 +19,7 @@ import {
 import { BEAT_EVERY_MS } from "@features/frame/frameStall";
 import { WORLD_FRAME, type WorldFrame } from "./worldFrame";
 import { keepFramesComing } from "./worldFrames";
-import { loadReport, watchHeld } from "./loadReport";
+import { loadReport, watchGaps, watchHeld } from "./loadReport";
 import { captureWorldLinks } from "./worldLinks";
 import { readWorldVisitor, type WorldVisitor } from "./worldVisitor";
 
@@ -131,10 +131,15 @@ export function createWorldDocument(
     win.addEventListener("message", receive);
     // A frame from another origin is slowed while it is covered or unseen,
     // which is how a world loads (./worldFrames).
+    // The browser's own frames, before they are promised by a timer below:
+    // a frame the GPU held shows here.
+    const gaps =
+        process.env.NEXT_PUBLIC_LOAD_STAGES === "1" ? watchGaps(win) : null;
     const releaseFrames = keepFramesComing(win);
     // A preview build reports what loading fetched and held (./loadReport).
     const reporting = process.env.NEXT_PUBLIC_LOAD_STAGES === "1";
     const held = reporting ? watchHeld(win) : null;
+
     // Every way out of this document is a request to the page (./worldLinks).
     const releaseLinks = win.document
         ? captureWorldLinks(win, frame, post)
@@ -194,14 +199,25 @@ export function createWorldDocument(
             beating = win.setInterval(() => post("alive"), BEAT_EVERY_MS);
             // What came in just after drawing (the sharper room, artworks)
             // is part of the load too.
+            if (held) win.performance.mark?.("world:drawn");
             if (held)
                 win.setTimeout(() => {
                     const fetched = (win.performance.getEntriesByType?.(
                         "resource"
                     ) || []) as PerformanceResourceTiming[];
+                    const marks = (
+                        win.performance.getEntriesByType?.("mark") || []
+                    ).filter((mark) => mark.name.startsWith("world:"));
                     post("load-report", {
-                        lines: loadReport(fetched, held()),
+                        lines: loadReport(
+                            fetched,
+                            held(),
+                            8,
+                            gaps!.read(),
+                            marks
+                        ),
                     });
+                    gaps!.stop();
                 }, LOAD_REPORT_AFTER_MS);
         },
         failed() {

@@ -34,7 +34,11 @@ const short = (url: string) => {
 export function loadReport(
     fetched: FetchedEntry[],
     held: HeldEntry[],
-    top = 8
+    top = 8,
+    /** Frames the world waited long for, held by its thread or not. */
+    gaps: HeldEntry[] = [],
+    /** What the world did when (performance marks named world:...). */
+    marks: { name: string; startTime: number }[] = []
 ): string[] {
     const lines: string[] = [];
     const downloaded = (entry: FetchedEntry) => entry.transferSize || 0;
@@ -88,6 +92,18 @@ export function loadReport(
     const longest = [...held]
         .sort((a, b) => b.duration - a.duration)
         .slice(0, top);
+    // A frame that came late with no script holding the thread waited on
+    // the GPU or the compositor: work another document shares.
+    for (const gap of [...gaps]
+        .sort((a, b) => b.duration - a.duration)
+        .slice(0, top))
+        lines.push(
+            `frame waited ${Math.round(gap.duration)} ms at ${Math.round(
+                gap.startTime
+            )} ms`
+        );
+    for (const mark of marks.slice(0, 20))
+        lines.push(`mark ${mark.name} at ${Math.round(mark.startTime)} ms`);
     if (!longest.length) lines.push("thread held: nothing over 100 ms");
     for (const entry of longest)
         lines.push(
@@ -144,4 +160,27 @@ export function watchHeld(win: Window): () => HeldEntry[] {
         // Not observable here: the report says only what was fetched.
     }
     return () => held;
+}
+
+/** Frames over 100 ms apart, by the world's own animation frames. */
+export function watchGaps(win: Window): { read(): HeldEntry[]; stop(): void } {
+    const gaps: HeldEntry[] = [];
+    let last = 0;
+    let frame = 0;
+    let stopped = false;
+    const tick = (time: number) => {
+        if (stopped) return;
+        if (last && time - last > 100 && !win.document.hidden)
+            gaps.push({ startTime: last, duration: time - last });
+        last = time;
+        frame = win.requestAnimationFrame(tick);
+    };
+    frame = win.requestAnimationFrame(tick);
+    return {
+        read: () => gaps,
+        stop() {
+            stopped = true;
+            win.cancelAnimationFrame(frame);
+        },
+    };
 }
