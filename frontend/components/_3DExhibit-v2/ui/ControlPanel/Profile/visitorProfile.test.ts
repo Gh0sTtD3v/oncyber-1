@@ -1,4 +1,4 @@
-import { visitorInWorld, visitorProfile } from "./personSidebar";
+import { visitorInWorld, visitorProfile } from "./visitorProfile";
 
 const wallet = "0x1234567890abcdef1234567890abcdef12345678";
 

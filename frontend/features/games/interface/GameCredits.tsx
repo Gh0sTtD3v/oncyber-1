@@ -3,7 +3,7 @@ import {
     groupGameCredits,
     loadGameCredits,
     type GameCredits as Credits,
-} from "./gameCredits";
+} from "./readGameCredits";
 import { holdGamePause } from "../contract/gamePause";
 import { gameChrome } from "./gameChrome";
 import {

@@ -7,7 +7,7 @@ import { useMultiplayer } from "@components/_3DExhibit-v2/context/MultiplayerPro
 import { TELEPORT_TO_USER } from "@components/_3DExhibit-v2/three/factory/multiplayer/constants";
 import { CHAT_TYPES } from "@components/_3DExhibit-v2/context/hooks/useChat";
 import { usePanel } from "../context/PanelProvider";
-import { visitorInWorld, visitorProfile } from "./personSidebar";
+import { visitorInWorld, visitorProfile } from "./visitorProfile";
 
 const SpaceInfoSidebar = dynamic(
     () => import("@features/space-info/SpaceInfoSidebar"),

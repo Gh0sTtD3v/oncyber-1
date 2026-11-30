@@ -1,4 +1,4 @@
-import { readLinkOffer } from "./gameLinkOffer";
+import { readLinkOffer } from "./readLinkOffer";
 
 const hosts = ["jack.art", "uniswap.org"];
 

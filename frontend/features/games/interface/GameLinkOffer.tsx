@@ -1,10 +1,10 @@
 import { useEffect, useState, type RefObject } from "react";
 import { ActionButton, GameDialog, GameScrim } from "./gameControls";
-import { readLinkOffer, type LinkOffer } from "./gameLinkOffer";
+import { readLinkOffer, type LinkOffer } from "./readLinkOffer";
 
 /**
  * A page outside Oncyber that the game offers the visitor (its `link`
- * message, gameLinkOffer.ts). A game's frame cannot open windows; the page
+ * message, readLinkOffer.ts). A game's frame cannot open windows; the page
  * asks the visitor, and the visitor's own click opens it in a new tab.
  */
 export function useGameLinkOffer({

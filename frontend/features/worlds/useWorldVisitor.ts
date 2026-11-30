@@ -7,7 +7,7 @@ import { PAGE_SESSION } from "./accountRelay";
 import { relayWorldAccount } from "./worldAccount";
 import { worldDocument } from "./worldDocument";
 import { setLoadCovered } from "@components/_3DExhibit-v2/three/utils/loadingStars";
-import { isGated } from "./worldStars";
+import { isGated } from "./worldCover";
 import { visitorUserData, type WorldVisitor } from "./worldVisitor";
 
 /**

@@ -106,7 +106,7 @@ rule; they are a list of open questions, not a precedent.
 
 Code: `games/runtime/src/credits.ts` (rules, pure),
 `scripts/games/credits.mjs` (the check stage and the notices generator),
-`frontend/features/games/interface/gameCredits.ts` (the page's reader).
+`frontend/features/games/interface/readGameCredits.ts` (the page's reader).
 
 ## Not covered yet
 

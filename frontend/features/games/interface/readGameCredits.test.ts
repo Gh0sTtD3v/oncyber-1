@@ -2,7 +2,7 @@ import {
     groupGameCredits,
     loadGameCredits,
     parseGameCredits,
-} from "./gameCredits";
+} from "./readGameCredits";
 
 const anton = {
     title: "Anton",
