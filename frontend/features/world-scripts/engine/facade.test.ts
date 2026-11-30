@@ -81,6 +81,21 @@ describe("whether the world is showing", () => {
     });
 });
 
+describe("whether the visitor has landed", () => {
+    test("feet height and the floor, as the walking controls know them", () => {
+        expect(engine.playerHeight()).toBeNull();
+        mockPlayers.main = { position: { y: 2.8 } };
+        expect(engine.playerHeight()).toBe(2.8);
+        // No walking controls: not known.
+        expect(engine.playerOnFloor()).toBeNull();
+        // Controls that have not stepped yet: not landed.
+        mockCamera.currentControls = { world: { collisions: {} } };
+        expect(engine.playerOnFloor()).toBe(false);
+        mockCamera.currentControls.world.collisions.playerOnFloor = true;
+        expect(engine.playerOnFloor()).toBe(true);
+    });
+});
+
 describe("the scene, the camera and the visitor", () => {
     test("things are put in and taken out of the one scene", () => {
         const object = new Object3D();
