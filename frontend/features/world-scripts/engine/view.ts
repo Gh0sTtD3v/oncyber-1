@@ -3,7 +3,7 @@
  */
 import { Vector3 } from "three";
 import type { WorldView } from "../host";
-import { currentCamera, mainPlayer } from "./facade";
+import { currentCamera, floorBelow, mainPlayer, playerOnFloor } from "./facade";
 
 export function readView(): WorldView {
     const camera = currentCamera();
@@ -26,5 +26,37 @@ export function readView(): WorldView {
             position: [cameraPosition.x, cameraPosition.y, cameraPosition.z],
             forward: [forward.x, forward.y, forward.z],
         },
+    };
+}
+
+/**
+ * The view a script is told, from its start. A visitor arrives above the
+ * floor and is held there while the world comes in; a script that started
+ * then read world.player.position in the air (2.8 m up in a warehouse) and
+ * built there, so a tower of crates fell before anyone touched it. Until
+ * the visitor has once stood on a floor, their feet are reported on the
+ * floor under them. After that (jumps included) they are where they are.
+ */
+export function createViewReader(
+    read: () => WorldView = readView,
+    {
+        onFloor = playerOnFloor,
+        floor = floorBelow,
+    }: {
+        onFloor?: () => boolean | null;
+        floor?: (point: [number, number, number]) => number | null;
+    } = {}
+): () => WorldView {
+    let landed = false;
+    return () => {
+        const view = read();
+        if (landed) return view;
+        if (onFloor() !== false) {
+            landed = true;
+            return view;
+        }
+        const below = floor(view.player.position);
+        if (below != null) view.player.position[1] = below;
+        return view;
     };
 }

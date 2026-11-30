@@ -96,12 +96,6 @@ export function mainPlayer(): {
     return (Players as any).main ?? null;
 }
 
-/** How high the visitor's feet are, or null while there is no visitor. */
-export function playerHeight(): number | null {
-    const y = mainPlayer()?.position?.y;
-    return typeof y === "number" && Number.isFinite(y) ? y : null;
-}
-
 /**
  * Whether the visitor stands on a floor, as the walking controls found it
  * last frame, or null where there are no such controls. Before the
@@ -114,6 +108,26 @@ export function playerOnFloor(): boolean | null {
         // Unset until the controls' first step: they have not run yet (the
         // world is still coming in), so the visitor has not landed.
         return collisions.playerOnFloor === true;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The height of the floor under a point (within 10 m below it), from the
+ * walking controls' collision world, or null where there is none.
+ */
+export function floorBelow(point: Vec3): number | null {
+    try {
+        const world = (Camera as any).currentControls?.world;
+        if (!world?.collisions || !world.rayIntersect) return null;
+        // The controls copy both into their own ray.
+        const hit = world.rayIntersect(
+            { x: point[0], y: point[1] + 0.1, z: point[2] },
+            { x: 0, y: -1, z: 0 }
+        );
+        if (!hit || !(hit.distance <= 10.1)) return null;
+        return hit.position.y;
     } catch {
         return null;
     }
