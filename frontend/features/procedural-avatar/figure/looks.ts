@@ -35,13 +35,13 @@ export const LOOK_CELLS = [
     ["pupil", "browShadow"],
     ["brow", "glintGlow"],
     ["glint0", "noseFlush"],
-    ["glint1", ""],
+    ["glint1", "mouthSoft"],
 ] as const;
 
 type Cell = (typeof LOOK_CELLS)[number];
 /** What a row holds as three numbers, and what as one. */
 export type LookTriple = Cell[0];
-export type LookNumber = Exclude<Cell[1], "">;
+export type LookNumber = Cell[1];
 
 /** Numbers in a row: four to a cell. */
 export const LOOK_SIZE = LOOK_CELLS.length * 4;
@@ -98,6 +98,7 @@ export function lookOf(style: FigureStyle, frames: FigureFrames) {
         creaseHeight: style.lids.crease[0] * eye,
         creaseWidth: style.lids.crease[1] * eye,
         mouthWidth: style.mouth.lineWidth * frames.mouthWidth,
+        mouthSoft: style.mouth.soft ?? 0,
         irisRadius: style.eyes.radius * eye,
         pupilSize: style.eyes.pupilSize,
         browShadow: style.brows.shadow ?? 0.4,
@@ -106,7 +107,7 @@ export function lookOf(style: FigureStyle, frames: FigureFrames) {
     const row = new Float32Array(LOOK_SIZE);
     LOOK_CELLS.forEach(([triple, number], cell) => {
         row.set(triples[triple], cell * 4);
-        if (number) row[cell * 4 + 3] = numbers[number];
+        row[cell * 4 + 3] = numbers[number];
     });
     return row;
 }

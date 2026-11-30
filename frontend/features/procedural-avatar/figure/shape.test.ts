@@ -6,20 +6,22 @@ import {
     levelsWarp,
     measureBrow,
     measureNose,
+    chinFeatures,
     measureProfile,
     monotone,
+    mouthBendWarp,
     noseLine,
     openingFrame,
     outlineWarp,
-    partFeatures,
     profileOf,
-    pushWarp,
+    profileWarp,
     raiseNose,
     renewNormals,
     resample,
     ridged,
     roundEar,
     roundOff,
+    shutLips,
     silhouette,
     smoothCurve,
     surfacePatch,
@@ -1233,48 +1235,207 @@ describe("a face's lips and chin from the side", () => {
         expect(profile.lower[1]).toBeCloseTo(0.001, 6);
         expect(profile.chin[0]).toBeLessThan(1.51);
         expect(profile.chin[1]).toBeCloseTo(0, 6);
+        // The line where the lips meet: the mouth's edge, where it
+        // crosses the middle of the face.
+        expect(profile.line[0]).toBeCloseTo(1.52, 6);
+        expect(profile.line[1]).toBeCloseTo(0.001, 4);
     });
 
-    it("are brought forwards or back with what lies round them", () => {
-        const warp = pushWarp([0, 1.5, -0.1], 0.02, 0.004, -1);
-        // The place itself by all of it, forwards as the figure faces,
-        // and neither up nor across.
-        const moved = warp([0, 1.5, -0.1]);
-        expect(moved.slice(0, 2)).toEqual([0, 1.5]);
-        expect(moved[2]).toBeCloseTo(-0.104, 9);
-        // Half way out, by a little over half; at the edge, not at all.
-        expect(warp([0.01, 1.5, -0.1])[2]).toBeCloseTo(
-            -0.1 - 0.004 * 0.5625,
-            9
+    it("are brought forwards or back, each by its own amount", () => {
+        // The lip at 1.50 comes 4 mm forward, the chin at 1.46 goes 2 mm
+        // back, and nothing moves above 1.54 or below 1.40.
+        const warp = profileWarp(
+            [
+                [1.46, -0.002],
+                [1.5, 0.004],
+            ],
+            [1.54, 1.4],
+            0,
+            0.03,
+            () => 0.1,
+            -1
         );
-        const edge: V3 = [0, 1.52, -0.1];
-        expect(warp(edge)).toBe(edge);
-        // Back, for a figure facing the other way.
-        expect(
-            pushWarp([0, 1.5, 0.1], 0.02, -0.004, 1)([0, 1.5, 0.1])[2]
-        ).toBeCloseTo(0.096, 9);
+        const at = (x: number, y: number, z = -0.1) => warp([x, y, z]);
+        // Forwards as the figure faces, and neither up nor across.
+        expect(at(0, 1.5).slice(0, 2)).toEqual([0, 1.5]);
+        expect(at(0, 1.5)[2]).toBeCloseTo(-0.104, 9);
+        expect(at(0, 1.46)[2]).toBeCloseTo(-0.098, 9);
+        // Between two of them, eased from one to the other.
+        expect(at(0, 1.52)[2]).toBeCloseTo(-0.102, 9);
+        expect(at(0, 1.48)[2]).toBeCloseTo(-0.101, 9);
+        expect(at(0, 1.43)[2]).toBeCloseTo(-0.099, 9);
+        // Less to each side, and nothing past its width or its ends.
+        expect(at(0.015, 1.5)[2]).toBeCloseTo(-0.1 - 0.004 * 0.5625, 9);
+        for (const still of [
+            [0.03, 1.5, -0.1],
+            [0, 1.54, -0.1],
+            [0, 1.4, -0.1],
+            [0, 1.6, -0.1],
+        ] as V3[])
+            expect(warp(still)).toBe(still);
+        // Nor what lies well behind the face: the back of the head.
+        const behind: V3 = [0, 1.5, 0.05];
+        expect(warp(behind)).toBe(behind);
     });
 
-    it("become local changes to the mouth and the chin", () => {
-        expect(partFeatures(undefined, undefined, 0.04)).toEqual([]);
-        expect(partFeatures({ width: 1 }, { width: 1 }, 0.04)).toEqual([]);
-        const [mouth, chin] = partFeatures(
-            { width: 0.75 },
-            { width: 1.32, longer: 0.05 },
-            0.04
-        );
-        expect(mouth.at).toBe("mouth");
-        expect(mouth.scale).toEqual([0.75, 1, 1]);
+    it("gives a chin its breadth and length as a local change", () => {
+        expect(chinFeatures(undefined, 0.04)).toEqual([]);
+        expect(chinFeatures({ width: 1 }, 0.04)).toEqual([]);
+        // How far it stands is not a change of this kind.
+        expect(chinFeatures({ forward: -0.3 }, 0.04)).toEqual([]);
+        const [chin] = chinFeatures({ width: 1.32, longer: 0.05 }, 0.04);
         // A broader chin is a little deeper, and longer by a part of an
         // eye's width, downwards.
         expect(chin.at).toBe("chin");
         expect(chin.scale[0]).toBe(1.32);
         expect(chin.scale[2]).toBeCloseTo(1.06, 6);
         expect(chin.move[1]).toBeCloseTo(-0.002, 9);
-        // How far the lips stand is not a local change of this kind.
-        expect(
-            partFeatures({ upper: 0.1, lower: -0.1 }, undefined, 0.04)
-        ).toEqual([]);
+    });
+});
+
+/**
+ * A small mouth facing -z, 40 mm from corner to corner: a strip of skin
+ * above its upper edge and two below its lower one, and a tooth behind
+ * it that nothing joins to the skin. `upper` and `lower` say how far
+ * above the corners' height each edge is across the middle.
+ */
+function smallMouth(upper: number, lower: number) {
+    const xs = [-0.02, -0.01, 0, 0.01, 0.02];
+    const arch = (x: number) => 1 - (x / 0.02) ** 2;
+    const position: number[] = [];
+    const push = (x: number, y: number, z = 0) =>
+        position.push(x, y, z) / 3 - 1;
+    const top = xs.map((x) => push(x, 1.01));
+    const left = push(-0.02, 1);
+    const above = [-0.01, 0, 0.01].map((x) => push(x, 1 + upper * arch(x)));
+    const right = push(0.02, 1);
+    const below = [0.01, 0, -0.01].map((x) => push(x, 1 + lower * arch(x)));
+    const under = xs.map((x) => push(x, 0.99));
+    const further = xs.map((x) => push(x, 0.98));
+    const tooth = [
+        push(-0.003, 1, 0.005),
+        push(0.003, 1, 0.005),
+        push(0, 0.99, 0.005),
+    ];
+    const indices: number[] = [...tooth];
+    const strip = (a: number[], b: number[]) => {
+        for (let i = 0; i + 1 < a.length; i++)
+            indices.push(a[i], a[i + 1], b[i + 1], a[i], b[i + 1], b[i]);
+    };
+    strip(top, [left, ...above, right]);
+    strip([left, ...below.slice().reverse(), right], under);
+    strip(under, further);
+    const count = position.length / 3;
+    // Opening it drops the lower lip a centimetre; a smile lifts both
+    // lips alike.
+    const open = new Float32Array(count * 3);
+    for (const v of [...below, ...under, ...further]) open[v * 3 + 1] = -0.01;
+    const smile = new Float32Array(count * 3);
+    for (const v of [...above, ...below]) smile[v * 3 + 1] = 0.002;
+    return {
+        geometry: {
+            position: Float32Array.from(position),
+            morphs: [open, smile],
+        },
+        indices,
+        rim: { loop: [left, ...above, right, ...below], turn: 4 },
+        top,
+        above,
+        below,
+        under,
+        further,
+        tooth,
+    };
+}
+
+describe("shutting a mouth", () => {
+    const y = (position: ArrayLike<number>, v: number) => position[v * 3 + 1];
+
+    it("brings the lower lip up to the upper where they rest apart", () => {
+        const mouth = smallMouth(0.001, -0.001);
+        const before = Float32Array.from(mouth.geometry.position);
+        expect(shutLips(mouth.geometry, mouth.indices, mouth.rim)).toBe(true);
+        const { position } = mouth.geometry;
+        // The lower edge lies on the upper one, which has not moved.
+        mouth.above.forEach((v, i) => {
+            expect(y(position, v)).toBe(y(before, v));
+            const partner = mouth.below[2 - i];
+            expect(y(position, partner)).toBeCloseTo(y(position, v), 6);
+        });
+        // The skin just under it follows by less, what lies further
+        // off not at all; nor the upper lip's skin, nor the tooth.
+        const middle = mouth.under[2];
+        expect(y(position, middle)).toBeGreaterThan(y(before, middle) + 1e-4);
+        expect(y(position, middle) - y(before, middle)).toBeLessThan(0.001);
+        for (const v of [...mouth.further, ...mouth.top, ...mouth.tooth])
+            for (let k = 0; k < 3; k++)
+                expect(position[v * 3 + k]).toBe(before[v * 3 + k]);
+    });
+
+    it("brings it down where it rests tucked behind the upper", () => {
+        const mouth = smallMouth(0.0005, 0.002);
+        const before = Float32Array.from(mouth.geometry.position);
+        expect(shutLips(mouth.geometry, mouth.indices, mouth.rim)).toBe(true);
+        const { position } = mouth.geometry;
+        mouth.above.forEach((v, i) => {
+            expect(y(position, v)).toBe(y(before, v));
+            expect(y(position, mouth.below[2 - i])).toBeCloseTo(
+                y(position, v),
+                6
+            );
+        });
+    });
+
+    it("leaves a mouth that is opened where it was, and a smile shut", () => {
+        const mouth = smallMouth(0.001, -0.001);
+        const rest = Float32Array.from(mouth.geometry.position);
+        const [open, smile] = mouth.geometry.morphs.map((m) =>
+            Float32Array.from(m)
+        );
+        shutLips(mouth.geometry, mouth.indices, mouth.rim);
+        const { position, morphs } = mouth.geometry;
+        // Wide open, every vertex is where opening it put it before.
+        for (const v of [...mouth.below, ...mouth.under])
+            expect(y(position, v) + morphs[0][v * 3 + 1]).toBeCloseTo(
+                y(rest, v) + open[v * 3 + 1],
+                6
+            );
+        // A smile, which parts nothing, is what it was: the lips it
+        // lifts stay together.
+        expect([...morphs[1]]).toEqual([...smile]);
+    });
+
+    it("does nothing to lips that already meet", () => {
+        const mouth = smallMouth(0.001, 0.001);
+        const before = Float32Array.from(mouth.geometry.position);
+        expect(shutLips(mouth.geometry, mouth.indices, mouth.rim)).toBe(false);
+        expect([...mouth.geometry.position]).toEqual([...before]);
+    });
+});
+
+describe("bending the line of a mouth", () => {
+    const corners: [V3, V3] = [
+        [-0.02, 1, 0],
+        [0.02, 1, 0],
+    ];
+
+    it("turns its corners down and leaves its middle", () => {
+        const warp = mouthBendWarp(corners, 0.004);
+        expect(warp(corners[0])[1]).toBeCloseTo(0.996, 9);
+        expect(warp(corners[1])[1]).toBeCloseTo(0.996, 9);
+        const middle: V3 = [0, 1, 0];
+        expect(warp(middle)).toBe(middle);
+        // Level across its middle: half way along, an eighth of it.
+        expect(warp([0.01, 1, 0])[1]).toBeCloseTo(1 - 0.004 / 8, 9);
+        // Only up and down, and nothing well away from the mouth.
+        expect(warp(corners[0])[0]).toBe(-0.02);
+        const far: V3 = [0.02, 1.05, 0];
+        expect(warp(far)).toBe(far);
+    });
+
+    it("turns them up when asked the other way", () => {
+        const warp = mouthBendWarp(corners, -0.003);
+        expect(warp(corners[0])[1]).toBeCloseTo(1.003, 9);
     });
 });
 

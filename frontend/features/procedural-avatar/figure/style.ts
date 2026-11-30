@@ -105,6 +105,12 @@ export interface FigureStyle {
         line: string;
         /** Its thickness, as a part of the mouth's width. */
         lineWidth: number;
+        /**
+         * How soft it is: 0 a line drawn with a pen, 1 the shade between
+         * two lips, a few times as broad and fading out at its edges. A
+         * line if left out.
+         */
+        soft?: number;
         /** The lips' own colour, and how much of it shows, 0–1. */
         lip: string;
         lipTint: number;
@@ -188,18 +194,49 @@ export interface FaceNose {
      * shade either way. Half way if left out.
      */
     soft?: number;
+    /**
+     * How deep the shade under it is: 1 as the light leaves it, less for
+     * a lighter one that lets the colour of the skin show, and that
+     * hardly reaches the lip. 1 if left out.
+     */
+    shade?: number;
 }
 
 /**
- * A character's own lips, where they are not the figure's. How far a lip
- * stands is read off a picture from the side, in eye widths in front of
- * the place where the nose meets the lip (behind it is negative).
+ * A character's own lips, where they are not the figure's: lengths in
+ * eye widths. The mouth's width and the bend of its line are read off a
+ * picture from the front. How far a lip stands is read off one from the
+ * side: how far in front of the place where the nose meets the lip
+ * (behind it is negative).
  */
 export interface FaceLips {
-    /** How wide the mouth is, as a multiple of the figure's. */
+    /**
+     * How wide the mouth is, from corner to corner, in eye widths. The
+     * figure's own if left out.
+     */
     width?: number;
+    /**
+     * The lips meet at rest along one line. A figure's can rest a hair
+     * apart, or the lower tucked behind the upper; with this the lower
+     * lip's edge is brought to the upper's, and the mouth still opens
+     * as it did.
+     */
+    shut?: boolean;
+    /**
+     * How the line where the lips meet is bent, read off a picture from
+     * the front: how far its middle stands above its corners, in eye
+     * widths. More than the figure's turns the corners down, less (or
+     * below nothing) turns them up. The figure's own if left out.
+     */
+    curve?: number;
     /** How far the upper lip stands, just above the mouth. */
     upper?: number;
+    /**
+     * How far the line where the lips meet stands: as far back as the
+     * lower lip where that lip is flat under it, further back where the
+     * lip is full. Left out, it goes with the lips above and below it.
+     */
+    line?: number;
     /** How far the lower lip stands, just under the mouth. */
     lower?: number;
 }
@@ -338,8 +375,8 @@ export const STAGEHAND_STYLE: FigureStyle = {
         scatter: "#d2402a",
         blush: "#c45f4a",
         flush: 0.55,
-        // His nose is the colour of his face, not of his cheeks.
-        noseFlush: 0.25,
+        // The tip of his nose is a little red, as his cheeks are.
+        noseFlush: 0.7,
         sheen: 0.2,
     },
     eyes: {
@@ -400,9 +437,11 @@ export const STAGEHAND_STYLE: FigureStyle = {
         ],
         width: [0.16, 0.16, 0.2, 0.23, 0.25, 0.02],
     },
+    // Where his lips meet is a soft shade, not a drawn line.
     mouth: {
-        line: "#6e3328",
+        line: "#7c3f30",
         lineWidth: 0.02,
+        soft: 1,
         lip: "#b9604f",
         lipTint: 0.22,
     },
@@ -413,8 +452,8 @@ export const STAGEHAND_STYLE: FigureStyle = {
         hem: 0.8,
     },
     shape: {
-        // A set mouth.
-        morphs: { MTH_Close: 1, MTH_Sorrow: 0.7 },
+        // The figure rests with its lips a hair apart.
+        morphs: { MTH_Close: 1 },
         // Round ears, hollowed, as on his sheet.
         ears: { round: 0.9, cup: 0.3 },
         // His head, as measured off his sheet: under the eyes his face
@@ -451,10 +490,20 @@ export const STAGEHAND_STYLE: FigureStyle = {
             bridge: [0.2, 0.3],
             full: 0.15,
             soft: 0.6,
+            shade: 0.35,
         },
-        // A small mouth, set as on his sheet from the side: the upper lip
-        // straight down from the nose, the lower just behind it.
-        lips: { width: 0.75, upper: 0, lower: -0.11 },
+        // A set mouth, as wide as the gap between his eyes: its line
+        // level with its ends turned down, as on his sheet from the
+        // front, and from the side the upper lip straight down from the
+        // nose, the lower just behind it.
+        lips: {
+            width: 1.04,
+            shut: true,
+            curve: 0.085,
+            upper: 0,
+            line: -0.12,
+            lower: -0.11,
+        },
         // A little more chin: broader at its tip, and a touch longer.
         chin: { width: 1.32, longer: 0.0491 },
         features: [],

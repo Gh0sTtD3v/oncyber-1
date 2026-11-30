@@ -29,12 +29,15 @@ import {
     measureBrow,
     measureNose,
     measureProfile,
-    partFeatures,
-    pushWarp,
+    chinFeatures,
+    profileOf,
+    profileWarp,
     openingFrame,
     outlineWarp,
     raiseNose,
+    mouthBendWarp,
     renewNormals,
+    shutLips,
     roundEar,
     silhouette,
     surfacePatch,
@@ -44,9 +47,13 @@ import {
     type EarFrame,
     type FaceProfile,
     type ShapeGeometry,
+    type V3,
 } from "./shape";
 
-type FaceStand = Pick<FaceProfile, "upper" | "lower" | "chin">;
+type FaceStand = Pick<FaceProfile, "upper" | "line" | "lower" | "chin">;
+
+/** How deep the shade a nose casts under itself is, left as the light has it. */
+const NOSE_SHADE = 0.55;
 import type { FigureStyle } from "./style";
 
 /** What this needs of a loaded VRM. */
@@ -183,20 +190,76 @@ export function styleFigure(
     // gives in eye widths is counted in these, made the style's size.
     const own = { left: cornerOf(eyes.left), right: cornerOf(eyes.right) };
     const eyeScale = style.eyes.outline ? style.eyes.size ?? 1 : 1;
-    // The mouth's width and the chin's breadth and length, then whatever
-    // else the style changes locally.
+    // An eye's width as the style has it: what it counts lengths in.
+    const eyeUnit = ((own.left.width + own.right.width) / 2) * eyeScale;
+    // The mouth's width: scaled about its middle until its corners are
+    // as far apart as asked. What lies round it gives way by degrees, so
+    // it takes a few goes.
+    const wide = style.shape.lips?.width;
+    if (wide !== undefined)
+        for (let round = 0; round < 6; round++) {
+            const scale = (wide * eyeUnit) / cornerOf(mouth).width;
+            if (Math.abs(scale - 1) < 0.004) break;
+            const warp = faceWarp(
+                [
+                    {
+                        name: "mouth's width",
+                        at: "mouth",
+                        radius: 0.04,
+                        scale: [scale, 1, 1],
+                    },
+                ],
+                marksNow(),
+                forwardZ
+            );
+            for (const shape of shapes) warpGeometry(shape, warp);
+        }
+    // The chin's breadth and length, then whatever else the style
+    // changes locally.
     const features = [
-        ...partFeatures(
-            style.shape.lips,
-            style.shape.chin,
-            ((own.left.width + own.right.width) / 2) * eyeScale
-        ),
+        ...chinFeatures(style.shape.chin, eyeUnit),
         ...style.shape.features,
     ];
     if (features.length) {
         const marks = marksNow();
         const warp = faceWarp(features, marks, forwardZ);
         for (const shape of shapes) warpGeometry(shape, warp);
+    }
+    // The lips, brought to meet where what the character wears left
+    // them apart or one behind the other.
+    if (style.shape.lips?.shut) {
+        shutLips(
+            { ...shapes[0], normal: normalsOf(face) },
+            face.geometry.index.array,
+            mouth
+        );
+        face.geometry.attributes.normal.needsUpdate = true;
+    }
+    // The line where they meet, bent as the character's is.
+    const curve = style.shape.lips?.curve;
+    if (curve !== undefined) {
+        const at = (v: number): V3 => [
+            facePosition.getX(v),
+            facePosition.getY(v),
+            facePosition.getZ(v),
+        ];
+        const ends: [V3, V3] = [at(mouth.loop[0]), at(mouth.loop[mouth.turn])];
+        // Its middle now: of both lips' edges, half way along each.
+        const middle =
+            (facePosition.getY(mouth.loop[Math.round(mouth.turn / 2)]) +
+                facePosition.getY(
+                    mouth.loop[
+                        Math.round((mouth.turn + mouth.loop.length) / 2) %
+                            mouth.loop.length
+                    ]
+                )) /
+            2;
+        const bend = curve * eyeUnit - (middle - (ends[0][1] + ends[1][1]) / 2);
+        if (Math.abs(bend) > 1e-6) {
+            const warp = mouthBendWarp(ends, bend);
+            warpGeometry({ ...shapes[0], normal: normalsOf(face) }, warp);
+            face.geometry.attributes.normal.needsUpdate = true;
+        }
     }
 
     // The head: how long the face is, then its outline. Only what the
@@ -231,14 +294,28 @@ export function styleFigure(
                     top = Math.max(top, bodyPosition.getY(v));
             return top;
         };
-        const levelsNow = () =>
-            faceLevels(
+        const noseNow = () =>
+            measureNose(
+                facePosition.array,
+                isSkin,
+                info.landmarks,
+                forwardZ,
+                centre,
+                eyeLine,
+                unit
+            );
+        // Where the nose ends is read as its own measuring reads it.
+        const levelsNow = () => {
+            const levels = faceLevels(
                 facePosition.array,
                 isSkin,
                 info.landmarks,
                 forwardZ,
                 centre
             );
+            const nose = noseNow();
+            return nose ? { ...levels, nose: nose.root[0] } : levels;
+        };
         const amount = head?.amount ?? 1;
         const towards = (own: number, wanted: number) =>
             own + (wanted - own) * amount;
@@ -404,16 +481,6 @@ export function styleFigure(
         // nose's part of the face moves. What it is made of was cut finer
         // for this when the figure was built.
         const { nose } = style.shape;
-        const noseNow = () =>
-            measureNose(
-                facePosition.array,
-                isSkin,
-                info.landmarks,
-                forwardZ,
-                centre,
-                eyeLine,
-                unit
-            );
         if (nose && noseNow()) {
             const positions = facePosition.array as Float32Array;
             const index = face.geometry.index.array;
@@ -470,8 +537,10 @@ export function styleFigure(
                 patch.inherit(part.map((v) => bake.getComponent(v, channel)))
             );
             // Lit softly up its ridge and down its sides; the ball of its
-            // tip and its underside as they are turned.
+            // tip and its underside as they are turned, less what a
+            // lighter shade takes off the underside.
             const soft = Math.min(1, Math.max(0, nose.soft ?? 0.5));
+            const deep = Math.min(1, Math.max(0, nose.shade ?? 1));
             const ball = (nose.ball ?? 0.15) * unit;
             const softAt = (v: number) => {
                 if (!whole) return soft;
@@ -488,11 +557,11 @@ export function styleFigure(
                 const proud = stands
                     ? stands(positions[v * 3], positions[v * 3 + 1])
                     : 0;
-                bake.setX(v, open[i] * (1 - 0.25 * under[i]));
-                bake.setY(v, sky[i] * (1 - 0.55 * under[i]));
+                bake.setX(v, open[i] * (1 - 0.25 * under[i] * deep));
+                bake.setY(v, sky[i] * (1 - 0.55 * under[i] * deep));
                 bake.setZ(v, encodeRound(turns[i]));
                 bake.setW(v, encodeThin(decodeThin(thin[i]) + proud));
-                const w = softAt(v) * (1 - under[i]);
+                const w = softAt(v) * (1 - under[i] * deep);
                 const n = new THREE.Vector3(
                     normals[v * 3] + (plain[v * 3] - normals[v * 3]) * w,
                     normals[v * 3 + 1] +
@@ -521,6 +590,7 @@ export function styleFigure(
                         Math.max(0.006, (tipY - rootY) * 0.7),
                         Math.max(0.008, (tipF - rootF) * 0.75),
                     ],
+                    depth: NOSE_SHADE * deep,
                 };
             }
         }
@@ -542,27 +612,63 @@ export function styleFigure(
                 )
             );
         };
-        const stand: [keyof FaceStand, number | undefined, number][] = [
-            ["chin", style.shape.chin?.forward, 0.45],
-            ["lower", style.shape.lips?.lower, 0.4],
-            ["upper", style.shape.lips?.upper, 0.35],
+        // The places a style may set, down the face; one it leaves
+        // unsaid stays where it is, but for the line where the lips
+        // meet, which then goes with the lips to each side of it.
+        const stand: [keyof FaceStand, number | undefined, boolean][] = [
+            ["upper", style.shape.lips?.upper, true],
+            ["line", style.shape.lips?.line, false],
+            ["lower", style.shape.lips?.lower, true],
+            ["chin", style.shape.chin?.forward, true],
         ];
         if (stand.some(([, wanted]) => wanted !== undefined)) {
-            for (let round = 0; round < 3; round++)
-                for (const [part, wanted, reach] of stand) {
-                    const now = profileNow();
-                    if (wanted === undefined || !now) continue;
-                    const [y, forward] = now[part];
-                    const warp = pushWarp(
-                        [centre, y, (now.root[1] + forward) * forwardZ],
-                        reach * unit,
-                        wanted * unit - forward,
-                        forwardZ
-                    );
-                    skinned.forEach((shape) => warpGeometry(shape, warp));
-                }
-            face.geometry.attributes.normal.needsUpdate = true;
-            body.geometry.attributes.normal.needsUpdate = true;
+            for (let round = 0; round < 2; round++) {
+                const now = profileNow();
+                if (!now) break;
+                const moves = stand
+                    .filter(([, wanted, held]) => held || wanted !== undefined)
+                    .map(([part, wanted]): [number, number] => [
+                        now[part][0],
+                        wanted === undefined ? 0 : wanted * unit - now[part][1],
+                    ]);
+                // From where the nose meets the lip down to under the
+                // chin, as wide as the mouth and a little more.
+                const bottom = levelsNow().chin - 0.5 * unit;
+                const middle = profileOf(
+                    facePosition.array,
+                    isSkin,
+                    centre,
+                    forwardZ,
+                    bottom,
+                    now.root[0] + 1e-4
+                );
+                const front = (y: number) => {
+                    let i = 1;
+                    while (i < middle.length - 1 && middle[i][0] < y) i++;
+                    const [a, b] = [middle[i - 1], middle[i]];
+                    const t =
+                        b[0] > a[0]
+                            ? Math.min(
+                                  1,
+                                  Math.max(0, (y - a[0]) / (b[0] - a[0]))
+                              )
+                            : 0;
+                    return a[1] + (b[1] - a[1]) * t;
+                };
+                if (middle.length < 2) break;
+                const warp = profileWarp(
+                    moves,
+                    [now.root[0], bottom],
+                    centre,
+                    0.7 * unit,
+                    front,
+                    forwardZ
+                );
+                // The way the lips face is left as it was drawn: they
+                // are lit as a drawn mouth is, not as every fold of them
+                // lies.
+                shapes.forEach((shape) => warpGeometry(shape, warp));
+            }
         }
         profileOfFace = profileNow();
         // The head as it now is, in eye widths: what a style's own
@@ -577,6 +683,23 @@ export function styleFigure(
                 crown: (crownNow() - eyeLine) / unit,
             },
             halfWidth: (down) => width(eyeLine - down * unit) / unit,
+            mouth: (() => {
+                const y = (v: number) => facePosition.getY(v);
+                const { loop, turn } = mouth;
+                const middle =
+                    (y(loop[Math.round(turn / 2)]) +
+                        y(
+                            loop[
+                                Math.round((turn + loop.length) / 2) %
+                                    loop.length
+                            ]
+                        )) /
+                    2;
+                return {
+                    width: cornerOf(mouth).width / unit,
+                    curve: (middle - (y(loop[0]) + y(loop[turn])) / 2) / unit,
+                };
+            })(),
             side: (() => {
                 const made = noseNow();
                 if (!made || !profileOfFace) return null;
@@ -588,6 +711,7 @@ export function styleFigure(
                     root: (eyeLine - made.root[0]) / unit,
                     at: [made.root[0], made.root[1]],
                     upperLip: profileOfFace.upper[1] / unit,
+                    mouthLine: profileOfFace.line[1] / unit,
                     lowerLip: profileOfFace.lower[1] / unit,
                     chin: profileOfFace.chin[1] / unit,
                 };
@@ -799,6 +923,7 @@ export function styleFigure(
                 marksNow().nose[2],
             ],
             reach: [0.02, 0.011, 0.011],
+            depth: NOSE_SHADE,
         },
         // The hips' height in the figure's own space: its place under
         // the bones above it, which do not turn at rest.
@@ -937,11 +1062,16 @@ export interface FigureHead {
     /** Half the face's width at a depth below the eyes. */
     halfWidth: (down: number) => number;
     /**
+     * The mouth from the front: how wide it is from corner to corner, and
+     * how far the middle of its line stands above its corners.
+     */
+    mouth: { width: number; curve: number };
+    /**
      * The face from the side, as a style's nose, lips and chin are
      * written: how far below the eyes' inner corners the nose meets the
      * lip; where its tip is from that place ([above it, in front of
-     * it]); and how far in front of that place each lip and the chin
-     * stand. Null for a face with no middle line.
+     * it]); and how far in front of that place each lip, the line where
+     * they meet and the chin stand. Null for a face with no middle line.
      */
     side: {
         tip: [number, number];
@@ -949,6 +1079,7 @@ export interface FigureHead {
         /** That place itself: its height and how far forward, metres. */
         at: [number, number];
         upperLip: number;
+        mouthLine: number;
         lowerLip: number;
         chin: number;
     } | null;

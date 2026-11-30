@@ -126,24 +126,30 @@ style and an outfit. The parts it is made from are shared.
 -   **A nose, lips and a chin of its own.** A style names these parts
     of a face and gives each a few lengths, in eye widths, read off
     pictures of the character from the side and the front
-    (`shape.nose`, `shape.lips`, `shape.chin`). They are counted from
-    the place where the nose meets the lip, which any side view shows,
-    so a nose sits right against the mouth whatever the height of the
-    character's eyes. A nose is where its tip is (how far above that
-    place, how far in front of it), how round the tip is, how wide it
-    is at its wings and up its ridge, how full it is across, and how
-    softly its sides are lit. The figure's own nose is smoothed away
-    and the character's raised in its place: seen from the side, a
-    line drawn tight from between the eyes over the ball of the tip
-    and back to the lip; across, a crest with a flat side to each
-    hand, and a flat underside in the nose's own shade. Lips have a
-    width and how far each stands; a chin a breadth, a length and how
-    far it stands. Only that part of the face moves, and every
-    expression still plays. The base's nose is a dozen vertices, so
-    the builder cuts that part of the face finer (480 triangles)
-    without changing its shape; an unstyled figure differs only in
-    the shade under its nose, by a few hundredths of full brightness. `figure.head.side` gives the same lengths for any figure, as
-    it stands.
+    (`shape.nose`, `shape.lips`, `shape.chin`). What is read from the
+    side is counted from the place where the nose meets the lip, which
+    any side view shows, so a nose sits right against the mouth
+    whatever the height of the character's eyes. A nose is where its
+    tip is (how far above that place, how far in front of it), how
+    round the tip is, how wide it is at its wings and up its ridge,
+    how full it is across, how softly its sides are lit and how deep
+    the shade under it is. The figure's own nose is smoothed away and
+    the character's raised in its place: seen from the side, a line
+    drawn tight from between the eyes over the ball of the tip and
+    back to the lip; across, a crest with a flat side to each hand,
+    and a flat underside in the nose's own shade. A mouth is how wide
+    it is, how far the middle of its line stands above its corners,
+    whether the lips are made to meet at rest, and how far each lip
+    and the line between them stand; a chin its breadth, its length
+    and how far it stands. The line where the lips meet is drawn as a
+    line or as the soft shade between them (`mouth.soft`). Only those
+    parts of the face move, and every expression still plays: a mouth
+    made to shut opens as far as it did. The base's nose is a dozen
+    vertices, so the builder cuts that part of the face finer (480
+    triangles) without changing its shape; an unstyled figure differs
+    only in the shade under its nose, by a few hundredths of full
+    brightness. `figure.head` gives the same lengths for any figure,
+    as it stands.
 -   **Two forms of a figure.** `styleFigure` makes a figure in one of two
     forms. The _full_ form keeps every expression, played as a VRM's
     are: for a figure seen close, such as a visitor's own. The _basic_

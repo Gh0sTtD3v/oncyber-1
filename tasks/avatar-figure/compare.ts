@@ -317,21 +317,27 @@ try {
                     .join(", ")
         );
     }
+    if (measured?.head?.mouth) {
+        const { width, curve } = measured.head.mouth;
+        console.log(
+            `  its mouth, in eye widths: ${width.toFixed(2)} wide, the ` +
+                `middle of its line ${Math.abs(curve).toFixed(2)} ` +
+                `${curve < 0 ? "below" : "above"} its corners`
+        );
+    }
     if (measured?.head?.side) {
-        const { tip, root, upperLip, lowerLip, chin } = measured.head.side;
+        const { tip, root, upperLip, mouthLine, lowerLip, chin } =
+            measured.head.side;
         const two = (n: number) => n.toFixed(2);
         const stands = (n: number) =>
             n < 0 ? `${two(-n)} behind it` : `${two(n)} in front of it`;
         console.log(
             `  from the side, in eye widths: the nose meets the lip ` +
-                `${two(root)} below the eyes; its tip is ${two(
-                    tip[0]
-                )} above ` +
-                `that place and ${two(tip[1])} in front of it; the upper ` +
-                `lip stands ${stands(upperLip)}, the lower ${stands(
-                    lowerLip
-                )}, ` +
-                `the chin ${stands(chin)}`
+                `${two(root)} below the eyes; its tip is ${two(tip[0])} ` +
+                `above that place and ${two(tip[1])} in front of it; the ` +
+                `upper lip stands ${stands(upperLip)}, the line where the ` +
+                `lips meet ${stands(mouthLine)}, the lower lip ` +
+                `${stands(lowerLip)}, the chin ${stands(chin)}`
         );
     }
     if (measured?.hair)

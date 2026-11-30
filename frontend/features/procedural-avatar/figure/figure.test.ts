@@ -416,16 +416,17 @@ describe("the figure's nose", () => {
     });
 
     it("is lit softly up its sides, as far as the style says", async () => {
-        const lit = (soft: number) =>
+        // (Its shade left as deep as the light makes it.)
+        const lit = (soft: number, shade = 1) =>
             styleFigure(await_(), {
                 ...NOSE_ONLY,
                 shape: {
                     ...NOSE_ONLY.shape,
-                    nose: { ...NOSE_ONLY.shape.nose, soft },
+                    nose: { ...NOSE_ONLY.shape.nose, soft, shade },
                 },
             });
-        // (Two figures from two loads of the file.)
-        const loads = [await load(), await load()];
+        // (Three figures from three loads of the file.)
+        const loads = [await load(), await load(), await load()];
         const await_ = () => loads.pop();
         const hard = lit(0);
         const soft = lit(1);
@@ -454,6 +455,20 @@ describe("the figure's nose", () => {
                 expect(b.getY(v)).toBeLessThan(-0.6);
             }
         expect(under).toBeGreaterThan(3);
+        // A lighter shade leaves what is under it more open to the
+        // light, and casts less on the lip.
+        const light = lit(1, 0.3);
+        const sky = (f: typeof hard) => {
+            const bake = f.meshes.face.geometry.getAttribute("bake");
+            let total = 0;
+            for (const v of info.landmarks.nose) total += bake.getY(v);
+            return total;
+        };
+        expect(sky(light)).toBeGreaterThan(sky(soft) + 0.5);
+        expect(light.frames.noseShade.depth).toBeCloseTo(
+            soft.frames.noseShade.depth * 0.3,
+            6
+        );
     });
 
     it("still moves with the face's expressions", async () => {
@@ -472,12 +487,67 @@ describe("the figure's nose", () => {
     });
 });
 
+describe("the figure's mouth", () => {
+    it("is as wide and as bent as a style says, its lips meeting", async () => {
+        const figure = styleFigure(await load(), STAGEHAND_STYLE);
+        const { lips } = STAGEHAND_STYLE.shape;
+        expect(Math.abs(figure.head.mouth.width - lips.width)).toBeLessThan(
+            0.01
+        );
+        expect(Math.abs(figure.head.mouth.curve - lips.curve)).toBeLessThan(
+            0.01
+        );
+        // One line: each place along the lower edge lies on the upper.
+        const { rim } = figure.frames.mouth;
+        const half = RIM_POINTS / 2;
+        for (let i = 1; i < half; i++)
+            expect(Math.abs(rim[i][1] - rim[RIM_POINTS - i][1])).toBeLessThan(
+                0.0002
+            );
+        // The figure's own, with nothing asked, is wider across than a
+        // hair's gap is high, and its line nearly level.
+        const plain = styleFigure(await load(), PLAIN_STYLE).head.mouth;
+        expect(plain.width).toBeGreaterThan(0.8);
+        expect(Math.abs(plain.curve)).toBeLessThan(0.03);
+    });
+
+    it("still opens as far as the figure's does", async () => {
+        const opened = async (style: FigureStyle) => {
+            const vrm = await load();
+            const figure = styleFigure(vrm, style);
+            const info = vrm.scene.userData.figure as FigureInfo;
+            const { loop, turn } = info.landmarks.mouth;
+            const face = figure.meshes.face;
+            const names = face.userData.targetNames as string[];
+            const aa =
+                face.geometry.morphAttributes.position[
+                    names.map(morphName).indexOf("MTH_A")
+                ];
+            const y = (v: number) =>
+                face.geometry.attributes.position.getY(v) + aa.getY(v);
+            // Top of the upper lip's edge to the bottom of the lower's.
+            const quarter = Math.round(turn / 2);
+            return Math.abs(
+                y(loop[quarter]) - y(loop[(turn + quarter) % loop.length])
+            );
+        };
+        const own = await opened(PLAIN_STYLE);
+        const shut = await opened({
+            ...PLAIN_STYLE,
+            shape: { ...PLAIN_STYLE.shape, lips: { shut: true } },
+        });
+        expect(own).toBeGreaterThan(0.005);
+        expect(shut).toBeCloseTo(own, 4);
+    });
+});
+
 describe("the figure's lips and chin, seen from the side", () => {
     it("stand where a style says, against where the nose meets the lip", async () => {
         const figure = styleFigure(await load(), STAGEHAND_STYLE);
         const { lips } = STAGEHAND_STYLE.shape;
         const { side } = figure.head;
         expect(Math.abs(side.upperLip - lips.upper)).toBeLessThan(0.01);
+        expect(Math.abs(side.mouthLine - lips.line)).toBeLessThan(0.01);
         expect(Math.abs(side.lowerLip - lips.lower)).toBeLessThan(0.01);
         // Left unsaid, they are where the figure's own are for him: his
         // lower lip stands further back from where his nose ends.
@@ -506,7 +576,11 @@ describe("the figure's lips and chin, seen from the side", () => {
         // they were, and the body is not touched.
         expect(with_.head.side.upperLip).toBeCloseTo(
             without.head.side.upperLip,
-            1
+            2
+        );
+        expect(with_.head.side.lowerLip).toBeCloseTo(
+            without.head.side.lowerLip,
+            2
         );
         expect(with_.frames.corners).toEqual(without.frames.corners);
         expect(with_.frames.mouth.centre[1]).toBeCloseTo(
@@ -676,9 +750,15 @@ describe("styling a figure", () => {
             Uint32Array.from(indices),
             weld(Float32Array.from(positions))
         );
-        expect(loops.map((loop) => loop.length).sort((a, b) => a - b)).toEqual([
-            24, 24, 32,
-        ]);
+        // Its eyes are open: a loop of 24 each. His lips meet, so what
+        // is left open of his mouth is slivers between places where the
+        // two edges touch, none longer than the mouth's own edge.
+        const lengths = loops.map((loop) => loop.length).sort((a, b) => b - a);
+        expect(lengths.filter((length) => length === 24)).toHaveLength(2);
+        const others = lengths.filter((length) => length !== 24);
+        expect(others.reduce((sum, length) => sum + length, 0)).toBeLessThan(
+            33
+        );
     });
 
     it("gives the Stagehand his own eyes and brows, which still blink", async () => {

@@ -1,12 +1,6 @@
 import { TriangleTree } from "./bake";
 import type { FigureLandmarks, FigureRim } from "./format";
-import type {
-    FaceChin,
-    FaceFeature,
-    FaceLandmark,
-    FaceLips,
-    FaceNose,
-} from "./style";
+import type { FaceChin, FaceFeature, FaceLandmark, FaceNose } from "./style";
 
 /**
  * The geometry a style needs from a figure, and does to it: where its
@@ -1134,23 +1128,15 @@ export function roundEar(
 }
 
 /**
- * The local changes that give a face the mouth's width and the chin's
- * breadth and length a style asks for: each about its own landmark, so
- * that nothing else of the face moves. `eye` is the width of an eye.
+ * The local change that gives a face the chin's breadth and length a
+ * style asks for, about the chin itself, so that nothing else of the
+ * face moves. `eye` is the width of an eye.
  */
-export function partFeatures(
-    lips: FaceLips | undefined,
+export function chinFeatures(
     chin: FaceChin | undefined,
     eye: number
 ): FaceFeature[] {
     const features: FaceFeature[] = [];
-    if (lips?.width !== undefined && lips.width !== 1)
-        features.push({
-            name: "mouth's width",
-            at: "mouth",
-            radius: 0.04,
-            scale: [lips.width, 1, 1],
-        });
     const broad = chin?.width ?? 1;
     const longer = chin?.longer ?? 0;
     if (broad !== 1 || longer)
@@ -1168,6 +1154,235 @@ export function partFeatures(
 }
 
 /**
+ * Shut a mouth whose lips do not meet along one line at rest. Expressions
+ * a character wears can leave them a little apart, or the lower one tucked
+ * up behind the upper; either way a line drawn where they meet is then
+ * drawn twice. The lower lip's edge is brought to the upper lip's, which
+ * stays where it is over the teeth; the skin just under the edge and the
+ * lining just behind it follow, less the further they are from it. Teeth
+ * and tongue stay where they are.
+ *
+ * A mouth that opens is opened as it was before: an expression that parts
+ * the lips takes back as much of this as the lips are parted, so that
+ * wide open they are exactly where they were.
+ *
+ * `indices` are the triangles of everything round the mouth, and `rim` its
+ * edge as a loop from one corner over one lip to the other corner (at
+ * `turn`) and back along the other lip. Says whether anything was moved.
+ */
+export function shutLips(
+    geometry: ShapeGeometry,
+    indices: ArrayLike<number>,
+    rim: { loop: number[]; turn: number }
+): boolean {
+    const { position, morphs, normal } = geometry;
+    // Places, as in `surfacePatch`: vertices in one place are one.
+    const key = (v: number) =>
+        ((Math.round(position[v * 3] * 2e4) + 32768) * 131072 +
+            Math.round(position[v * 3 + 1] * 2e4)) *
+            32768 +
+        Math.round(position[v * 3 + 2] * 2e4) +
+        16384;
+    const places = new Map<number, number>();
+    const placeOf = new Int32Array(position.length / 3);
+    const first: number[] = [];
+    for (let v = 0; v < placeOf.length; v++) {
+        const k = key(v);
+        let at = places.get(k);
+        if (at === undefined) {
+            places.set(k, (at = first.length));
+            first.push(v);
+        }
+        placeOf[v] = at;
+    }
+    const near: number[][] = first.map(() => []);
+    for (let t = 0; t < indices.length; t += 3)
+        for (let k = 0; k < 3; k++) {
+            const [a, b] = [
+                placeOf[indices[t + k]],
+                placeOf[indices[t + ((k + 1) % 3)]],
+            ];
+            if (a === b) continue;
+            near[a].push(b);
+            near[b].push(a);
+        }
+
+    const halves = [
+        rim.loop.slice(0, rim.turn + 1),
+        [...rim.loop.slice(rim.turn), rim.loop[0]],
+    ];
+    if (halves.some((half) => half.length < 3)) return false;
+    const corners = new Set(
+        [rim.loop[0], rim.loop[rim.turn]].map((v) => placeOf[v])
+    );
+    const onRim = new Set(rim.loop.map((v) => placeOf[v]));
+    // The upper lip is the one whose skin lies above its edge: which
+    // edge is higher does not say, since one lip can lie behind the other.
+    const leaning = (half: number[]) => {
+        let sum = 0;
+        let count = 0;
+        for (const v of half) {
+            if (corners.has(placeOf[v])) continue;
+            for (const other of near[placeOf[v]]) {
+                if (onRim.has(other)) continue;
+                sum += position[first[other] * 3 + 1] - position[v * 3 + 1];
+                count++;
+            }
+        }
+        return count ? sum / count : 0;
+    };
+    const [upper, lower] =
+        leaning(halves[0]) >= leaning(halves[1])
+            ? halves
+            : [halves[1], halves[0]];
+    /** A lip's edge as places across the mouth, with what stands there. */
+    const line = (half: number[], of: (v: number) => V3) =>
+        half.map(of).sort((a, b) => a[0] - b[0]);
+    const edges = [upper, lower].map((half) =>
+        line(half, (v) => point(position, v))
+    );
+    const edgeAt = (edge: V3[], x: number): V2 => {
+        let i = 1;
+        while (i < edge.length - 1 && edge[i][0] < x) i++;
+        const [a, b] = [edge[i - 1], edge[i]];
+        const t =
+            b[0] > a[0]
+                ? Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0])))
+                : 0;
+        return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+    };
+    const from = Math.max(edges[0][0][0], edges[1][0][0]);
+    const to = Math.min(
+        edges[0][edges[0].length - 1][0],
+        edges[1][edges[1].length - 1][0]
+    );
+    const width = to - from;
+    if (!(width > 0)) return false;
+    /** How far the lower lip's edge has to go at a place across the mouth. */
+    const toGo = (x: number): V2 => {
+        const [above, below] = [edgeAt(edges[0], x), edgeAt(edges[1], x)];
+        return [above[0] - below[0], above[1] - below[1]];
+    };
+    if (edges[1].every((p) => Math.hypot(...toGo(p[0])) < 2e-5)) return false;
+
+    // What belongs to the lower lip: whatever is fewer steps over the
+    // surface from its edge than from the upper lip's.
+    const steps = [upper, lower].map((half) => {
+        const count = new Int16Array(first.length).fill(-1);
+        let front = half
+            .map((v) => placeOf[v])
+            .filter((at) => !corners.has(at));
+        for (const at of front) count[at] = 0;
+        for (let step = 1; step <= 12 && front.length; step++) {
+            const next: number[] = [];
+            for (const at of front)
+                for (const other of near[at])
+                    if (count[other] < 0 && !corners.has(other)) {
+                        count[other] = step;
+                        next.push(other);
+                    }
+            front = next;
+        }
+        return count;
+    });
+    const reach = 0.3 * width;
+    const moved: number[] = [];
+    const by = new Float32Array(position.length);
+    for (let v = 0; v < placeOf.length; v++) {
+        const [up, down] = [steps[0][placeOf[v]], steps[1][placeOf[v]]];
+        if (down < 0 || (up >= 0 && up <= down)) continue;
+        const x = position[v * 3];
+        if (x <= from || x >= to) continue;
+        const own = edgeAt(edges[1], x);
+        const away =
+            Math.hypot(
+                position[v * 3 + 1] - own[0],
+                position[v * 3 + 2] - own[1]
+            ) / reach;
+        if (away >= 1) continue;
+        const go = toGo(x);
+        const share = (1 - away * away) ** 2;
+        by[v * 3 + 1] = go[0] * share;
+        by[v * 3 + 2] = go[1] * share;
+        if (by[v * 3 + 1] || by[v * 3 + 2]) moved.push(v);
+    }
+    if (!moved.length) return false;
+
+    // Expressions that part the lips take it back as they do.
+    const apart = (pair: V3[][], x: number) =>
+        edgeAt(pair[0], x)[0] - edgeAt(pair[1], x)[0];
+    for (const morph of morphs) {
+        if (!rim.loop.some((v) => morph[v * 3 + 1] || morph[v * 3 + 2]))
+            continue;
+        const worn = [upper, lower].map((half) =>
+            line(half, (v) => [
+                position[v * 3] + morph[v * 3],
+                position[v * 3 + 1] + morph[v * 3 + 1],
+                position[v * 3 + 2] + morph[v * 3 + 2],
+            ])
+        );
+        for (const v of moved) {
+            const x = position[v * 3];
+            const parted = apart(worn, x) - apart(edges, x);
+            const whole = 2 * Math.hypot(by[v * 3 + 1], by[v * 3 + 2]) + 0.001;
+            const back = ramp(0, whole, parted);
+            if (!back) continue;
+            morph[v * 3 + 1] -= by[v * 3 + 1] * back;
+            morph[v * 3 + 2] -= by[v * 3 + 2] * back;
+        }
+    }
+    const had = normal && Float32Array.from(normal);
+    for (const v of moved) {
+        position[v * 3 + 1] += by[v * 3 + 1];
+        position[v * 3 + 2] += by[v * 3 + 2];
+    }
+    if (normal) {
+        // What moved faces as its surface now does, by as much as it
+        // moved: a millimetre and a half or more, wholly.
+        renewNormals(position, normal, indices, moved);
+        for (const v of moved) {
+            const t = ramp(0, 0.0015, Math.hypot(by[v * 3 + 1], by[v * 3 + 2]));
+            const n = unit([
+                had[v * 3] + (normal[v * 3] - had[v * 3]) * t,
+                had[v * 3 + 1] + (normal[v * 3 + 1] - had[v * 3 + 1]) * t,
+                had[v * 3 + 2] + (normal[v * 3 + 2] - had[v * 3 + 2]) * t,
+            ]);
+            normal.set(n, v * 3);
+        }
+    }
+    return true;
+}
+
+/**
+ * The reshaping that bends the line of a mouth: its corners go down by
+ * `bend` (up, if that is negative) while its middle stays, and what lies
+ * round the mouth goes with them, less the further off it is. `corners`
+ * are the two ends of the line.
+ */
+export function mouthBendWarp(corners: [V3, V3], bend: number): (p: V3) => V3 {
+    const [a, b] = corners;
+    const middle = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+    const half = Math.abs(b[0] - a[0]) / 2 || 1;
+    const reach = half * 1.1;
+    return (p) => {
+        // How far along the line from its middle, and how far off it.
+        const along = Math.min(1, Math.abs(p[0] - middle[0]) / half);
+        const side = p[0] < middle[0] === a[0] < b[0] ? a : b;
+        const on = [
+            middle[0] + (side[0] - middle[0]) * along,
+            middle[1] + (side[1] - middle[1]) * along,
+            middle[2] + (side[2] - middle[2]) * along,
+        ];
+        const off =
+            Math.hypot(p[0] - on[0], p[1] - on[1], p[2] - on[2]) / reach;
+        if (off >= 1) return p;
+        // Level across its middle, dipping towards its ends.
+        const share = along ** 3 * (1 - off * off) ** 2;
+        return share ? [p[0], p[1] - bend * share, p[2]] : p;
+    };
+}
+
+/**
  * Where a face's lips and chin stand, seen from the side: how far in
  * front of the place where the nose meets the lip each is (behind is
  * negative), with the height it was read at. All in metres.
@@ -1175,8 +1390,12 @@ export function partFeatures(
 export interface FaceProfile {
     /** Where the nose meets the lip: [height, how far forward]. */
     root: V2;
-    /** Just above the mouth, just under it, and the chin's front. */
+    /**
+     * Just above the mouth, the line where the lips meet, just under
+     * it, and the chin's front.
+     */
     upper: V2;
+    line: V2;
     lower: V2;
     chin: V2;
 }
@@ -1193,6 +1412,22 @@ export function measureProfile(
 ): FaceProfile | null {
     const rim = landmarks.mouth.loop.map((v) => position[v * 3 + 1]);
     const [mouthTop, mouthBottom] = [Math.max(...rim), Math.min(...rim)];
+    // The lips meet where the mouth's edge crosses the middle of the
+    // face: the two of its vertices nearest that, one on each lip.
+    const nearest = landmarks.mouth.loop
+        .slice()
+        .sort(
+            (a, b) =>
+                Math.abs(position[a * 3] - centre) -
+                Math.abs(position[b * 3] - centre)
+        )
+        .slice(0, 2);
+    const meet: V2 = [
+        nearest.reduce((sum, v) => sum + position[v * 3 + 1], 0) /
+            nearest.length,
+        nearest.reduce((sum, v) => sum + position[v * 3 + 2] * forwardZ, 0) /
+            nearest.length,
+    ];
     const line = profileOf(
         position,
         isSkin,
@@ -1223,26 +1458,52 @@ export function measureProfile(
     return {
         root,
         upper: behind(upper),
+        line: behind(meet),
         lower: behind(lower),
         chin: behind(chin),
     };
 }
 
 /**
- * The reshaping that brings a place on the middle of the face forwards
- * or back by `forward`, with what lies round it within `radius`: most at
- * the place itself, nothing at the edge.
+ * The reshaping that brings places down the middle of a face forwards or
+ * back, each by its own amount: `moves` are [height, how far forward]. A
+ * place between two of them goes as far as each says by turns, eased from
+ * one to the other, and nothing moves above the first of `ends` or below
+ * the second. To each side it fades out over `across`, and it leaves
+ * alone what lies well behind the face, whose middle stands `front` far
+ * forward at a height.
  */
-export function pushWarp(
-    at: V3,
-    radius: number,
-    forward: number,
+export function profileWarp(
+    moves: V2[],
+    ends: [number, number],
+    centre: number,
+    across: number,
+    front: (y: number) => number,
     forwardZ: number
 ): (p: V3) => V3 {
+    const [top, bottom] = ends;
+    const stops: V2[] = [
+        [top, 0],
+        ...moves
+            .filter((move) => move[0] < top && move[0] > bottom)
+            .sort((a, b) => b[0] - a[0]),
+        [bottom, 0],
+    ];
+    const forwardAt = (y: number) => {
+        for (let i = 1; i < stops.length; i++) {
+            const [a, b] = [stops[i - 1], stops[i]];
+            if (y >= b[0]) return a[1] + (b[1] - a[1]) * ramp(a[0], b[0], y);
+        }
+        return 0;
+    };
     return (p) => {
-        const t = Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) / radius;
-        if (t >= 1) return p;
-        return [p[0], p[1], p[2] + forward * (1 - t * t) ** 2 * forwardZ];
+        if (p[1] >= top || p[1] <= bottom) return p;
+        const side = Math.abs(p[0] - centre) / across;
+        if (side >= 1) return p;
+        const behind = front(p[1]) - p[2] * forwardZ;
+        const share = (1 - side * side) ** 2 * (1 - ramp(0.03, 0.06, behind));
+        const forward = forwardAt(p[1]) * share;
+        return forward ? [p[0], p[1], p[2] + forward * forwardZ] : p;
     };
 }
 

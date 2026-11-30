@@ -100,10 +100,11 @@ export interface FigureFrames {
     /** The tip of the nose. */
     nose: V3;
     /**
-     * The shade the nose casts under itself: where its middle is, and how
-     * far it reaches across, up and down, and in depth.
+     * The shade the nose casts under itself: where its middle is, how
+     * far it reaches across, up and down, and in depth, and how deep it
+     * is, 0 to 1.
      */
-    noseShade: { centre: V3; reach: V3 };
+    noseShade: { centre: V3; reach: V3; depth: number };
     /** Height of the hip joint off the floor, and how far forward it is. */
     hips: number;
     hipsZ: number;
@@ -151,6 +152,7 @@ function shapeUniforms(style: FigureStyle, frames: FigureFrames) {
         nose: uniform(v3(frames.nose)),
         noseShade: uniform(v3(frames.noseShade.centre)),
         noseReach: uniform(v3(frames.noseShade.reach)),
+        noseDepth: uniform(frames.noseShade.depth),
         leftSign: uniform(frames.leftSign),
         forwardZ: uniform(frames.forwardZ),
         // Per opening: where it is, and its two axes.
@@ -256,6 +258,7 @@ function lookNodes(looks: FigureLooks, row: Node) {
         browShadow: number("browShadow"),
         mouthLine: triple("mouthLine"),
         mouthWidth: number("mouthWidth"),
+        mouthSoft: number("mouthSoft"),
         lip: triple("lip"),
         lipTint: number("lipTint"),
         cloth: triple("cloth"),
@@ -557,7 +560,7 @@ function faceColour(u: Uniforms) {
                 mix(
                     albedo,
                     albedo.mul(vec3(0.66, 0.56, 0.56)),
-                    smoothstep(1, 2 / 11, length(under)).mul(0.55)
+                    smoothstep(1, 2 / 11, length(under)).mul(u.noseDepth)
                 )
             );
 
@@ -672,12 +675,24 @@ function faceColour(u: Uniforms) {
                         ).mul(0.4)
                     )
                 );
-                const line = cover(
-                    nearest,
-                    u.mouthWidth.mul(middle.mul(0.6).add(0.4)),
-                    s.pixel
+                // Where the lips meet: a line, or the soft shade
+                // between them, broader and fading out.
+                const width = u.mouthWidth.mul(middle.mul(0.6).add(0.4));
+                const line = cover(nearest, width, s.pixel);
+                // It lies in the upper lip's shadow: deeper above the
+                // line than on the lower lip, which the light reaches.
+                const shade = smoothstep(
+                    width.mul(select(above, f32(4), f32(2.4))),
+                    width.mul(0.4),
+                    nearest
                 );
-                albedo.assign(mix(albedo, u.mouthLine, line.mul(0.9)));
+                albedo.assign(
+                    mix(
+                        albedo,
+                        u.mouthLine,
+                        mix(line, shade, u.mouthSoft).mul(0.9)
+                    )
+                );
             });
 
             colour.assign(litSkin(u, s, albedo, bake));

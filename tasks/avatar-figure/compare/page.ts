@@ -670,6 +670,7 @@ async function figure() {
         // each half an eye width below the eyes.
         head: styled.head && {
             side: styled.head.side,
+            mouth: styled.head.mouth,
             levels: styled.head.levels,
             widths: [0, 0.5, 1, 1.5, 2, 2.5].map((down) => [
                 down,
