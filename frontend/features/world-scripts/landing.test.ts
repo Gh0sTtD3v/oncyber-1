@@ -31,7 +31,7 @@ describe("waitForLanding", () => {
     it("gives up after a few seconds", async () => {
         const c = clock();
         await waitForLanding({ height: () => -c.now(), ...c });
-        expect(c.now()).toBe(3000);
+        expect(c.now()).toBe(8000);
     });
 
     it("waits for a player that is not there yet", async () => {
@@ -41,6 +41,16 @@ describe("waitForLanding", () => {
             ...c,
         });
         expect(c.now()).toBe(800);
+    });
+
+    it("waits while the player is held in the air, off the floor", async () => {
+        const c = clock();
+        // Held still at 2.8 m for 2 s, then dropped onto the floor.
+        const height = () => (c.now() < 2000 ? 2.8 : 0);
+        const onFloor = () => c.now() >= 2000;
+        await waitForLanding({ height, onFloor, ...c });
+        expect(c.now()).toBeGreaterThanOrEqual(2300);
+        expect(c.now()).toBeLessThan(2500);
     });
 
     it("stops when told", async () => {
