@@ -273,7 +273,9 @@ export function createLocalRuntime(
         void booted().then(
             async () => {
                 if (!host) return;
+                loadMark("world:script starts");
                 const result = await host.start(saved.source);
+                loadMark("world:script started");
                 // Replaced by something newer is not a failure of its own.
                 announce(
                     result.ok || result.reason === TRIAL_REPLACED
@@ -346,4 +348,12 @@ export function createLocalRuntime(
             engine?.dispose();
         },
     };
+}
+
+/** A mark for a preview's load report (features/worlds/loadReport). */
+function loadMark(name: string) {
+    if (process.env.NEXT_PUBLIC_LOAD_STAGES !== "1") return;
+    try {
+        performance.mark(name);
+    } catch {}
 }

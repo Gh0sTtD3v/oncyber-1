@@ -329,7 +329,7 @@ export default function WorldFrameView({
             if (kind === "alive") return stall.current.beat();
             if (kind === "load-report" && Array.isArray(event.data.lines))
                 return event.data.lines
-                    .slice(0, 40)
+                    .slice(0, 60)
                     .forEach((line: unknown) =>
                         sayLoadStage("world", String(line).slice(0, 300))
                     );
@@ -358,7 +358,7 @@ export default function WorldFrameView({
             if (kind !== "hello") return;
             const said =
                 typeof event.data.doc === "string"
-                    ? event.data.doc.slice(0, 40)
+                    ? event.data.doc.slice(0, 60)
                     : "";
             if (said && speaking.current && said !== speaking.current) {
                 // A new document: it has been told nothing yet.

@@ -102,7 +102,7 @@ export function loadReport(
                 gap.startTime
             )} ms`
         );
-    for (const mark of marks.slice(0, 20))
+    for (const mark of marks.slice(0, 30))
         lines.push(`mark ${mark.name} at ${Math.round(mark.startTime)} ms`);
     if (!longest.length) lines.push("thread held: nothing over 100 ms");
     for (const entry of longest)
