@@ -19,6 +19,7 @@ import {
 import { BEAT_EVERY_MS } from "@features/frame/frameStall";
 import { WORLD_FRAME, type WorldFrame } from "./worldFrame";
 import { keepFramesComing } from "./worldFrames";
+import { loadReport, watchHeld } from "./loadReport";
 import { captureWorldLinks } from "./worldLinks";
 import { readWorldVisitor, type WorldVisitor } from "./worldVisitor";
 
@@ -131,6 +132,9 @@ export function createWorldDocument(
     // A frame from another origin is slowed while it is covered or unseen,
     // which is how a world loads (./worldFrames).
     const releaseFrames = keepFramesComing(win);
+    // A preview build reports what loading fetched and held (./loadReport).
+    const reporting = process.env.NEXT_PUBLIC_LOAD_STAGES === "1";
+    const held = reporting ? watchHeld(win) : null;
     // Every way out of this document is a request to the page (./worldLinks).
     const releaseLinks = win.document
         ? captureWorldLinks(win, frame, post)
@@ -188,6 +192,17 @@ export function createWorldDocument(
             // From here the page expects to hear this thread is running
             // (features/frame/frameStall).
             beating = win.setInterval(() => post("alive"), BEAT_EVERY_MS);
+            // What came in just after drawing (the sharper room, artworks)
+            // is part of the load too.
+            if (held)
+                win.setTimeout(() => {
+                    const fetched = (win.performance.getEntriesByType?.(
+                        "resource"
+                    ) || []) as PerformanceResourceTiming[];
+                    post("load-report", {
+                        lines: loadReport(fetched, held()),
+                    });
+                }, LOAD_REPORT_AFTER_MS);
         },
         failed() {
             post("error");
@@ -205,6 +220,9 @@ export function createWorldDocument(
         },
     };
 }
+
+/** How long after drawing the world sums up its load, on a preview. */
+const LOAD_REPORT_AFTER_MS = 8000;
 
 let current: WorldDocument | null | undefined;
 
