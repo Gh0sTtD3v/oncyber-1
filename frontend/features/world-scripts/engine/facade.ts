@@ -104,13 +104,16 @@ export function playerHeight(): number | null {
 
 /**
  * Whether the visitor stands on a floor, as the walking controls found it
- * last frame, or null where there are no such controls.
+ * last frame, or null where there are no such controls. Before the
+ * controls' first step it is false.
  */
 export function playerOnFloor(): boolean | null {
     try {
         const collisions = (Camera as any).currentControls?.world?.collisions;
-        const on = collisions?.playerOnFloor;
-        return typeof on === "boolean" ? on : null;
+        if (!collisions) return null;
+        // Unset until the controls' first step: they have not run yet (the
+        // world is still coming in), so the visitor has not landed.
+        return collisions.playerOnFloor === true;
     } catch {
         return null;
     }
