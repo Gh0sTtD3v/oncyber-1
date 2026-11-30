@@ -129,10 +129,18 @@ not a simulation. A figure drawn in a crowd wears the same cloth, still.
     has seams down the middle of the back and front that a knitted top
     does not). The wear step smooths the first without shrinking the
     cloth and flattens the second, before anything else.
--   The weave is wrapped round what the cloth is on (an angle about the
-    trunk, an arm, a leg: `weave` in `figure/shading.ts`), so it runs
-    unbroken all the way round. Read off the nearest flat side, it met
-    itself in a line down each side of the body.
+-   The body of a fabric is a grain with no direction (`weave` in
+    `figure/shading.ts`): fine for a woven cloth, coarser and softer for a
+    knit. Knit stitches and twill ridges were tried and taken out: a
+    weave with a direction has to change direction between trunk, sleeve
+    and hood, and every such change showed as a seam. Only ribbed bands
+    (cuffs, hems) have a direction, and a band lies wholly on one part.
+-   The outfit is drawn with about a quarter of the drape's vertices, so
+    nothing a vertex carries may change faster than that mesh can show:
+    normals are taken from the thinned mesh itself (the fine mesh's
+    normals each tilt with a wrinkle that is no longer there, and lit the
+    cloth in facets), and the baked fold shading is blurred to match (it
+    came out as hard-edged bands).
 -   Sewn cloth has its own lighting (`litFabric`): it deepens where it
     turns from the light and from the eye, and its shadows are its own
     colour made richer, not grey. Lit as flat matte it was one colour

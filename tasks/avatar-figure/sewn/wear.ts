@@ -717,7 +717,7 @@ const HANGING = 76;
  *
  * So the arms are brought down, and wherever the cloth of one lies in the
  * gap between arm and trunk it is laid against its own skin, each taking
- * half the gap, as cloth pressed between the two would; then the arms go
+ * a third of the gap, as cloth pressed between the two would; then the arms go
  * back up. With the arms out the underarm is a little closer fitted than
  * it was draped, which is seldom seen.
  */
@@ -792,10 +792,10 @@ function tuckUnderArms(draped: Draped, figure: Figure, limb: string[]) {
             own.n[1] * other.n[1] +
             own.n[2] * other.n[2];
         if (facing > -0.2) continue;
-        const room = Math.max(
-            0.002,
-            (own.distance + other.distance) / 2 - 0.0015
-        );
+        // A third of the gap each, the middle third left clear: laid
+        // to meet in the middle, the two cross wherever the outfit's
+        // larger triangles cut a corner.
+        const room = Math.max(0.002, (own.distance + other.distance) * 0.3);
         if (own.distance <= room) continue;
         const t = Math.min(1, Math.max(0, (0.04 - other.distance) / 0.02));
         const by = (own.distance - room) * t * t * (3 - 2 * t);
@@ -950,7 +950,7 @@ export async function wear(options: {
                 if (hit < 0.05)
                     sink[v] = Math.min(
                         0.012,
-                        Math.max(0, body.skin.eval(x, y, z) - 0.004)
+                        Math.max(0, body.skin.eval(x, y, z) - 0.008)
                     );
             }
             const near = neighbours(indices, count);
@@ -1068,7 +1068,7 @@ export async function wear(options: {
                 if (hit < 0.03 || under < 0.01)
                     tuck[v] = Math.min(
                         0.012,
-                        Math.max(0, body.skin.eval(x, y, z) - 0.003)
+                        Math.max(0, body.skin.eval(x, y, z) - 0.008)
                     );
             }
             for (let pass = 0; pass < 3; pass++) {
@@ -1088,7 +1088,7 @@ export async function wear(options: {
                 const [x, y, z] = positions.subarray(v * 3, v * 3 + 3);
                 const by = Math.min(
                     tuck[v],
-                    Math.max(0, body.skin.eval(x, y, z) - 0.003)
+                    Math.max(0, body.skin.eval(x, y, z) - 0.008)
                 );
                 for (let k = 0; k < 3; k++)
                     positions[v * 3 + k] -= out[v * 3 + k] * by;
@@ -1233,7 +1233,7 @@ export async function wear(options: {
         const close = spread(fine);
         const shade = Float32Array.from(
             { length: count },
-            (_, v) => (0.62 + 0.38 * wide(v)) * (0.88 + 0.12 * close(v))
+            (_, v) => (0.66 + 0.34 * wide(v)) * (0.94 + 0.06 * close(v))
         );
         // A hood down the back is sheets of one cloth lying on each
         // other; where a sliver of the one under shows past the edge of
@@ -1244,7 +1244,11 @@ export async function wear(options: {
         // Evened out a little: shading that changes from one vertex to
         // the next reads as blotches, not as folds.
         const beside = neighbours(draped.indices, count);
-        for (let pass = 0; pass < 3; pass++) {
+        // The outfit is drawn with a quarter of these vertices, so what
+        // they carry must change no faster than that mesh can show:
+        // otherwise each kept vertex has a shade of its own and the
+        // triangles between them come out as hard-edged bands.
+        for (let pass = 0; pass < 16; pass++) {
             const before = shade.slice();
             for (let v = 0; v < count; v++) {
                 if (!beside[v].length) continue;
@@ -1267,7 +1271,10 @@ export async function wear(options: {
     );
     const pieces: Piece[] = [];
     layers.forEach((draped, l) => {
-        const { normals, shade } = shaded[l];
+        const { shade } = shaded[l];
+        const first = pieces.length;
+        const kept: number[] = [];
+        const orders: number[][] = [];
         draped.layer.colours.forEach(([, colour], g) => {
             const own: number[] = [];
             for (let t = 0; t < draped.group.length; t++)
@@ -1317,13 +1324,15 @@ export async function wear(options: {
                 }
             const used = new Map<number, number>();
             const order: number[] = [];
-            const kept = Uint32Array.from(indices, (v) => {
+            const own2 = Uint32Array.from(indices, (v) => {
                 if (!used.has(v)) {
                     used.set(v, order.length);
                     order.push(v);
                 }
                 return used.get(v);
             });
+            for (const v of indices) kept.push(v);
+            orders.push(order);
             const pick = <T extends Float32Array | Uint16Array>(
                 data: T,
                 width: number
@@ -1351,13 +1360,26 @@ export async function wear(options: {
                         ? `${draped.layer.name} ${g + 1}`
                         : draped.layer.name,
                 positions: pick(draped.positions, 3),
-                normals: pick(normals, 3),
+                // Filled in below, from the mesh as it is drawn.
+                normals: new Float32Array(order.length * 3),
                 joints: pick(draped.joints, 4),
                 weights: pick(draped.weights, 4),
-                indices: kept,
+                indices: own2,
                 colours,
                 kinds: new Float32Array(order.length).fill(CLOTH_KINDS.plain),
                 cloth: pick(draped.cloth, 4),
+            });
+        });
+        // Normals of the mesh that is drawn, over the garment's colours
+        // together so they agree along the seam between two. The fine
+        // mesh's own normals, taken at the few vertices kept, each tilt
+        // with a wrinkle the kept triangles do not have, and light the
+        // cloth in facets.
+        const drawn = vertexNormals(draped.positions, Uint32Array.from(kept));
+        orders.forEach((order, i) => {
+            const out = pieces[first + i].normals;
+            order.forEach((v, at) => {
+                for (let k = 0; k < 3; k++) out[at * 3 + k] = drawn[v * 3 + k];
             });
         });
     });

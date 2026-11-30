@@ -1227,96 +1227,72 @@ function litFabric(s: Surface, albedo: Node, sheen: Node): Node {
 
 /**
  * Fabric, worked out per pixel from where the point is on the resting
- * garment: the stitches of a knit or the ridges of a twill, the ribs of a
- * cuff or a hem's band, and the uneven dye of spun yarn. Darkens `albedo`
- * into the weave and answers how much the cloth glows at its edges (a
- * knit's fuzz more than a twill). Each pattern fades to its average where
- * a pixel is too big to show it, so a figure far off does not shimmer.
+ * garment. The body of the cloth is a grain with no direction (the nap of
+ * a fleece, the slub of a jersey, the tooth of a twill differ in size and
+ * depth only), read off the point's place in space: a weave with a
+ * direction has to change direction between a trunk and a sleeve, and
+ * every such change showed as a seam. Only a ribbed band (a cuff, a hem)
+ * has a direction, and a band lies wholly on one part. Darkens `albedo`
+ * and answers how much the cloth glows at its edges. Each pattern fades
+ * to its average where a pixel is too big to show it.
  */
 function weave(albedo: Node, s: Surface, axes: Node): Node {
     const cloth = attribute("_cloth", "vec4");
     const p = positionGeometry;
-    // Round the garment and along it. Round is an angle about what the
-    // cloth is wrapped on (the trunk, an arm held out along x, a leg), so
-    // the weave runs unbroken all the way round where coordinates read
-    // off the nearest flat side would meet in a line; the counts below
-    // close the stitches on themselves at the trunk's size.
+    const fabric = cloth.z;
+    const knit = saturate(fabric.div(CLOTH_FABRICS.knit)).mul(
+        f32(1).sub(saturate(fabric.sub(CLOTH_FABRICS.knit).div(0.5)))
+    );
+    const twill = saturate(fabric.sub(CLOTH_FABRICS.knit).div(0.5));
+    // The grain: three waves bent by each other, at two sizes.
+    const grain = (size: Node) => {
+        const q = p.div(size);
+        return sin(q.x.add(sin(q.y.mul(1.31)).mul(1.7)))
+            .mul(sin(q.y.mul(1.13).add(sin(q.z.mul(0.87)).mul(1.3))))
+            .mul(sin(q.z.mul(1.21).add(sin(q.x.mul(0.93)).mul(1.9))));
+    };
+    const pixel = length(fwidth(p));
+    const shown = (size: Node) =>
+        f32(1).sub(smoothstep(0.5, 1.6, pixel.div(size)));
+    // A knit's nap is coarser and softer than a woven cloth's tooth.
+    const fine = mix(f32(0.0006), f32(0.0011), knit);
+    const depth = mix(f32(0.05), f32(0.085), knit).add(twill.mul(0.02));
+    const nap = grain(fine)
+        .mul(shown(fine.mul(3)))
+        .mul(depth);
+    const slub = grain(f32(0.0042))
+        .mul(shown(f32(0.012)))
+        .mul(0.022);
+    // Ribbing: rounded ridges round the part the band is on (an angle
+    // about the trunk, an arm held out along x, or a leg), a whole number
+    // of them, so they close on themselves.
     const swing = floor(cloth.y.mul(CLOTH_SWINGS.length));
     const sleeve = swing.greaterThan(0.5).and(swing.lessThan(2.5));
     const leg = swing.greaterThan(2.5);
     const side = p.x.sign();
-    const turn = select(
+    const about = select(
         sleeve,
-        atan(p.y.sub(axes.x), p.z.sub(axes.y)),
+        vec2(p.y.sub(axes.x), p.z.sub(axes.y)),
         select(
             leg,
-            atan(p.x.sub(side.mul(axes.z)), p.z.sub(axes.w)),
-            atan(p.x, p.z.sub(axes.w))
+            vec2(p.x.sub(side.mul(axes.z)), p.z.sub(axes.w)),
+            vec2(p.x, p.z.sub(axes.w))
         )
     );
-    const girth = select(sleeve, f32(0.28), select(leg, f32(0.5), f32(1.02)));
-    const across = turn.div(Math.PI * 2).mul(girth);
-    const along = select(sleeve, p.x, p.y);
-    const TAU = Math.PI * 2;
-    // How much of a pattern of this size a pixel can still show.
-    const shown = (size: number) =>
-        f32(1).sub(
-            smoothstep(0.3, 0.8, max(fwidth(across), fwidth(along)).div(size))
-        );
-    // Knit: columns of stitches, each a little V.
-    const column = fract(across.div(0.0034));
-    const row = fract(along.div(0.0028).add(abs(column.sub(0.5)).mul(1.2)));
-    const knit = sin(column.mul(Math.PI))
-        .mul(sin(row.mul(Math.PI)).mul(0.5).add(0.5))
+    const ribs = select(sleeve, f32(20), select(leg, f32(34), f32(68)));
+    const turn = atan(about.x, about.y);
+    // The angle a pixel spans, from the direction and not the angle
+    // itself, which jumps where it comes full circle.
+    const spans = length(fwidth(normalize(about))).mul(ribs);
+    const rib = pow(sin(turn.mul(ribs).mul(0.5)).abs(), 0.7)
         .oneMinus()
-        .mul(0.26)
-        .mul(shown(0.0034));
-    // Twill: fine ridges running up across the cloth.
-    const twill = sin(across.add(along).mul(TAU / 0.0019))
-        .mul(0.5)
-        .add(0.5)
-        .mul(0.14)
-        .mul(shown(0.0019));
-    const plain = sin(across.mul(TAU / 0.0013))
-        .mul(sin(along.mul(TAU / 0.0013)))
-        .mul(0.5)
-        .add(0.5)
-        .mul(0.08)
-        .mul(shown(0.0013));
-    const fabric = cloth.z;
-    const woven = mix(
-        mix(plain, knit, saturate(fabric.div(CLOTH_FABRICS.knit))),
-        twill,
-        saturate(fabric.sub(CLOTH_FABRICS.knit).div(0.5))
-    );
-    // Ribbing: rounded ridges along the garment, wide enough to read
-    // from across a room.
-    const rib = pow(sin(across.mul(Math.PI / 0.0075)).abs(), 0.7)
-        .oneMinus()
-        .mul(0.34)
-        .mul(shown(0.0075))
-        .add(0.07);
+        .mul(0.3)
+        .mul(f32(1).sub(smoothstep(1.2, 3.2, spans)))
+        .add(0.06);
     const banded = smoothstep(0.35, 0.65, cloth.w);
-    albedo.mulAssign(f32(1).sub(mix(woven, rib, banded)));
-    // Yarn is never one colour: mottled by the centimetre, and flecked.
-    const q = p.mul(300);
-    const mottle = sin(q.x.add(sin(q.y.mul(0.9)).mul(1.7)))
-        .mul(sin(q.y.mul(1.1).add(sin(q.z.mul(0.8)).mul(1.3))))
-        .mul(sin(q.z.mul(1.2).add(sin(q.x.mul(0.7)).mul(1.9))));
-    const f = p.mul(2300);
-    const fleck = sin(f.x.add(sin(f.y).mul(1.7)))
-        .mul(sin(f.y.mul(1.1).add(sin(f.z).mul(1.3))))
-        .mul(sin(f.z.mul(1.2).add(sin(f.x).mul(1.9))))
-        .mul(shown(0.003));
-    albedo.mulAssign(mottle.mul(0.012).add(fleck.mul(0.03)).add(1));
+    albedo.mulAssign(f32(1).sub(mix(nap.add(slub), rib, banded)));
     void s;
-    return mix(
-        f32(0.16),
-        f32(0.36),
-        saturate(fabric.div(CLOTH_FABRICS.knit))
-    ).mul(
-        f32(1).sub(saturate(fabric.sub(CLOTH_FABRICS.knit).div(0.5)).mul(0.5))
-    );
+    return mix(f32(0.14), f32(0.34), knit);
 }
 
 /**
