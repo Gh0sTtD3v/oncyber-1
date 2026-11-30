@@ -169,6 +169,13 @@ describe("the levels a figure is drawn at", () => {
         // Its vertices still say whose they are and where on a lock.
         for (const name of ["position", "normal", "strand", "skinIndex"])
             expect(coarse.hasAttribute(name)).toBe(true);
+        // From the level that first leaves out more than hair is true
+        // to, each is coarser than the one before: hair is thinned in
+        // step with the rest of the figure, not some levels later.
+        for (let level = 7; level <= 14; level++)
+            expect(hair.triangles(level)).toBeLessThan(
+                hair.triangles(level - 1)
+            );
         // Levels that would lose the same share one mesh.
         expect(hair.at(LEVEL_COUNT - 1)).toBe(hair.at(LEVEL_COUNT - 2));
         expect(figure.setDetail(0)).toBe(figure.triangles);

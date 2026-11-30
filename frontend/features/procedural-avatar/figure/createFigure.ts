@@ -1186,11 +1186,14 @@ function hairOn(
     // fine as each view needs, and kept.
     const laid = layLocks(locksOf(cut), scalp);
     const made = new Map<number, THREE.BufferGeometry>();
+    // As coarse as a level allows and no coarser: a ring of a lock may
+    // be as far off its lock's line as the level leaves out of the
+    // figure's own mesh.
     const fineness = (level: number) => {
         const lost = levelTolerance(level);
-        const wanted = lost <= HAIR_TRUE ? 1 : HAIR_TRUE / lost;
-        // The coarsest step that loses no more than the view allows.
-        return [...HAIR_STEPS].reverse().find((step) => step >= wanted) ?? 1;
+        return lost <= HAIR_TRUE
+            ? 1
+            : Math.max(HAIR_COARSEST, HAIR_TRUE / lost);
     };
     const at = (level: number) => {
         const detail = fineness(level);
@@ -1258,8 +1261,8 @@ function hairOn(
     };
 }
 
-/** How fine a head of hair's mesh is made: see `HairOptions.detail`. */
-const HAIR_STEPS = [1, 0.5, 0.25, 0.12, 0.06];
+/** The coarsest a head of hair's mesh is made: see `HairOptions.detail`. */
+const HAIR_COARSEST = 0.05;
 
 /** A figure's hair: its mesh, and that mesh at each level of detail. */
 export type FigureHair = NonNullable<ReturnType<typeof hairOn>>;
