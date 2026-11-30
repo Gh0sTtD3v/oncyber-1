@@ -23,7 +23,7 @@ import {
     CLOTH_SWINGS,
 } from "../../../frontend/features/procedural-avatar/figure/outfitFiles";
 import { bodyField, type BodyField } from "../clothes/bodyField";
-import { bind, coveredBy } from "../clothes/fit";
+import { bind, coveredBy, inpaintWeights } from "../clothes/fit";
 import type { Figure } from "../clothes/figure";
 import { writeGlb, type Piece } from "../clothes/glb";
 import { fromSim, limbsOf } from "./body";
@@ -454,7 +454,7 @@ function drapedLayer(
             fromStitch[v] = 0;
             front.push(v);
         }
-    for (let step = 1; step <= 3 && front.length; step++) {
+    for (let step = 1; step <= 6 && front.length; step++) {
         const next: number[] = [];
         for (const v of front)
             for (const u of near[v])
@@ -464,8 +464,8 @@ function drapedLayer(
                 }
         front = next;
     }
-    const flatten = [0.6, 0.45, 0.3, 0.15];
-    for (let pass = 0; pass < 14; pass++) {
+    const flatten = [0.6, 0.55, 0.45, 0.35, 0.25, 0.15, 0.08];
+    for (let pass = 0; pass < 24; pass++) {
         const before = cloth.positions.slice();
         for (let v = 0; v < count; v++) {
             const ring = fromStitch[v];
@@ -482,10 +482,33 @@ function drapedLayer(
         Uint8Array.from(limb, (l) => (l === limbs[0] ? 1 : 0))
     );
     const SEWN_ON = 6;
-    const skin = bind(cloth.positions, lowered, undefined, (v) =>
+    const nearestSkin = bind(cloth.positions, lowered, undefined, (v) =>
         maskOf[v] < FOLLOWS.length && (fromSeam[v] < 0 || fromSeam[v] > SEWN_ON)
             ? limbOnly[maskOf[v]]
             : masks[maskOf[v]]
+    );
+    // Those weights are kept only where the cloth lies on the skin it
+    // took them from (within a few centimetres, and facing as it does);
+    // everywhere else they are filled in smoothly over the cloth itself.
+    const clothNormals = vertexNormals(cloth.positions, cloth.indices);
+    const skinNormals = vertexNormals(lowered.positions, figure.indices);
+    const trusted = new Uint8Array(count);
+    let kept = 0;
+    for (let v = 0; v < count; v++) {
+        const u = nearestSkin.nearest[v];
+        if (u < 0 || nearestSkin.distance[v] > 0.035) continue;
+        const facing =
+            clothNormals[v * 3] * skinNormals[u * 3] +
+            clothNormals[v * 3 + 1] * skinNormals[u * 3 + 1] +
+            clothNormals[v * 3 + 2] * skinNormals[u * 3 + 2];
+        if (Math.abs(facing) < 0.6) continue;
+        trusted[v] = 1;
+        kept++;
+    }
+    const skin = inpaintWeights(nearestSkin, trusted, near);
+    console.log(
+        `${layer.name}: ${Math.round((100 * kept) / count)}% of its ` +
+            `vertices take the skin's weights, the rest are filled in`
     );
     // A long top's hem hangs over the thighs. Bound to the trunk alone
     // it stays behind when a leg comes forward, and the leg comes through
@@ -826,6 +849,42 @@ function tuckUnderArms(draped: Draped, figure: Figure, limb: string[]) {
         moved++;
         most = Math.max(most, by);
         for (let k = 0; k < 3; k++) posed[v * 3 + k] += move[v * 3 + k];
+    }
+    // Then relaxed there, as cloth pressed in a narrow place smooths
+    // out: what was draped with room to fold has none now, and its folds
+    // would be left crossing each other. Each vertex toward the middle
+    // of its neighbours, by as much as it was tucked, and kept clear of
+    // its own skin.
+    const pressed = Float32Array.from({ length: count }, (_, v) =>
+        Math.min(
+            1,
+            Math.hypot(move[v * 3], move[v * 3 + 1], move[v * 3 + 2]) / 0.004
+        )
+    );
+    for (let pass = 0; pass < 10; pass++) {
+        const before = posed.slice();
+        for (let v = 0; v < count; v++) {
+            if (pressed[v] < 0.05 || !near[v].length) continue;
+            for (let k = 0; k < 3; k++) {
+                let mean = 0;
+                for (const u of near[v]) mean += before[u * 3 + k];
+                posed[v * 3 + k] +=
+                    (mean / near[v].length - before[v * 3 + k]) *
+                    0.5 *
+                    pressed[v];
+            }
+            if (pass % 3 !== 2) continue;
+            const part = draped.part[v];
+            const own = off(
+                part < 2 ? [arms[part]] : ["body"],
+                posed[v * 3],
+                posed[v * 3 + 1],
+                posed[v * 3 + 2]
+            );
+            if (!own || own.distance >= 0.003) continue;
+            for (let k = 0; k < 3; k++)
+                posed[v * 3 + k] += own.n[k] * (0.003 - own.distance);
+        }
     }
     draped.positions.set(
         raiseArms(posed, draped.joints, draped.weights, figure, HANGING)

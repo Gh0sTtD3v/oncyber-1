@@ -65,6 +65,9 @@ export function bind(
     const count = positions.length / 3;
     const joints = new Uint16Array(count * 4);
     const weights = new Float32Array(count * 4);
+    /** The nearest skin vertex it may be bound by, and how far it is. */
+    const nearest = new Int32Array(count).fill(-1);
+    const distance = new Float32Array(count).fill(Infinity);
     const skin = figure.positions;
     const skinCount = skin.length / 3;
     const K = 6;
@@ -96,6 +99,8 @@ export function bind(
             best[at] = d;
             bestAt[at] = u;
         }
+        nearest[v] = bestAt[0];
+        distance[v] = Math.sqrt(best[0]);
         const sum = new Map<number, number>();
         for (let k = 0; k < K; k++) {
             const u = bestAt[k];
@@ -113,6 +118,71 @@ export function bind(
             joints[v * 4 + k] = bone;
             weights[v * 4 + k] = w / total;
         });
+    }
+    return { joints, weights, nearest, distance };
+}
+
+/**
+ * Skin weights for cloth, by transfer and inpainting (after Abdrashitov
+ * et al., "Robust Skin Weights Transfer via Weight Inpainting", 2023).
+ *
+ * Taking every cloth vertex's weights from the nearest skin is right
+ * where the cloth lies on the body and wrong where it hangs off it: under
+ * an arm, a point of the sleeve and its neighbour on the trunk's side
+ * take theirs from different limbs, and the cloth between them tears
+ * into spikes when the arm moves. So only vertices that lie close to the
+ * skin and face the way it does (`trusted`) keep the weights of `bound`;
+ * every other vertex takes weights that vary as smoothly as they can
+ * over the cloth's own surface between those (the harmonic fill, solved
+ * by relaxation), and the whole is then smoothed a little, as cloth that
+ * is one sheet moves.
+ */
+export function inpaintWeights(
+    bound: { joints: Uint16Array; weights: Float32Array },
+    trusted: Uint8Array,
+    /** Each vertex's neighbours on the cloth. */
+    near: number[][],
+    options: { passes?: number; smooth?: number } = {}
+) {
+    const count = trusted.length;
+    // The bones in play, and each vertex's weight for each, side by side.
+    const bones = [...new Set(bound.joints)].sort((a, b) => a - b);
+    const slot = new Map(bones.map((bone, i) => [bone, i]));
+    const B = bones.length;
+    const dense = new Float32Array(count * B);
+    for (let v = 0; v < count; v++)
+        for (let k = 0; k < 4; k++)
+            dense[v * B + slot.get(bound.joints[v * 4 + k])] +=
+                bound.weights[v * 4 + k];
+    // Relaxation in place (each vertex toward its neighbours' mean, the
+    // trusted ones held): starts from the nearest-skin weights, so a
+    // stretch it has not yet reached is no worse than it was.
+    const relax = (held: boolean, amount: number) => {
+        for (let v = 0; v < count; v++) {
+            if ((held && trusted[v]) || !near[v].length) continue;
+            const at = v * B;
+            const inv = amount / near[v].length;
+            for (let b = 0; b < B; b++) {
+                let mean = 0;
+                for (const u of near[v]) mean += dense[u * B + b];
+                dense[at + b] = dense[at + b] * (1 - amount) + mean * inv;
+            }
+        }
+    };
+    for (let pass = 0; pass < (options.passes ?? 300); pass++) relax(true, 1);
+    for (let pass = 0; pass < (options.smooth ?? 6); pass++) relax(false, 0.5);
+    const joints = new Uint16Array(count * 4);
+    const weights = new Float32Array(count * 4);
+    const order = Array.from({ length: B }, (_, i) => i);
+    for (let v = 0; v < count; v++) {
+        const at = v * B;
+        order.sort((a, b) => dense[at + b] - dense[at + a]);
+        let total = 0;
+        for (let k = 0; k < 4; k++) total += dense[at + order[k]];
+        for (let k = 0; k < 4; k++) {
+            joints[v * 4 + k] = bones[order[k]];
+            weights[v * 4 + k] = dense[at + order[k]] / (total || 1);
+        }
     }
     return { joints, weights };
 }

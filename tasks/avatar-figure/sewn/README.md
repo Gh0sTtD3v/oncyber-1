@@ -122,6 +122,25 @@ not a simulation. A figure drawn in a crowd wears the same cloth, still.
     `npm run motion -- --avatar "/avatars/procedural/figure?outfit=<id>"`
     as well, standing and jogging.
 
+## How it follows the body
+
+The cloth's skin weights are transferred and inpainted (`inpaintWeights`
+in `clothes/fit.ts`, after Abdrashitov et al., "Robust Skin Weights
+Transfer via Weight Inpainting", 2023). A vertex keeps the weights of the
+skin nearest it only where the cloth lies on that skin: within 3.5 cm and
+facing the way it does. Everywhere else (loose sleeves, hems, a hood, and
+above all under the arms) the weights are filled in so that they vary as
+smoothly as they can over the cloth's own surface, then smoothed a
+little. Taken from the nearest skin everywhere, a point of the sleeve and
+its neighbour on the trunk's side took theirs from different limbs, and
+the cloth between them tore into spikes whenever the arm moved. About 70%
+of a garment's vertices are trusted; the wear step says how many.
+
+Under the arms the cloth is also given the shape it has with the arms
+hanging, the pose the figure is mostly seen in (`tuckUnderArms`): laid
+against arm and trunk a third of the gap each, then relaxed, as cloth
+pressed in a narrow place smooths out.
+
 ## How it is made to look like cloth
 
 -   The simulator leaves fine crumple where cloth is pressed or still
