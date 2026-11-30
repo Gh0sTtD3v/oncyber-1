@@ -29,6 +29,7 @@
         "games:credits": "node scripts/games/credits.mjs",
         "games:release": "node scripts/games/releases/cli.mjs",
         "games:release:test": "node --experimental-strip-types --test scripts/games/releases/test/*.test.mjs",
+        "games:physics:test": "npm ci --prefix games/kits/physics --no-audit --no-fund && npm test --prefix games/kits/physics",
         "games:cli:test": "node --experimental-strip-types --test games/cli/test/*.test.mjs",
         "prepare": "husky install"
     },

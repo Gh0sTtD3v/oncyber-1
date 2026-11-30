@@ -2,6 +2,7 @@ import { Client, Room } from "colyseus";
 
 import { MATCH_BURST, MATCH_MAX_BYTES, MATCH_RATE, isPartyRoom } from "../match/limits";
 import { PacketBudget, PartyRoster } from "../match/roster";
+import { ServerPhysics } from "../../../physics/serverPhysics";
 
 // A party's room (see frontend/features/games/room/gameParty.ts) gets two things
 // the shared rooms don't: a roster ("game-roster": members in arrival
@@ -14,6 +15,10 @@ import { PacketBudget, PartyRoster } from "../match/roster";
 // members holding a player seat send, each within MATCH_RATE packets a
 // second and MATCH_MAX_BYTES a packet; the rest is dropped and the sender
 // is told how many (at most once a second).
+//
+// A party's game may also ask the room to step a physics world for it
+// ("game-physics", see src/physics/serverPhysics.ts): the server is then
+// the authority over those bodies. Rooms whose game never asks step nothing.
 
 /** Close code for a session whose seat was taken over by a reconnect. */
 export const MATCH_REPLACED = 4001;
@@ -35,9 +40,22 @@ export class MatchChannel {
     readonly roster = new PartyRoster();
     private budgets = new Map<string, Budget>();
     private sweeper: { clear(): void } | null = null;
+    /** Made the first time the party's game asks for physics. */
+    physics: ServerPhysics | null = null;
 
     private constructor(private room: Room) {
         room.onMessage("game-match", (client, message) => this.relay(client, message));
+        room.onMessage("game-physics", (client, message) => {
+            if (!this.roster.bySession(client.sessionId)) return;
+            this.physics ??= new ServerPhysics(room as any, {
+                isHost: (session) => {
+                    const member = this.roster.bySession(session);
+                    return !!member && member.id === this.roster.view().host;
+                },
+                isPlayer: (session) => this.roster.bySession(session)?.seat === "player",
+            });
+            this.physics.receive(client, message).catch((err) => console.warn("physics:", err?.message ?? err));
+        });
         this.sweeper = room.clock.setInterval(() => {
             if (this.roster.sweep(Date.now())) this.announce();
         }, 1000);
@@ -65,15 +83,18 @@ export class MatchChannel {
             toldAt: 0,
         });
         this.announce();
+        this.physics?.join(client);
     }
 
     leave(client: Client, consented: boolean) {
         this.budgets.delete(client.sessionId);
+        this.physics?.leave(client);
         if (this.roster.leave(client.sessionId, consented, Date.now())) this.announce();
     }
 
     dispose() {
         this.sweeper?.clear();
+        this.physics?.dispose();
         this.budgets.clear();
     }
 

@@ -72,7 +72,8 @@
         "lodash": "^4.17.21",
         "node-fetch": "^2.6.7",
         "shortid": "^2.2.16",
-        "three": "^0.150.1"
+        "three": "^0.150.1",
+        "tumble.js": "0.0.0-canary-20261123-89d3af2b"
     },
     "overrides": {
         "mongoose": "^6.13.12"
