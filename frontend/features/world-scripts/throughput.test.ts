@@ -146,6 +146,6 @@ describe("throughput: objects moved per millisecond", () => {
     test("the world's own frame is many times faster than the sandbox", () => {
         expect(results["in-world"] * 8).toBeLessThan(results.sandbox);
         // Within reach of plain three.js (the SDK's checks are the rest).
-        expect(results["in-world"]).toBeLessThan(results["three.js"] * 10);
+        expect(results["in-world"]).toBeLessThan(results["three.js"] * 4);
     });
 });

@@ -337,13 +337,17 @@ frame, Node on one thread, including the scene's matrix update):
 
 | Path                                  | A frame  | Updates a millisecond |
 | ------------------------------------- | -------- | --------------------- |
-| Sandbox (worker, copied, checked)     | ~4.7 ms  | ~60                   |
-| In the world's frame                  | ~0.25 ms | ~1,200                |
-| Plain three.js, writing to the meshes | ~0.09 ms | ~3,000                |
+| Sandbox (worker, copied, checked)     | ~5 ms    | ~50                   |
+| In the world's frame                  | ~0.11 ms | ~2,800                |
+| Plain three.js, writing to the meshes | ~0.09 ms | ~3,300                |
 
-What is left between the world's frame and plain three.js is the SDK
-looking for changes to the properties that are not a place, and the
-checks on each write.
+The SDK does no work for a thing that was only moved: a thing's other
+properties (a colour, text, a look) note themselves as they are set, so a
+frame sends only what was set, and the engine's once-a-frame pass looks
+only at things that need one (a special, or a solid or text that follows
+its moves). What is left between the world's frame and plain three.js is
+the check on each write. The numbers depend on the machine: compare paths
+on the same one.
 
 What a script can name there is what it is given in a worker: the SDK's
 names and the language's own objects (`Math`, `JSON`, `Array`...). The

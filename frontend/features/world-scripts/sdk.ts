@@ -20,6 +20,9 @@ export const WORLD_SCRIPT_SDK = String.raw`
     var post = self.postMessage.bind(self);
     var ops = [];
     var things = {};
+    // The same things, in a list a frame can go through quickly.
+    var thingList = [];
+    var removedSince = 0;
     // What the host was last told: of each thing (one entry per property),
     // of each artwork and door, and of each HUD line.
     var sent = {};
@@ -100,6 +103,25 @@ export const WORLD_SCRIPT_SDK = String.raw`
     var PLACE = ${JSON.stringify(PLACE_KEYS)};
     var LIVE_PLACE = LIVE.filter(function (key) { return PLACE.indexOf(key) >= 0; });
     var LIVE_OTHER = LIVE.filter(function (key) { return PLACE.indexOf(key) < 0; });
+
+    // A thing's other live properties (a colour, text, a look) are noted as
+    // the script sets them, so a frame where nothing was set costs nothing
+    // to look through. A value that is an object (a shader's tree) may be
+    // changed in place, so a thing holding one is compared by its text.
+    var ThingProto = {};
+    LIVE_OTHER.forEach(function (key) {
+        Object.defineProperty(ThingProto, key, {
+            enumerable: true,
+            get: function () { return this._v[key]; },
+            set: function (value) {
+                if (value !== null && typeof value === "object") this._watch = true;
+                else if (this._v[key] === value && key in this._v) return;
+                this._v[key] = value;
+                (this._changed || (this._changed = {}))[key] = true;
+            },
+        });
+    });
+
     function changedProps(id, thing) {
         var last = sent[id] || (sent[id] = {});
         var changed = null;
@@ -117,19 +139,26 @@ export const WORLD_SCRIPT_SDK = String.raw`
                 (changed = changed || {})[key] = now.slice();
             }
         }
-        for (i = 0; i < LIVE_OTHER.length; i++) {
-            key = LIVE_OTHER[i];
-            value = thing[key];
-            if (value === null || typeof value !== "object") {
-                if (last[key] === value && (value !== undefined || key in last)) continue;
-                last[key] = value;
-                (changed = changed || {})[key] = value;
-                continue;
-            }
-            var text = JSON.stringify(value);
-            if (last[key] === text) continue;
-            last[key] = text;
+        var set = thing._changed;
+        thing._changed = null;
+        if (set) for (key in set) {
+            value = thing._v[key];
+            if (value !== null && typeof value === "object") continue;
             (changed = changed || {})[key] = value;
+        }
+        if (thing._watch) {
+            var watching = false;
+            for (i = 0; i < LIVE_OTHER.length; i++) {
+                key = LIVE_OTHER[i];
+                value = thing._v[key];
+                if (value === null || typeof value !== "object") continue;
+                watching = true;
+                var text = JSON.stringify(value);
+                if (last[key] === text) continue;
+                last[key] = text;
+                (changed = changed || {})[key] = value;
+            }
+            thing._watch = watching;
         }
         return changed;
     }
@@ -241,7 +270,11 @@ export const WORLD_SCRIPT_SDK = String.raw`
         var id = spec.id != null ? String(spec.id) : "t" + ++autoId;
         if (things[id]) id = id + "-" + ++autoId;
         var live = mode === "keep" ? carried[id] : null;
-        var thing = {
+        var thing = Object.create(ThingProto);
+        thing._v = {};
+        thing._changed = null;
+        thing._watch = false;
+        var made = {
             id: id,
             shape: spec.shape || (spec.text != null ? "text" : "box"),
             position: fromAny(live && live.position, fromAny(spec.position, v3(0, 0, 0))),
@@ -286,6 +319,7 @@ export const WORLD_SCRIPT_SDK = String.raw`
             remove: function () {
                 if (thing.removed) return;
                 thing.removed = true;
+                removedSince++;
                 thing._kids.slice().forEach(function (part) { part.remove(); });
                 delete things[id];
                 delete sent[id];
@@ -310,6 +344,10 @@ export const WORLD_SCRIPT_SDK = String.raw`
                 return thing;
             },
         };
+        for (var made_key in made) thing[made_key] = made[made_key];
+        // What it was made with goes in the "add" below, not again as a change.
+        thing._changed = null;
+        thingList.push(thing);
         if (thing.shape === "model") {
             if (Array.isArray(spec.parts)) { thing.parts = spec.parts.slice(); thing._rev++; }
             makeModel(thing);
@@ -479,9 +517,19 @@ export const WORLD_SCRIPT_SDK = String.raw`
     };
 
     function flush(seq) {
-        for (var id in things) {
-            var thing = things[id];
-            if (thing._bound) settleBound(thing);
+        if (removedSince) {
+            thingList = thingList.filter(function (t) { return !t.removed; });
+            removedSince = 0;
+        }
+        for (var n = 0; n < thingList.length; n++) {
+            var thing = thingList[n];
+            var id = thing.id;
+            if (thing._bound) {
+                var place = thing._place;
+                if (thing.position !== place.position || thing.rotation !== place.rotation || thing.scale !== place.scale) settleBound(thing);
+                // Placed in the scene and nothing else set: nothing to send.
+                if (!thing._changed && !thing._watch && thing._rev === thing._sentRev) continue;
+            }
             var props = changedProps(id, thing);
             // A model's parts travel only when they have changed.
             if (thing._rev !== thing._sentRev) {
