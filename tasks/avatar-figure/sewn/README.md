@@ -168,6 +168,25 @@ pressed in a narrow place smooths out.
     on the garment's back: the sheets are kept apart, the hood brought
     out over the back, and its baked shadows kept light.
 
+## The detail texture
+
+Each outfit carries one small grey picture (`detailTexture` in `wear.ts`,
+768 pixels a garment unless the outfit's `texture` says otherwise; about
+12 kB): what its triangles are too few to carry, painted once over the
+sewing pattern the simulator lays out, each garment's pattern in a square
+of its own. It multiplies the cloth's colour, so one texture serves every
+colour an outfit is worn in, and figures of a crowd share it.
+
+-   Folds: the fine part of the shading worked out on the full drape (the
+    vertices keep the broad part), and a little light on ridges.
+-   Sewing: a groove along every panel's edge and a line of stitching a
+    few millimetres in. A panel's edge on the pattern is where it is sewn
+    or hemmed; seams a made garment does not show (down the middle of the
+    back and front) are left bare.
+
+A vertex on a seam is in two places on the pattern, so the drawn mesh has
+it twice; the thinning is given that mesh and keeps the two together.
+
 ## Not done yet
 
 -   Nothing on the feet: shoes are not cloth. The `clothes` command's
@@ -179,6 +198,5 @@ pressed in a narrow place smooths out.
 -   A short sleeve's end (the tee) and the shorts' hem still show a few
     small teeth, and the hood's rim a few notches where its inner sheet
     shows past the outer.
--   The folds are shaded per vertex. Baking them to a texture over the
-    pattern's own layout (the simulator writes one) would keep more of
-    them at this triangle count.
+-   The texture carries shading only. A normal map over the same
+    layout would let the folds catch the light as the figure turns.

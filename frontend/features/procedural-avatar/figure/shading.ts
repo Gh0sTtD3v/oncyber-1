@@ -1355,7 +1355,8 @@ export function createClothMaterial(
     const material = new THREE.MeshBasicNodeMaterial();
     material.name = sewn ? "figure-fabric" : "figure-cloth";
     if (map) {
-        material.alphaTest = 0.5;
+        // A sewn garment's texture cuts nothing away.
+        if (!sewn) material.alphaTest = 0.5;
         // Painted garments are single sheets, seen from both sides.
         material.side = THREE.DoubleSide;
     }
@@ -1373,7 +1374,9 @@ export function createClothMaterial(
         const kind = c.w;
         const albedo = c.xyz.toVar();
         const painted = map ? texture(map, uv()) : vec4(1, 1, 1, 1);
-        albedo.mulAssign(painted.rgb);
+        // A sewn garment's is its folds and stitching, in grey, which
+        // may lighten as well as darken (see DETAIL_GAIN in the builder).
+        albedo.mulAssign(sewn && map ? painted.rgb.mul(1.25) : painted.rgb);
         // Stripes: by where the point is on the resting figure.
         const striped = smoothstep(0.6, 0.55, kind);
         const p = positionGeometry;
@@ -1408,7 +1411,7 @@ export function createClothMaterial(
                 .add(SKY.mul(s.fresnel).mul(0.18))
                 .mul(polished)
         );
-        return vec4(lit, painted.a);
+        return vec4(lit, sewn ? f32(1) : painted.a);
     })();
     // Worked out from the resting figure and where the surface ends up.
     markCrowdMaterial(material);

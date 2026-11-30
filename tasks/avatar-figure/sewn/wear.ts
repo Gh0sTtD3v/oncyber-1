@@ -11,6 +11,7 @@
  */
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import {
@@ -28,6 +29,12 @@ import type { Figure } from "../clothes/figure";
 import { writeGlb, type Piece } from "../clothes/glb";
 import { fromSim, limbsOf } from "./body";
 import { lowerArms, lowerPoints, raiseArms } from "./pose";
+
+declare const process: { env: Record<string, string> };
+// Next.js's image library, from the repository's install.
+const sharp = createRequire(import.meta.url)(
+    path.join(process.env.CLOTHES_ROOT, "node_modules/sharp")
+);
 
 type Rgb = [number, number, number];
 const hex = (value: string): Rgb => {
@@ -64,6 +71,8 @@ export interface SewnOutfit {
     arms: number;
     /** Triangles the whole outfit is drawn with. */
     triangles: number;
+    /** Pixels across each garment's square of the detail texture (768). */
+    texture?: number;
     layers: Layer[];
 }
 
@@ -85,27 +94,38 @@ const WORN_ON = {
     bottom: ["body", "left_leg", "right_leg"],
 };
 
-/** Positions and triangles of an OBJ (its other lines are not needed). */
+/**
+ * Positions, triangles and the pattern's layout of an OBJ: each corner of
+ * a triangle has a place on the pattern (`uvIndices` into `uvs`), which a
+ * vertex on a seam has more than one of.
+ */
 function readObj(file: string) {
     const positions: number[] = [];
+    const uvs: number[] = [];
     const indices: number[] = [];
+    const uvIndices: number[] = [];
     for (const line of readFileSync(file, "utf8").split("\n")) {
         if (line.startsWith("v ")) {
             const p = line.split(/\s+/);
             positions.push(Number(p[1]), Number(p[2]), Number(p[3]));
+        } else if (line.startsWith("vt ")) {
+            const p = line.split(/\s+/);
+            uvs.push(Number(p[1]), Number(p[2]));
         } else if (line.startsWith("f ")) {
-            const f = line
-                .trim()
-                .split(/\s+/)
-                .slice(1)
-                .map((c) => parseInt(c, 10) - 1);
-            for (let k = 2; k < f.length; k++)
+            const corners = line.trim().split(/\s+/).slice(1);
+            const f = corners.map((c) => parseInt(c, 10) - 1);
+            const t = corners.map((c) => parseInt(c.split("/")[1], 10) - 1);
+            for (let k = 2; k < f.length; k++) {
                 indices.push(f[0], f[k - 1], f[k]);
+                uvIndices.push(t[0], t[k - 1], t[k]);
+            }
         }
     }
     return {
         positions: Float32Array.from(positions),
         indices: Uint32Array.from(indices),
+        uvs: Float32Array.from(uvs),
+        uvIndices: Uint32Array.from(uvIndices),
     };
 }
 
@@ -192,6 +212,13 @@ interface Draped {
     part: Uint8Array;
     /** Vertices of a hood. */
     hood: Uint8Array;
+    /** Where on the pattern each corner of each triangle is. */
+    uvs: Float32Array;
+    uvIndices: Uint32Array;
+    /** Vertices where panels are stitched together. */
+    stitched: Uint8Array;
+    /** How much of a seam's stitching is drawn at each vertex, 0 to 1. */
+    seamShown: Float32Array;
 }
 
 /** Which way is out from the body at a point, or null far from it. */
@@ -368,11 +395,13 @@ function drapedLayer(
     const colours = layer.colours.map(([re]) => new RegExp(re));
     const triangles = cloth.indices.length / 3;
     const group = new Int8Array(triangles).fill(-1);
+    const panelOf: string[] = new Array(triangles).fill("");
     for (let pass = 0; pass < 4; pass++)
         for (let t = 0; t < triangles; t++) {
             const tri = [0, 1, 2].map((k) => cloth.indices[t * 3 + k]);
             const from = tri.find((v) => !seam(panel[v]));
             if (from === undefined) continue;
+            if (!panelOf[t]) panelOf[t] = panel[from];
             if (group[t] < 0)
                 group[t] = Math.max(
                     0,
@@ -672,7 +701,31 @@ function drapedLayer(
             clothAt[v * 4] = (before[v * 4] + mean / near[v].length) / 2;
         }
     }
+    // Seams the pattern has and a made garment does not show: down the
+    // middle of the back and of the front, where the trunk's two halves
+    // meet. No stitching is drawn along those (nor beside them).
+    const joins: Set<string>[] = Array.from({ length: count }, () => new Set());
+    for (let t = 0; t < triangles; t++)
+        for (let k = 0; k < 3; k++)
+            if (stitched[cloth.indices[t * 3 + k]])
+                joins[cloth.indices[t * 3 + k]].add(panelOf[t]);
+    const shown = new Float32Array(count).fill(1);
+    for (let v = 0; v < count; v++) {
+        if (!stitched[v] || joins[v].size < 2) continue;
+        const names = [...joins[v]];
+        if (
+            names.every((name) => /btorso/.test(name)) ||
+            names.every((name) => /ftorso/.test(name))
+        ) {
+            shown[v] = 0;
+            for (const u of near[v]) shown[u] = 0;
+        }
+    }
     return {
+        seamShown: shown,
+        uvs: cloth.uvs,
+        uvIndices: cloth.uvIndices,
+        stitched,
         cloth: clothAt,
         hood: Uint8Array.from(panel, (name) => (/hood/i.test(name) ? 1 : 0)),
         part: maskOf,
@@ -894,6 +947,220 @@ function tuckUnderArms(draped: Draped, figure: Figure, limb: string[]) {
             `${draped.layer.name}: ${moved} vertices tucked under the arms, ` +
                 `up to ${(most * 1000).toFixed(0)} mm`
         );
+}
+
+/**
+ * How much brighter than its texture says the cloth may be: the texture
+ * holds what to multiply the cloth's colour by, over this.
+ */
+export const DETAIL_GAIN = 1.25;
+
+/**
+ * The outfit's detail texture: what the cloth's own triangles are too few
+ * to carry, painted once over the sewing pattern (each garment's pattern
+ * in a square of its own, side by side). Grey: it multiplies the cloth's
+ * colour, so one texture serves every colour the outfit is worn in.
+ *
+ * - Folds: the fine part of the shading worked out on the full drape,
+ *   and a little light on ridges and shade in valleys.
+ * - Sewing: a groove along every edge of every panel, and a line of
+ *   stitching a few millimetres in from it, as on a made garment. A
+ *   panel's edge on the pattern is where it is sewn or hemmed.
+ */
+async function detailTexture(
+    garments: { draped: Draped; fine: Float32Array }[],
+    tile: number
+) {
+    const width = tile * garments.length;
+    const out = new Uint8Array(width * tile);
+    garments.forEach(({ draped, fine }, g) => {
+        const { positions, indices, uvs, uvIndices } = draped;
+        const count = positions.length / 3;
+        // Ridges and valleys: how far each vertex stands out of the
+        // middle of its neighbours, along its normal.
+        const normals = vertexNormals(positions, indices);
+        const near = neighbours(indices, count);
+        const relief = new Float32Array(count);
+        for (let v = 0; v < count; v++) {
+            if (!near[v].length) continue;
+            let out2 = 0;
+            for (const u of near[v])
+                for (let k = 0; k < 3; k++)
+                    out2 +=
+                        (positions[v * 3 + k] - positions[u * 3 + k]) *
+                        normals[v * 3 + k];
+            relief[v] = out2 / near[v].length;
+        }
+        const value = Float32Array.from({ length: count }, (_, v) =>
+            Math.min(
+                1.2,
+                Math.max(
+                    0.6,
+                    fine[v] *
+                        (1 + Math.max(-0.1, Math.min(0.08, relief[v] * 40)))
+                )
+            )
+        );
+        // Each triangle drawn onto the pattern, its corners' values
+        // spread across it.
+        const shade = new Float32Array(tile * tile).fill(-1);
+        const stitching = new Float32Array(tile * tile);
+        let area3 = 0;
+        let area2 = 0;
+        for (let t = 0; t < indices.length; t += 3) {
+            const p = [0, 1, 2].map((k) => [
+                uvs[uvIndices[t + k] * 2] * tile,
+                (1 - uvs[uvIndices[t + k] * 2 + 1]) * tile,
+            ]);
+            const w = [0, 1, 2].map((k) => value[indices[t + k]]);
+            const sw = [0, 1, 2].map((k) => draped.seamShown[indices[t + k]]);
+            const det =
+                (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) -
+                (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]);
+            if (Math.abs(det) < 1e-9) continue;
+            const a = [0, 1, 2].map((k) =>
+                positions.subarray(indices[t + k] * 3, indices[t + k] * 3 + 3)
+            );
+            const e1 = [0, 1, 2].map((k) => a[1][k] - a[0][k]);
+            const e2 = [0, 1, 2].map((k) => a[2][k] - a[0][k]);
+            area3 +=
+                Math.hypot(
+                    e1[1] * e2[2] - e1[2] * e2[1],
+                    e1[2] * e2[0] - e1[0] * e2[2],
+                    e1[0] * e2[1] - e1[1] * e2[0]
+                ) / 2;
+            area2 += Math.abs(det) / 2;
+            const x0 = Math.max(
+                0,
+                Math.floor(Math.min(p[0][0], p[1][0], p[2][0]))
+            );
+            const x1 = Math.min(
+                tile - 1,
+                Math.ceil(Math.max(p[0][0], p[1][0], p[2][0]))
+            );
+            const y0 = Math.max(
+                0,
+                Math.floor(Math.min(p[0][1], p[1][1], p[2][1]))
+            );
+            const y1 = Math.min(
+                tile - 1,
+                Math.ceil(Math.max(p[0][1], p[1][1], p[2][1]))
+            );
+            for (let y = y0; y <= y1; y++)
+                for (let x = x0; x <= x1; x++) {
+                    const px = x + 0.5;
+                    const py = y + 0.5;
+                    const b1 =
+                        ((px - p[0][0]) * (p[2][1] - p[0][1]) -
+                            (p[2][0] - p[0][0]) * (py - p[0][1])) /
+                        det;
+                    const b2 =
+                        ((p[1][0] - p[0][0]) * (py - p[0][1]) -
+                            (px - p[0][0]) * (p[1][1] - p[0][1])) /
+                        det;
+                    const b0 = 1 - b1 - b2;
+                    // A little over the edge, so no pixel between two
+                    // triangles is missed.
+                    if (b0 < -0.02 || b1 < -0.02 || b2 < -0.02) continue;
+                    shade[y * tile + x] = b0 * w[0] + b1 * w[1] + b2 * w[2];
+                    stitching[y * tile + x] = Math.min(
+                        1,
+                        Math.max(0, b0 * sw[0] + b1 * sw[1] + b2 * sw[2])
+                    );
+                }
+        }
+        // Metres a pixel of the pattern is across.
+        const pixel = Math.sqrt(area3 / (area2 || 1));
+        // How far inside its panel each pixel is, in pixels (two sweeps
+        // over the picture, each taking the least of its neighbours).
+        const inside = new Float32Array(tile * tile);
+        const far = 1e6;
+        for (let i = 0; i < inside.length; i++)
+            inside[i] = shade[i] < 0 ? 0 : far;
+        const sweep = (from: number, to: number, step: number) => {
+            for (let y = from; y !== to; y += step)
+                for (let x = from; x !== to; x += step) {
+                    const i = y * tile + x;
+                    if (!inside[i]) continue;
+                    const px = x - step;
+                    const py = y - step;
+                    let d = inside[i];
+                    if (px >= 0 && px < tile)
+                        d = Math.min(d, inside[i - step] + 1);
+                    else d = Math.min(d, 1);
+                    if (py >= 0 && py < tile)
+                        d = Math.min(d, inside[i - step * tile] + 1);
+                    else d = Math.min(d, 1);
+                    if (px >= 0 && px < tile && py >= 0 && py < tile)
+                        d = Math.min(d, inside[i - step * tile - step] + 1.414);
+                    const qx = x + step;
+                    if (qx >= 0 && qx < tile && py >= 0 && py < tile)
+                        d = Math.min(d, inside[i - step * tile + step] + 1.414);
+                    inside[i] = d;
+                }
+        };
+        sweep(0, tile, 1);
+        sweep(tile - 1, -1, -1);
+        for (let i = 0; i < shade.length; i++) {
+            if (shade[i] < 0) continue;
+            const d = inside[i] * pixel;
+            const groove = 0.07 * Math.exp(-d / 0.0018);
+            const stitch = 0.09 * Math.exp(-(((d - 0.0065) / 0.0016) ** 2));
+            shade[i] *= 1 - (groove + stitch) * stitching[i];
+        }
+        // Spread past each panel's edge, so a pixel half off it reads
+        // the panel and not the empty pattern beside it.
+        for (let pass = 0; pass < 8; pass++) {
+            const before = shade.slice();
+            for (let y = 0; y < tile; y++)
+                for (let x = 0; x < tile; x++) {
+                    const i = y * tile + x;
+                    if (before[i] >= 0) continue;
+                    let sum = 0;
+                    let n = 0;
+                    for (const [dx, dy] of [
+                        [1, 0],
+                        [-1, 0],
+                        [0, 1],
+                        [0, -1],
+                    ]) {
+                        const qx = x + dx;
+                        const qy = y + dy;
+                        if (qx < 0 || qy < 0 || qx >= tile || qy >= tile)
+                            continue;
+                        const q = before[qy * tile + qx];
+                        if (q < 0) continue;
+                        sum += q;
+                        n++;
+                    }
+                    if (n) shade[i] = sum / n;
+                }
+        }
+        // Stored as a picture's values are (the app reads them back as
+        // the numbers they were).
+        const encode = (value: number) => {
+            const c = Math.min(1, Math.max(0, value / DETAIL_GAIN));
+            return Math.round(
+                255 *
+                    (c <= 0.0031308
+                        ? c * 12.92
+                        : 1.055 * Math.pow(c, 1 / 2.4) - 0.055)
+            );
+        };
+        const blank = encode(1);
+        for (let y = 0; y < tile; y++)
+            for (let x = 0; x < tile; x++) {
+                const value = shade[y * tile + x];
+                out[y * width + g * tile + x] =
+                    value < 0 ? blank : encode(value);
+            }
+    });
+    const webp: Buffer = await sharp(Buffer.from(out), {
+        raw: { width, height: tile, channels: 1 },
+    })
+        .webp({ quality: 82 })
+        .toBuffer();
+    return new Uint8Array(webp);
 }
 
 export async function wear(options: {
@@ -1303,6 +1570,7 @@ export async function wear(options: {
         // Evened out a little: shading that changes from one vertex to
         // the next reads as blotches, not as folds.
         const beside = neighbours(draped.indices, count);
+        const sharpShade = shade.slice();
         // The outfit is drawn with a quarter of these vertices, so what
         // they carry must change no faster than that mesh can show:
         // otherwise each kept vertex has a shade of its own and the
@@ -1316,7 +1584,13 @@ export async function wear(options: {
                 shade[v] = (before[v] + mean / beside[v].length) / 2;
             }
         }
-        return { normals, shade };
+        // What the blur took out is not lost: it goes into the outfit's
+        // detail texture, which has room for it.
+        const fineShade = Float32Array.from(
+            sharpShade,
+            (value, v) => value / (shade[v] || 1)
+        );
+        return { normals, shade, fineShade };
     });
 
     // One piece a colour of a garment, cut down to its share of the
@@ -1334,14 +1608,40 @@ export async function wear(options: {
         const first = pieces.length;
         const kept: number[] = [];
         const orders: number[][] = [];
+        // A vertex on a seam is in two places on the pattern, so the mesh
+        // that is drawn has it twice: once for each panel it is sewn
+        // into ("wedges"). The thinning below knows the two are one
+        // place and keeps them together.
+        const wedgeOf = new Map<number, number>();
+        const wedgeVertex: number[] = [];
+        const wedgeUv: number[] = [];
+        const wedges = Uint32Array.from(draped.indices, (v, corner) => {
+            const uv = draped.uvIndices[corner];
+            const key = v * draped.uvs.length + uv;
+            let wedge = wedgeOf.get(key);
+            if (wedge === undefined) {
+                wedge = wedgeVertex.length;
+                wedgeOf.set(key, wedge);
+                wedgeVertex.push(v);
+                wedgeUv.push(uv);
+            }
+            return wedge;
+        });
+        const wedgePositions = new Float32Array(wedgeVertex.length * 3);
+        wedgeVertex.forEach((v, w) =>
+            wedgePositions.set(
+                draped.positions.subarray(v * 3, v * 3 + 3),
+                w * 3
+            )
+        );
         draped.layer.colours.forEach(([, colour], g) => {
             const own: number[] = [];
             for (let t = 0; t < draped.group.length; t++)
                 if (draped.group[t] === g && visible[l][t])
                     own.push(
-                        draped.indices[t * 3],
-                        draped.indices[t * 3 + 1],
-                        draped.indices[t * 3 + 2]
+                        wedges[t * 3],
+                        wedges[t * 3 + 1],
+                        wedges[t * 3 + 2]
                     );
             if (!own.length) return;
             const full = Uint32Array.from(own);
@@ -1353,7 +1653,7 @@ export async function wear(options: {
                 if (indices.length <= target) break;
                 [indices] = MeshoptSimplifier.simplify(
                     full,
-                    draped.positions,
+                    wedgePositions,
                     3,
                     target,
                     error,
@@ -1365,7 +1665,11 @@ export async function wear(options: {
             // millimetres is lifted off it.
             for (let pass = 0; pass < 3; pass++)
                 for (let t = 0; t < indices.length; t += 3) {
-                    const tri = [indices[t], indices[t + 1], indices[t + 2]];
+                    const tri = [
+                        wedgeVertex[indices[t]],
+                        wedgeVertex[indices[t + 1]],
+                        wedgeVertex[indices[t + 2]],
+                    ];
                     const m = [0, 1, 2].map(
                         (k) =>
                             (draped.positions[tri[0] * 3 + k] +
@@ -1390,8 +1694,21 @@ export async function wear(options: {
                 }
                 return used.get(v);
             });
-            for (const v of indices) kept.push(v);
+            for (const w of indices) kept.push(wedgeVertex[w]);
+            // From here on by the vertex each wedge is of.
+            const wedgeOrder = order.slice();
+            for (let i = 0; i < order.length; i++)
+                order[i] = wedgeVertex[order[i]];
             orders.push(order);
+            // Its place on the outfit's texture: the garment's tile of
+            // it, the pattern's top at the top.
+            const uvs = new Float32Array(order.length * 2);
+            wedgeOrder.forEach((w, i) => {
+                const u = draped.uvs[wedgeUv[w] * 2];
+                const v = draped.uvs[wedgeUv[w] * 2 + 1];
+                uvs[i * 2] = (l + u) / layers.length;
+                uvs[i * 2 + 1] = 1 - v;
+            });
             const pick = <T extends Float32Array | Uint16Array>(
                 data: T,
                 width: number
@@ -1427,6 +1744,7 @@ export async function wear(options: {
                 colours,
                 kinds: new Float32Array(order.length).fill(CLOTH_KINDS.plain),
                 cloth: pick(draped.cloth, 4),
+                uvs,
             });
         });
         // Normals of the mesh that is drawn, over the garment's colours
@@ -1485,6 +1803,14 @@ export async function wear(options: {
         .digest("hex");
     mkdirSync(path.dirname(path.resolve(options.out)), { recursive: true });
     const id = path.basename(options.out).replace(/\.glb$/, "");
+    const tile = outfit.texture ?? 768;
+    const webp = await detailTexture(
+        layers.map((draped, l) => ({
+            draped,
+            fine: shaded[l].fineShade,
+        })),
+        tile
+    );
     const glb = writeGlb(
         pieces,
         {
@@ -1494,7 +1820,10 @@ export async function wear(options: {
             figure: figureHash.slice(0, 16),
             sheet: true,
         },
-        MeshoptEncoder
+        MeshoptEncoder,
+        // No part of it is cut away (no alpha), and every piece has a
+        // place on it.
+        { webp, cutoff: 0, blank: [0, 0] }
     );
     writeFileSync(options.out, glb);
     console.log(
