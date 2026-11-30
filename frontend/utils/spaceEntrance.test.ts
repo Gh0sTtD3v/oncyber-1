@@ -2,7 +2,7 @@
 import { beginSpaceEntrance, finishSpaceEntrance } from "./spaceEntrance";
 const mockStop = jest.fn(async () => ({}));
 jest.mock("@utils/starfield/startStarfield", () => ({
-    startStarfield: () => ({ stop: mockStop }),
+    startStarfield: () => ({ stop: mockStop, drawing: Promise.resolve() }),
 }));
 let source: HTMLAnchorElement;
 beforeEach(() => {

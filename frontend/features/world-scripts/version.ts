@@ -26,6 +26,11 @@ export abstract class ScriptVersion {
     awaitingTick = false;
     /** Seconds of the world's frames it has not been sent yet. */
     pendingDt = 0;
+    /** The world's physics it has not been sent yet (host.ts, frame). */
+    pendingPhysics: {
+        bodies: Record<string, number[]>;
+        hits: [string, string, number][];
+    } | null = null;
     /** Messages heard, and requests still allowed, since the last frame. */
     heard = 0;
     budget: number = WORLD_SCRIPT_LIMITS.maxOpsPerTick;

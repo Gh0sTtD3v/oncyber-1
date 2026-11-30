@@ -42,6 +42,8 @@ export const SCRIPT_API = {
         onUpdate: true,
         onClick: true,
         restart: true,
+        onHit: true,
+        gravity: true,
         // Made and tested, not yet tried with the model in a browser.
         build: false,
         solid: false,
@@ -68,6 +70,9 @@ export const SCRIPT_API = {
         distanceTo: true,
         lookAt: true,
         add: true,
+        push: true,
+        setVelocity: true,
+        onHit: true,
         removed: false,
     },
     /** What world.build() adds to a thing. */

@@ -101,6 +101,7 @@
         "styled-components": "^5.3.1",
         "swr": "^2.1.0",
         "three": "file:../vendor/three/three-0.187.0-dev.d90ae4b.tgz",
+        "tumble.js": "0.0.0-canary-20261123-89d3af2b",
         "tweetnacl": "^1.0.3",
         "use-immer": "^0.8.1",
         "walletlink": "^2.2.7",

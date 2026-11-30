@@ -9,6 +9,12 @@
  * not a message of its own: the page puts it in the trip (`trip.roster`,
  * gameContract.ts), so a game hears one party message.
  * From the game: `match` ({ data, to? }).
+ *
+ * Physics the room steps (multiplayer/src/physics/serverPhysics.ts,
+ * docs/games/physics.md): from the game `physics` ({ op, ... }), sent on as
+ * the room's "game-physics"; to the game `physics-state` ({ message }), what
+ * the room says back. The room checks everything; the page only drops what
+ * could never pass (a scene too long, a flood of pushes).
  */
 
 // The channel's limits, the same numbers as the server's
@@ -19,6 +25,28 @@ export const MATCH_RATE = 32;
 export const MATCH_BURST = 16;
 export const MATCH_MAX_BYTES = 1200;
 const ROSTER_MAX = 32;
+/** The room's limits for physics (multiplayer/src/physics/serverPhysics.ts). */
+export const PHYSICS_INPUT_RATE = 40;
+export const PHYSICS_INPUT_BURST = 20;
+export const PHYSICS_SCENE_BYTES = 512 * 1024;
+const PHYSICS_OPS = ["scene", "push", "move", "stop"];
+
+/** A `physics` message from the frame as the room takes it, or null. */
+export function readPhysicsSend(message: any): Record<string, unknown> | null {
+    const op = message?.op;
+    if (!PHYSICS_OPS.includes(op)) return null;
+    const out: Record<string, unknown> = { op };
+    for (const key of ["scene", "id", "impulse", "at", "position", "rotation"])
+        if (message[key] !== undefined) out[key] = message[key];
+    let text = "";
+    try {
+        text = JSON.stringify(out);
+    } catch {
+        return null;
+    }
+    const most = op === "scene" ? PHYSICS_SCENE_BYTES : 600;
+    return text.length <= most ? out : null;
+}
 
 export type MatchRoom = {
     onMessage(type: string, handler: (message: any) => void): unknown;
@@ -126,6 +154,8 @@ export class MatchBridge {
     private last = 0;
     private dropped = 0;
     private toldAt = 0;
+    private physicsTokens = PHYSICS_INPUT_BURST;
+    private physicsLast = 0;
 
     constructor(
         /**
@@ -161,6 +191,10 @@ export class MatchBridge {
             if (typeof from === "string" && Array.isArray(data))
                 this.post("match", { from, data });
         });
+        room.onMessage("game-physics-state", (message) => {
+            if (this.room === room && typeof message?.op === "string")
+                this.post("physics-state", { message });
+        });
         room.onMessage("game-match-limit", (message) => {
             if (this.room === room)
                 this.post("match-limit", {
@@ -186,6 +220,29 @@ export class MatchBridge {
         this.tokens -= 1;
         try {
             this.room.send("game-match", packet);
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    /** A `physics` message from the game's frame. True when it was sent on. */
+    physics(message: unknown) {
+        const now = this.now();
+        this.physicsTokens = Math.min(
+            PHYSICS_INPUT_BURST,
+            this.physicsTokens +
+                ((now - this.physicsLast) / 1000) * PHYSICS_INPUT_RATE
+        );
+        this.physicsLast = now;
+        const packet = readPhysicsSend(message);
+        if (!this.room || !packet) return false;
+        // A scene or a stop is never dropped for the rate; pushes may be.
+        const paced = packet.op === "push" || packet.op === "move";
+        if (paced && this.physicsTokens < 1) return false;
+        if (paced) this.physicsTokens -= 1;
+        try {
+            this.room.send("game-physics", packet);
             return true;
         } catch {
             return false;

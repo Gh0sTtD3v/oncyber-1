@@ -78,9 +78,19 @@ export function createThings(world: {
     /** Gives back the shared look a thing was drawn with. */
     releaseLook(key: string): void;
     special(id: string, holder: Object3D, shape: string): Special;
+    /** Physics, for things with a body (./physics.ts). */
+    physics?: {
+        set(id: string, object: Object3D, props: ThingProps): void;
+        remove(id: string): void;
+    };
 }) {
     const { group, solids, glides } = world;
     const things = new Map<string, Thing>();
+    // The things a frame has work for (a special, or one whose moves are
+    // watched), found again only after something was added, set or removed:
+    // a frame of a thousand plain boxes looks at none of them.
+    let watched: Array<[string, Thing]> = [];
+    let watchedStale = true;
     const objectToThing = new Map<Object3D, string>();
 
     function build(id: string, props: ThingProps): Thing {
@@ -181,6 +191,7 @@ export function createThings(world: {
 
     return {
         add(id: string, props: ThingProps) {
+            watchedStale = true;
             const thing = build(id, props);
             applyTransform(thing.object, props);
             things.set(id, thing);
@@ -190,9 +201,11 @@ export function createThings(world: {
             attach(thing, props.parent);
             world.draw(thing);
             applySolid(id, thing);
+            if (props.body) world.physics?.set(id, thing.object, thing.props);
         },
         /** `glide` animates the change of place over that many seconds. */
         set(id: string, props: ThingProps, glide = 0) {
+            watchedStale = true;
             const thing = things.get(id);
             if (!thing) return;
             const shapeChanged = BUILT_FROM_KEYS.some(
@@ -239,12 +252,22 @@ export function createThings(world: {
             }
             if (props.solid !== undefined || shapeChanged)
                 applySolid(id, thing);
+            if (
+                thing.props.body &&
+                (props.body !== undefined ||
+                    shapeChanged ||
+                    props.scale !== undefined)
+            )
+                world.physics?.set(id, thing.object, thing.props);
+            else if (props.body === null) world.physics?.remove(id);
         },
         remove(id: string) {
+            watchedStale = true;
             const thing = things.get(id);
             if (!thing) return;
             things.delete(id);
             glides.stop(id);
+            world.physics?.remove(id);
             objectToThing.delete(thing.object);
             // A part that outlives what it belonged to hangs in the scripts'
             // group (the script's own remove() takes its parts with it).
@@ -263,10 +286,17 @@ export function createThings(world: {
         },
         /** Once a frame: what follows its holder (an avatar) catches up. */
         frame() {
-            things.forEach((thing, id) => {
+            if (watchedStale) {
+                watched = [];
+                things.forEach((thing, id) => {
+                    if (thing.seen || thing.special) watched.push([id, thing]);
+                });
+                watchedStale = false;
+            }
+            for (const [id, thing] of watched) {
                 if (thing.seen) noticeMoves(id, thing);
                 thing.special?.frame?.();
-            });
+            }
         },
         /**
          * Where a thing is, as the scene objects a script in the world's
@@ -277,7 +307,10 @@ export function createThings(world: {
             const thing = things.get(id);
             if (!thing) return null;
             if (thing.special || thing.solid || thing.props.shape === "text")
-                thing.seen ||= placeOf(thing.object);
+                if (!thing.seen) {
+                    thing.seen = placeOf(thing.object);
+                    watchedStale = true;
+                }
             const { position, rotation, scale } = thing.object;
             return { position, rotation, scale };
         },
@@ -285,6 +318,7 @@ export function createThings(world: {
             return things.size;
         },
         dispose() {
+            watchedStale = true;
             things.forEach((thing, id) => dispose(thing, id));
             things.clear();
         },

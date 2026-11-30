@@ -24,7 +24,9 @@ import { createCollisionHoles, createSolids } from "./engine/collision";
 import { createDoors } from "./engine/doors";
 import {
     addToScene,
+    collisionWorld,
     drawEveryFrame,
+    mainPlayer,
     onUpdate,
     sceneColors,
     teleport,
@@ -32,6 +34,7 @@ import {
 import { createGlides } from "./engine/glides";
 import { createInput, type ClickHit } from "./engine/input";
 import { createOpenings } from "./engine/openings";
+import { createScriptPhysics } from "./engine/physics";
 import { createSpecials } from "./engine/specials";
 import { createThingLooks } from "./engine/thingLooks";
 import { createThings } from "./engine/things";
@@ -60,6 +63,17 @@ function guarded<T>(work: () => T, fallback: T): T {
     }
 }
 
+/** The world's own static collision, as triangles (x, y, z per corner). */
+function worldTriangles(): Float32Array | null {
+    const octree = collisionWorld()?.staticOctree;
+    if (!octree) return null;
+    const out: number[] = [];
+    octree.traverseTriangles(({ a, b, c }) => {
+        out.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    });
+    return out.length ? new Float32Array(out) : null;
+}
+
 export function createEngineSink(
     ui: InterfaceSink,
     initialStyle: WorldStyle = NEUTRAL_STYLE
@@ -75,7 +89,22 @@ export function createEngineSink(
     const doors = createDoors();
     const glides = createGlides();
     const thingLooks = createThingLooks(looks);
+    const physics = createScriptPhysics({
+        worldTriangles: () => guarded(() => worldTriangles(), null),
+        player: () =>
+            guarded(() => {
+                const main = mainPlayer();
+                if (!main) return null;
+                const { x, y, z } = main.position;
+                // A visitor is 1.75 m at scale 1; a big world draws them bigger.
+                return {
+                    position: [x, y, z],
+                    height: 1.75 * (main.modelScale || 1),
+                };
+            }, null),
+    });
     const things = createThings({
+        physics,
         group,
         solids,
         glides,
@@ -111,6 +140,10 @@ export function createEngineSink(
         sound(name: SoundName, volume: number) {
             playSound(name, volume);
         },
+        push: physics.push,
+        setVelocity: physics.setVelocity,
+        setGravity: physics.setGravity,
+        physicsFrame: physics.frame,
     };
 
     // Frames, keys and clicks.
@@ -121,6 +154,8 @@ export function createEngineSink(
         guarded(() => {
             solids.sync();
             openings.sync();
+            // Bodies move before what follows them (solids, avatars) looks.
+            physics.step(delta);
             things.frame();
         }, undefined);
         onFrame?.(delta);
@@ -156,6 +191,7 @@ export function createEngineSink(
             drawEveryFrame(RENDER_SOURCE, false);
             input.dispose();
             things.dispose();
+            physics.dispose();
             openings.dispose();
             holes.dispose();
             solids.dispose();

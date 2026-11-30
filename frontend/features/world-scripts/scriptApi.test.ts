@@ -67,8 +67,15 @@ const made = runScript(
     { artworks: [ARTWORK], doors: [DOOR] }
 ).scope.__made;
 
+// Every name a script reaches with for...in: a thing's colour, text and the
+// like are kept on its shared prototype, as accessors.
+const allNames = (object: object) => {
+    const found: string[] = [];
+    for (const name in object) found.push(name);
+    return found;
+};
 const names = (object: object) =>
-    Object.keys(object)
+    allNames(object)
         .filter((name) => !name.startsWith("_"))
         .sort();
 const listed = (owner: ScriptApiOwner) => Object.keys(SCRIPT_API[owner]).sort();
@@ -287,6 +294,7 @@ const SAMPLES: Record<ThingPropKey, unknown> = {
     name: "Ada",
     say: "Hello",
     motion: "wave",
+    body: { type: "dynamic", mass: 2, bounce: 0.5 },
 };
 
 describe("a thing's properties are one table", () => {

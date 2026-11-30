@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { baseTokens } from "@styles/tokens";
 import { isLobbyDestination } from "@utils/lobbyDestinationBridge";
 import { sayLoadStage } from "@utils/loadTimings";
+import { finishSpaceEntrance } from "@utils/spaceEntrance";
 import { startStarfield } from "@utils/starfield/startStarfield";
 import { WORLD_COVER_OPACITY, worldCover } from "./worldStars";
 
@@ -43,6 +44,11 @@ export function WorldStars({
         return () => clearTimeout(timer);
     }, [covering]);
 
+    // A still cover needs nothing drawn before the card's stars go.
+    useEffect(() => {
+        if (cover === "plain") finishSpaceEntrance();
+    }, [cover]);
+
     const drawing = mounted && cover !== "plain";
     useEffect(() => {
         const holder = stars.current;
@@ -59,6 +65,10 @@ export function WorldStars({
         });
         holder.append(canvas);
         const running = startStarfield(canvas);
+        // A card's click put the same stars over the page (utils/
+        // spaceEntrance): they are this sky, by the clock, so once these
+        // are drawn those step aside and one star field runs, not two.
+        void running.drawing.then(finishSpaceEntrance);
         return () => {
             canvas.remove();
             void running

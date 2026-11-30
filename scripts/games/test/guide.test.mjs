@@ -68,6 +68,8 @@ test("every import the guide shows resolves in the SDK", () => {
                 ? "games/kits/avatar"
                 : pkg === "kit-locomotion"
                 ? "games/kits/locomotion/src/index.ts"
+                : pkg === "kit-physics"
+                ? `games/kits/physics/src/${sub ?? "index"}.ts`
                 : pkg === "game-ui"
                 ? `games/kits/ui/${sub ?? ""}`
                 : null;

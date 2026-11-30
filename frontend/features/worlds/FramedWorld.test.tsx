@@ -7,6 +7,15 @@ import { readWorldFrame } from "./worldFrame";
 
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
+// What a click began on this page before the world was framed.
+const mockFinishEntrance = jest.fn();
+const mockFinishTravel = jest.fn();
+jest.mock("@utils/spaceEntrance", () => ({
+    finishSpaceEntrance: () => mockFinishEntrance(),
+}));
+jest.mock("@utils/nativeWorldTravel", () => ({
+    finishWorldTravel: () => mockFinishTravel(),
+}));
 jest.mock("next/router", () => ({
     useRouter: () => ({
         asPath: "/spaces/abc?coords=1x2x3x0",
@@ -197,6 +206,8 @@ beforeEach(async () => {
     mockPush.mockReset();
     mockReplace.mockReset();
     mockSheetOpen.mockReset().mockReturnValue(() => {});
+    mockFinishEntrance.mockReset();
+    mockFinishTravel.mockReset();
     mockPicker.open.mockReset();
     window.history.replaceState(null, "", "/spaces/abc?coords=1x2x3x0");
     (globalThis as any).fetch = jest.fn(async () => ({
@@ -467,6 +478,19 @@ test("draws nothing over a loading world: its own animation is what the visitor 
     // drawn: no failure later, however long the visit
     act(() => void jest.advanceTimersByTime(WORLD_LOAD_TIMEOUT_MS * 2));
     expect(retry()).toBeNull();
+});
+
+test("the stars a card's click put over the page go once the world has drawn", () => {
+    // The engine that would end them runs in the frame, not here.
+    expect(mockFinishEntrance).not.toHaveBeenCalled();
+    fromWorld({ type: "oncyber:game:first-frame", width: 1, height: 1 });
+    expect(mockFinishEntrance).toHaveBeenCalled();
+    expect(mockFinishTravel).toHaveBeenCalled();
+});
+
+test("and go when the world fails, so its notice shows", () => {
+    fromWorld({ type: "oncyber:game:error" });
+    expect(mockFinishEntrance).toHaveBeenCalled();
 });
 
 test("a world that says it failed can be loaded again", () => {
