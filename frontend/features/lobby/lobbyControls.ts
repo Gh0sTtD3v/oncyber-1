@@ -18,6 +18,9 @@ export function readLobbyKeyboard(keys: Set<string>, dt: number, press = 1) {
     };
 }
 
+/** How hard walking keys count as pressed: 1.6 m/s of the 4 a jog is. */
+const WALKING_PRESS = 0.4;
+
 /**
  * What the keys ask for at a pace. Ordinarily they jog and Shift runs; on a
  * walking visit (`?pace=walk`) they walk and Shift is the ordinary jog, so
@@ -26,7 +29,7 @@ export function readLobbyKeyboard(keys: Set<string>, dt: number, press = 1) {
 export function readLobbyPace(keys: Set<string>, walking: boolean) {
     const shift = keys.has("ShiftLeft") || keys.has("ShiftRight");
     return walking
-        ? { press: shift ? 1 : 0.5, running: false }
+        ? { press: shift ? 1 : WALKING_PRESS, running: false }
         : { press: 1, running: shift };
 }
 

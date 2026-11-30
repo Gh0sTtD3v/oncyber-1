@@ -320,10 +320,10 @@ test("a foot in the air hangs from its shin, and meets the ground as its step pl
             expect(bent).toBeLessThan(25);
             hung++;
         }
-        // The toes never jump: at most a sixth of their bend a sample.
+        // The toes never jump: at most a fifth of their bend a sample.
         const toes = at("LeftToeBase", i);
         const next = at("LeftToeBase", i + 1);
-        expect(Math.abs(toes[0] - next[0])).toBeLessThan(0.09);
+        expect(Math.abs(toes[0] - next[0])).toBeLessThan(0.1);
     }
     expect(hung).toBeGreaterThan(5);
 });

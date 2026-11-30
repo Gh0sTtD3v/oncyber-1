@@ -8,7 +8,8 @@ import {
  * The gaits the controller's two paces need, made from the clips there
  * are. The pack's run is an athletic one, made for 4.8 m/s (knees high,
  * heels to the hips), and its sprint a flat-out one at five steps a
- * second; the controller moves at 3.2 m/s, and 5.4 with Shift. So the
+ * second; the controller moves at 4 m/s, and 5.4 with Shift (it moved at
+ * 3.2 until the recorded jog showed what pace it wants). So the
  * ordinary pace gets the recorded jog (or, without one, the run eased
  * toward the walk) and Shift gets the run with some of the sprint's lean,
  * every one of them begun on the walk's footfall. They keep the names RUN
@@ -30,7 +31,8 @@ export interface PacedGaits {
 export const PACED_GAITS: PacedGaits = {
     runPose: 0.65,
     sprintPose: 0.3,
-    jogPose: 0.8,
+    // All of it: the controller's pace is the one it was recorded at.
+    jogPose: 1,
 };
 /** The pack's own run and sprint, as they were. */
 export const UNPACED_GAITS: PacedGaits = {

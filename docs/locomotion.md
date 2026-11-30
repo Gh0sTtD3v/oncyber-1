@@ -37,7 +37,12 @@ also removes the old camera-dependent tint from instanced avatars.
 
 ## The gaits at the controller's paces
 
-The controller moves at 3.2 m/s, and 5.4 with Shift. The pack's run is an
+The controller moves at 4 m/s, and 5.4 with Shift (`RUN_SPEED` and
+`SPRINT_SPEED` in `multiplayer/protocol/movement.js`, the rules the lobby
+server shares: a change there ships with the server, or a visitor's own
+prediction and the server disagree). The ordinary pace was 3.2 m/s until
+the recorded jog showed what it wants: at 3.2 its stride had to be
+shortened and it read as slow. The pack's run is an
 athletic one made for 4.8 m/s (knees high, heels to the hips) and its
 sprint a flat-out one at five steps a second, so at those paces the run
 played in slow motion and the sprint hovered and flailed. Where the clips
@@ -52,9 +57,9 @@ from them:
     not the other, which is what the ordinary pace's jog was. Measure it
     with `leftLanding` before mixing any two loops.
 -   `RUN` is a recorded jog: Oncyber's own run (a 0.7 s cycle, packed on
-    its own as `jog.*.lcp` from `native-avatar-motion.json`), eased a fifth
-    of the way toward the walk so its stride suits 3.2 m/s. It is made for
-    about 3.6 m/s and plays at its own cadence.
+    its own as `jog.*.lcp` from `native-avatar-motion.json`), whole: it
+    was recorded for about 4.1 m/s, the pace the controller now moves at
+    (`?jogPose=` eases it toward the walk).
 -   `SPRINT` is the pack's run with 30% of its sprint's lean: about 5 m/s,
     four steps a second.
 

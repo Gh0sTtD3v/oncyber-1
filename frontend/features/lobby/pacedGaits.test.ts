@@ -2,6 +2,7 @@ import type { CC0AnimationClip } from "./cc0LocomotionPack";
 import {
     blendGaits,
     leftLanding,
+    PACED_GAITS,
     paceGaits,
     shiftLoop,
     syncGait,
@@ -190,8 +191,12 @@ test("the paces' gaits are begun on the walk's footfall, and a recorded jog is t
     const paced = paceGaits({ WALK, RUN, SPRINT, JOG });
     expect(paced.JOG).toBeUndefined();
     expect(paced.RUN.name).toBe("RUN");
-    // Four fifths of the way from the walk's cycle to the jog's.
-    expect(paced.RUN.duration).toBeCloseTo(1 + (0.7 - 1) * 0.8);
+    // The jog's own cycle: all of it, none of the walk.
+    expect(paced.RUN.duration).toBeCloseTo(0.7);
+    expect(
+        paceGaits({ WALK, RUN, SPRINT, JOG }, { ...PACED_GAITS, jogPose: 0.5 })
+            .RUN.duration
+    ).toBeCloseTo(0.85);
     for (const clip of [paced.RUN, paced.SPRINT])
         expect(apart(leftLanding(clip), leftLanding(WALK))).toBeLessThan(0.03);
     // Without a jog, or asked not to use it: the walk and run, mixed.

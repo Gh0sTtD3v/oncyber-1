@@ -1,3 +1,4 @@
+import { RUN_SPEED } from "../../../multiplayer/protocol/movement";
 import type {
     LobbyClipMetadata,
     LobbyLocomotionPose,
@@ -157,7 +158,7 @@ export function createMovingTurns(
             else if (Math.abs(rate) < 0.2) side = 0;
             // Discrete gait choice uses hysteresis only while owning the turn.
             // Ordinary straight movement keeps its continuous gait blend.
-            const run = clips.SPRINT ? 3.2 : 4.5;
+            const run = clips.SPRINT ? RUN_SPEED : 4.5;
             // By the pace the gait keeps, which a reversal holds above
             // the body's momentary speed.
             const pace = Math.max(speed, finite(input.gaitSpeed));
@@ -232,7 +233,7 @@ export function createMovingTurns(
                 cutAge += dt;
                 cutTime = Math.min(
                     clip.duration,
-                    cutTime + dt * clamp(speed / 3.2, 0.5, 1.6)
+                    cutTime + dt * clamp(speed / RUN_SPEED, 0.5, 1.6)
                 );
                 if (
                     !enabled ||

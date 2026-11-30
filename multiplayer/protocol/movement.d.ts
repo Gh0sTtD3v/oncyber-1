@@ -24,6 +24,9 @@ export interface MovementState {
 }
 export const STEP: number;
 export const ACCELERATION: number;
+/** Metres a second, moving, and with the run key held. */
+export const RUN_SPEED: number;
+export const SPRINT_SPEED: number;
 export function advanceVelocity(s: { vx: number; vz: number }, strafe: number, forward: number, running: boolean, dt: number): void;
 export function input(value: MovementInput): MovementInput;
 export function state(p?: Partial<MovementState>): MovementState;

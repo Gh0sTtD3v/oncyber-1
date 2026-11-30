@@ -52,19 +52,19 @@ test("on a walking visit the keys walk and Shift is the ordinary jog", () => {
     const keys = new Set(["KeyW", "KeyD"]);
     expect(readLobbyPace(keys, false)).toEqual({ press: 1, running: false });
     const walk = readLobbyPace(keys, true);
-    expect(walk).toEqual({ press: 0.5, running: false });
+    expect(walk).toEqual({ press: 0.4, running: false });
     expect(readLobbyKeyboard(keys, 0.1, walk.press)).toEqual({
-        strafe: 0.5,
-        forward: -0.5,
+        strafe: 0.4,
+        forward: -0.4,
         turn: 0,
     });
-    // Half pressed, the shared movement rules settle at half the pace.
+    // Pressed that hard, the shared movement rules settle at a walk.
     const prediction = new LobbyInputPrediction();
     let moved: { vx: number; vz: number };
     for (let frame = 0; frame < 120; frame++)
         moved = prediction.advance(1 / 60, {
             strafe: 0,
-            forward: -0.5,
+            forward: -0.4,
             yaw: 0,
             running: false,
             jump: false,

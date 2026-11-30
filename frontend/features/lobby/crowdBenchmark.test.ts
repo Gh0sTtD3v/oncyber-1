@@ -95,7 +95,8 @@ test("turning course has bounded continuous travel and closes without teleportin
         expect(Math.hypot(p.x - previous.x, p.z - previous.z)).toBeLessThan(
             5.401 / 120
         );
-        expect(Math.hypot(p.x, p.z)).toBeLessThan(15);
+        // (At the 4 m/s the course is run at.)
+        expect(Math.hypot(p.x, p.z)).toBeLessThan(17);
         expect(p.speed).toBeLessThanOrEqual(5.4);
         expect(Number.isFinite(p.turnIntent)).toBe(true);
         previous = p;

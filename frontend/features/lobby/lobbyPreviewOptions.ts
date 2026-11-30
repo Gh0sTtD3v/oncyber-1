@@ -52,7 +52,7 @@ export function readRevealStyle(): "tiles" | "sweep" {
  *
  *   ?gait=procedural   walk, jog and run made in code, not recorded
  *   ?pace=walk         the keys walk (there is no walk key: a walk is a
- *                      stick held halfway) and Shift is the ordinary jog
+ *                      stick held part way) and Shift is the ordinary jog
  *   ?motion=classic    as it was: the pack's own run and sprint, and a
  *                      gait that follows a reversal's momentary stop
  *   ?jogPose=0.8       how much of the recorded jog the ordinary pace is,

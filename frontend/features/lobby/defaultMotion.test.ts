@@ -917,10 +917,10 @@ test("leaving a moving turn restores the continuous gait blend without a weight 
     const { metadata } = await library(),
         c = createLobbyLocomotion(metadata);
     for (let f = 0; f < 120; f++)
-        c.update(1 / 60, { speed: 2.8, grounded: true, turnRate: 0.9 });
+        c.update(1 / 60, { speed: 3.4, grounded: true, turnRate: 0.9 });
     let previous: Record<string, number> = { TURN_RUN_L: 1 };
     for (let f = 0; f < 120; f++) {
-        const p = c.update(1 / 60, { speed: 2.8, grounded: true, turnRate: 0 });
+        const p = c.update(1 / 60, { speed: 3.4, grounded: true, turnRate: 0 });
         const weights = { [p.primary.name]: 1 - p.blend };
         weights[p.secondary.name] = (weights[p.secondary.name] || 0) + p.blend;
         for (const name of new Set([

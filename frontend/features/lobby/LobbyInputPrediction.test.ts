@@ -8,6 +8,8 @@ import {
     advanceVelocity,
     encodeInputs,
     decodeInputs,
+    RUN_SPEED,
+    SPRINT_SPEED,
 } from "../../../multiplayer/protocol/movement";
 import { InputAuthority } from "../../../multiplayer/src/world/input";
 const controls = input({
@@ -165,7 +167,7 @@ test.each([30, 60, 144])(
                     ).toBeLessThan(ACCELERATION / 60 + 0.015);
                 }
                 expect(Math.hypot(local.vx, local.vz)).toBeCloseTo(
-                    running ? 5.4 : 3.2,
+                    running ? SPRINT_SPEED : RUN_SPEED,
                     3
                 );
                 let drift = 0;

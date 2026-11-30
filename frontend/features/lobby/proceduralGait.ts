@@ -109,9 +109,9 @@ export const GAIT_SHAPES: Record<"WALK" | "RUN" | "SPRINT", GaitShape> = {
         counter: 1.9,
     },
     RUN: {
-        speed: 3.2,
-        cycle: 0.68,
-        duty: 0.34,
+        speed: 4,
+        cycle: 0.64,
+        duty: 0.31,
         reach: 0.34,
         crouch: 3,
         bob: -3.2,

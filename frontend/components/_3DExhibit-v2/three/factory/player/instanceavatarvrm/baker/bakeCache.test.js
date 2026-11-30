@@ -33,6 +33,9 @@ const BAKE_INPUT_FINGERPRINTS = {
     // The recorded jog, and every gait begun on the walk's footfall
     // (features/lobby/pacedGaits.ts, optionalMotionPack.ts).
     6: "22e90c64169041ecb46f49ce3e103208bb1fe726317dc5f848b8e15865276cb3",
+    // The ordinary pace raised to 4 m/s and the jog taken whole
+    // (multiplayer/protocol/movement.js, features/lobby/pacedGaits.ts).
+    7: "51d8a7b8868df37243636db040167839fcecdf341b43dcf107c8f2641425c191",
 };
 // Cache plumbing and the clip codec do not change what a bake contains (the
 // codec is pinned to the JSON by clipCodec.test.js).

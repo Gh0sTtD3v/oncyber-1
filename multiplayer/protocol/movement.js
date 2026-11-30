@@ -13,11 +13,16 @@ function state(p = {}) {
 // Briefly pass through walk before run/sprint: 95% run in ~0.53s and
 // sprint in ~0.83s. Direction easing and short release braking are independent.
 const ACCELERATION = 6.4;
+// Metres a second, moving and with the run key held. The lobby's gaits are
+// fitted to these (frontend/features/lobby/pacedGaits.ts): the ordinary
+// pace is the one its jog was recorded at.
+const RUN_SPEED = 4;
+const SPRINT_SPEED = 5.4;
 function advanceVelocity(s, strafe, forward, running, dt) {
     dt = clamp(finite(dt), 0, 0.1);
     const moving = Math.abs(strafe) + Math.abs(forward) > 0.01;
     const length = Math.max(1, Math.hypot(strafe, forward));
-    const target = running ? 5.4 : 3.2;
+    const target = running ? SPRINT_SPEED : RUN_SPEED;
     const previousSpeed = Math.hypot(s.vx, s.vz);
     const ease = 1 - Math.exp(-(moving ? 12 : 28) * dt);
     s.vx += ((strafe / length) * target - s.vx) * ease;
@@ -96,4 +101,4 @@ function decodeInputs(bytes) {
     }
     return out;
 }
-module.exports = { STEP, ACCELERATION, advanceVelocity, input, state, step, validState, encodeInputs, decodeInputs };
+module.exports = { STEP, ACCELERATION, RUN_SPEED, SPRINT_SPEED, advanceVelocity, input, state, step, validState, encodeInputs, decodeInputs };

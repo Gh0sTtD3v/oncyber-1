@@ -1,3 +1,7 @@
+import {
+    RUN_SPEED,
+    SPRINT_SPEED,
+} from "../../../multiplayer/protocol/movement";
 import { createIdleVariation } from "./idleVariants";
 import { createMovingTurns } from "./movingTurns";
 import { createAirMotion } from "./airMotion";
@@ -263,7 +267,7 @@ export function createLobbyLocomotion(
                         ? reversing > 0 && gaitFeel.holdGait > 0
                             ? Math.max(
                                   targetSpeed,
-                                  speed - (3.2 / gaitFeel.holdGait) * step
+                                  speed - (RUN_SPEED / gaitFeel.holdGait) * step
                               )
                             : targetSpeed
                         : speed +
@@ -290,9 +294,9 @@ export function createLobbyLocomotion(
                 ? Math.min(1, moveWeight + step / 0.08)
                 : Math.max(0, moveWeight - step / 0.1);
             idleTime += step;
-            const runAnchor = clips.SPRINT ? 3.2 : LOBBY_GAIT_SPEEDS.RUN;
+            const runAnchor = clips.SPRINT ? RUN_SPEED : LOBBY_GAIT_SPEEDS.RUN;
             const sprintMix = clips.SPRINT
-                ? clamp((speed - runAnchor) / (5.4 - runAnchor), 0, 1)
+                ? clamp((speed - runAnchor) / (SPRINT_SPEED - runAnchor), 0, 1)
                 : 0;
             const lowGait = sprintMix > 0 ? "RUN" : "WALK";
             const highGait = sprintMix > 0 ? "SPRINT" : "RUN";
@@ -304,7 +308,7 @@ export function createLobbyLocomotion(
             );
             const walkSpeed = clips.WALK?.speed || LOBBY_GAIT_SPEEDS.WALK;
             const runSpeed = clips.RUN?.speed || runAnchor;
-            const sprintSpeed = clips.SPRINT?.speed || 5.4;
+            const sprintSpeed = clips.SPRINT?.speed || SPRINT_SPEED;
             const gaitMix = sprintMix > 0 ? sprintMix : runMix;
             const naturalSpeed =
                 sprintMix > 0
