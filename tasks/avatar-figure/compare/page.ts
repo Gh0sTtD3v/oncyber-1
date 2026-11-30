@@ -29,7 +29,7 @@ import {
     standFigure,
     variedLook,
 } from "../../../frontend/features/procedural-avatar/figure/index.ts";
-import { EYE_VIEW, FACE_SPAN } from "./views.ts";
+import { EYE_VIEW, FACE_SPAN, NOSE_VIEW } from "./views.ts";
 
 const params = new URLSearchParams(location.search);
 const state = window as unknown as { __compare?: unknown };
@@ -526,6 +526,25 @@ async function figure() {
             eye.y + ((EYE_VIEW.up - EYE_VIEW.down) * eye.width) / 2,
             eyeDepth
         );
+    } else if (view.startsWith("nose")) {
+        // The nose and what is round it, from the brows to the chin's
+        // top: the same part of the face from each side.
+        const unit = (eyes.left.width + eyes.right.width) / 2;
+        span = (NOSE_VIEW.up + NOSE_VIEW.down) * unit;
+        const tip = -styled.marks.nose[2];
+        target = new THREE.Vector3(
+            0,
+            eyeLine - ((NOSE_VIEW.down - NOSE_VIEW.up) / 2) * unit,
+            eyeDepth
+        );
+        if (view === "nose-three-quarter") {
+            yaw = 35;
+            target.z = tip - 0.6 * unit;
+        } else if (view === "nose-side") {
+            // The tip a little short of the picture's edge.
+            yaw = 90;
+            target.z = tip - 0.55 * unit;
+        }
     }
     // A long lens, as a character sheet is drawn.
     const fov = 8;

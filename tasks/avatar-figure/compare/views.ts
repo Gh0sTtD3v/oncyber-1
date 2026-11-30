@@ -6,6 +6,12 @@
 /** What a close-up of an eye takes in round it, in eye widths. */
 export const EYE_VIEW = { inwards: 0.42, outwards: 1.53, down: 0.49, up: 1.09 };
 
+/**
+ * What a close-up of the nose takes in, in eye widths: to each side of the
+ * middle of the face, and above and below the line of the eyes.
+ */
+export const NOSE_VIEW = { across: 1, up: 0.4, down: 2.2 };
+
 /** How much of the figure a view of the face shows, top to bottom, metres. */
 export const FACE_SPAN = 0.36;
 /** The same with hair tried on: more room above the head. */
@@ -19,6 +25,9 @@ export const VIEWS: Record<string, [number, number]> = {
     back: [900, 900],
     "eye-left": [860, 697],
     "eye-right": [860, 697],
+    nose: [692, 900],
+    "nose-three-quarter": [692, 900],
+    "nose-side": [692, 900],
     body: [640, 1040],
     "body-back": [640, 1040],
 };

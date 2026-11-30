@@ -12,7 +12,8 @@
  *
  * Without a reference it writes the fixed views of the style to
  * `out/<style>/`: `face`, `three-quarter`, `side`, `back`, `eye-left`,
- * `eye-right`, `body`, `body-back`, and a row of expressions.
+ * `eye-right`, `nose`, `nose-three-quarter`, `nose-side`, `body`,
+ * `body-back`, and a row of expressions.
  *
  * With a reference (a front view of the character, eyes open) it also
  * writes:
@@ -27,7 +28,12 @@
  *   same size by the width of an eye, under a grid in eye widths across
  *   from the middle of the face and down from the inner corners of the
  *   eyes: what the levels and the outline of a style's head are read
- *   off.
+ *   off;
+ * - `measure-nose.png`: the picture's nose and the figure's, closer,
+ *   under the same grid: where the tip, the wings and the ridge of a
+ *   style's nose are read off, as far as a view from the front shows
+ *   them. How far the tip stands off the face is read off a picture of
+ *   the character from the side.
  *
  * `--eyes` says where the picture's eyes are, in its pixels from its top
  * left corner: the inner then the outer corner of the eye on the viewer's
@@ -70,6 +76,7 @@ import {
     EYE_VIEW,
     FACE_SPAN,
     FACE_SPAN_WITH_HAIR,
+    NOSE_VIEW,
     VIEWS,
 } from "./compare/views.ts";
 
@@ -254,9 +261,9 @@ const layOut = (name: string, width: number, height: number, tiles: Tile[]) =>
 try {
     // The style's fixed views.
     const wanted = values.views ? values.views.split(",") : Object.keys(VIEWS);
-    // Setting it beside a picture takes these three.
+    // Setting it beside a picture takes these.
     if (reference && values.eyes)
-        for (const view of ["face", "eye-left", "eye-right"])
+        for (const view of ["face", "eye-left", "eye-right", "nose"])
             if (!wanted.includes(view)) wanted.push(view);
     let measured: Result | null = null;
     for (const view of wanted) {
@@ -513,9 +520,45 @@ try {
                 grid,
             },
         ]);
+        // The noses, each seen from its own eyes: the same part of the
+        // face, under a grid in eye widths from the middle of the face
+        // and down from the inner corners of the eyes. It is what a
+        // style's nose is read off, as far as the front shows it.
+        const [nw, nh] = VIEWS.nose;
+        const noseUnit = nh / (NOSE_VIEW.up + NOSE_VIEW.down);
+        const noseGrid = {
+            origin: [nw / 2, NOSE_VIEW.up * noseUnit],
+            from: [0, 0],
+            unit: noseUnit,
+            across: 1,
+            up: -1,
+            step: 0.05,
+            numbered: 5,
+            places: 2,
+        };
+        await layOut("measure-nose", nw * 2 + 10, nh, [
+            {
+                src: "/reference",
+                crop: [
+                    corners[0] - NOSE_VIEW.across * eyePixels,
+                    corners[1] - NOSE_VIEW.up * eyePixels,
+                    NOSE_VIEW.across * 2 * eyePixels,
+                    (NOSE_VIEW.up + NOSE_VIEW.down) * eyePixels,
+                ],
+                at: [0, 0, nw, nh],
+                label: "Picture: eye widths from between the eyes",
+                grid: noseGrid,
+            },
+            {
+                src: "/drawn/nose.png",
+                at: [nw + 10, 0, nw, nh],
+                label: "Figure",
+                grid: noseGrid,
+            },
+        ]);
         console.log(
             "  compare-face.png, compare-eyes.png, measure-eyes.png, " +
-                "measure-face.png"
+                "measure-face.png, measure-nose.png"
         );
     }
     console.log(`Wrote ${path.relative(process.cwd(), outDir) || "."}`);
