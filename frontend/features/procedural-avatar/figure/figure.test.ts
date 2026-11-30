@@ -1150,8 +1150,9 @@ describe("the figure's hair", () => {
         const triangles = hair.geometry.index.count / 3;
         expect(triangles).toBeLessThan(11348 / 2);
         expect(figure.triangles).toBe(11348 + triangles);
-        // It is on his head: round his skull and a little over it, not
-        // down his neck, and no wider than his ears by much.
+        // It is on his head: round his skull and some centimetres over
+        // it, not down his neck, and out past his ears by no more than
+        // its flicked ends.
         const box = hair.geometry.boundingBox;
         const skin = figure.meshes.face.geometry.attributes.position;
         let [crown, chin] = [-Infinity, Infinity];
@@ -1160,10 +1161,10 @@ describe("the figure's hair", () => {
             chin = Math.min(chin, skin.getY(v));
         }
         expect(box.max.y).toBeGreaterThan(crown + 0.01);
-        expect(box.max.y).toBeLessThan(crown + 0.06);
+        expect(box.max.y).toBeLessThan(crown + 0.07);
         expect(box.min.y).toBeGreaterThan(chin);
         expect(box.max.x - box.min.x).toBeGreaterThan(0.19);
-        expect(box.max.x - box.min.x).toBeLessThan(0.3);
+        expect(box.max.x - box.min.x).toBeLessThan(0.34);
         // The same hair each time.
         const again = styleFigure(await load(), STAGEHAND_STYLE);
         expect([...again.hair.geometry.attributes.position.array]).toEqual([

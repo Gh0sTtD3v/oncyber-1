@@ -212,18 +212,21 @@ style and an outfit. The parts it is made from are shared.
     each ear, runs close over the ear and goes down behind it to the
     nape, and what hangs round the ears of a longer cut is locks like
     any others. For a full head of hair the cover is raised into the
-    hair's body, as far out as the edges of the locks, and each lock
-    that lies on it is seated on it: what shows between two locks is
-    more hair, and no light shows under one. Hair is one more
+    hair's body, as far out as the edges of the locks, and drawn as
+    hair combed down from the top of the head; the inner side of each
+    lock that lies on it goes down to it. What shows between two locks
+    is then more hair, and no light shows under one. Hair is one more
     mesh, carried by the head's bone, with no image: each vertex says
     where it is on its lock and how deep it lies under the hair's
-    outside, and `shading.ts` draws it in the same light as the skin,
-    its colour going to its tips' along a lock, a soft shine along
-    each ridge, shade between locks and under them. The colours are
+    outside, and `shading.ts` draws it in the same light as the skin:
+    strands showing across each lock, its colour going to its tips'
+    along it, a streak of shine along each ridge in the tips' colour,
+    shade between locks and under them. The colours are
     part of the look (`hair` in a style), so the figures of a crowd
     share a cut and each has its own colour. `HAIR_CUTS`
     (`figure/hairCuts.ts`) lists the cuts there are: the Stagehand's
-    own, `swept`, written from his sheet; `crop`, `buzz`, `slick`,
+    own, `swept`, written from his sheet as long bands running from a
+    parting and the crown to flicked ends; `crop`, `buzz`, `slick`,
     `fringe`, `spikes`, `mohawk`, `curls`, `tail` and `bob`; and
     `layered`, which was not written but read. `tasks/avatar-figure`'s
     `locks` command reads the hair of a model made lock by lock, as

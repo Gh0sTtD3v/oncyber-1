@@ -1,4 +1,4 @@
-import type { TriangleTree } from "./bake";
+import { TriangleTree } from "./bake";
 import type { V3 } from "./shape";
 
 /**
@@ -990,10 +990,10 @@ export function buildHair(
     const strand: number[] = [];
     const index: number[] = [];
     const random = mulberry(laid.length * 31 + 7);
-    // The edges of each ring of a lock whose flat side faces out from
-    // the head, to be brought down onto the hair under them once that
-    // is known.
-    const edges: { vertex: number; facing: number; room: number }[] = [];
+    // The inner side of each ring of a lock whose flat side faces out
+    // from the head, to be taken down to the hair under it once all of
+    // it is made.
+    const keels: { vertex: number; down: V3; reach: number }[] = [];
     for (const lock of laid) {
         // The line drawn fine, with everything known along it.
         const fine = through(
@@ -1125,30 +1125,18 @@ export function buildHair(
                 unit(
                     add(scaled(aside, way * (1 - lock.sleek)), out, lock.sleek)
                 );
-            // Near its root a lock that lies on the head is hair all
-            // the way down to the scalp: its inner side reaches the
-            // skin there, so that nothing shows under it where it
-            // rises from the hairline.
-            const deep = Math.max(
-                inner,
-                Math.min(above, 0.25 * scalp.size) *
-                    lying *
-                    (1 - smooth(0.08, 0.3, along))
-            );
             const corners: [V3, V3, number, number][] = [
                 [edge(1), faces(1), 1, 1],
                 [add(p, out, outer), out, 0, 1],
                 [edge(-1), faces(-1), -1, 1],
-                [add(p, out, -deep), scaled(out, -1), 0, 0.6],
+                [add(p, out, -inner), scaled(out, -1), 0, 0.6],
             ];
-            const facing = clamp(dot(out, radial));
-            if (facing > 0)
-                for (const k of [0, 2])
-                    edges.push({
-                        vertex: position.length / 3 + k,
-                        facing,
-                        room: outer + inner,
-                    });
+            if (dot(out, radial) > 0.3)
+                keels.push({
+                    vertex: position.length / 3 + 3,
+                    down: scaled(out, -1),
+                    reach: (outer + inner) * KEEL_REACH,
+                });
             for (const [corner, faces, across, open] of corners) {
                 position.push(...corner);
                 normal.push(...faces);
@@ -1180,50 +1168,45 @@ export function buildHair(
     const lockVertices = position.length / 3;
     let cover = 0;
     if (options.cover !== false) {
-        const line = options.hairline ?? HAIRLINE;
-        const rows = coverRows(detail);
-        const body = options.fill
-            ? bodyOf(position, strand, scalp, options.fill)
-            : null;
-        // A lock lying on the hair has hair under all of it: its edges
-        // come down onto the cover, so that no light shows under them
-        // where the lock is seen against the sky. One that stands
-        // clear of the hair under it by about its own thickness (a
-        // flicked end, a spike) is left standing.
-        for (const { vertex, facing, room } of edges) {
-            const from: V3 = [
-                position[vertex * 3] - scalp.centre[0],
-                position[vertex * 3 + 1] - scalp.centre[1],
-                position[vertex * 3 + 2] - scalp.centre[2],
-            ];
-            const d: V3 = [
-                from[0] * scalp.left,
-                from[1],
-                from[2] * scalp.forward,
-            ];
-            const [round, up] = turnOf(d);
-            const lowest = hairlineAt(line, round);
-            if (up <= lowest) continue;
-            const far = size(from);
-            const under = Math.max(
-                COVER_OFF,
-                body
-                    ? body(d) * coverShare(rows, (up - lowest) / (90 - lowest))
-                    : 0
-            );
-            const drop = far - scalp.skin(d) - under;
-            if (drop <= 0) continue;
-            const down =
-                (drop + 0.0005) *
-                facing *
-                (1 - smooth(room * 0.5, room * 1.2, drop));
-            for (let k = 0; k < 3; k++)
-                position[vertex * 3 + k] =
-                    scalp.centre[k] + (from[k] * (far - down)) / far;
-        }
         const before = index.length;
-        coverScalp(scalp, line, detail, body, position, normal, strand, index);
+        coverScalp(
+            scalp,
+            options.hairline ?? HAIRLINE,
+            detail,
+            options.fill ? bodyOf(position, strand, scalp, options.fill) : null,
+            position,
+            normal,
+            strand,
+            index
+        );
         cover = (index.length - before) / 3;
+        // A lock lying on the hair is hair all the way down to what
+        // it lies on, another lock or the cover: its inner side
+        // reaches that, so that no light shows under its edges where
+        // the lock is seen against the sky. One that stands clear of
+        // the hair under it by more than its own thickness (a flicked
+        // end, a spike) is left as it is.
+        const hair = new TriangleTree(
+            Float32Array.from(position),
+            Uint32Array.from(index)
+        );
+        for (const { vertex, down, reach } of keels) {
+            const from = [0, 1, 2].map(
+                (k) => position[vertex * 3 + k] + down[k] * 1e-4
+            );
+            const hit = hair.cast(
+                from[0],
+                from[1],
+                from[2],
+                down[0],
+                down[1],
+                down[2],
+                reach
+            );
+            if (hit >= reach) continue;
+            for (let k = 0; k < 3; k++)
+                position[vertex * 3 + k] += down[k] * (hit + KEEL_IN);
+        }
     }
     const mesh: HairMesh = {
         position: Float32Array.from(position),
@@ -1239,23 +1222,29 @@ export function buildHair(
 
 /** How far off the skin the cover lies, in metres. */
 const COVER_OFF = 0.0012;
+/**
+ * How far under a lock the hair it lies on is looked for, in the lock's
+ * own thicknesses, and how far into that hair its inner side is then
+ * set, in metres.
+ */
+const KEEL_REACH = 2;
+const KEEL_IN = 0.0006;
 
 /** How many rings the cover has from the hairline to the top. */
 const coverRows = (detail: number) =>
     detail >= 0.75 ? 8 : detail >= 0.35 ? 6 : 4;
 
-/** How far up from the hairline to the top a ring of the cover is. */
-const coverUp = (rows: number, row: number) => (row / rows) ** 0.85;
+/**
+ * How far up from the hairline to the top a ring of the cover is: rings
+ * closer together towards the hairline, where hair rises off the head.
+ */
+const coverUp = (rows: number, row: number) => (row / rows) ** 1.25;
 
 /**
- * How far out in the hair's body the cover is, so far up from the
- * hairline to the top (0 to 1): on the skin at the hairline whatever
- * the hair, rising into the body over its first two rings.
+ * How far out in the hair's body a ring of the cover is: on the skin at
+ * the hairline whatever the hair, and in the body from its third ring.
  */
-function coverShare(rows: number, up: number) {
-    const row = rows * clamp(up) ** (1 / 0.85);
-    return row < 1 ? 0.6 * row : row < 2 ? mix(0.6, 1, row - 1) : 1;
-}
+const coverShare = (row: number) => (row === 0 ? 0 : row === 1 ? 0.8 : 1);
 
 /** How many times over the table of a head of hair's body is smoothed. */
 const BODY_SMOOTH = 1;
@@ -1411,8 +1400,6 @@ function coverScalp(
     for (let row = 0; row < rows; row++)
         for (const about of abouts) {
             const lowest = hairlineAt(line, about);
-            // Rows closer together towards the hairline, where the
-            // head turns under.
             ways.push(way(about, mix(lowest, 90, coverUp(rows, row))));
         }
     ways.push([0, 1, 0]);
@@ -1426,7 +1413,7 @@ function coverScalp(
     // At the hairline it is on the skin whatever the hair, and rises
     // into the body from there.
     const far = ways.map((d, i) => {
-        const share = coverShare(rows, coverUp(rows, Math.floor(i / round)));
+        const share = coverShare(Math.floor(i / round));
         return skinAt(d) + Math.max(COVER_OFF, body ? body(d) * share : 0);
     });
     // Its triangles, to be wound once it is known which way is out.
@@ -1496,11 +1483,13 @@ function coverScalp(
         position.push(...p);
         const d = scalp.out(ways[i]);
         normal.push(...d);
-        // On the scalp it is root all over, the darkest of the hair;
-        // out in the hair's body it is hair like any other, as it is
-        // in the dip between two locks.
+        // On the scalp it is root all over, the darkest of the hair.
+        // Out in the hair's body it is hair combed down from the top
+        // of the head, a lock to each of the cover's columns: what
+        // shows between two locks is then more hair.
         const raised = smooth(0.003, 0.02, far[i] - skinAt(ways[i]));
-        strand.push(raised * 0.5, raised, 0.5, mix(1, 1.6, raised));
+        const side = i === ways.length - 1 ? 0 : (i % round) % 2 ? 1 : -1;
+        strand.push(raised * 0.5, side * raised, 0.5, mix(1, 0.9, raised));
     });
     const first = index.length;
     for (const corners of triangles)

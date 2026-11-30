@@ -1112,9 +1112,9 @@ function hairColour(u: Uniforms): Node {
         .mul(0.5)
         .add(0.5)
         .toVar();
-    const albedo = mix(u.hair, u.hairTip, smoothstep(0.3, 1, along).mul(0.6))
+    const albedo = mix(u.hair, u.hairTip, smoothstep(0.3, 1, along).mul(0.45))
         .mul(mix(f32(0.88), f32(1.1), lock))
-        .mul(mix(f32(0.94), f32(1), fine));
+        .mul(mix(f32(0.84), f32(1.06), fine));
     // What the hair above keeps off it, and the next lock beside it:
     // a lock is lightest along its ridge, dark in the dip at its edge.
     const ridge = f32(1).sub(across.mul(across)).toVar();
@@ -1132,23 +1132,23 @@ function hairColour(u: Uniforms): Node {
         .add(FILL_LIGHT.mul(fill).mul(under).mul(0.16));
     const halfway = normalize(KEY.add(s.v));
     const nh = saturate(dot(s.n, halfway));
-    // A broad soft shine and a narrower one in it, along the ridge of
-    // each lock that turns to the light; none at the roots, nor on the
-    // scalp under them.
-    const shine = pow(nh, 16)
-        .mul(0.5)
-        .add(pow(nh, 4).mul(0.16))
+    // A streak of shine along the ridge of each lock that turns to the
+    // light, in a broad soft one; none at the roots, nor on the scalp
+    // under them.
+    const shine = pow(nh, 36)
+        .mul(1.1)
+        .add(pow(nh, 5).mul(0.2))
         .mul(u.hairSheen)
         .mul(under)
         .mul(key)
-        .mul(mix(f32(0.65), f32(1), fine))
+        .mul(mix(f32(0.5), f32(1), fine))
         .mul(smoothstep(0.02, 0.22, along));
     // Light from behind catches its edges.
     const edge = s.fresnel
         .mul(saturate(dot(s.n, BEHIND).mul(0.5).add(0.6)))
         .mul(under);
     // It shines in its tips' colour, lightened.
-    const lit = mix(u.hairTip.mul(2.4), vec3(1), 0.25);
+    const lit = mix(u.hairTip.mul(2.6), vec3(1), 0.1);
     return albedo
         .mul(light.add(edge.mul(0.3)))
         .add(lit.mul(shine))

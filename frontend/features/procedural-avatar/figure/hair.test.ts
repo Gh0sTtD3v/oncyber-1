@@ -695,48 +695,60 @@ describe("hair laid on a head and made into a mesh", () => {
         expect(raised.cover).toBe(flat.cover);
     });
 
-    it("seats its locks on the hair under them, where it is full", () => {
+    it("leaves no open air under its locks, where it is full", () => {
         const head = ballHead();
-        // How many of the locks' edges, along their first half and a
-        // bit, have the cover within 3 mm under them (or over them):
-        // no light shows under an edge that has.
-        const seated = (fill?: number) => {
+        // Of the rings along the first half and a bit of each lock, the
+        // part that have open air under their inner side, a millimetre
+        // of it or more, before more hair: light shows under those
+        // where they are seen against the sky.
+        const open = (fill?: number) => {
             const mesh = growHair({ ...full, fill }, head.scalp);
-            const first = mesh.index.length - mesh.cover * 3;
-            const cover = new TriangleTree(
-                mesh.position,
-                mesh.index.slice(first)
+            const hair = new TriangleTree(mesh.position, mesh.index);
+            const at = (v: number) =>
+                [0, 1, 2].map((k) => mesh.position[v * 3 + k]);
+            const locks = Math.min(
+                ...mesh.index.slice(mesh.index.length - mesh.cover * 3)
             );
-            const seen = new Set<number>();
-            let [edges, down] = [0, 0];
-            for (let i = 0; i < first; i++) {
-                const v = mesh.index[i];
-                if (seen.has(v)) continue;
-                seen.add(v);
+            let [rings, airy] = [0, 0];
+            for (let v = 0; v + 3 < locks; v++) {
+                // A ring is an edge, the ridge, the other edge and the
+                // inner side, at one place along its lock.
                 const [along, across] = mesh.strand.subarray(v * 4, v * 4 + 2);
-                if (Math.abs(across) !== 1 || along < 0.05 || along > 0.6)
+                if (
+                    across !== 1 ||
+                    mesh.strand[(v + 1) * 4 + 1] !== 0 ||
+                    mesh.strand[(v + 2) * 4 + 1] !== -1 ||
+                    mesh.strand[(v + 3) * 4 + 1] !== 0 ||
+                    mesh.strand[(v + 3) * 4] !== along
+                )
                     continue;
-                const p = [0, 1, 2].map((k) => mesh.position[v * 3 + k]);
-                const d = p.map((c, k) => head.centre[k] - c);
-                const far = Math.hypot(d[0], d[1], d[2]);
-                const gap = cover.cast(
-                    p[0],
-                    p[1],
-                    p[2],
-                    d[0] / far,
-                    d[1] / far,
-                    d[2] / far,
-                    far
-                );
-                edges++;
-                if (gap >= far || gap < 0.003) down++;
+                if (along >= 0.05 && along <= 0.6) {
+                    const [ridge, inner] = [at(v + 1), at(v + 3)];
+                    const down = inner.map((c, k) => c - ridge[k]);
+                    const thick = Math.hypot(down[0], down[1], down[2]);
+                    const gap = hair.cast(
+                        inner[0] + (down[0] / thick) * 2e-4,
+                        inner[1] + (down[1] / thick) * 2e-4,
+                        inner[2] + (down[2] / thick) * 2e-4,
+                        down[0] / thick,
+                        down[1] / thick,
+                        down[2] / thick,
+                        0.05
+                    );
+                    rings++;
+                    if (gap > 0.001 && gap < 0.05) airy++;
+                }
+                v += 3;
             }
-            expect(edges).toBeGreaterThan(150);
-            return down / edges;
+            expect(rings).toBeGreaterThan(100);
+            return airy / rings;
         };
         // On a bare scalp these locks stand centimetres clear of it.
-        expect(seated()).toBeLessThan(0.1);
-        expect(seated(1)).toBeGreaterThan(0.5);
+        expect(open()).toBeGreaterThan(0.85);
+        // Full, the cover comes up to their edges; a little less full,
+        // their inner sides go down to it.
+        expect(open(1)).toBeLessThan(0.1);
+        expect(open(0.75)).toBeLessThan(0.2);
     });
 
     it("lights sleek hair as one head of it", () => {

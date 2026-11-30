@@ -527,7 +527,7 @@ export const STAGEHAND_STYLE: FigureStyle = {
         hem: 0.8,
     },
     // Near black, with a warm brown where the light catches it.
-    hair: { colour: "#2b2220", tip: "#4d3930", sheen: 0.6, depth: 0.55 },
+    hair: { colour: "#231c1b", tip: "#5a3e34", sheen: 0.85, depth: 0.7 },
     shape: {
         // His own hair: thick, wavy and swept back (hairCuts.ts).
         hair: "swept",
