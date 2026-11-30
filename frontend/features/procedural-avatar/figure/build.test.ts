@@ -287,6 +287,27 @@ describe("giving a figure another build", () => {
         expect(n[2] / n[1]).toBeCloseTo(0.8 / 0.6 / 2, 6);
     });
 
+    it("takes only as much of a build as is asked for", () => {
+        // Half of ten heads, of a metre and a half of reach, of a
+        // third more arm: half way there from eight heads, 1.4 m and
+        // the arm it has.
+        const figure = stickFigure();
+        const head = figure.rebuild({
+            amount: 0.5,
+            heads: 10,
+            span: 0.9375,
+            arms: 1.5,
+        });
+        expect(head.scale).toBeCloseTo(8 / 9, 9);
+        expect(figure.position[6 * 3]).toBeCloseTo(0.725, 6);
+        expect(figure.position[4 * 3 + 1]).toBeCloseTo(1.2875, 6);
+        // None of it leaves the figure as it came.
+        const none = stickFigure();
+        const before = Float32Array.from(none.position);
+        expect(none.rebuild({ amount: 0, heads: 10, arms: 2 })).toBeNull();
+        expect([...none.position]).toEqual([...before]);
+    });
+
     it("leaves the figure bound to its bones where they now rest", () => {
         const figure = stickFigure();
         figure.rebuild({

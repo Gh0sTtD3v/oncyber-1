@@ -629,10 +629,30 @@ describe("the figure's build", () => {
         const unbuilt = styleFigure(await load(), UNBUILT);
         const figure = styleFigure(await load(), STAGEHAND_STYLE);
         const { build } = STAGEHAND_STYLE.shape;
-        expect(figure.build.heads).toBeCloseTo(build.heads, 2);
-        expect(figure.build.span).toBeCloseTo(build.span, 3);
-        expect(figure.build.shoulders).toBeCloseTo(build.shoulders, 3);
+        // He takes a part of his sheet's build, not all of it: that far
+        // from the figure's own in each length.
+        expect(build.amount).toBeGreaterThan(0.2);
+        expect(build.amount).toBeLessThan(0.8);
+        for (const length of ["heads", "span", "shoulders"] as const) {
+            const own = unbuilt.build[length];
+            expect(figure.build[length]).toBeCloseTo(
+                own + (build[length] - own) * build.amount,
+                3
+            );
+        }
+        expect(figure.build.heads).toBeGreaterThan(unbuilt.build.heads + 0.3);
         expect(figure.build.height).toBeCloseTo(unbuilt.build.height, 4);
+        // All of it, when asked for.
+        const whole = styleFigure(await load(), {
+            ...STAGEHAND_STYLE,
+            shape: {
+                ...STAGEHAND_STYLE.shape,
+                build: { ...build, amount: 1 },
+            },
+        });
+        expect(whole.build.heads).toBeCloseTo(build.heads, 2);
+        expect(whole.build.span).toBeCloseTo(build.span, 3);
+        expect(whole.build.shoulders).toBeCloseTo(build.shoulders, 3);
         // Its feet are on the floor, and its hips where they were.
         const body = figure.meshes.body.geometry;
         body.computeBoundingBox();
@@ -646,10 +666,11 @@ describe("the figure's build", () => {
         const { head } = figure.frames;
         // A smaller head, carried higher on a longer neck.
         expect(head.scale).toBeCloseTo(
-            unbuilt.build.heads / STAGEHAND_STYLE.shape.build.heads,
+            unbuilt.build.heads / figure.build.heads,
             3
         );
-        expect(head.to[1]).toBeGreaterThan(head.from[1] + 0.02);
+        expect(head.scale).toBeLessThan(0.95);
+        expect(head.to[1]).toBeGreaterThan(head.from[1] + 0.01);
         // Everything measured on the face is where it was measured.
         expect(figure.frames.eyes).toEqual(unbuilt.frames.eyes);
         expect(figure.frames.mouth).toEqual(unbuilt.frames.mouth);

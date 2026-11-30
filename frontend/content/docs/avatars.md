@@ -156,7 +156,10 @@ style and an outfit. The parts it is made from are shared.
     how far its arms reach and how broad its shoulders are, each read
     off a picture of the whole character as a part of its height, and
     how thick its chest, waist, neck and limbs are as multiples of the
-    figure's, since that is what clothes hide. The figure keeps its
+    figure's, since that is what clothes hide. `amount` says how
+    much of it the figure takes: a build read off a drawing can be
+    too much body under the head for a figure seen small in a world,
+    and the Stagehand takes half of his. The figure keeps its
     height and stays on its feet; each bone's share of the body is
     made longer, thicker or larger about the bone, and the bones move
     with it, so it stands, poses and is drawn in a crowd as before. A

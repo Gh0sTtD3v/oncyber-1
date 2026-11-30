@@ -115,6 +115,21 @@ export function rebuildFigure(
 ): HeadPlace | null {
     const now = buildOf(humanoid, root, height, headHeight, reach);
     if (!now) return null;
+    // Only so much of the build as is asked for: the rest stays the
+    // figure's own.
+    const amount = Math.min(1, Math.max(0, build.amount ?? 1));
+    if (!amount) return null;
+    const part = (own: number, wanted: number | undefined) =>
+        wanted === undefined ? undefined : own + (wanted - own) * amount;
+    const times = (by: number | undefined) => 1 + ((by ?? 1) - 1) * amount;
+    const pair = (by: [number, number] | undefined): [number, number] => [
+        times(by?.[0]),
+        times(by?.[1]),
+    ];
+    const heads = part(now.heads, build.heads);
+    const span = part(now.span, build.span);
+    const shoulders = part(now.shoulders, build.shoulders);
+    const square = (build.square ?? 0) * amount;
     const bone = (name: string) => humanoid.getRawBoneNode(name);
 
     // Every bone of the figure, with where it rests.
@@ -132,9 +147,9 @@ export function rebuildFigure(
         const b = bone(name);
         if (b) stretch.set(b, by);
     };
-    const [chestWide, chestDeep] = build.chest ?? [1, 1];
-    const [waistWide, waistDeep] = build.waist ?? [1, 1];
-    const [hipsWide, hipsDeep] = build.hips ?? [1, 1];
+    const [chestWide, chestDeep] = pair(build.chest);
+    const [waistWide, waistDeep] = pair(build.waist);
+    const [hipsWide, hipsDeep] = pair(build.hips);
     set("hips", [hipsWide, 1, hipsDeep]);
     set("spine", [waistWide, 1, waistDeep]);
     set("chest", [chestWide, 1, chestDeep]);
@@ -143,7 +158,7 @@ export function rebuildFigure(
     // The head: the size that makes the figure so many heads tall.
     const head = bone("head");
     const neck = bone("neck");
-    const headBy = build.heads ? now.heads / build.heads : 1;
+    const headBy = heads ? now.heads / heads : 1;
     set("head", [headBy, headBy, headBy]);
     // The neck: as long as keeps the crown where it was.
     let neckLong = 1;
@@ -153,7 +168,7 @@ export function rebuildFigure(
         neckLong =
             (height - crownOver * headBy - under[1]) / (at[1] - under[1]);
     }
-    const neckThick = build.neck ?? 1;
+    const neckThick = times(build.neck);
     set("neck", [neckThick, neckLong, neckThick]);
 
     // The shoulders: each collar bone as long as puts the arm's joint
@@ -161,8 +176,8 @@ export function rebuildFigure(
     // and rising towards its outer end by as much as the joint is to be
     // carried higher.
     const lift = new Map<THREE.Object3D, number>();
-    const armThick = build.arms ?? 1;
-    const handBy = build.hands ?? 1;
+    const armThick = times(build.arms);
+    const handBy = times(build.hands);
     for (const side of SIDES) {
         const collar = bone(`${side}Shoulder`);
         const upper = bone(`${side}UpperArm`);
@@ -171,8 +186,8 @@ export function rebuildFigure(
         if (!upper || !lower || !hand) continue;
         const middle = rest.get(bone("upperChest") ?? bone("chest") ?? upper);
         const out = (b: THREE.Object3D) => Math.abs(rest.get(b)[0] - middle[0]);
-        const wanted = build.shoulders
-            ? (build.shoulders * height) / 2
+        const wanted = shoulders
+            ? (shoulders * height) / 2
             : collar
             ? out(collar) * chestWide + (out(upper) - out(collar))
             : out(upper) * chestWide;
@@ -183,23 +198,22 @@ export function rebuildFigure(
                 1,
                 1,
             ]);
-            if (build.square && long > 1e-6)
-                lift.set(collar, (build.square * height) / long);
+            if (square && long > 1e-6)
+                lift.set(collar, (square * height) / long);
         }
         // The arm: as long as makes the span asked for, the hands
         // their own size.
         const armLength = out(hand) - out(upper);
         const handLength = reach / 2 - out(hand);
-        const armLong = build.span
-            ? ((build.span * height) / 2 - wanted - handLength * handBy) /
-              armLength
+        const armLong = span
+            ? ((span * height) / 2 - wanted - handLength * handBy) / armLength
             : 1;
         for (const part of ARM)
             set(`${side}${part}`, [armLong, armThick, armThick]);
         set(`${side}Hand`, [handBy, handBy, handBy]);
     }
-    const legThick = build.legs ?? 1;
-    const footBy = build.feet ?? 1;
+    const legThick = times(build.legs);
+    const footBy = times(build.feet);
     for (const side of SIDES) {
         for (const part of LEG) set(`${side}${part}`, [legThick, 1, legThick]);
         // A foot grows forwards and sideways from the ankle, and stays

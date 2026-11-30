@@ -165,6 +165,13 @@ export interface FaceFeature {
  */
 export interface FigureBuild {
     /**
+     * How much of all this the figure takes, 0 to 1: all if left out.
+     * Half is half way from the figure's own build to this one, in
+     * every part. A build read off a drawing can be more than suits a
+     * figure seen small, in a world.
+     */
+    amount?: number;
+    /**
      * How many of its own heads tall it stands. Its head is made the size
      * that takes, with everything on it, and its neck as long as leaves
      * its crown where it was.
@@ -523,8 +530,10 @@ export const STAGEHAND_STYLE: FigureStyle = {
         // carried square. His shirt and trousers are loose, so how
         // thick his chest and limbs are is a reading of how they hang:
         // lean, not thin. His waist is the figure's (his belt is no
-        // wider than it).
+        // wider than it). The figure takes half of that: all of it is
+        // too big a body under his head to look good in a game.
         build: {
+            amount: 0.5,
             heads: 8.3,
             span: 1.046,
             shoulders: 0.2,
