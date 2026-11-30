@@ -103,6 +103,7 @@
         "games/runtime/src/roster.ts": "c3d1784e4f6ba331",
         "games/runtime/src/safe-area.ts": "e8ab7fc3e6604ef4",
         "games/runtime/src/saved.ts": "d2a033e914b18b56",
+        "games/runtime/src/site.ts": "04c1846b20980879",
         "games/runtime/src/voice.ts": "31f359095c3eacaa"
     },
     "outputs": {

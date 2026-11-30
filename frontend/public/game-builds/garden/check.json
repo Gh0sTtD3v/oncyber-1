@@ -1,7 +1,7 @@
 {
   "version": 1,
   "game": "garden",
-  "checkedAt": "2026-11-27T14:07:17.068Z",
+  "checkedAt": "2026-11-30T15:47:39.746Z",
   "status": "passed",
   "scope": "scenario",
   "files": {
@@ -22,7 +22,7 @@
         "why": "The garden matches the lobby's camera, crouch and empty hands itself (the process stage checks the handoff); it does not use the avatar kit's arrival pose yet."
       }
     ],
-    "ms": 35093,
+    "ms": 38870,
     "query": "&webgl",
     "facts": {
       "others": {
@@ -68,7 +68,7 @@
         "audioInput": 0,
         "audioLevel": 0,
         "hostPhase": "entered",
-        "hostFrames": 22,
+        "hostFrames": 24,
         "hostArrival": "",
         "hostParty": 0,
         "hostPartyArrived": 0,
@@ -82,15 +82,15 @@
     "release": "605b1f2e2784604c",
     "files": 8,
     "verified": 8,
-    "bootMs": 4497,
-    "ms": 4668
+    "bootMs": 4296,
+    "ms": 4465
   },
   "findings": [],
   "loading": {
     "status": "passed",
-    "firstFrameMs": 2364,
+    "firstFrameMs": 1775,
     "firstFrameBudgetMs": 5000,
-    "gameFirstFrameMs": 2306,
+    "gameFirstFrameMs": 1734,
     "progress": {
       "messages": 4,
       "labels": [
@@ -113,7 +113,7 @@
   "social": {
     "stage": "social",
     "status": "passed",
-    "ms": 6150,
+    "ms": 5861,
     "facts": {
       "chatCarried": true,
       "chatDelivered": true,
@@ -130,9 +130,9 @@
         "progress",
         "saved",
         "pose",
-        "health",
         "first-frame",
-        "ready"
+        "ready",
+        "health"
       ]
     }
   },
@@ -450,7 +450,7 @@
   },
   "party": {
     "status": "passed",
-    "ms": 1,
+    "ms": 0,
     "options": {},
     "drops": []
   },
@@ -479,24 +479,24 @@
           "bytes": 47693
         }
       ],
-      "hereMs": 2364,
+      "hereMs": 1775,
       "downloadMs": 1159,
-      "estimatedMs": 3523,
+      "estimatedMs": 2934,
       "budgetMs": 5000,
       "referenceMbit": 9
     },
     "frame": {
       "api": "webgpu",
-      "frames": 4,
+      "frames": 3,
       "triangles": {
-        "usual": 241073,
-        "heavy": 548658,
-        "peak": 548658
+        "usual": 1,
+        "heavy": 241073,
+        "peak": 241073
       },
       "calls": {
-        "usual": 259,
-        "heavy": 880,
-        "peak": 880
+        "usual": 63,
+        "heavy": 259,
+        "peak": 259
       },
       "passes": [
         {
@@ -506,31 +506,16 @@
         },
         {
           "screen": false,
-          "triangles": 232698,
-          "calls": 209
+          "triangles": 234854,
+          "calls": 231
         },
         {
           "screen": false,
-          "triangles": 41630,
-          "calls": 230
-        },
-        {
-          "screen": true,
-          "triangles": 1,
-          "calls": 1
-        },
-        {
-          "screen": false,
-          "triangles": 232698,
-          "calls": 209
-        },
-        {
-          "screen": false,
-          "triangles": 41630,
-          "calls": 230
+          "triangles": 6218,
+          "calls": 27
         }
       ],
-      "sceneDraws": 2,
+      "sceneDraws": 1,
       "textures": {
         "count": 20,
         "bytes": 117294449,
@@ -549,7 +534,7 @@
       "pixelRatio": 2
     },
     "notes": [
-      "only 4 frames drew anything, so the frame numbers say little (a graphics device lost in this browser does that: PW_CHANNEL=chrome uses a real one)",
+      "only 3 frames drew anything, so the frame numbers say little (a graphics device lost in this browser does that: PW_CHANNEL=chrome uses a real one)",
       "63 draw(s) could not be sized (indirect or bundled), so the triangle counts are low"
     ]
   },
@@ -579,8 +564,9 @@
   },
   "results": [],
   "consoleErrors": [
-    "[garden] Error: Device was destroyed.\n    at m (http://127.0.0.1:42915/game-builds/garden/assets/index-SZibrTxn.js:21:18622)",
-    "THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: Device was destroyed.\nReason: destroyed"
+    "[garden] Error: A valid external Instance reference no longer exists.\n    at m (http://127.0.0.1:42571/game-builds/garden/assets/index-SZibrTxn.js:21:18622)",
+    "THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: A valid external Instance reference no longer exists.\nReason: unknown",
+    "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED"
   ],
   "contract": {
     "listed": true,
@@ -641,30 +627,31 @@
           "buttons": []
         },
         "consoleErrors": [
-          "[garden] Error: Device was destroyed.\n    at m (http://127.0.0.1:42915/game-builds/garden/assets/index-SZibrTxn.js:21:18622)",
-          "THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: Device was destroyed.\nReason: destroyed"
+          "[garden] Error: Device was destroyed.\n    at m (http://127.0.0.1:42571/game-builds/garden/assets/index-SZibrTxn.js:21:18622)",
+          "THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: Device was destroyed.\nReason: destroyed",
+          "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED"
         ],
         "run": {
           "version": 1,
           "status": "failed",
           "backend": "webgpu",
-          "bootMs": 1516,
+          "bootMs": 1556,
           "stages": [
             {
               "stage": "boot",
               "status": "passed",
-              "ms": 1516
+              "ms": 1556
             },
             {
               "stage": "scenario",
               "status": "failed",
-              "ms": 519,
+              "ms": 526,
               "error": "NO_TOUCH_CONTROL:forward"
             },
             {
               "stage": "frames",
               "status": "passed",
-              "ms": 3009
+              "ms": 3007
             }
           ],
           "frames": {
@@ -682,11 +669,11 @@
             "match": "",
             "matchPhase": "",
             "menu": "",
-            "avatar": "vrm",
+            "avatar": "toy",
             "online": false,
             "peers": 0,
             "talking": 0,
-            "avatarSelf": "vrm",
+            "avatarSelf": "stand-in",
             "avatarSelfInFrame": false,
             "avatarOthers": 0,
             "avatarOthersDrawn": 0,
@@ -732,24 +719,25 @@
         "scope": "scenario",
         "findings": [],
         "consoleErrors": [
-          "[garden] Error: A valid external Instance reference no longer exists.\n    at m (http://127.0.0.1:42915/game-builds/garden/assets/index-SZibrTxn.js:21:18622)",
-          "THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: A valid external Instance reference no longer exists.\nReason: unknown"
+          "[garden] Error: A valid external Instance reference no longer exists.\n    at m (http://127.0.0.1:42571/game-builds/garden/assets/index-SZibrTxn.js:21:18622)",
+          "THREE.WebGPURenderer: WebGPU Device Lost:\n\nMessage: A valid external Instance reference no longer exists.\nReason: unknown",
+          "Failed to load resource: net::ERR_TUNNEL_CONNECTION_FAILED"
         ],
         "run": {
           "version": 1,
           "status": "passed",
           "backend": "webgpu",
-          "bootMs": 1501,
+          "bootMs": 1538,
           "stages": [
             {
               "stage": "boot",
               "status": "passed",
-              "ms": 1501
+              "ms": 1538
             },
             {
               "stage": "scenario",
               "status": "passed",
-              "ms": 1012
+              "ms": 1006
             },
             {
               "stage": "lifecycle",
@@ -777,11 +765,11 @@
             "match": "",
             "matchPhase": "",
             "menu": "",
-            "avatar": "vrm",
+            "avatar": "toy",
             "online": false,
             "peers": 0,
             "talking": 0,
-            "avatarSelf": "vrm",
+            "avatarSelf": "stand-in",
             "avatarSelfInFrame": false,
             "avatarOthers": 0,
             "avatarOthersDrawn": 0,
@@ -824,25 +812,25 @@
   },
   "saved": {
     "status": "passed",
-    "ms": 9532,
+    "ms": 8848,
     "keys": 1,
     "runs": [
       {
         "run": "first visit",
         "booted": true,
-        "ms": 2106,
+        "ms": 2044,
         "requests": 4
       },
       {
         "run": "reload",
         "booted": true,
-        "ms": 1946,
+        "ms": 1828,
         "requests": 3
       },
       {
         "run": "old saves (1 of 1)",
         "booted": true,
-        "ms": 1853,
+        "ms": 1576,
         "outcomes": {
           "save": "migrated"
         },
@@ -851,7 +839,7 @@
       {
         "run": "unreadable version 0 saves",
         "booted": true,
-        "ms": 1610,
+        "ms": 1622,
         "outcomes": {
           "save": "reset"
         },
@@ -860,7 +848,7 @@
       {
         "run": "saves from a future version",
         "booted": true,
-        "ms": 1818,
+        "ms": 1595,
         "outcomes": {
           "save": "reset"
         },
@@ -905,17 +893,17 @@
     "version": 1,
     "status": "passed",
     "backend": "webgpu",
-    "bootMs": 2205,
+    "bootMs": 1605,
     "stages": [
       {
         "stage": "boot",
         "status": "passed",
-        "ms": 2205
+        "ms": 1605
       },
       {
         "stage": "scenario",
         "status": "passed",
-        "ms": 932
+        "ms": 908
       },
       {
         "stage": "lifecycle",
@@ -930,7 +918,7 @@
       {
         "stage": "sound",
         "status": "passed",
-        "ms": 1507,
+        "ms": 1544,
         "facts": {
           "audioState": "running",
           "audioRouted": true,
@@ -939,9 +927,9 @@
           "audioVolume": 1,
           "audioDucked": false,
           "audioSuspended": false,
-          "audioGain": 0.952,
-          "audioInput": 0.05,
-          "audioLevel": 0.0473
+          "audioGain": 0.959,
+          "audioInput": 0.0377,
+          "audioLevel": 0.0359
         }
       },
       {
@@ -965,11 +953,11 @@
       "match": "",
       "matchPhase": "",
       "menu": "",
-      "avatar": "vrm",
+      "avatar": "toy",
       "online": false,
       "peers": 0,
       "talking": 0,
-      "avatarSelf": "vrm",
+      "avatarSelf": "stand-in",
       "avatarSelfInFrame": false,
       "avatarOthers": 0,
       "avatarOthersDrawn": 0,
@@ -1100,17 +1088,17 @@
         }
       },
       {
-        "at": 3.8,
+        "at": 3.9,
         "event": "arrival",
         "status": "passed"
       },
       {
-        "at": 4.1,
+        "at": 4.2,
         "event": "play",
         "status": "passed"
       },
       {
-        "at": 5.1,
+        "at": 5.2,
         "event": "facts",
         "facts": {
           "booted": true,
@@ -1121,11 +1109,11 @@
           "match": "",
           "matchPhase": "",
           "menu": "",
-          "avatar": "vrm",
+          "avatar": "toy",
           "online": false,
           "peers": 0,
           "talking": 0,
-          "avatarSelf": "vrm",
+          "avatarSelf": "stand-in",
           "avatarSelfInFrame": false,
           "avatarOthers": 0,
           "avatarOthersDrawn": 0,
@@ -1160,10 +1148,10 @@
           "audioDucked": false,
           "audioSuspended": false,
           "audioGain": 1,
-          "audioInput": 0.0418,
-          "audioLevel": 0.0418,
+          "audioInput": 0.0422,
+          "audioLevel": 0.0422,
           "hostPhase": "entered",
-          "hostFrames": 206,
+          "hostFrames": 207,
           "hostArrival": "",
           "hostParty": 0,
           "hostPartyArrived": 0,
