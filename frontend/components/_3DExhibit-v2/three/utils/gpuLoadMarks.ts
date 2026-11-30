@@ -1,34 +1,58 @@
 /**
- * On a preview build (NEXT_PUBLIC_LOAD_STAGES=1): marks when the renderer
- * gains shader programs, pipelines or textures in the first seconds of a
- * visit, as performance marks named world:..., so a framed world's load
- * report (features/worlds/loadReport) can set a frame the GPU held beside
- * what was being made for it then.
+ * On a preview build (NEXT_PUBLIC_LOAD_STAGES=1): in the first seconds of a
+ * visit, marks what the renderer asked of the GPU in each fifth of a
+ * second (pipelines built, textures created and filled, mipmaps made, the
+ * canvas resized), as performance marks named world:gpu ..., so a framed
+ * world's load report (features/worlds/loadReport) can set a frame the GPU
+ * held beside what was asked of it then.
  */
 export function markGpuGrowth(renderer: any, forMs = 30_000, everyMs = 200) {
     if (process.env.NEXT_PUBLIC_LOAD_STAGES !== "1") return;
-    if (typeof performance === "undefined" || !renderer) return;
-    const read = () => ({
-        programs: renderer.info?.memory?.programs ?? 0,
-        pipelines: renderer._pipelines?.caches?.size ?? 0,
-        textures: renderer.info?.memory?.textures ?? 0,
-        mb: Math.round((renderer.info?.memory?.texturesSize ?? 0) / 1048576),
+    if (typeof performance === "undefined" || !renderer?.backend) return;
+    const backend = renderer.backend;
+    const counts: Record<string, number> = {};
+    const restore: Array<() => void> = [];
+    const count = (
+        target: any,
+        method: string,
+        name: string,
+        extra?: (...args: any[]) => string | null
+    ) => {
+        const own = target?.[method];
+        if (typeof own !== "function") return;
+        target[method] = function (...args: any[]) {
+            const key = extra?.(...args) ?? name;
+            counts[key] = (counts[key] || 0) + 1;
+            return own.apply(this, args);
+        };
+        restore.push(() => (target[method] = own));
+    };
+    count(backend, "createRenderPipeline", "render pipelines");
+    count(backend, "createComputePipeline", "compute pipelines");
+    count(backend, "createTexture", "textures made");
+    count(backend, "updateTexture", "texture uploads", (texture) => {
+        const image = texture?.image;
+        const width = image?.width || image?.videoWidth || 0;
+        return width >= 2048 ? "big texture uploads (2048+)" : null;
     });
-    let last = read();
+    count(backend, "generateMipmaps", "mipmaps made");
+    count(renderer, "setSize", "resizes");
+    count(renderer, "setPixelRatio", "pixel ratio changes");
     const started = performance.now();
     const timer = setInterval(() => {
-        const now = read();
-        if (
-            now.programs !== last.programs ||
-            now.pipelines !== last.pipelines ||
-            now.textures !== last.textures
-        )
+        const said = Object.entries(counts)
+            .map(([name, n]) => `${name} ${n}`)
+            .join(", ");
+        for (const key of Object.keys(counts)) delete counts[key];
+        if (said)
             try {
                 performance.mark(
-                    `world:gpu programs ${last.programs}→${now.programs}, pipelines ${last.pipelines}→${now.pipelines}, textures ${last.textures}→${now.textures} (${now.mb} MB)`
+                    `world:gpu ${said}, samples ${renderer._samples}`
                 );
             } catch {}
-        last = now;
-        if (performance.now() - started > forMs) clearInterval(timer);
+        if (performance.now() - started > forMs) {
+            clearInterval(timer);
+            restore.forEach((undo) => undo());
+        }
     }, everyMs);
 }

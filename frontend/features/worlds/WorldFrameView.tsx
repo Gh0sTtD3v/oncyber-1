@@ -329,7 +329,7 @@ export default function WorldFrameView({
             if (kind === "alive") return stall.current.beat();
             if (kind === "load-report" && Array.isArray(event.data.lines))
                 return event.data.lines
-                    .slice(0, 60)
+                    .slice(0, 80)
                     .forEach((line: unknown) =>
                         sayLoadStage("world", String(line).slice(0, 300))
                     );
