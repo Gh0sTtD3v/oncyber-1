@@ -145,6 +145,27 @@ hanging, the pose the figure is mostly seen in (`tuckUnderArms`): laid
 against arm and trunk a third of the gap each, then relaxed, as cloth
 pressed in a narrow place smooths out.
 
+## Where cloth meets skin
+
+Every place an outfit looked torn was skin crossing cloth beside one of
+its open edges. Four things keep them apart:
+
+-   **Skin drawn in under the cloth** (`shrink` in the outfit file,
+    applied by `wearClothes.ts`). Skin that is still drawn and has cloth
+    over it is moved in along its normal until the cloth stands 16 mm off
+    it, easing to nothing a little way out past the edge. Hands and feet
+    give less, fingers, toes and the head nothing.
+-   **Hands, feet and the head are never left out** of the body, whatever
+    hangs over them: a flared cuff hangs over a foot that is seen from the
+    side all the same.
+-   **Cuffs follow the hand and the foot halfway.** Following the forearm
+    or shin alone, a cuff is come through by the back of the hand or the
+    top of the foot as soon as the joint bends.
+-   **A hem is kept off the thighs.** A top's hem goes nearly all the way
+    with the leg under it, and a long top can be cut at the hip after it
+    is draped (a layer's `hemAt`, metres above the hip joints): over the
+    thighs every stride comes through it.
+
 ## How it is made to look like cloth
 
 -   The simulator leaves fine crumple where cloth is pressed or still

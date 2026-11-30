@@ -58,6 +58,11 @@ export interface Layer {
     /** Its open edges (hem, neckline) are ribbed bands, as a sweater's. */
     ribbed?: boolean;
     /**
+     * Where a top's hem is cut, in metres above the hip joints (negative
+     * below them), if shorter than it was draped.
+     */
+    hemAt?: number;
+    /**
      * Its colours: the first whose pattern matches a panel's name colours
      * that panel (the last usually matches everything).
      */
@@ -285,14 +290,24 @@ function settledBones(figure: Figure) {
 function follow(
     joints: Uint16Array,
     weights: Float32Array,
-    replace: Map<number, number>
+    replace: Map<number, number>,
+    /** Bones that keep this share of their weight (the rest moves). */
+    keep: Map<number, number> = new Map()
 ) {
     for (let v = 0; v < joints.length; v += 4) {
         const sum = new Map<number, number>();
         for (let k = 0; k < 4; k++) {
             if (!weights[v + k]) continue;
-            const bone = replace.get(joints[v + k]) ?? joints[v + k];
-            sum.set(bone, (sum.get(bone) || 0) + weights[v + k]);
+            const from = joints[v + k];
+            const bone = replace.get(from) ?? from;
+            const stays = bone === from ? 1 : keep.get(from) ?? 0;
+            if (stays)
+                sum.set(from, (sum.get(from) || 0) + weights[v + k] * stays);
+            if (stays < 1)
+                sum.set(
+                    bone,
+                    (sum.get(bone) || 0) + weights[v + k] * (1 - stays)
+                );
         }
         const kept = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4);
         const total = kept.reduce((n, [, w]) => n + w, 0) || 1;
@@ -369,8 +384,8 @@ function drapedLayer(
     body: BodyField,
     degrees: number
 ): Draped {
-    const cloth = readObj(file);
-    const count = cloth.positions.length / 3;
+    let cloth = readObj(file);
+    let count = cloth.positions.length / 3;
     // Simulator's centimetres, facing +z, to the figure's metres.
     // Negating x and z keeps the winding; nothing to flip.
     for (let v = 0; v < count; v++)
@@ -386,7 +401,7 @@ function drapedLayer(
     // The panel each vertex is cut from. A triangle lies in one panel, so
     // it is that panel's colour whatever seams its corners are on; a
     // vertex on a seam then takes a neighbour's panel.
-    const panel: string[] = readFileSync(
+    let panel: string[] = readFileSync(
         file.replace(/_sim\.obj$/, "_sim_segmentation.txt"),
         "utf8"
     )
@@ -394,6 +409,51 @@ function drapedLayer(
         .slice(0, count)
         .map((l) => l.trim());
     const seam = (name: string) => !name || name.startsWith("stitch");
+    // A top cut shorter than it was draped: what hangs below the cut is
+    // left out and the new edge laid level, a hem like any other. Over
+    // the thighs a hem is come through by every stride; cut near the hip
+    // joints, nothing moves much under it.
+    if (layer.hemAt !== undefined) {
+        const cut = figure.joint("leftUpperLeg")[1] + layer.hemAt;
+        const trunk = (v: number) => /torso|^$|^stitch/.test(panel[v]);
+        const keptTriangles: number[] = [];
+        for (let t = 0; t < cloth.indices.length; t += 3) {
+            const tri = [0, 1, 2].map((k) => cloth.indices[t + k]);
+            if (
+                tri.every(trunk) &&
+                tri.some((v) => cloth.positions[v * 3 + 1] < cut)
+            )
+                continue;
+            keptTriangles.push(t);
+        }
+        const renumber = new Int32Array(count).fill(-1);
+        const order: number[] = [];
+        const indices = new Uint32Array(keptTriangles.length * 3);
+        const uvIndices = new Uint32Array(keptTriangles.length * 3);
+        keptTriangles.forEach((t, i) => {
+            for (let k = 0; k < 3; k++) {
+                const v = cloth.indices[t + k];
+                if (renumber[v] < 0) {
+                    renumber[v] = order.length;
+                    order.push(v);
+                }
+                indices[i * 3 + k] = renumber[v];
+                uvIndices[i * 3 + k] = cloth.uvIndices[t + k];
+            }
+        });
+        const positions = new Float32Array(order.length * 3);
+        order.forEach((v, i) =>
+            positions.set(cloth.positions.subarray(v * 3, v * 3 + 3), i * 3)
+        );
+        panel = order.map((v) => panel[v]);
+        cloth = { positions, indices, uvs: cloth.uvs, uvIndices };
+        count = order.length;
+        // The cut's own edge, level.
+        const rim = edgeRings(indices, count, 0);
+        for (let v = 0; v < count; v++)
+            if (rim[v] === 0 && positions[v * 3 + 1] < cut + 0.03)
+                positions[v * 3 + 1] = cut;
+    }
     // Where panels are stitched together, before those vertices are
     // given to a panel.
     const stitched = Uint8Array.from(panel, (name) => (seam(name) ? 1 : 0));
@@ -474,7 +534,7 @@ function drapedLayer(
             }
         }
     };
-    for (let pass = 0; pass < 12; pass++) {
+    for (let pass = 0; pass < 36; pass++) {
         smoothAll(0.5);
         smoothAll(-0.53);
     }
@@ -546,7 +606,8 @@ function drapedLayer(
     );
     // A long top's hem hangs over the thighs. Bound to the trunk alone
     // it stays behind when a leg comes forward, and the leg comes through
-    // it; so below the hips it goes most of the way with the leg under it.
+    // it; so below the hips it goes nearly all the way with the leg under
+    // it (at seven tenths a jogging thigh still came through the front).
     if (layer.kind === "top") {
         const withLegs = Uint8Array.from(limb, (l) =>
             ["body", "left_leg", "right_leg"].includes(l) ? 1 : 0
@@ -566,11 +627,23 @@ function drapedLayer(
                 legs.joints,
                 legs.weights,
                 v,
-                0.7 * t * t * (3 - 2 * t)
+                0.92 * t * t * (3 - 2 * t)
             );
         }
     }
-    follow(skin.joints, skin.weights, settledBones(figure));
+    // The hand and the foot themselves keep half their hold: a cuff that
+    // ignores them is come through by the back of the hand or the top of
+    // the foot as soon as the wrist or ankle bends.
+    const half = new Map<number, number>();
+    for (const name of ["leftHand", "rightHand", "leftFoot", "rightFoot"]) {
+        try {
+            const bone = figure.bone(name);
+            if (bone >= 0) half.set(bone, 0.5);
+        } catch {
+            // No such bone on this figure.
+        }
+    }
+    follow(skin.joints, skin.weights, settledBones(figure), half);
     let positions = raiseArms(
         cloth.positions,
         skin.joints,
@@ -1245,6 +1318,34 @@ export async function wear(options: {
 
     for (const draped of layers) tuckUnderArms(draped, figure, limb);
 
+    // Every open edge once more, after all that has moved the cloth
+    // behind it: a collar or a cuff's end left zigzag reads as torn.
+    // (Smoothed gently: a step in and a step out, to keep a cuff's girth
+    // through more passes, makes a sparse edge zigzag worse.)
+    for (const draped of layers) {
+        const { positions, indices, edge } = draped;
+        const count = positions.length / 3;
+        const near = neighbours(indices, count);
+        const amount = [0.6, 0.3, 0.15];
+        for (let pass = 0; pass < 8; pass++) {
+            const before = positions.slice();
+            for (let v = 0; v < count; v++) {
+                const ring = edge[v];
+                if (ring < 0 || ring > 2) continue;
+                const from = near[v].filter((u) =>
+                    ring ? true : edge[u] === 0
+                );
+                if (from.length < 2) continue;
+                for (let k = 0; k < 3; k++) {
+                    let mean = 0;
+                    for (const u of from) mean += before[u * 3 + k];
+                    positions[v * 3 + k] +=
+                        (mean / from.length - before[v * 3 + k]) * amount[ring];
+                }
+            }
+        }
+    }
+
     // Cloth under other cloth is never seen: left out before the
     // triangles are shared out.
     const visible = layers.map((draped, l) => {
@@ -1773,7 +1874,12 @@ export async function wear(options: {
     const cloth = treeOf(pieces);
     const cells = cellsOf(layers.map((d) => d.positions));
     const beside = (v: number) => cells.near(figure.positions, v);
-    const seenThrough = new Set(coveredBy(figure, pieces));
+    // Cloth hides the skin under it from well off it (loose trousers
+    // stand centimetres off a thigh, which comes through them at a stride
+    // if it is still drawn); hands, feet and the head are kept whatever
+    // hangs over them, further down.
+    const COVERS = 0.08;
+    const seenThrough = new Set(coveredBy(figure, pieces, COVERS));
     const memo = new Map<number, boolean>();
     const sees = (v: number) => {
         if (!memo.has(v)) {
@@ -1788,8 +1894,8 @@ export async function wear(options: {
                     n[0],
                     n[1],
                     n[2],
-                    0.08
-                ) < 0.08
+                    COVERS
+                ) < COVERS
             );
         }
         return memo.get(v);
@@ -1802,7 +1908,106 @@ export async function wear(options: {
         )
             seenThrough.add(t);
     }
+    // Hands, feet and the head are what shows beyond a cuff or a collar:
+    // none of them is ever left out, however a cuff hangs over them.
+    const ends = new Set<number>();
+    figure.bones.forEach((name, index) => {
+        if (/Hand|Foot|Toe|Head|Thumb|Index|Middle|Ring|Little/.test(name))
+            ends.add(index);
+    });
+    const atEnd = (v: number) => {
+        let share = 0;
+        for (let k = 0; k < 4; k++)
+            if (ends.has(figure.joints[v * 4 + k]))
+                share += figure.weights[v * 4 + k];
+        return share;
+    };
+    for (const t of [...seenThrough])
+        if ([0, 1, 2].some((k) => atEnd(figure.indices[t * 3 + k]) > 0.5))
+            seenThrough.delete(t);
     const hides = [...seenThrough].sort((a, b) => a - b);
+
+    // Skin drawn in under the cloth. Where cloth ends (a cuff over a
+    // hand, a trouser leg over a foot, a collar on a neck) the skin
+    // beside it cannot be left out, and it lies millimetres under the
+    // cloth: the first bend of the joint brings it through, and the
+    // cloth's edge looks torn. So the skin that is still drawn and has
+    // cloth over it is moved in along its normal until the cloth stands
+    // a centimetre and a half off it, easing to nothing a little way out
+    // past the cloth's edge, where it only makes the limb a touch slimmer
+    // as it goes in. Fingers, toes and the head are left as they are.
+    const SKIN_GAP = 0.016;
+    const drawnSkin = new Uint8Array(figure.positions.length / 3);
+    const hidden = new Set(hides);
+    const skinNear: number[][] = Array.from(drawnSkin, () => []);
+    for (let t = 0; t < figure.bodyTriangles; t++) {
+        const tri = [0, 1, 2].map((k) => figure.indices[t * 3 + k]);
+        for (let k = 0; k < 3; k++) {
+            skinNear[tri[k]].push(tri[(k + 1) % 3], tri[(k + 2) % 3]);
+            if (!hidden.has(t)) drawnSkin[tri[k]] = 1;
+        }
+    }
+    const fixed = new Set<number>();
+    for (const name of ["head", "leftToes", "rightToes"]) {
+        try {
+            const bone = figure.bone(name);
+            if (bone >= 0) fixed.add(bone);
+        } catch {
+            // A figure without that bone has nothing to keep.
+        }
+    }
+    figure.bones.forEach((name, index) => {
+        if (/Thumb|Index|Middle|Ring|Little/.test(name)) fixed.add(index);
+    });
+    const inward = new Float32Array(drawnSkin.length);
+    for (let v = 0; v < drawnSkin.length; v++) {
+        if (!drawnSkin[v]) continue;
+        let held = 0;
+        for (let k = 0; k < 4; k++)
+            if (fixed.has(figure.joints[v * 4 + k]))
+                held += figure.weights[v * 4 + k];
+        if (held > 0.3) continue;
+        const p = figure.positions.subarray(v * 3, v * 3 + 3);
+        const n = figure.normals.subarray(v * 3, v * 3 + 3);
+        const over = cloth.cast(
+            p[0] + n[0] * 0.0005,
+            p[1] + n[1] * 0.0005,
+            p[2] + n[2] * 0.0005,
+            n[0],
+            n[1],
+            n[2],
+            0.05
+        );
+        const under = cloth.cast(p[0], p[1], p[2], -n[0], -n[1], -n[2], 0.012);
+        if (under < 0.012) inward[v] = Math.min(0.022, under + SKIN_GAP);
+        else if (over < 0.05) inward[v] = Math.max(0, SKIN_GAP - over);
+        inward[v] *= 1 - held / 0.3;
+        // A hand or a foot is slim already: a little is all it can give.
+        inward[v] = Math.min(inward[v], 0.022 - 0.014 * atEnd(v));
+    }
+    for (let pass = 0; pass < 3; pass++) {
+        const before = inward.slice();
+        for (let v = 0; v < drawnSkin.length; v++) {
+            if (!drawnSkin[v]) continue;
+            let most = 0;
+            for (const u of skinNear[v]) most = Math.max(most, before[u]);
+            inward[v] = Math.max(before[v], most * 0.6);
+        }
+    }
+    // Evened out, so no one vertex is left standing among drawn-in ones.
+    for (let pass = 0; pass < 2; pass++) {
+        const before = inward.slice();
+        for (let v = 0; v < drawnSkin.length; v++) {
+            if (!drawnSkin[v] || !skinNear[v].length) continue;
+            let mean = 0;
+            for (const u of skinNear[v]) mean += before[u];
+            inward[v] = (before[v] + mean / skinNear[v].length) / 2;
+        }
+    }
+    const shrink: number[] = [];
+    for (let v = 0; v < drawnSkin.length; v++)
+        if (drawnSkin[v] && inward[v] > 0.0005)
+            shrink.push(v, Math.round(inward[v] * 10000));
     const figureHash = createHash("sha256")
         .update(readFileSync(options.figureFile))
         .digest("hex");
@@ -1822,6 +2027,7 @@ export async function wear(options: {
             name: id,
             bones: figure.bones,
             hides,
+            shrink,
             figure: figureHash.slice(0, 16),
             sheet: true,
         },
@@ -1839,6 +2045,8 @@ export async function wear(options: {
             0
         )} of ${seenTotal} seen); hides ${hides.length} of ${
             figure.bodyTriangles
-        } body triangles; ${(glb.length / 1024).toFixed(0)} kB`
+        } body triangles, draws ${shrink.length / 2} skin vertices in; ${(
+            glb.length / 1024
+        ).toFixed(0)} kB`
     );
 }

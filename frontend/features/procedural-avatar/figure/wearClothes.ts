@@ -14,6 +14,11 @@ interface LoadedOutfit {
     bones: string[];
     /** Body triangles it covers, as [first, count] runs. */
     hides: number[];
+    /**
+     * Body vertices to draw in under the cloth, as pairs: the vertex, and
+     * how far in along its normal, in tenths of a millimetre.
+     */
+    shrink: number[];
     /** Single sheets of cloth, seen from both sides. */
     sheet: boolean;
 }
@@ -106,6 +111,7 @@ function outfitFile(id: string) {
                         undefined,
                     bones: extras.bones || [],
                     hides: extras.hides || [],
+                    shrink: extras.shrink || [],
                     sheet: !!extras.sheet,
                 };
             });
@@ -200,7 +206,31 @@ export async function wearClothes(
         mesh.userData.sway = sway;
     }
     hideCovered(body.geometry, file.hides);
+    drawSkinIn(body.geometry, file.shrink);
     return mesh;
+}
+
+/**
+ * Move the skin beside the cloth's edges in under it, so a bending wrist,
+ * ankle or neck does not come through the cuff or collar over it (worked
+ * out when the outfit is built: see tasks/avatar-figure/sewn).
+ */
+function drawSkinIn(geometry: THREE.BufferGeometry, shrink: number[]) {
+    const position = geometry.getAttribute("position");
+    const normal = geometry.getAttribute("normal");
+    if (!shrink.length || !position || !normal) return;
+    for (let i = 0; i < shrink.length; i += 2) {
+        const v = shrink[i];
+        if (v >= position.count) continue;
+        const by = shrink[i + 1] / 10000;
+        position.setXYZ(
+            v,
+            position.getX(v) - normal.getX(v) * by,
+            position.getY(v) - normal.getY(v) * by,
+            position.getZ(v) - normal.getZ(v) * by
+        );
+    }
+    position.needsUpdate = true;
 }
 
 /** Leave the covered triangles out of the body's index. */

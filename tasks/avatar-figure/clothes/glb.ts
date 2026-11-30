@@ -66,6 +66,11 @@ export function writeGlb(
         name: string;
         bones: string[];
         hides: number[];
+        /**
+         * Body vertices drawn in under the cloth, as pairs: the vertex,
+         * and how far in along its normal, in tenths of a millimetre.
+         */
+        shrink?: number[];
         figure: string;
         /** Single sheets of cloth, to be drawn from both sides. */
         sheet?: boolean;
@@ -234,6 +239,7 @@ export function writeGlb(
                 extras: {
                     bones: extras.bones,
                     hides: runs(extras.hides),
+                    ...(extras.shrink?.length ? { shrink: extras.shrink } : {}),
                     figure: extras.figure,
                     ...(extras.sheet ? { sheet: true } : {}),
                     pieces: pieces.map((p) => p.name),

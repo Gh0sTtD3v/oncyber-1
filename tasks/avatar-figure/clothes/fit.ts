@@ -8,7 +8,9 @@ import type { Figure, V3 } from "./figure";
 /** Body triangles under the donor garments: each corner sees cloth along its normal. */
 export function coveredBy(
     figure: Figure,
-    garments: { positions: Float32Array; indices: Uint32Array }[]
+    garments: { positions: Float32Array; indices: Uint32Array }[],
+    /** How far off the skin cloth still covers it, metres. */
+    reach = 0.08
 ) {
     if (!garments.length) return [];
     const total = garments.reduce((n, g) => n + g.positions.length, 0);
@@ -33,9 +35,9 @@ export function coveredBy(
                 n[v * 3],
                 n[v * 3 + 1],
                 n[v * 3 + 2],
-                0.08
+                reach
             );
-            memo.set(v, hit < 0.08);
+            memo.set(v, hit < reach);
         }
         return memo.get(v);
     };
