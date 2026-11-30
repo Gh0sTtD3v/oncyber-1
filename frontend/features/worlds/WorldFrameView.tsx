@@ -327,6 +327,12 @@ export default function WorldFrameView({
                 return;
             }
             if (kind === "alive") return stall.current.beat();
+            if (kind === "load-report" && Array.isArray(event.data.lines))
+                return event.data.lines
+                    .slice(0, 40)
+                    .forEach((line: unknown) =>
+                        sayLoadStage("world", String(line).slice(0, 300))
+                    );
             if (kind?.startsWith(SCRIPT_MESSAGE))
                 return handlers.current.onScript(kind, event.data);
             if (kind === "download") return handlers.current.onFile(event.data);

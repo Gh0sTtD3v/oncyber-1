@@ -28,6 +28,8 @@ export const WORLD_TO_PAGE = {
     ready: "the visitor can play (the games contract)",
     error: "the world could not load (the games contract)",
     alive: "this thread is running, about once a second after drawing",
+    "load-report":
+        "on a preview build: what loading fetched and held (./loadReport)",
     location:
         "where the world is now; the address bar follows (./worldLocation.ts)",
     travel: "take the visitor to this page of the site (utils/experienceLocation.ts)",
