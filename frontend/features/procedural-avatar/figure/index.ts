@@ -30,6 +30,7 @@ export {
     PLAIN_STYLE,
     STAGEHAND_STYLE,
     type FaceFeature,
+    type FaceNose,
     type FigureShape,
     type FigureStyle,
 } from "./style";

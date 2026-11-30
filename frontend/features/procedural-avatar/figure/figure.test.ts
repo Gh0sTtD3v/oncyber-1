@@ -274,11 +274,163 @@ describe("the figure's ears", () => {
     });
 });
 
+describe("the figure's nose", () => {
+    const parts = async () => {
+        const vrm = await load();
+        const info = vrm.scene.userData.figure as FigureInfo;
+        const face = meshesOf(vrm)[FIGURE_MATERIALS.face];
+        return { vrm, info, face };
+    };
+
+    it("is found again in the file, with enough of it to shape", async () => {
+        const { info, face } = await parts();
+        const { nose, eyes, mouth } = info.landmarks;
+        const position = face.geometry.attributes.position;
+        expect(nose.length).toBeGreaterThan(150);
+        expect(new Set(nose).size).toBe(nose.length);
+        // Between the eyes and above the mouth, and all of it skin.
+        const part = face.geometry.getAttribute("_part");
+        const inner = Math.min(
+            ...eyes.left.loop.map((v) => Math.abs(position.getX(v)))
+        );
+        const mouthY = Math.max(...mouth.loop.map((v) => position.getY(v)));
+        for (const v of nose) {
+            expect(Math.abs(position.getX(v))).toBeLessThan(inner);
+            expect(position.getY(v)).toBeGreaterThan(mouthY);
+            expect(Math.round(part.getX(v) * 255)).toBe(partId("skin"));
+        }
+        // Finer than the face round it: none of its triangles has an
+        // edge over a centimetre.
+        const within = new Set(nose);
+        const index = face.geometry.index;
+        let longest = 0;
+        for (let t = 0; t < index.count; t += 3) {
+            const tri = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+            if (!tri.every((v) => within.has(v))) continue;
+            for (let k = 0; k < 3; k++) {
+                const [a, b] = [tri[k], tri[(k + 1) % 3]];
+                longest = Math.max(
+                    longest,
+                    Math.hypot(
+                        position.getX(a) - position.getX(b),
+                        position.getY(a) - position.getY(b),
+                        position.getZ(a) - position.getZ(b)
+                    )
+                );
+            }
+        }
+        expect(longest).toBeLessThan(0.0101);
+    });
+
+    it("is made a character's own, and the rest of the face left alone", async () => {
+        const without = styleFigure(await load(), {
+            ...STAGEHAND_STYLE,
+            shape: { ...STAGEHAND_STYLE.shape, nose: undefined },
+        });
+        const { vrm, info } = await parts();
+        const figure = styleFigure(vrm, STAGEHAND_STYLE);
+        const before = without.meshes.face.geometry.attributes.position;
+        const after = figure.meshes.face.geometry.attributes.position;
+        const nose = new Set(info.landmarks.nose);
+        let moved = 0;
+        for (let v = 0; v < after.count; v++) {
+            const apart = Math.hypot(
+                after.getX(v) - before.getX(v),
+                after.getY(v) - before.getY(v),
+                after.getZ(v) - before.getZ(v)
+            );
+            if (nose.has(v)) moved = Math.max(moved, apart);
+            else expect(apart).toBe(0);
+        }
+        // It is a nose of another size: something of it moved a good
+        // few millimetres.
+        expect(moved).toBeGreaterThan(0.004);
+        // The body was not touched at all. The ink lies on the skin, so
+        // the ends of the brows nearest the ridge follow it: by a
+        // fraction of a millimetre, and nothing else of the ink moves.
+        expect([
+            ...figure.meshes.body.geometry.attributes.position.array,
+        ]).toEqual([...without.meshes.body.geometry.attributes.position.array]);
+        const [inkBefore, inkAfter] = [
+            without.meshes.ink.geometry.attributes.position,
+            figure.meshes.ink.geometry.attributes.position,
+        ];
+        for (let v = 0; v < inkAfter.count; v++) {
+            const apart = Math.hypot(
+                inkAfter.getX(v) - inkBefore.getX(v),
+                inkAfter.getY(v) - inkBefore.getY(v),
+                inkAfter.getZ(v) - inkBefore.getZ(v)
+            );
+            expect(apart).toBeLessThan(0.0005);
+            if (Math.abs(inkAfter.getX(v)) > 0.02) expect(apart).toBe(0);
+        }
+        // Its tip is where his style puts it: so far under the eyes,
+        // and broader than the figure's own.
+        const { corners } = figure.frames;
+        const unit = (corners.left.width + corners.right.width) / 2;
+        const eyeLine = (corners.left.y + corners.right.y) / 2;
+        const down = (eyeLine - figure.marks.nose[1]) / unit;
+        expect(Math.abs(down - STAGEHAND_STYLE.shape.nose.tip[0])).toBeLessThan(
+            0.08
+        );
+        const proud = (f: typeof figure) => f.marks.nose[2] * f.frames.forwardZ;
+        expect(proud(figure)).toBeGreaterThan(proud(without) + 0.002);
+        // Its normals are whole, and under it the skin is in its shade.
+        const normal = figure.meshes.face.geometry.attributes.normal;
+        const bake = figure.meshes.face.geometry.getAttribute("bake");
+        const was = without.meshes.face.geometry.getAttribute("bake");
+        let shaded = 0;
+        for (const v of nose) {
+            expect(
+                Math.hypot(normal.getX(v), normal.getY(v), normal.getZ(v))
+            ).toBeCloseTo(1, 4);
+            if (normal.getY(v) < -0.5 && bake.getY(v) < was.getY(v) - 0.2)
+                shaded++;
+        }
+        expect(shaded).toBeGreaterThan(5);
+    });
+
+    it("is left the figure's own when a style takes none of it", async () => {
+        const without = styleFigure(await load(), {
+            ...STAGEHAND_STYLE,
+            shape: { ...STAGEHAND_STYLE.shape, nose: undefined },
+        });
+        const none = styleFigure(await load(), {
+            ...STAGEHAND_STYLE,
+            shape: {
+                ...STAGEHAND_STYLE.shape,
+                nose: { ...STAGEHAND_STYLE.shape.nose, amount: 0 },
+            },
+        });
+        expect([
+            ...none.meshes.face.geometry.attributes.position.array,
+        ]).toEqual([...without.meshes.face.geometry.attributes.position.array]);
+    });
+
+    it("still moves with the face's expressions", async () => {
+        const figure = styleFigure(await load(), STAGEHAND_STYLE);
+        const without = styleFigure(await load(), {
+            ...STAGEHAND_STYLE,
+            shape: { ...STAGEHAND_STYLE.shape, nose: undefined },
+        });
+        // What each expression does to the face is what it did before:
+        // as many vertices moved by each.
+        const morphs = (f: typeof figure) =>
+            f.meshes.face.geometry.morphAttributes.position.map((m) => {
+                let count = 0;
+                for (let v = 0; v < m.count; v++)
+                    if (m.getX(v) || m.getY(v) || m.getZ(v)) count++;
+                return count;
+            });
+        expect(morphs(figure)).toEqual(morphs(without));
+    });
+});
+
 describe("styling a figure", () => {
     it("draws it with three materials and leaves its triangles alone", async () => {
         const vrm = await load();
         const figure = styleFigure(vrm, PLAIN_STYLE);
-        expect(figure.triangles).toBe(10868);
+        expect(figure.triangles).toBe(11182);
         const { body, face, ink } = figure.meshes;
         expect(body.material).toBe(figure.materials.body);
         expect(face.material).toBe(figure.materials.face);
@@ -340,11 +492,13 @@ describe("styling a figure", () => {
 
     it("fits a head to the levels and outline a style gives", async () => {
         const plain = styleFigure(await load(), PLAIN_STYLE);
-        // His sheet's head, taken all the way.
+        // His sheet's head, taken all the way; his nose left the
+        // figure's, since a nose of his own ends in its own way.
         const whole = {
             ...STAGEHAND_STYLE,
             shape: {
                 ...STAGEHAND_STYLE.shape,
+                nose: undefined,
                 head: { ...STAGEHAND_STYLE.shape.head, amount: 1 },
             },
         };

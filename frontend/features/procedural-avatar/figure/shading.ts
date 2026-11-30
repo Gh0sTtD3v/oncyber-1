@@ -225,6 +225,7 @@ function lookNodes(looks: FigureLooks, row: Node) {
         scatter: triple("scatter"),
         blush: triple("blush"),
         flush: number("flush"),
+        noseFlush: number("noseFlush"),
         sheen: number("sheen"),
         white: triple("white"),
         iris: triple("iris"),
@@ -537,7 +538,7 @@ function faceColour(u: Uniforms) {
             const flushed = max(
                 max(
                     smoothstep(0.038, 0.004, length(cheek)),
-                    smoothstep(0.024, 0.002, length(nose)).mul(0.8)
+                    smoothstep(0.024, 0.002, length(nose)).mul(u.noseFlush)
                 ),
                 smoothstep(0.45, 1, round).mul(0.35)
             ).mul(u.flush);

@@ -424,7 +424,7 @@ describe("a crowd", () => {
         const poses = createFigurePoses(figure, 2);
         const crowd = createFigureCrowd(figure, { capacity: 40, poses });
         expect(crowd.object.children).toHaveLength(3);
-        expect(crowd.trianglesEach).toBe(10868);
+        expect(crowd.trianglesEach).toBe(11182);
         for (const key of ["body", "face", "ink"] as const) {
             const mesh = crowd.meshes[key];
             expect(mesh.isInstancedMesh).toBe(true);
@@ -543,7 +543,7 @@ describe("a crowd", () => {
         ]);
         expect(crowd.drawn).toEqual({
             figures: 3,
-            triangles: 3 * 10868,
+            triangles: 3 * 11182,
             draws: 3,
         });
         expect(() => crowd.set(3, {})).toThrow(RangeError);
@@ -573,8 +573,8 @@ describe("a crowd", () => {
         const levels = crowd.levels;
         expect(levels).toHaveLength(3);
         // The near one whole; the further, the less.
-        expect(levels[0]).toEqual({ level: 0, figures: 1, triangles: 10868 });
-        expect(levels[1].triangles).toBeLessThan(10868 * 0.85);
+        expect(levels[0]).toEqual({ level: 0, figures: 1, triangles: 11182 });
+        expect(levels[1].triangles).toBeLessThan(11182 * 0.85);
         expect(levels[2].triangles).toBeLessThan(levels[1].triangles * 0.6);
         expect(crowd.drawn).toEqual({
             figures: 3,
@@ -603,7 +603,7 @@ describe("a crowd", () => {
         for (const none of [{ ...view, pixels: 0 }, undefined]) {
             crowd.update(0, none);
             expect(crowd.drawn.draws).toBe(3);
-            expect(crowd.drawn.triangles).toBe(3 * 10868);
+            expect(crowd.drawn.triangles).toBe(3 * 11182);
             expect(coarsest.visible).toBe(false);
         }
         // One that allows more draws less.

@@ -23,7 +23,7 @@
  * that a figure too far off to show its whole mesh is drawn with less.
  */
 
-export const FIGURE_FORMAT = 4;
+export const FIGURE_FORMAT = 5;
 
 /** What a triangle is. A primitive holds several, told apart by this. */
 export const FIGURE_PARTS = [
@@ -188,6 +188,12 @@ export interface FigureLandmarks {
     /** The mouth, from the corner on the figure's right. */
     mouth: FigureRim;
     ears: { left: FigureEar; right: FigureEar };
+    /**
+     * The nose and the skin round it, as vertices of the face primitive:
+     * what a character's own nose is made of. It is cut finer than the
+     * rest of the face.
+     */
+    nose: number[];
 }
 
 /** Stored with the scene (`extras.figure`): what the file is. */

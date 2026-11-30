@@ -16,6 +16,8 @@
  *   vertex saying which part it belongs to;
  * - cuts the ears' few flat facets finer and smooths them, since they
  *   will show: the base made them to sit under hair;
+ * - cuts the nose finer too, without changing its shape: the base's is a
+ *   dozen vertices, and a character's own nose needs more to be made of;
  * - works out, for every vertex of skin, how open it is to the light, how
  *   sharply the surface turns there and how much flesh lies behind it,
  *   and stores that in place of painted shading;
@@ -192,6 +194,22 @@ const KEEP: { material: RegExp; primitive: Primitive; part: FigurePart }[] = [
 ];
 
 /**
+ * What of the face is cut finer as the nose, metres: from this far below
+ * its tip to this far above the line of the eyes, this wide to each side
+ * at the tip and below, narrowing to this at the top; and how long an
+ * edge is left in it. A nose is rounded at its tip and under it, so edges
+ * are left shorter within reach of a place a little below the tip.
+ */
+const NOSE = {
+    below: 0.014,
+    above: 0.006,
+    wide: 0.02,
+    narrow: 0.009,
+    edge: 0.01,
+    tip: { below: 0.004, reach: 0.0135, edge: 0.005 },
+};
+
+/**
  * What a difference in what a vertex carries is worth as a change of
  * shade, 1 being black to white, when working out which vertices a view
  * can do without: facing a radian another way, and a whole step of each
@@ -251,8 +269,20 @@ function islands(indices: Uint32Array): Uint32Array[] {
  * curve. The edge of the piece, where it joins its neighbours, is left
  * exactly as it was, so the join stays closed: triangles along it are cut
  * in two or three instead.
+ *
+ * `only` keeps it to some of the piece's triangles (it is given each one's
+ * corners, as places in the piece), the rest staying as they are and the
+ * join between the two closed in the same way. `flat` cuts without
+ * rounding: the surface, and the way it turns to the light, stay exactly
+ * what they were, and there is simply more of it to shape.
  */
-function refine(piece: Piece): Piece & { edge: Set<number> } {
+function refine(
+    piece: Piece,
+    how: {
+        only?: (a: number[], b: number[], c: number[]) => boolean;
+        flat?: boolean;
+    } = {}
+): Piece & { edge: Set<number> } {
     const used = [...new Set(piece.indices)];
     const local = new Map(used.map((v, i) => [v, i]));
     const position: number[] = [];
@@ -285,7 +315,18 @@ function refine(piece: Piece): Piece & { edge: Set<number> } {
         { length: welded.count },
         () => new Set<number>()
     );
-    for (let t = 0; t < corners.length; t += 3)
+    const corner = (v: number) => [0, 1, 2].map((k) => position[v * 3 + k]);
+    for (let t = 0; t < corners.length; t += 3) {
+        // A triangle left as it is counts as outside the piece.
+        if (
+            how.only &&
+            !how.only(
+                corner(corners[t]),
+                corner(corners[t + 1]),
+                corner(corners[t + 2])
+            )
+        )
+            continue;
         for (let k = 0; k < 3; k++) {
             const a = place(corners[t + k]);
             const b = place(corners[t + ((k + 1) % 3)]);
@@ -295,6 +336,7 @@ function refine(piece: Piece): Piece & { edge: Set<number> } {
             near[a].add(b);
             near[b].add(a);
         }
+    }
     // Places on the piece's edge stay put.
     const onEdge = new Set<number>();
     for (const [k, opposite] of across)
@@ -307,7 +349,7 @@ function refine(piece: Piece): Piece & { edge: Set<number> } {
         for (let k = 0; k < 3; k++) at[place(v) * 3 + k] = position[v * 3 + k];
     const moved = Float64Array.from(at);
     for (let w = 0; w < welded.count; w++) {
-        if (onEdge.has(w)) continue;
+        if (how.flat || onEdge.has(w) || !near[w].size) continue;
         const n = near[w].size;
         const beta = n === 3 ? 3 / 16 : 3 / (8 * n);
         for (let k = 0; k < 3; k++) {
@@ -320,7 +362,7 @@ function refine(piece: Piece): Piece & { edge: Set<number> } {
     const middles = new Map<string, number>();
     const middle = (a: number, b: number): number | null => {
         const opposite = across.get(key(place(a), place(b)));
-        if (opposite.length !== 2) return null;
+        if (!opposite || opposite.length !== 2) return null;
         const name = a < b ? `${a} ${b}` : `${b} ${a}`;
         let made = middles.get(name);
         if (made === undefined) {
@@ -328,9 +370,13 @@ function refine(piece: Piece): Piece & { edge: Set<number> } {
             middles.set(name, made);
             for (let k = 0; k < 3; k++) {
                 position.push(
-                    (at[place(a) * 3 + k] + at[place(b) * 3 + k]) * 0.375 +
-                        (at[opposite[0] * 3 + k] + at[opposite[1] * 3 + k]) *
-                            0.125
+                    how.flat
+                        ? (at[place(a) * 3 + k] + at[place(b) * 3 + k]) / 2
+                        : (at[place(a) * 3 + k] + at[place(b) * 3 + k]) *
+                              0.375 +
+                              (at[opposite[0] * 3 + k] +
+                                  at[opposite[1] * 3 + k]) *
+                                  0.125
                 );
                 normal.push(normal[a * 3 + k] + normal[b * 3 + k]);
                 targets.forEach((t) =>
@@ -371,9 +417,10 @@ function refine(piece: Piece): Piece & { edge: Set<number> } {
         else if (cut === 1) out.push(a, ab, c, ab, b, c);
         else out.push(a, b, c);
     }
-    for (let v = 0; v < used.length; v++)
-        for (let k = 0; k < 3; k++)
-            position[v * 3 + k] = moved[place(v) * 3 + k];
+    if (!how.flat)
+        for (let v = 0; v < used.length; v++)
+            for (let k = 0; k < 3; k++)
+                position[v * 3 + k] = moved[place(v) * 3 + k];
     // Fresh normals for the new surface; the edge keeps the ones that
     // match its neighbours.
     const all = weld(Float32Array.from(position));
@@ -396,9 +443,13 @@ function refine(piece: Piece): Piece & { edge: Set<number> } {
             edge.add(v);
             continue;
         }
-        const f = all.of[v] * 3;
-        const length = Math.hypot(facing[f], facing[f + 1], facing[f + 2]) || 1;
-        for (let k = 0; k < 3; k++) normal[v * 3 + k] = facing[f + k] / length;
+        // Cut flat, a vertex faces as it did, and a new one as the two
+        // it lies between: the surface is lit as before.
+        if (how.flat && v < used.length) continue;
+        const f = how.flat ? v * 3 : all.of[v] * 3;
+        const from = how.flat ? normal : facing;
+        const length = Math.hypot(from[f], from[f + 1], from[f + 2]) || 1;
+        for (let k = 0; k < 3; k++) normal[v * 3 + k] = from[f + k] / length;
     }
     return {
         ...piece,
@@ -670,6 +721,120 @@ function build(sourcePath: string) {
         say(
             `  ears: ${before} triangles refined into ` +
                 `${ears.indices.length / 3}`
+        );
+    });
+
+    // The nose is a dozen vertices at its tip and nothing at its sides:
+    // enough for the base's small one, too few for a character to have a
+    // nose of its own. Cut it finer, flat: the figure's own nose stays
+    // exactly as it is, with more of it to shape.
+    const nose: { within?: (p: number[]) => boolean } = {};
+    pieces.forEach((piece, i) => {
+        if (piece.primitive !== "face" || piece.part !== "skin") return;
+        const welded = weld(Float32Array.from(piece.position));
+        const openings = boundaryLoops(piece.indices, welded);
+        // The front of the face: the piece with the eyes and mouth in it.
+        if (openings.length <= 2) return;
+        const used = [...new Set(piece.indices)];
+        const first = new Map<number, number>();
+        for (const v of used)
+            if (!first.has(welded.of[v])) first.set(welded.of[v], v);
+        const centre = (loop: number[], k: number) =>
+            loop.reduce(
+                (sum, place) => sum + piece.position[first.get(place) * 3 + k],
+                0
+            ) / loop.length;
+        const eyes = openings.filter((l) => Math.abs(centre(l, 0)) > 0.02);
+        const mouth = openings
+            .filter((l) => Math.abs(centre(l, 0)) < 0.01)
+            .sort((a, b) => a.length - b.length)[0];
+        if (eyes.length < 2 || !mouth) return;
+        const mean = (values: number[]) =>
+            values.reduce((a, b) => a + b, 0) / values.length;
+        const eyeY = mean(eyes.map((l) => centre(l, 1)));
+        const mouthY = centre(mouth, 1);
+        const middle = centre(mouth, 0);
+        const forward =
+            Math.sign(
+                mean(eyes.map((l) => centre(l, 2))) -
+                    mean(used.map((v) => piece.position[v * 3 + 2]))
+            ) || 1;
+        const at = (v: number) =>
+            [0, 1, 2].map((k) => piece.position[v * 3 + k]);
+        // Its tip: the furthest forward on the middle of the face,
+        // between the mouth and the eyes.
+        let tip: number[] | null = null;
+        for (const v of used) {
+            const p = at(v);
+            if (
+                Math.abs(p[0] - middle) > 0.006 ||
+                p[1] <= mouthY ||
+                p[1] >= eyeY
+            )
+                continue;
+            if (!tip || p[2] * forward > tip[2] * forward) tip = p;
+        }
+        if (!tip) return;
+        const top = eyeY + NOSE.above;
+        const within = (p: number[]) => {
+            if (p[1] < tip[1] - NOSE.below || p[1] > top) return false;
+            const up = Math.min(
+                1,
+                Math.max(0, (p[1] - tip[1]) / (top - tip[1]))
+            );
+            return (
+                Math.abs(p[0] - middle) <
+                NOSE.wide + (NOSE.narrow - NOSE.wide) * up
+            );
+        };
+        // New vertices take the binding of a neighbour, which is only
+        // right where one bone carries everything.
+        const bound = (v: number) =>
+            [0, 1, 2, 3]
+                .map(
+                    (k) =>
+                        `${piece.joints[v * 4 + k]}:${piece.weights[v * 4 + k]}`
+                )
+                .join(" ");
+        if (new Set(used.filter((v) => within(at(v))).map(bound)).size !== 1) {
+            say("  nose: not bound to one bone, left as it is");
+            return;
+        }
+        const longest = (a: number[], b: number[], c: number[]) =>
+            Math.max(
+                Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]),
+                Math.hypot(b[0] - c[0], b[1] - c[1], b[2] - c[2]),
+                Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2])
+            );
+        const before = piece.indices.length / 3;
+        let cut: Piece = piece;
+        for (let pass = 0; pass < 4; pass++) {
+            let any = false;
+            const next = refine(cut, {
+                flat: true,
+                only: (a, b, c) => {
+                    const mid = [0, 1, 2].map((k) => (a[k] + b[k] + c[k]) / 3);
+                    const byTip =
+                        Math.hypot(
+                            mid[0] - tip[0],
+                            mid[1] - (tip[1] - NOSE.tip.below)
+                        ) < NOSE.tip.reach;
+                    const yes =
+                        within(mid) &&
+                        longest(a, b, c) > (byTip ? NOSE.tip.edge : NOSE.edge);
+                    any ||= yes;
+                    return yes;
+                },
+            });
+            if (!any) break;
+            cut = next;
+        }
+        pieces[i] = cut;
+        nose.within = within;
+        say(
+            `  nose: ${cut.indices.length / 3 - before} triangles more, its ` +
+                `edges none over ${NOSE.edge * 1000} mm, nor over ` +
+                `${NOSE.tip.edge * 1000} mm by the tip`
         );
     });
 
@@ -1098,6 +1263,13 @@ function build(sourcePath: string) {
             eyes: { left: eye(leftSign), right: eye(-leftSign) },
             mouth: rim(mouths[0], -leftSign),
             ears: { left: ear(leftSign), right: ear(-leftSign) },
+            // The nose: the skin that was cut finer for it.
+            nose: face.origin.flatMap((o, v) =>
+                o.piece.part === "skin" &&
+                nose.within?.([at(v, 0), at(v, 1), at(v, 2)])
+                    ? [v]
+                    : []
+            ),
         };
     })();
 
@@ -1287,6 +1459,14 @@ function build(sourcePath: string) {
                 ])
                     for (const v of rim.loop) locked[v] = 1;
                 for (const v of earVertices) doubt[v] = 3;
+                // The nose was cut finer than its own shape needs, for a
+                // character to give it one: what that will be is not
+                // known here, so its vertices stay until a millimetre no
+                // longer shows.
+                for (const v of landmarks.nose) {
+                    least[v] = 0.001;
+                    doubt[v] = 3;
+                }
             }
             for (let v = 0; v < count; v++) {
                 const part = m.origin[v].piece.part;

@@ -3,6 +3,9 @@ import { uniform } from "three/tsl";
 import {
     FIGURE_FORMAT,
     FIGURE_MATERIALS,
+    decodeThin,
+    encodeRound,
+    encodeThin,
     partId,
     type FigureInfo,
 } from "./format";
@@ -15,6 +18,7 @@ import {
     type FigureFrames,
 } from "./shading";
 import {
+    depthAmong,
     depthFinder,
     expressionOf,
     eyeWarp,
@@ -24,11 +28,16 @@ import {
     layBrow,
     levelsWarp,
     measureBrow,
+    measureNose,
+    noseRootWarp,
+    noseWarp,
     openingFrame,
     outlineWarp,
     renewNormals,
     roundEar,
     silhouette,
+    surfacePatch,
+    turnNormals,
     warpGeometry,
     wearMorphs,
     type BrowLine,
@@ -373,6 +382,103 @@ export function styleFigure(
         if (head) {
             face.geometry.attributes.normal.needsUpdate = true;
             body.geometry.attributes.normal.needsUpdate = true;
+        }
+        // The nose, where the character has its own: the figure's is
+        // drawn out towards where the character's tip is, then made the
+        // character's wedge. Only the nose moves. What it is made of was
+        // cut finer for this when the figure was built.
+        const { nose } = style.shape;
+        const noseNow = () =>
+            measureNose(
+                facePosition.array,
+                isSkin,
+                info.landmarks,
+                forwardZ,
+                centre,
+                eyeLine,
+                unit
+            );
+        if (nose && noseNow()) {
+            const positions = facePosition.array as Float32Array;
+            const before = Float32Array.from(positions);
+            // First where it meets the lip, then the nose above that.
+            const settle = noseRootWarp(nose, noseNow());
+            if (settle) for (const shape of shapes) warpGeometry(shape, settle);
+            const settled = Float32Array.from(positions);
+            const { draw, form } = noseWarp(
+                nose,
+                noseNow(),
+                depthAmong(positions, face.geometry.index.array, forwardZ)
+            );
+            const shaped = () => {
+                for (const shape of shapes) warpGeometry(shape, form);
+            };
+            const patch = surfacePatch(
+                positions,
+                face.geometry.index.array,
+                info.landmarks.nose
+            );
+            for (const shape of shapes) warpGeometry(shape, draw);
+            // Evened out, then shaped; and again, since each undoes a
+            // little of the other.
+            const much = nose.amount ?? 1;
+            patch.smooth(2, 0.5 * much);
+            shaped();
+            patch.smooth(2, 0.5 * much);
+            shaped();
+            patch.smooth(1, 0.25 * much);
+            shaped();
+            turnNormals(
+                positions,
+                before,
+                normalsOf(face),
+                face.geometry.index.array
+            );
+            face.geometry.attributes.normal.needsUpdate = true;
+            // What the skin knows of itself there is the figure's own
+            // nose's: how sharply it turns is worked out again, the flesh
+            // behind it is deeper by as far as it was pushed out, and
+            // what of it now faces the floor has the nose itself between
+            // it and the light.
+            const moved: number[] = [];
+            // How much of each is the nose's new form: all of it once
+            // that has moved it a millimetre.
+            const share: number[] = [];
+            const apart = (from: Float32Array, v: number) =>
+                Math.hypot(
+                    positions[v * 3] - from[v * 3],
+                    positions[v * 3 + 1] - from[v * 3 + 1],
+                    positions[v * 3 + 2] - from[v * 3 + 2]
+                );
+            for (let v = 0; v < facePosition.count; v++) {
+                if (!apart(before, v)) continue;
+                moved.push(v);
+                share.push(Math.min(1, apart(settled, v) / 0.001));
+            }
+            const bake = face.geometry.getAttribute("bake");
+            const normals = normalsOf(face);
+            const turns = patch.turn(normals);
+            const turn = new Map(
+                info.landmarks.nose.map((v, i) => [v, turns[i]])
+            );
+            moved.forEach((v, i) => {
+                let pushed = 0;
+                for (let k = 0; k < 3; k++)
+                    pushed +=
+                        (positions[v * 3 + k] - before[v * 3 + k]) *
+                        normals[v * 3 + k];
+                const up = normals[v * 3 + 1];
+                const under = Math.min(1, Math.max(0, (0.1 - up) / 0.65));
+                const sheltered = under * under * (3 - 2 * under) * share[i];
+                bake.setX(v, bake.getX(v) * (1 - 0.25 * sheltered));
+                bake.setY(v, bake.getY(v) * (1 - 0.55 * sheltered));
+                if (turn.has(v)) bake.setZ(v, encodeRound(turn.get(v)));
+                bake.setW(
+                    v,
+                    encodeThin(decodeThin(bake.getW(v)) + Math.max(0, pushed))
+                );
+            });
+            (bake as THREE.InterleavedBufferAttribute).data.needsUpdate = true;
         }
         // The head as it now is, in eye widths: what a style's own
         // numbers are set against.

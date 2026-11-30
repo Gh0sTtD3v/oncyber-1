@@ -20,6 +20,11 @@ export interface FigureStyle {
         blush: string;
         /** How much of the blush shows, 0–1. */
         flush: number;
+        /**
+         * How much of that the tip of the nose takes, 0–1: most of it if
+         * left out.
+         */
+        noseFlush?: number;
         /** 0 is matte, 1 has a clear sheen on the nose and cheekbones. */
         sheen: number;
     };
@@ -143,6 +148,45 @@ export interface FaceFeature {
     turn?: number;
 }
 
+/**
+ * A character's own nose, where it is not the figure's: lengths in eye
+ * widths, as for the eyes, read off pictures of it from the front and
+ * from the side. The figure's nose is made a wedge of that size: a ridge
+ * from between the eyes to the tip, a side falling from the ridge to each
+ * wing, and an underside from the tip back to the lip. The face round it
+ * stays where it is.
+ */
+export interface FaceNose {
+    /**
+     * Where its tip is: how far below the inner corners of the eyes, and
+     * how far in front of the place where the nose meets the lip.
+     */
+    tip: [number, number];
+    /**
+     * Where its wings meet the cheeks: how far out from the middle of the
+     * face, and how far below the inner corners of the eyes.
+     */
+    wings: [number, number];
+    /**
+     * Its ridge, a flat band: half its width where it starts between the
+     * eyes, and half its width at the tip. Left out, a slim one.
+     */
+    bridge?: [number, number];
+    /**
+     * How far below the inner corners of the eyes it meets the lip. The
+     * lip above the mouth gives way to it: the mouth stays where it is.
+     * Left out, it ends where the figure's does.
+     */
+    root?: number;
+    /**
+     * How far its edges and tip are rounded off: 0 leaves them crisp, 1
+     * rounds them well.
+     */
+    round?: number;
+    /** How much of all this the figure takes, 0 to 1: all if left out. */
+    amount?: number;
+}
+
 export interface FigureShape {
     /**
      * Expressions of the figure (by the end of their morph's name, such
@@ -157,6 +201,8 @@ export interface FigureShape {
      * part of their half-width.
      */
     ears?: { round: number; size?: number; cup?: number };
+    /** The nose, where it is not the figure's own. */
+    nose?: FaceNose;
     /**
      * The head, where it is not the figure's own: how long the face is
      * and what its outline is, seen from the front. Lengths are in eye
@@ -257,6 +303,8 @@ export const STAGEHAND_STYLE: FigureStyle = {
         scatter: "#d2402a",
         blush: "#c45f4a",
         flush: 0.55,
+        // His nose is the colour of his face, not of his cheeks.
+        noseFlush: 0.25,
         sheen: 0.2,
     },
     eyes: {
@@ -356,16 +404,19 @@ export const STAGEHAND_STYLE: FigureStyle = {
                 [0, 2.75],
             ],
         },
+        // His nose, as measured off his sheet from the front and the
+        // side: a straight ridge to a broad, blunt tip, flat sides that
+        // widen to the cheeks, a flat underside. On his sheet it ends a
+        // third of an eye's width lower: his eyes sit higher on his head
+        // than the figure's, and this one meets the lip where the
+        // figure's does.
+        nose: {
+            tip: [0.9, 0.46],
+            wings: [0.27, 0.95],
+            bridge: [0.05, 0.18],
+            round: 0.75,
+        },
         features: [
-            {
-                // A real nose: broader, and standing further off the face.
-                name: "nose",
-                at: "nose",
-                offset: [0, 0.004, -0.004],
-                radius: 0.03,
-                scale: [1.5, 1.1, 1.15],
-                move: [0, -0.002, 0.003],
-            },
             {
                 name: "small mouth",
                 at: "mouth",

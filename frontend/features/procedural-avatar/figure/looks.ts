@@ -34,7 +34,7 @@ export const LOOK_CELLS = [
     ["irisLight", "pupilSize"],
     ["pupil", "browShadow"],
     ["brow", "glintGlow"],
-    ["glint0", ""],
+    ["glint0", "noseFlush"],
     ["glint1", ""],
 ] as const;
 
@@ -87,6 +87,7 @@ export function lookOf(style: FigureStyle, frames: FigureFrames) {
     };
     const numbers: Record<LookNumber, number> = {
         flush: style.skin.flush,
+        noseFlush: style.skin.noseFlush ?? 0.8,
         sheen: style.skin.sheen,
         eyeShade: style.eyes.shade,
         waist: style.underwear.waist * frames.hips,
