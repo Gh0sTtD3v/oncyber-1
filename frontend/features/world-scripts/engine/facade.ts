@@ -105,8 +105,7 @@ export function playerOnFloor(): boolean | null {
     try {
         const collisions = (Camera as any).currentControls?.world?.collisions;
         if (!collisions) return null;
-        // Unset until the controls' first step: they have not run yet (the
-        // world is still coming in), so the visitor has not landed.
+        // Unset until the controls' first step: not on a floor yet.
         return collisions.playerOnFloor === true;
     } catch {
         return null;

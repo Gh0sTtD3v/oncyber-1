@@ -53,18 +53,16 @@ describe("the view from a script's start", () => {
         camera: { position: [1, y + 1.6, 4], forward: [0, 0, -1] },
     });
 
-    test("a visitor held above the floor stands on it until they land", () => {
+    test("a visitor the controls stand on a floor has their feet on it", () => {
         let y = 2.8;
-        let on = false;
+        let on = true;
         const view = createViewReader(() => at(y) as any, {
             onFloor: () => on,
             floor: () => 0,
         });
+        // Drawn in the air at arrival, already on the floor for the controls.
         expect(view().player.position).toEqual([1, 0, 2]);
-        y = 0;
-        on = true;
-        expect(view().player.position).toEqual([1, 0, 2]);
-        // Landed once: a jump is where it is.
+        // A jump is where it is.
         y = 1.2;
         on = false;
         expect(view().player.position).toEqual([1, 1.2, 2]);
@@ -73,7 +71,7 @@ describe("the view from a script's start", () => {
     test("with no floor below, or no walking controls, as read", () => {
         expect(
             createViewReader(() => at(2.8) as any, {
-                onFloor: () => false,
+                onFloor: () => true,
                 floor: () => null,
             })().player.position
         ).toEqual([1, 2.8, 2]);

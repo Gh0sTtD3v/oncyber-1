@@ -30,12 +30,13 @@ export function readView(): WorldView {
 }
 
 /**
- * The view a script is told, from its start. A visitor arrives above the
- * floor and is held there while the world comes in; a script that started
- * then read world.player.position in the air (2.8 m up in a warehouse) and
- * built there, so a tower of crates fell before anyone touched it. Until
- * the visitor has once stood on a floor, their feet are reported on the
- * floor under them. After that (jumps included) they are where they are.
+ * The view a script is told. At a visitor's arrival their avatar is drawn
+ * up in the air (2.8 m in a warehouse) for most of a second while the
+ * walking controls already stand them on the floor; a script that started
+ * then built everything that high, and a tower of crates fell before
+ * anyone touched it. So while the controls say the visitor stands on a
+ * floor, their feet are reported on the floor under them. Off it (a jump,
+ * a fall, flying) they are where the avatar is.
  */
 export function createViewReader(
     read: () => WorldView = readView,
@@ -47,28 +48,9 @@ export function createViewReader(
         floor?: (point: [number, number, number]) => number | null;
     } = {}
 ): () => WorldView {
-    let landed = false;
-    let told = 0;
     return () => {
         const view = read();
-        // TEMPORARY diagnostic for the preview's load report.
-        if (process.env.NEXT_PUBLIC_LOAD_STAGES === "1" && told < 12) {
-            const y = view.player.position[1];
-            const key = `world:view y=${y.toFixed(
-                2
-            )} onFloor=${onFloor()} floor=${floor(
-                view.player.position
-            )} landed=${landed}`;
-            told++;
-            try {
-                performance.mark(key);
-            } catch {}
-        }
-        if (landed) return view;
-        if (onFloor() !== false) {
-            landed = true;
-            return view;
-        }
+        if (onFloor() !== true) return view;
         const below = floor(view.player.position);
         if (below != null) view.player.position[1] = below;
         return view;
