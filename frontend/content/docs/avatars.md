@@ -121,9 +121,10 @@ style and an outfit. The parts it is made from are shared.
     its ears are, what nose, lips and chin it has, how long its face is
     and what its outline is, and how its face is reshaped locally. Reshaping carries
     every expression along, so a restyled eye still blinks. Its body
-    is the figure's own unless the style gives it a build. It has no
-    hair or clothes yet. `/dev/figure-avatar` shows it
-    locally (`style=plain` for the bare figure).
+    is the figure's own unless the style gives it a build, and it is
+    bald unless the style gives it a cut of hair. It has no clothes
+    yet. `/dev/figure-avatar` shows it locally (`style=plain` for the
+    bare figure).
 -   **A nose, lips and a chin of its own.** A style names these parts
     of a face and gives each a few lengths, in eye widths, read off
     pictures of the character from the side and the front
@@ -187,6 +188,57 @@ style and an outfit. The parts it is made from are shared.
     `/dev/figure-avatar?muscle=0.6&fat=0.2` shows either style with
     other values, and `compare` takes them as
     `--set shape.build.muscle=0.6`.
+-   **Hair, grown from a cut.** A style can give a character hair
+    (`shape.hair`): a _cut_, which is data (`figure/hair.ts`). Hair is
+    locks: each a flattened piece that tapers to its tip, laid along a
+    line from a root on the scalp. A cut gives locks outright, or
+    grows them in groups from a few numbers: where on the scalp a
+    group's roots are, which way it is combed, how long it is (all
+    alike, or longer at one edge of its patch than at the other, as
+    hair is cut longer in the middle of the nape), how steeply it
+    leaves the scalp and how closely the head holds it, how much body
+    the hair has, whether it waves, curls or flicks at its ends,
+    whether it is gathered to a place and tied, how wide a lock is and
+    whether it comes to a point, short or long, or is cut across.
+    Every place in a cut is the way it lies from the middle of the
+    head and how far off the skin, in head sizes, so a cut knows
+    nothing of the head it will be worn on: it is laid on a figure's
+    head by asking that head where its skin is, as its style has
+    shaped it and whatever size its build made it. Locks are kept out
+    of the head and their roots set in the scalp. Under them a cover
+    lies on the scalp from the hairline up (close-cut hair is the
+    cover alone). The hairline is eight numbers round the head:
+    unless a cut says otherwise it comes down to a point in front of
+    each ear, runs close over the ear and goes down behind it to the
+    nape, and what hangs round the ears of a longer cut is locks like
+    any others. For a full head of hair the cover is raised into the
+    hair's body, as far out as the edges of the locks, and each lock
+    that lies on it is seated on it: what shows between two locks is
+    more hair, and no light shows under one. Hair is one more
+    mesh, carried by the head's bone, with no image: each vertex says
+    where it is on its lock and how deep it lies under the hair's
+    outside, and `shading.ts` draws it in the same light as the skin,
+    its colour going to its tips' along a lock, a soft shine along
+    each ridge, shade between locks and under them. The colours are
+    part of the look (`hair` in a style), so the figures of a crowd
+    share a cut and each has its own colour. `HAIR_CUTS`
+    (`figure/hairCuts.ts`) lists the cuts there are: the Stagehand's
+    own, `swept`, written from his sheet; `crop`, `buzz`, `slick`,
+    `fringe`, `spikes`, `mohawk`, `curls`, `tail` and `bob`; and
+    `layered`, which was not written but read. `tasks/avatar-figure`'s
+    `locks` command reads the hair of a model made lock by lock, as
+    the usual avatar tools make it, into a cut: each lock's line and
+    widths and nothing of its mesh, 81 locks in 28 kB where the model
+    has 24,400 triangles. A cut costs from 1,050 triangles (`buzz`)
+    to 5,300 close to, and is made coarser with the rest of the
+    figure for a view that shows less (`setDetail`, and each size in
+    a crowd): a quarter or less far off. Hair does not move by itself
+    yet, and a cut cannot fall past the shoulders: it is laid on the
+    head and knows nothing of the body under it.
+    `/dev/figure-avatar?cut=bob&hair=7a4a2a` tries a cut and a colour;
+    `compare` takes `--cut`, and its views `ear`, `ear-front`,
+    `ear-back` and `nape` look closely at the hair round an ear and
+    on the neck.
 -   **Two forms of a figure.** `styleFigure` makes a figure in one of two
     forms. The _full_ form keeps every expression, played as a VRM's
     are: for a figure seen close, such as a visitor's own. The _basic_
@@ -197,13 +249,15 @@ style and an outfit. The parts it is made from are shared.
     are the same character, vertex for vertex and pixel for pixel.
 -   **Looks, and crowds.** A style has two halves. Its _shape_ is what is
     done to the mesh: worn expressions, features, nose, head, ears, the
-    outline of the eyes, where the brows lie. Its _look_ is everything
-    drawn on the mesh: colours, how heavy the lines are, irises and
-    catchlights, underwear. A look is one row of a small table the
+    outline of the eyes, where the brows lie, which cut its hair is.
+    Its _look_ is everything drawn on the mesh: colours, its hair's
+    among them, how heavy the lines are, irises and catchlights,
+    underwear. A look is one row of a small table the
     shaders read (`figure/looks.ts`), so figures that share a shape can
     be drawn as one mesh, each with a look of its own.
     `createFigureCrowd` (`figure/crowd.ts`) draws any number of one
-    character in three draw calls; each figure has its own place, pose
+    character in three draw calls, four if it has hair; each figure
+    has its own place, pose
     (a row of a table of poses taken from the figure itself), look, and
     moment to blink. `variedLook` gives a look that differs a little
     from a style's. A figure in a crowd is drawn by the same shaders

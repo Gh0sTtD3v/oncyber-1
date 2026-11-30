@@ -32,12 +32,29 @@ export const FACE_SPAN_WITH_HAIR = 0.46;
  */
 export const BODY_SPAN = 1.08;
 
+/**
+ * What a close-up of an ear takes in, top to bottom in metres, and where
+ * an ear is from the place between the eyes: so far to the side of it and
+ * so far behind. The close-up of the nape looks so far below the eyes.
+ */
+export const EAR_VIEW = {
+    span: 0.2,
+    aside: 0.075,
+    behind: 0.105,
+    below: 0.012,
+    nape: 0.07,
+};
+
 /** The views there are, and the size of the picture of each, pixels. */
 export const VIEWS: Record<string, [number, number]> = {
     face: [900, 900],
     "three-quarter": [900, 900],
     side: [900, 900],
     back: [900, 900],
+    ear: [800, 800],
+    "ear-front": [800, 800],
+    "ear-back": [800, 800],
+    nape: [800, 800],
     "eye-left": [860, 697],
     "eye-right": [860, 697],
     nose: [692, 900],
@@ -48,3 +65,6 @@ export const VIEWS: Record<string, [number, number]> = {
     "body-back": [1200, 1040],
     "body-side": [640, 1040],
 };
+
+/** The views drawn only when asked for by name. */
+export const ASKED_VIEWS = ["ear", "ear-front", "ear-back", "nape"];

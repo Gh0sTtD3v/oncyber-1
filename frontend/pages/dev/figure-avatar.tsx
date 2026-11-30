@@ -5,6 +5,7 @@ import { VRMUtils } from "@pixiv/three-vrm";
 import {
     FIGURE_STYLES,
     FIGURE_URLS,
+    HAIR_CUTS,
     STAGEHAND_STYLE,
     STANCES,
     blinkAt,
@@ -26,7 +27,10 @@ const CALM = ["stand", "easy", "look"];
  * face still moves.
  *
  * Query: `style` (`stagehand`, the default, or `plain` for the bare
- * figure), `muscle` and `fat` (each from 0 to 1, in place of what the
+ * figure), `cut` (a cut for its hair in place of its style's, by its id
+ * in `HAIR_CUTS`: `crop`, `bob`, `tail`, ...; `none` for no hair), `hair`
+ * (the hair's colour, six hex digits: `?cut=curls&hair=7a4a2a`),
+ * `muscle` and `fat` (each from 0 to 1, in place of what the
  * style's build gives: `?muscle=0.6&fat=0.2`), `form=basic` (the form a
  * world draws: it blinks and opens its mouth, and has no other
  * expression), `expression` (one to hold, such as `happy` or `aa`; the
@@ -53,15 +57,31 @@ export default function FigureAvatarFixture() {
         for (const key of ["muscle", "fat"] as const)
             if (text(key) !== "")
                 flesh[key] = Math.min(1, Math.max(0, Number(text(key)) || 0));
-        const style: typeof chosen = Object.keys(flesh).length
-            ? {
-                  ...chosen,
-                  shape: {
-                      ...chosen.shape,
-                      build: { ...chosen.shape.build, ...flesh },
-                  },
-              }
-            : chosen;
+        // A cut for its hair, and the hair's colour, where given.
+        const cut = text("cut");
+        const worn =
+            cut === "none" ? undefined : HAIR_CUTS[cut] ?? chosen.shape.hair;
+        const colour = /^[0-9a-f]{6}$/i.test(text("hair"))
+            ? `#${text("hair")}`
+            : undefined;
+        const style: typeof chosen = {
+            ...chosen,
+            hair:
+                colour || (worn && !chosen.hair)
+                    ? {
+                          ...chosen.hair,
+                          colour: colour ?? "#2b2220",
+                          tip: colour ? undefined : chosen.hair?.tip,
+                      }
+                    : chosen.hair,
+            shape: {
+                ...chosen.shape,
+                hair: worn,
+                build: Object.keys(flesh).length
+                    ? { ...chosen.shape.build, ...flesh }
+                    : chosen.shape.build,
+            },
+        };
         const many = Math.min(
             1024,
             Math.max(0, Math.floor(Number(text("crowd")) || 0))

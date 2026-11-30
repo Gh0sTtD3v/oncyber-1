@@ -13,7 +13,7 @@ import {
     levelTolerance,
     pixelSize,
 } from "./levels";
-import { STAGEHAND_STYLE } from "./style";
+import { STAGEHAND_STYLE, type FigureStyle } from "./style";
 
 const FILE = path.join(__dirname, "../../../public/models/figure_male.vrm");
 
@@ -30,6 +30,12 @@ async function load() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return gltf.userData.vrm as any;
 }
+
+/** The Stagehand without his hair: the figure's own three meshes. */
+const BALD: FigureStyle = {
+    ...STAGEHAND_STYLE,
+    shape: { ...STAGEHAND_STYLE.shape, hair: undefined },
+};
 
 describe("the levels a figure is drawn at", () => {
     it("are steps of what a view can show, the first the whole mesh", () => {
@@ -77,7 +83,7 @@ describe("the levels a figure is drawn at", () => {
             stored++;
         });
         expect(stored).toBe(3);
-        const figure = styleFigure(await load(), STAGEHAND_STYLE);
+        const figure = styleFigure(await load(), BALD);
         expect(figure.levels.known).toBe(true);
         for (const mesh of Object.values(figure.meshes))
             expect(mesh.geometry.hasAttribute("_detail")).toBe(false);
@@ -85,7 +91,7 @@ describe("the levels a figure is drawn at", () => {
 
     it("leave out more the less a view can show, and never a landmark", async () => {
         const vrm = await load();
-        const figure = styleFigure(vrm, STAGEHAND_STYLE);
+        const figure = styleFigure(vrm, BALD);
         const { levels } = figure;
         // The whole mesh first: the very list the mesh has.
         expect(levels.index("face", 0)).toBe(figure.meshes.face.geometry.index);
@@ -125,7 +131,7 @@ describe("the levels a figure is drawn at", () => {
     });
 
     it("can be set on a figure by itself", async () => {
-        const figure = styleFigure(await load(), STAGEHAND_STYLE);
+        const figure = styleFigure(await load(), BALD);
         const whole = figure.meshes.body.geometry.index;
         const drawn = figure.setDetail(0.004);
         expect(drawn).toBe(figure.levels.triangles(levelFor(0.004)));
@@ -141,5 +147,35 @@ describe("the levels a figure is drawn at", () => {
         expect(figure.triangles).toBe(11348);
         expect(figure.setDetail(0)).toBe(11348);
         expect(figure.meshes.body.geometry.index).toBe(whole);
+    });
+
+    it("draws a figure's hair coarser with the rest of it", async () => {
+        const figure = styleFigure(await load(), STAGEHAND_STYLE);
+        const hair = figure.hairLevels;
+        const whole = figure.hair.geometry;
+        expect(hair.at(0)).toBe(whole);
+        expect(figure.triangles).toBe(11348 + whole.index.count / 3);
+        // Nothing of it can go for a view that shows a millimetre...
+        expect(hair.at(levelFor(0.001))).toBe(whole);
+        // ...and for one that shows no less than a centimetre, most.
+        const drawn = figure.setDetail(0.01);
+        const coarse = figure.hair.geometry;
+        expect(coarse).not.toBe(whole);
+        expect(coarse).toBe(hair.at(levelFor(0.01)));
+        expect(coarse.index.count).toBeLessThan(whole.index.count * 0.5);
+        expect(drawn).toBe(
+            figure.levels.triangles(levelFor(0.01)) + coarse.index.count / 3
+        );
+        // Its vertices still say whose they are and where on a lock.
+        for (const name of ["position", "normal", "strand", "skinIndex"])
+            expect(coarse.hasAttribute(name)).toBe(true);
+        // Levels that would lose the same share one mesh.
+        expect(hair.at(LEVEL_COUNT - 1)).toBe(hair.at(LEVEL_COUNT - 2));
+        expect(figure.setDetail(0)).toBe(figure.triangles);
+        expect(figure.hair.geometry).toBe(whole);
+        // A figure with no hair has none at any level.
+        const bald = styleFigure(await load(), BALD);
+        expect(bald.hair).toBeNull();
+        expect(bald.hairLevels).toBeNull();
     });
 });

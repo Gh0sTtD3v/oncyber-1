@@ -34,6 +34,16 @@ and face, with no images, by `tasks/avatar-figure`:
 | `testscale2.vrm` | summer.jpg | NeonGlitch86 | CC0; commercial use: Allow |
 | `Seed-san.vrm` | Seed-san | VirtualCast, Inc. | VRM Public License 1.0; redistribution allowed; commercial use: corporation |
 
+One cut of hair a figure can grow is read off another model's hair by
+`tasks/avatar-figure` (`npm run locks`): where each of its locks runs and
+how wide it is, as numbers in
+`frontend/features/procedural-avatar/figure/cuts/`. No mesh and no image
+of that model is kept. It keeps its model's terms:
+
+| File | Taken from | Author (from metadata) | Declared license |
+| --- | --- | --- | --- |
+| `figure/cuts/layered.ts` | `Sakurada Fumiriya.vrm` ("桜田 史利矢", VRoid Hub), sha256 `a36e91b8…44b283f3` | VRoidプロジェクト | Redistribution and modification allowed; commercial use allowed; credit not required |
+
 ## Used by Oncyber with permission
 
 All rights are reserved by their respective holders. Oncyber's own use is

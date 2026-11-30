@@ -9,8 +9,18 @@ import {
     partId,
     type FigureInfo,
 } from "./format";
+import { TriangleTree } from "./bake";
 import { buildOf, rebuildFigure, type HeadPlace, type Humanoid } from "./build";
-import { createFigureLevels, levelFor } from "./levels";
+import {
+    HAIR_TRUE,
+    buildHair,
+    layLocks,
+    locksOf,
+    scalpOf,
+    type HairCut,
+} from "./hair";
+import { cutOf } from "./hairCuts";
+import { createFigureLevels, levelFor, levelTolerance } from "./levels";
 import {
     BROW_SHADOW_REACH,
     FACE_MOTION,
@@ -1038,6 +1048,14 @@ export function styleFigure(
     ink.material = materials.ink;
     // Drawn after the face it lies on.
     ink.renderOrder = 1;
+    // Its hair: the cut its style names, grown on its head as the head
+    // now is, and carried by the head's bone.
+    const cut = cutOf(style.shape.hair);
+    const grown = cut
+        ? hairOn(cut, vrm, body, face, isSkin, forwardZ, measured.leftSign)
+        : null;
+    const hair = grown?.mesh ?? null;
+    if (hair) hair.material = materials.hair;
     const count = (mesh: THREE.Mesh) => mesh.geometry.index.count / 3;
     const levels = createFigureLevels({ body, face, ink });
     return {
@@ -1058,13 +1076,21 @@ export function styleFigure(
         materials,
         meshes: { body, face, ink },
         /**
+         * Its hair, if its style gives it a cut: a fourth mesh, carried
+         * by the head's bone. `hairLevels` has that mesh at each level
+         * of detail.
+         */
+        hair,
+        hairLevels: grown,
+        /**
          * The basic form's face: how shut its eyes are and how open its
          * mouth, each 0 to 1. Set their `value`. The full form has none:
          * its expressions are played through the VRM it was loaded as.
          */
         face: motion,
         /** Triangles in the whole figure. */
-        triangles: count(body) + count(face) + count(ink),
+        triangles:
+            count(body) + count(face) + count(ink) + (hair ? count(hair) : 0),
         /** Its meshes at the detail a view can show: see levels.ts. */
         levels,
         /**
@@ -1079,13 +1105,164 @@ export function styleFigure(
                 mesh.geometry.setIndex(
                     levels.index(key as "body" | "face" | "ink", level)
                 );
-            return levels.triangles(level);
+            if (hair) hair.geometry = grown.at(level);
+            return levels.triangles(level) + (grown?.triangles(level) ?? 0);
         },
         dispose() {
             materials.dispose();
+            grown?.dispose();
         },
     };
 }
+
+/**
+ * A cut grown on a figure's head: one mesh on the figure's skeleton,
+ * every vertex of it the head's bone's, so it goes wherever the head
+ * does.
+ */
+function hairOn(
+    cut: HairCut,
+    vrm: Vrm,
+    body: THREE.SkinnedMesh,
+    face: THREE.SkinnedMesh,
+    isSkin: (vertex: number) => boolean,
+    forwardZ: number,
+    leftSign: number
+) {
+    const bone = (name: string) => vrm.humanoid.getRawBoneNode(name);
+    const head = bone("head");
+    const eyes = [bone("leftEye"), bone("rightEye")];
+    if (!head || !eyes[0] || !eyes[1]) return null;
+    /** Where a bone rests, in the space the meshes are in. */
+    const rests = (b: THREE.Object3D): V3 => {
+        const at: V3 = [0, 0, 0];
+        for (
+            let node: THREE.Object3D | null = b;
+            node && node !== vrm.scene;
+            node = node.parent
+        ) {
+            at[0] += node.position.x;
+            at[1] += node.position.y;
+            at[2] += node.position.z;
+        }
+        return at;
+    };
+    const [left, right] = eyes.map(rests);
+    // The head's skin: the face's, and what of the body the head's bone
+    // carries (the back of the skull).
+    const facePosition = face.geometry.attributes.position;
+    const bodyPosition = body.geometry.attributes.position;
+    const positions = new Float32Array(
+        (facePosition.count + bodyPosition.count) * 3
+    );
+    positions.set(facePosition.array as Float32Array);
+    positions.set(bodyPosition.array as Float32Array, facePosition.count * 3);
+    const indices: number[] = [];
+    const faceIndex = face.geometry.index.array;
+    for (let t = 0; t < faceIndex.length; t += 3)
+        if (isSkin(faceIndex[t]))
+            indices.push(faceIndex[t], faceIndex[t + 1], faceIndex[t + 2]);
+    const share = headShare(body, head);
+    const bodyIndex = body.geometry.index.array;
+    for (let t = 0; t < bodyIndex.length; t += 3) {
+        const corners = [bodyIndex[t], bodyIndex[t + 1], bodyIndex[t + 2]];
+        if (corners.every((v) => share[v] > 0.5))
+            indices.push(...corners.map((v) => v + facePosition.count));
+    }
+    const scalp = scalpOf(
+        new TriangleTree(positions, Uint32Array.from(indices)),
+        rests(head),
+        [
+            (left[0] + right[0]) / 2,
+            (left[1] + right[1]) / 2,
+            (left[2] + right[2]) / 2,
+        ],
+        leftSign,
+        forwardZ
+    );
+    const carried = body.skeleton.bones.indexOf(head as THREE.Bone);
+    if (carried < 0) return null;
+    // Its locks are laid on the head once; the mesh is made of them as
+    // fine as each view needs, and kept.
+    const laid = layLocks(locksOf(cut), scalp);
+    const made = new Map<number, THREE.BufferGeometry>();
+    const fineness = (level: number) => {
+        const lost = levelTolerance(level);
+        const wanted = lost <= HAIR_TRUE ? 1 : HAIR_TRUE / lost;
+        // The coarsest step that loses no more than the view allows.
+        return [...HAIR_STEPS].reverse().find((step) => step >= wanted) ?? 1;
+    };
+    const at = (level: number) => {
+        const detail = fineness(level);
+        let geometry = made.get(detail);
+        if (geometry) return geometry;
+        const grown = buildHair(laid, scalp, {
+            hairline: cut.hairline,
+            cover: cut.cover,
+            fill: cut.fill,
+            detail,
+        });
+        geometry = new THREE.BufferGeometry();
+        geometry.setAttribute(
+            "position",
+            new THREE.BufferAttribute(grown.position, 3)
+        );
+        geometry.setAttribute(
+            "normal",
+            new THREE.BufferAttribute(grown.normal, 3)
+        );
+        geometry.setAttribute(
+            "strand",
+            new THREE.BufferAttribute(grown.strand, 4)
+        );
+        const count = grown.position.length / 3;
+        geometry.setIndex(
+            new THREE.BufferAttribute(
+                count > 65535 ? grown.index : Uint16Array.from(grown.index),
+                1
+            )
+        );
+        const skinIndex = new Uint16Array(count * 4);
+        const skinWeight = new Float32Array(count * 4);
+        for (let v = 0; v < count; v++) {
+            skinIndex[v * 4] = carried;
+            skinWeight[v * 4] = 1;
+        }
+        geometry.setAttribute(
+            "skinIndex",
+            new THREE.BufferAttribute(skinIndex, 4)
+        );
+        geometry.setAttribute(
+            "skinWeight",
+            new THREE.BufferAttribute(skinWeight, 4)
+        );
+        geometry.computeBoundingBox();
+        geometry.computeBoundingSphere();
+        made.set(detail, geometry);
+        return geometry;
+    };
+    const mesh = new THREE.SkinnedMesh(at(0));
+    mesh.name = `Hair_${cut.id}`;
+    mesh.frustumCulled = body.frustumCulled;
+    body.parent.add(mesh);
+    mesh.bind(body.skeleton, body.bindMatrix);
+    return {
+        mesh,
+        cut,
+        /** Its mesh for a level of detail (see levels.ts): 0 is whole. */
+        at,
+        triangles: (level: number) => at(level).index.count / 3,
+        dispose() {
+            for (const geometry of made.values()) geometry.dispose();
+        },
+    };
+}
+
+/** How fine a head of hair's mesh is made: see `HairOptions.detail`. */
+const HAIR_STEPS = [1, 0.5, 0.25, 0.12, 0.06];
+
+/** A figure's hair: its mesh, and that mesh at each level of detail. */
+export type FigureHair = NonNullable<ReturnType<typeof hairOn>>;
 
 /**
  * Where a place on a figure's head is drawn, given where it was measured:

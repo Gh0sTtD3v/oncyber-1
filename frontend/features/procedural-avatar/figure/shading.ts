@@ -276,6 +276,10 @@ function lookNodes(looks: FigureLooks, row: Node) {
         band: triple("band"),
         waist: number("waist"),
         hem: number("hem"),
+        hair: triple("hair"),
+        hairTip: triple("hairTip"),
+        hairSheen: number("hairSheen"),
+        hairDepth: number("hairDepth"),
     };
 }
 
@@ -1086,6 +1090,71 @@ function inkColour(u: Uniforms) {
     })();
 }
 
+/**
+ * Hair in the same light. Each vertex says where it is on its lock
+ * (`strand`: how far along it, how far across, a number of the lock's
+ * own, and how open it is to the light), and the colour is made from
+ * that: the hair's own going to its tips' along a lock, no two locks
+ * quite alike, fine strands across each. Where one lock lies under
+ * another it goes dark, and where a lock's back turns to the light it
+ * shines, in a streak along the lock.
+ */
+function hairColour(u: Uniforms): Node {
+    const s = surface();
+    const strand = attribute("strand", "vec4");
+    const along = strand.x;
+    const across = strand.y;
+    const lock = strand.z;
+    const open = strand.w;
+    // Strands across a lock: uneven, and no two locks' alike.
+    const fine = sin(across.mul(31).add(lock.mul(41)))
+        .mul(sin(across.mul(13).add(lock.mul(97))))
+        .mul(0.5)
+        .add(0.5)
+        .toVar();
+    const albedo = mix(u.hair, u.hairTip, smoothstep(0.3, 1, along).mul(0.6))
+        .mul(mix(f32(0.88), f32(1.1), lock))
+        .mul(mix(f32(0.94), f32(1), fine));
+    // What the hair above keeps off it, and the next lock beside it:
+    // a lock is lightest along its ridge, dark in the dip at its edge.
+    const ridge = f32(1).sub(across.mul(across)).toVar();
+    const under = mix(
+        f32(1).sub(u.hairDepth),
+        f32(1),
+        open.mul(mix(f32(0.7), f32(1), ridge))
+    ).toVar();
+    const key = smoothstep(-0.35, 1, s.ndl).toVar();
+    const fill = pow(saturate(dot(s.n, FILL).mul(0.5).add(0.5)), 2);
+    const light = KEY_LIGHT.mul(key)
+        .mul(under)
+        .mul(0.66)
+        .add(mix(FLOOR, SKY, s.upward.mul(0.5).add(0.5)).mul(under).mul(0.42))
+        .add(FILL_LIGHT.mul(fill).mul(under).mul(0.16));
+    const halfway = normalize(KEY.add(s.v));
+    const nh = saturate(dot(s.n, halfway));
+    // A broad soft shine and a narrower one in it, along the ridge of
+    // each lock that turns to the light; none at the roots, nor on the
+    // scalp under them.
+    const shine = pow(nh, 16)
+        .mul(0.5)
+        .add(pow(nh, 4).mul(0.16))
+        .mul(u.hairSheen)
+        .mul(under)
+        .mul(key)
+        .mul(mix(f32(0.65), f32(1), fine))
+        .mul(smoothstep(0.02, 0.22, along));
+    // Light from behind catches its edges.
+    const edge = s.fresnel
+        .mul(saturate(dot(s.n, BEHIND).mul(0.5).add(0.6)))
+        .mul(under);
+    // It shines in its tips' colour, lightened.
+    const lit = mix(u.hairTip.mul(2.4), vec3(1), 0.25);
+    return albedo
+        .mul(light.add(edge.mul(0.3)))
+        .add(lit.mul(shine))
+        .add(lit.mul(edge).mul(u.hairSheen).mul(0.5));
+}
+
 /** How the three materials come by what differs from figure to figure. */
 export interface FigureMaterialOptions {
     /**
@@ -1101,7 +1170,7 @@ export interface FigureMaterialOptions {
     row?: Node;
 }
 
-/** The three materials a figure is drawn with. */
+/** The materials a figure is drawn with: its three, and its hair's. */
 export function createFigureMaterials(
     style: FigureStyle,
     frames: FigureFrames,
@@ -1147,19 +1216,25 @@ export function createFigureMaterials(
     ink.vertexNode = cameraProjectionMatrix.mul(
         vec4(positionView.mul(f32(1).sub(nearer.div(length(positionView)))), 1)
     );
+    // Its hair, if it has any: drawn only where a figure wears a cut.
+    const hair = new THREE.MeshBasicNodeMaterial();
+    hair.name = "figure-hair";
+    hair.colorNode = hairColour(u);
     // Everything above is worked out from the resting figure and from
     // where the surface ends up, however it got there: by its own bones,
     // or posed by a crowd.
-    for (const material of [body, face, ink]) markCrowdMaterial(material);
+    for (const material of [body, face, ink, hair]) markCrowdMaterial(material);
     return {
         body,
         face,
         ink,
+        hair,
         looks,
         dispose() {
             body.dispose();
             face.dispose();
             ink.dispose();
+            hair.dispose();
             if (ownLooks) looks.dispose();
         },
     };

@@ -29,7 +29,7 @@ function shifted(hex: string, hue: number, vivid: number, light: number) {
 
 /**
  * The same character a little different: skin a shade lighter or darker,
- * irises and brows another brown, more or less colour in the cheeks,
+ * irises, brows and hair another brown, more or less colour in the cheeks,
  * underwear of another colour. Only its look changes, never its shape, so
  * figures varied this way can stand in one crowd. A whole-number `seed`
  * always gives the same variation.
@@ -84,6 +84,11 @@ export function variedLook(style: FigureStyle, seed: number): FigureStyle {
         brows: {
             ...style.brows,
             colour: shifted(style.brows.colour, 0, 1, hair),
+        },
+        hair: style.hair && {
+            ...style.hair,
+            colour: shifted(style.hair.colour, 0, 1, hair),
+            tip: style.hair.tip && shifted(style.hair.tip, 0, 1, hair),
         },
         mouth: {
             ...style.mouth,

@@ -10,7 +10,8 @@ import type { FigureStyle } from "./style";
  *
  * Looks are kept in a table the shaders read, one row a look. Figures that
  * share a shape can then be drawn together, each with a look of its own: a
- * figure only says which row is its.
+ * figure only says which row is its. Which cut its hair is belongs to
+ * its shape; the hair's colours are part of its look.
  */
 
 /**
@@ -36,6 +37,8 @@ export const LOOK_CELLS = [
     ["brow", "glintGlow"],
     ["glint0", "noseFlush"],
     ["glint1", "mouthSoft"],
+    ["hair", "hairSheen"],
+    ["hairTip", "hairDepth"],
 ] as const;
 
 type Cell = (typeof LOOK_CELLS)[number];
@@ -84,6 +87,8 @@ export function lookOf(style: FigureStyle, frames: FigureFrames) {
         brow: linear(style.brows.colour),
         glint0: glint(0),
         glint1: glint(1),
+        hair: linear(style.hair?.colour ?? "#000000"),
+        hairTip: linear(style.hair?.tip ?? style.hair?.colour ?? "#000000"),
     };
     const numbers: Record<LookNumber, number> = {
         flush: style.skin.flush,
@@ -103,6 +108,8 @@ export function lookOf(style: FigureStyle, frames: FigureFrames) {
         pupilSize: style.eyes.pupilSize,
         browShadow: style.brows.shadow ?? 0.4,
         glintGlow: style.eyes.glow,
+        hairSheen: style.hair?.sheen ?? 0.5,
+        hairDepth: style.hair?.depth ?? 0.6,
     };
     const row = new Float32Array(LOOK_SIZE);
     LOOK_CELLS.forEach(([triple, number], cell) => {

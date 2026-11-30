@@ -3,6 +3,7 @@ export {
     drawnAt,
     styleFigure,
     type FigureFace,
+    type FigureHair,
     type FigureForm,
     type StyleFigureOptions,
     type StyledFigure,
@@ -23,6 +24,14 @@ export {
     pixelSize,
     type FigureLevels,
 } from "./levels";
+export {
+    growHair,
+    scalpOf,
+    type HairCut,
+    type Hairline,
+    type LockGroup,
+} from "./hair";
+export { HAIR_CUTS, cutOf } from "./hairCuts";
 export { FIGURE_URLS, loadFigure } from "./load";
 export { createFigureLooks, type FigureLooks } from "./looks";
 export { blinkAt } from "./shading";

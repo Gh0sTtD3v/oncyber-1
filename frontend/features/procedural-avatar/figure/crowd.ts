@@ -24,12 +24,12 @@ import {
 
 /**
  * Many figures drawn as one. Every figure of a crowd is the same
- * character in the same three meshes, so the whole crowd is three draws
- * however many stand in it (three for each size on screen, where figures
- * far off are drawn with less of their mesh); what each figure has of its
- * own is where it stands, how it is posed, its look (skin, eyes, brows,
- * underwear: see looks.ts) and its face (when it blinks, how open its
- * mouth is).
+ * character in the same three meshes, and a fourth if it has hair, so
+ * the whole crowd is three draws or four however many stand in it (as
+ * many again for each size on screen, where figures far off are drawn
+ * with less of their mesh); what each figure has of its own is where it
+ * stands, how it is posed, its look (skin, eyes, brows, hair, underwear:
+ * see looks.ts) and its face (when it blinks, how open its mouth is).
  *
  * Nothing is lost by it: a figure of a crowd is drawn by the same shaders
  * from the same numbers as one drawn alone.
@@ -247,8 +247,11 @@ export function createFigureCrowd(
         return matrix;
     };
     const keys = ["body", "face", "ink"] as const;
-    for (const key of keys) {
-        const source = figure.meshes[key].geometry;
+    // Its hair, if it has any, is a fourth mesh, posed like the rest.
+    const hair = figure.hairLevels;
+    for (const key of [...keys, ...(hair ? (["hair"] as const) : [])]) {
+        const source =
+            key === "hair" ? hair.at(0) : figure.meshes[key].geometry;
         const material = materials[key];
         const normals = source.hasAttribute("normal");
         const bones = bonesUsed(source);
@@ -270,7 +273,7 @@ export function createFigureCrowd(
                 normalLocal.assign(matrix.mul(vec4(normalLocal, 0)).xyz);
         });
         // The face moves first, where the figure rests; then it is posed.
-        if (key !== "body")
+        if (key === "face" || key === "ink")
             moveFace(material, {
                 blink: blinkNode(seconds, faceOf.x),
                 talk: faceOf.y,
@@ -293,12 +296,16 @@ export function createFigureCrowd(
             new Float32Array(capacity * 16),
             16
         ).setUsage(THREE.DynamicDrawUsage);
-        const make = (key: (typeof keys)[number]) => {
-            const source = figure.meshes[key].geometry;
+        const make = (key: (typeof keys)[number] | "hair") => {
             // The figure's own vertex data, shared, with the crowd's
-            // beside and this level's triangles.
+            // beside and this level's triangles. Its hair is another
+            // mesh at each level, not other triangles of the one.
+            const source =
+                key === "hair" ? hair.at(level) : figure.meshes[key].geometry;
             const geometry = new THREE.BufferGeometry();
-            geometry.setIndex(figure.levels.index(key, level));
+            geometry.setIndex(
+                key === "hair" ? source.index : figure.levels.index(key, level)
+            );
             for (const [name, data] of Object.entries(source.attributes))
                 geometry.setAttribute(name, data);
             geometry.setAttribute("figureInstance", own);
@@ -316,7 +323,9 @@ export function createFigureCrowd(
             mesh.frustumCulled = false;
             return mesh;
         };
-        const meshes = {
+        const meshes: Record<(typeof keys)[number], THREE.InstancedMesh> & {
+            hair?: THREE.InstancedMesh;
+        } = {
             body: make("body"),
             face: make("face"),
             ink: make("ink"),
@@ -324,13 +333,18 @@ export function createFigureCrowd(
         // Drawn after the faces it lies on.
         meshes.ink.renderOrder = 1;
         object.add(meshes.body, meshes.face, meshes.ink);
+        if (hair) {
+            meshes.hair = make("hair");
+            object.add(meshes.hair);
+        }
         return {
             level,
             meshes,
             instances,
             matrices,
             count: 0,
-            triangles: figure.levels.triangles(level),
+            triangles:
+                figure.levels.triangles(level) + (hair?.triangles(level) ?? 0),
         };
     };
     type Tier = ReturnType<typeof tierAt>;
@@ -398,7 +412,7 @@ export function createFigureCrowd(
             tier.matrices.needsUpdate = true;
             tier.instances.needsUpdate = true;
             drawn.triangles += tier.count * tier.triangles;
-            drawn.draws += 3;
+            drawn.draws += hair ? 4 : 3;
         }
     };
 

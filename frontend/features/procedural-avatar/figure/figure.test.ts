@@ -4,7 +4,7 @@ import path from "path";
 import * as THREE from "three/webgpu";
 import { VRMLoaderPlugin } from "@pixiv/three-vrm";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { boundaryLoops, weld } from "./bake";
+import { TriangleTree, boundaryLoops, weld } from "./bake";
 import { drawnAt, styleFigure } from "./createFigure";
 import {
     FIGURE_COMPOSITES,
@@ -14,6 +14,7 @@ import {
     partId,
     type FigureInfo,
 } from "./format";
+import { HAIR_CUTS } from "./hairCuts";
 import { RIM_POINTS } from "./shape";
 import { PLAIN_STYLE, STAGEHAND_STYLE, type FigureStyle } from "./style";
 
@@ -1038,6 +1039,198 @@ describe("the figure's build", () => {
         check();
         vrm.humanoid.resetRawPose();
         check();
+    });
+});
+
+describe("the figure's hair", () => {
+    const head = (vrm: {
+        humanoid: { getRawBoneNode(name: string): THREE.Object3D };
+    }) => vrm.humanoid.getRawBoneNode("head");
+
+    it("is none unless a style gives it a cut", async () => {
+        const plain = styleFigure(await load(), PLAIN_STYLE);
+        expect(plain.hair).toBeNull();
+        expect(plain.triangles).toBe(11348);
+        expect(STAGEHAND_STYLE.shape.hair).toBe("swept");
+        expect(HAIR_CUTS.swept).toBeDefined();
+    });
+
+    it("covers the scalp without the skin showing through", async () => {
+        // Cut to the scalp, hair is its cover and nothing else: flat
+        // pieces on a round head, and nowhere is the head's skin
+        // within 5 mm outside one (an ear stands further off than
+        // that, over the hair behind it).
+        for (const base of [STAGEHAND_STYLE, PLAIN_STYLE]) {
+            const figure = styleFigure(await load(), {
+                ...base,
+                shape: { ...base.shape, hair: "buzz" },
+            });
+            const face = figure.meshes.face.geometry;
+            const body = figure.meshes.body.geometry;
+            const [facePlaces, bodyPlaces] = [face, body].map(
+                (geometry) => geometry.attributes.position.array as Float32Array
+            );
+            const places = new Float32Array(
+                facePlaces.length + bodyPlaces.length
+            );
+            places.set(facePlaces);
+            places.set(bodyPlaces, facePlaces.length);
+            const skin = new TriangleTree(
+                places,
+                Uint32Array.from([
+                    ...face.index.array,
+                    ...[...body.index.array].map(
+                        (v) => v + facePlaces.length / 3
+                    ),
+                ])
+            );
+            const hair = figure.hair.geometry;
+            const at = hair.attributes.position.array as Float32Array;
+            const faces = hair.attributes.normal.array as Float32Array;
+            const corners = hair.index.array;
+            expect(corners.length / 3).toBeGreaterThan(900);
+            let under = 0;
+            for (let t = 0; t < corners.length; t += 3) {
+                const [a, b, c] = [corners[t], corners[t + 1], corners[t + 2]];
+                // Places all over the piece: its corners, its edges and
+                // within it.
+                const steps = 4;
+                let shows = false;
+                for (let i = 0; i <= steps && !shows; i++)
+                    for (let j = 0; j <= steps - i && !shows; j++) {
+                        const [u, v] = [i / steps, j / steps];
+                        const blend = (from: Float32Array, k: number) =>
+                            from[a * 3 + k] * (1 - u - v) +
+                            from[b * 3 + k] * u +
+                            from[c * 3 + k] * v;
+                        const p = [0, 1, 2].map((k) => blend(at, k));
+                        const out = [0, 1, 2].map((k) => blend(faces, k));
+                        const length = Math.hypot(out[0], out[1], out[2]);
+                        shows =
+                            skin.cast(
+                                p[0],
+                                p[1],
+                                p[2],
+                                out[0] / length,
+                                out[1] / length,
+                                out[2] / length,
+                                0.005
+                            ) < 0.005;
+                    }
+                if (shows) under++;
+            }
+            expect(under).toBe(0);
+        }
+    });
+
+    it("is the style's cut, grown on its head and carried by its head's bone", async () => {
+        const vrm = await load();
+        const figure = styleFigure(vrm, STAGEHAND_STYLE);
+        const { hair } = figure;
+        expect(hair.name).toBe("Hair_swept");
+        expect(hair.material).toBe(figure.materials.hair);
+        expect(hair.skeleton).toBe(figure.meshes.body.skeleton);
+        const { position, normal, strand, skinIndex, skinWeight } =
+            hair.geometry.attributes;
+        const carried = hair.skeleton.bones.indexOf(head(vrm) as THREE.Bone);
+        expect(carried).toBeGreaterThanOrEqual(0);
+        for (let v = 0; v < position.count; v += 13) {
+            expect(skinIndex.getX(v)).toBe(carried);
+            expect(skinWeight.getX(v)).toBe(1);
+            expect(skinWeight.getY(v)).toBe(0);
+            expect(
+                Math.hypot(normal.getX(v), normal.getY(v), normal.getZ(v))
+            ).toBeCloseTo(1, 4);
+            expect(strand.getX(v)).toBeGreaterThanOrEqual(0);
+            expect(strand.getX(v)).toBeLessThanOrEqual(1);
+            expect(strand.getW(v)).toBeGreaterThan(0);
+            expect(strand.getW(v)).toBeLessThanOrEqual(1);
+        }
+        // It costs less than half of what the figure does.
+        const triangles = hair.geometry.index.count / 3;
+        expect(triangles).toBeLessThan(11348 / 2);
+        expect(figure.triangles).toBe(11348 + triangles);
+        // It is on his head: round his skull and a little over it, not
+        // down his neck, and no wider than his ears by much.
+        const box = hair.geometry.boundingBox;
+        const skin = figure.meshes.face.geometry.attributes.position;
+        let [crown, chin] = [-Infinity, Infinity];
+        for (let v = 0; v < skin.count; v++) {
+            crown = Math.max(crown, skin.getY(v));
+            chin = Math.min(chin, skin.getY(v));
+        }
+        expect(box.max.y).toBeGreaterThan(crown + 0.01);
+        expect(box.max.y).toBeLessThan(crown + 0.06);
+        expect(box.min.y).toBeGreaterThan(chin);
+        expect(box.max.x - box.min.x).toBeGreaterThan(0.19);
+        expect(box.max.x - box.min.x).toBeLessThan(0.3);
+        // The same hair each time.
+        const again = styleFigure(await load(), STAGEHAND_STYLE);
+        expect([...again.hair.geometry.attributes.position.array]).toEqual([
+            ...position.array,
+        ]);
+    });
+
+    it("fits the head it is grown on, whatever was done to the head", async () => {
+        // His head is four fifths the figure's size, and higher: his
+        // hair is grown on it as it then is.
+        const figure = styleFigure(await load(), STAGEHAND_STYLE);
+        const unbuilt = styleFigure(await load(), UNBUILT);
+        const { scale, from, to } = figure.frames.head;
+        const [built, own] = [figure, unbuilt].map(
+            (f) => f.hair.geometry.boundingBox
+        );
+        const size = (box: THREE.Box3) => box.max.x - box.min.x;
+        expect(size(built) / size(own)).toBeCloseTo(scale, 2);
+        expect(built.max.y).toBeCloseTo(
+            to[1] + (own.max.y - from[1]) * scale,
+            2
+        );
+        // A plain figure can wear any cut, by its id or given outright.
+        const worn = styleFigure(await load(), {
+            ...PLAIN_STYLE,
+            hair: { colour: "#703a1c" },
+            shape: { ...PLAIN_STYLE.shape, hair: "layered" },
+        });
+        expect(worn.hair.name).toBe("Hair_layered");
+        const given = styleFigure(await load(), {
+            ...PLAIN_STYLE,
+            shape: {
+                ...PLAIN_STYLE.shape,
+                hair: { id: "mine", name: "Mine", groups: [] },
+            },
+        });
+        // No locks: the cover on the scalp alone.
+        expect(given.hair.name).toBe("Hair_mine");
+        expect(given.hair.geometry.index.count / 3).toBe(1050);
+        // A cut there is none of is said to be so.
+        const another = await load();
+        expect(() =>
+            styleFigure(another, {
+                ...PLAIN_STYLE,
+                shape: { ...PLAIN_STYLE.shape, hair: "no-such-cut" },
+            })
+        ).toThrow(RangeError);
+    });
+
+    it("leaves the rest of the figure as it was", async () => {
+        const bald: FigureStyle = {
+            ...STAGEHAND_STYLE,
+            shape: { ...STAGEHAND_STYLE.shape, hair: undefined },
+        };
+        const [with_, without] = [
+            styleFigure(await load(), STAGEHAND_STYLE),
+            styleFigure(await load(), bald),
+        ];
+        for (const mesh of ["body", "face", "ink"] as const)
+            for (const name of ["position", "normal"]) {
+                const [a, b] = [with_, without].map(
+                    (f) => f.meshes[mesh].geometry.attributes[name]
+                );
+                if (a) expect([...a.array]).toEqual([...b.array]);
+            }
+        expect(with_.frames).toEqual(without.frames);
+        expect(with_.build).toEqual(without.build);
     });
 });
 

@@ -1,3 +1,5 @@
+import type { HairCut } from "./hair";
+
 /**
  * What turns a figure into a character: colours, how its features are
  * drawn, and what of its face is reshaped. A figure file holds a bare
@@ -125,6 +127,13 @@ export interface FigureStyle {
         waist: number;
         hem: number;
     };
+    /**
+     * Its hair's colours, if it has hair (`shape.hair` says which cut):
+     * the hair's own, and its tips' if they differ; how much of a sheen
+     * it has, 0 to 1; and how dark it goes where one lock lies under
+     * another, 0 to 1.
+     */
+    hair?: { colour: string; tip?: string; sheen?: number; depth?: number };
     shape: FigureShape;
 }
 
@@ -337,6 +346,11 @@ export interface FigureShape {
     /** The chin, where it is not the figure's own. */
     chin?: FaceChin;
     /**
+     * Its hair: a cut, or the id of one of `HAIR_CUTS` (hairCuts.ts).
+     * Bald if left out.
+     */
+    hair?: string | HairCut;
+    /**
      * The head, where it is not the figure's own: how long the face is
      * and what its outline is, seen from the front. Lengths are in eye
      * widths, as for the eyes, and can be read off a picture.
@@ -512,7 +526,11 @@ export const STAGEHAND_STYLE: FigureStyle = {
         waist: 0.985,
         hem: 0.8,
     },
+    // Near black, with a warm brown where the light catches it.
+    hair: { colour: "#2b2220", tip: "#4d3930", sheen: 0.6, depth: 0.55 },
     shape: {
+        // His own hair: thick, wavy and swept back (hairCuts.ts).
+        hair: "swept",
         // The figure rests with its lips a hair apart.
         morphs: { MTH_Close: 1 },
         // Round ears, hollowed, as on his sheet.

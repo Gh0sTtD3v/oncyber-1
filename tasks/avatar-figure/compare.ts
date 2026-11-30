@@ -72,7 +72,10 @@
  * `--set eyes.radius=0.25` tries a change to the style without editing
  * it (repeatable; the value is JSON). `--expression happy` holds one.
  * `--views face,eye-right` draws only those. `--stance wave` stands it
- * in one of the stock stances instead of arms out.
+ * in one of the stock stances instead of arms out. Four views are drawn
+ * only when asked for: `ear`, `ear-front` and `ear-back`, close on an ear
+ * and the hair round it from the side, from in front and from behind,
+ * and `nape`, close on the back of the neck.
  *
  * `--form basic` draws the figure's basic form (the one a world draws:
  * it blinks and opens its mouth, and has no other expression) instead of
@@ -85,6 +88,11 @@
  * can show nothing under that many millimetres. `--as-crowd` draws the views with the
  * figure as a crowd of one instead of by itself: a check that a figure
  * of a crowd is drawn as one alone is, the pictures being the same.
+ *
+ * `--cut bob` draws the figure in that cut of hair in place of its
+ * style's (an id from figure/hairCuts.ts; `none` for no hair), and
+ * `--set hair={"colour":"#7a4a2a"}` colours it. A figure with hair is
+ * seen from a little further off in the views of its face.
  *
  * `--hair other.vrm` tries another model's hair on: whatever of that model
  * is hair is made the size of this head and set on it, shaded plainly in
@@ -100,6 +108,7 @@ import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import {
+    ASKED_VIEWS,
     BODY_SPAN,
     EYE_VIEW,
     FACE_SPAN,
@@ -141,6 +150,7 @@ const { values } = parseArgs({
         region: { type: "string" },
         hair: { type: "string" },
         "hair-colour": { type: "string", default: "#2a2224" },
+        cut: { type: "string" },
         out: { type: "string" },
     },
 });
@@ -187,8 +197,10 @@ const side = values.side && path.resolve(values.side);
 if (side && !existsSync(side)) throw new Error(`No picture at ${side}`);
 const hair = values.hair && path.resolve(values.hair);
 if (hair && !existsSync(hair)) throw new Error(`No model at ${hair}`);
-// With hair on, the face views take in more above the head.
-const faceSpan = hair ? FACE_SPAN_WITH_HAIR : FACE_SPAN;
+// With another model's hair tried on, the face views take in more
+// above the head. A figure whose style gives it a cut is seen that way
+// without being asked, and the page says which it drew.
+const askedSpan = hair ? FACE_SPAN_WITH_HAIR : 0;
 const served: Record<string, () => string> = {
     "/page.js": () => bundle,
     "/figure.vrm": () => FIGURE,
@@ -261,6 +273,14 @@ async function shoot(
 
 const styleQuery = () => {
     const query = new URLSearchParams({ style: values.style });
+    // A cut for its hair, in place of its style's; `none` for no hair.
+    if (values.cut)
+        query.append(
+            "set",
+            values.cut === "none"
+                ? "shape.hair=null"
+                : `shape.hair=${JSON.stringify(values.cut)}`
+        );
     for (const change of values.set) query.append("set", change);
     if (values.expression) query.set("expression", values.expression);
     if (values.form !== "full") query.set("form", values.form);
@@ -271,7 +291,7 @@ const styleQuery = () => {
         query.set("as", "crowd");
     }
     if (hair) query.set("hair", values["hair-colour"]);
-    query.set("span", String(faceSpan));
+    if (askedSpan) query.set("span", String(askedSpan));
     return query;
 };
 type Tile = {
@@ -304,7 +324,9 @@ const layOut = (name: string, width: number, height: number, tiles: Tile[]) =>
 
 try {
     // The style's fixed views.
-    const wanted = values.views ? values.views.split(",") : Object.keys(VIEWS);
+    const wanted = values.views
+        ? values.views.split(",")
+        : Object.keys(VIEWS).filter((view) => !ASKED_VIEWS.includes(view));
     // Setting it beside a picture takes these.
     if (reference && values.eyes)
         for (const view of ["face", "eye-left", "eye-right", "nose"])
@@ -369,6 +391,11 @@ try {
                 `${stands(lowerLip)}, the chin ${stands(chin)}`
         );
     }
+    if (measured?.cut)
+        console.log(
+            `  its hair: the cut ${measured.cut.name}, ` +
+                `${measured.cut.triangles} triangles`
+        );
     if (measured?.hair)
         console.log(
             `  hair tried on: ${measured.hair.triangles} triangles, made ` +
@@ -532,6 +559,7 @@ try {
         const perMetre =
             between(eyes.left.inner, eyes.right.inner) /
             Math.abs(measured.eyes.right.x - measured.eyes.left.x);
+        const faceSpan: number = measured.faceSpan ?? FACE_SPAN;
         const half = (faceSpan / 2) * perMetre;
         const middle = [
             (eyes.left.inner[0] + eyes.right.inner[0]) / 2,

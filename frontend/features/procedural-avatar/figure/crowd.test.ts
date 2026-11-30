@@ -11,7 +11,7 @@ import { morphName, type FigureInfo } from "./format";
 import { LOOK_CELLS, LOOK_SIZE, createFigureLooks, lookOf } from "./looks";
 import { FACE_MOTION, blinkAt } from "./shading";
 import { STANCES, standFigure } from "./stances";
-import { PLAIN_STYLE, STAGEHAND_STYLE } from "./style";
+import { PLAIN_STYLE, STAGEHAND_STYLE, type FigureStyle } from "./style";
 import { variedLook } from "./vary";
 
 const FILE = path.join(__dirname, "../../../public/models/figure_male.vrm");
@@ -31,7 +31,16 @@ async function load() {
     return gltf.userData.vrm as any;
 }
 
-const basic = async (style = STAGEHAND_STYLE) => {
+/**
+ * The Stagehand without his hair: the figure's own three meshes, which
+ * most of what a crowd does is about.
+ */
+const BALD: FigureStyle = {
+    ...STAGEHAND_STYLE,
+    shape: { ...STAGEHAND_STYLE.shape, hair: undefined },
+};
+
+const basic = async (style = BALD) => {
     const vrm = await load();
     return { vrm, figure: styleFigure(vrm, style, { form: "basic" }) };
 };
@@ -64,7 +73,7 @@ const areaOf = (
 
 describe("the basic form", () => {
     it("is the same character at rest, vertex for vertex", async () => {
-        const whole = styleFigure(await load(), STAGEHAND_STYLE);
+        const whole = styleFigure(await load(), BALD);
         const { figure } = await basic();
         expect(whole.form).toBe("full");
         expect(figure.form).toBe("basic");
@@ -95,7 +104,7 @@ describe("the basic form", () => {
         // Posing it still works.
         expect(() => vrm.update(1 / 60)).not.toThrow();
         // The full form keeps all of them.
-        const whole = styleFigure(await load(), STAGEHAND_STYLE);
+        const whole = styleFigure(await load(), BALD);
         expect(whole.face).toBeNull();
         expect(
             whole.meshes.face.geometry.morphAttributes.position
@@ -104,7 +113,7 @@ describe("the basic form", () => {
 
     it("blinks and opens its mouth as the full form does", async () => {
         const fullVrm = await load();
-        const whole = styleFigure(fullVrm, STAGEHAND_STYLE);
+        const whole = styleFigure(fullVrm, BALD);
         const { figure } = await basic();
         expect(figure.face.blink.value).toBe(0);
         expect(figure.face.talk.value).toBe(0);
@@ -225,7 +234,7 @@ describe("the basic form", () => {
             );
         }
         // The full form's materials would pass too; its morphs keep it out.
-        const whole = styleFigure(await load(), STAGEHAND_STYLE);
+        const whole = styleFigure(await load(), BALD);
         expect(supportsNativeAvatarMaterial(whole.materials.face)).toBe(true);
         expect(
             whole.meshes.face.geometry.morphAttributes.position.length
@@ -411,7 +420,7 @@ describe("a crowd", () => {
 
     it("is made of the basic form only", async () => {
         const vrm = await load();
-        const whole = styleFigure(vrm, STAGEHAND_STYLE);
+        const whole = styleFigure(vrm, BALD);
         expect(() => createFigurePoses(whole, 0)).toThrow(RangeError);
         const poses = createFigurePoses(whole, 1);
         expect(() => createFigureCrowd(whole, { capacity: 4, poses })).toThrow(
@@ -454,7 +463,9 @@ describe("a crowd", () => {
             const { buffers, slots } = counted(mesh);
             expect(buffers).toBeLessThanOrEqual(8);
             expect(slots).toBeLessThanOrEqual(16);
-            expect(supportsNativeAvatarMaterial(mesh.material)).toBe(true);
+            expect(
+                supportsNativeAvatarMaterial(mesh.material as THREE.Material)
+            ).toBe(true);
         }
         // The figure itself is left as it was.
         expect(figure.meshes.face.geometry.hasAttribute("figureFace")).toBe(
@@ -465,6 +476,105 @@ describe("a crowd", () => {
         expect(crowd.meshes.ink.count).toBe(40);
         expect(() => (crowd.count = 41)).toThrow(RangeError);
         crowd.dispose();
+    });
+
+    it("draws a figure's hair as a fourth mesh, coarser far off", async () => {
+        const { vrm, figure } = await basic(STAGEHAND_STYLE);
+        const hair = figure.hairLevels;
+        expect(figure.hair).toBe(hair.mesh);
+        expect(figure.triangles).toBe(11348 + hair.triangles(0));
+        // Alone, it is a mesh of the figure's like the others: the
+        // lobby's crowd would take it.
+        const meshes: THREE.Mesh[] = [];
+        vrm.scene.traverse((object: THREE.Object3D) => {
+            if ((object as THREE.Mesh).isMesh)
+                meshes.push(object as THREE.Mesh);
+        });
+        expect(meshes).toHaveLength(4);
+        expect(
+            supportsNativeAvatarMaterial(figure.hair.material as THREE.Material)
+        ).toBe(true);
+        const poses = createFigurePoses(figure, 1);
+        poses.capture(0);
+        const crowd = createFigureCrowd(figure, { capacity: 3, poses });
+        expect(crowd.object.children).toHaveLength(4);
+        expect(crowd.trianglesEach).toBe(figure.triangles);
+        const mesh = crowd.meshes.hair;
+        expect(mesh.isInstancedMesh).toBe(true);
+        // Nothing of the hair is copied either, and it is posed and
+        // placed from the same buffers as the rest.
+        for (const [name, attribute] of Object.entries(hair.at(0).attributes))
+            expect(mesh.geometry.getAttribute(name)).toBe(attribute);
+        expect(mesh.geometry.index).toBe(hair.at(0).index);
+        expect(mesh.instanceMatrix).toBe(crowd.meshes.body.instanceMatrix);
+        expect(mesh.material).not.toBe(figure.hair.material);
+        expect(bonesUsed(mesh.geometry)).toBe(1);
+        const { buffers, slots } = counted(mesh);
+        expect(buffers).toBeLessThanOrEqual(8);
+        expect(slots).toBeLessThanOrEqual(16);
+        // One near, one far and one very far.
+        const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 1000);
+        camera.position.set(0, 1, 3);
+        const place = new THREE.Matrix4();
+        [0, -30, -300].forEach((z, i) =>
+            crowd.set(i, { matrix: place.makeTranslation(0, 0, z), pose: 0 })
+        );
+        crowd.count = 3;
+        crowd.update(0, { camera, height: 1080 });
+        const levels = crowd.levels;
+        expect(levels).toHaveLength(3);
+        // The near one has all of its hair, and each as many triangles
+        // as its figure and its hair have at its level.
+        expect(hair.triangles(levels[0].level)).toBe(hair.triangles(0));
+        for (const { level, triangles } of levels)
+            expect(triangles).toBe(
+                figure.levels.triangles(level) + hair.triangles(level)
+            );
+        // Four draws for each size in use; and the further off, the
+        // less hair as well as the less figure.
+        expect(crowd.drawn.draws).toBe(12);
+        const far = levels.map(({ level }) => hair.triangles(level));
+        expect(far[1]).toBeLessThan(far[0] * 0.7);
+        expect(far[2]).toBeLessThan(far[1] * 0.6);
+        expect(far[2]).toBeLessThan(far[0] * 0.2);
+        crowd.dispose();
+    });
+
+    it("gives each figure's hair the colour of its own look", async () => {
+        const { figure } = await basic(STAGEHAND_STYLE);
+        const row = lookOf(STAGEHAND_STYLE, figure.frames);
+        const colour = new THREE.Color(STAGEHAND_STYLE.hair.colour);
+        expect(cellOf(row, "hair")[0]).toBeCloseTo(colour.r, 6);
+        expect(cellOf(row, "hair")[2]).toBeCloseTo(colour.b, 6);
+        const tip = new THREE.Color(STAGEHAND_STYLE.hair.tip);
+        expect(cellOf(row, "hairTip")[1]).toBeCloseTo(tip.g, 6);
+        expect(numberOf(row, "hairSheen")).toBeCloseTo(
+            STAGEHAND_STYLE.hair.sheen
+        );
+        expect(numberOf(row, "hairDepth")).toBeCloseTo(
+            STAGEHAND_STYLE.hair.depth
+        );
+        // A look that says nothing of hair has black, and the tips are
+        // the hair's own colour unless given.
+        const none = lookOf(PLAIN_STYLE, figure.frames);
+        expect(cellOf(none, "hair")).toEqual([0, 0, 0]);
+        const plain = lookOf(
+            { ...STAGEHAND_STYLE, hair: { colour: "#804020" } },
+            figure.frames
+        );
+        expect(cellOf(plain, "hairTip")).toEqual(cellOf(plain, "hair"));
+        // Varied, it goes with the brows: the same cut, another brown.
+        const varied = [1, 2, 3, 4, 5, 6].map((seed) =>
+            variedLook(STAGEHAND_STYLE, seed)
+        );
+        for (const look of varied) {
+            expect(look.shape.hair).toBe(STAGEHAND_STYLE.shape.hair);
+            expect(look.hair.sheen).toBe(STAGEHAND_STYLE.hair.sheen);
+        }
+        expect(
+            new Set(varied.map((look) => look.hair.colour)).size
+        ).toBeGreaterThan(3);
+        expect(variedLook(PLAIN_STYLE, 3).hair).toBeUndefined();
     });
 
     it("fetches only the bones a mesh uses", async () => {

@@ -31,8 +31,10 @@ import {
 } from "../../../frontend/features/procedural-avatar/figure/index.ts";
 import {
     BODY_SPAN,
+    EAR_VIEW,
     EYE_VIEW,
     FACE_SPAN,
+    FACE_SPAN_WITH_HAIR,
     NOSE_VIEW,
     PROFILE_VIEW,
 } from "./views.ts";
@@ -585,7 +587,11 @@ async function figure() {
             styled.frames.eyes.right.centre[2]
         ) / 2;
     let target = new THREE.Vector3(0, eyeLine + 0.003, eyeDepth);
-    let span = Number(params.get("span")) || FACE_SPAN;
+    // With hair on, a view of the face takes in more above the head.
+    const faceSpan =
+        Number(params.get("span")) ||
+        (styled.hair ? FACE_SPAN_WITH_HAIR : FACE_SPAN);
+    let span = faceSpan;
     let yaw = 0;
     if (view === "three-quarter") {
         yaw = 35;
@@ -596,6 +602,24 @@ async function figure() {
     } else if (view === "back") {
         yaw = 180;
         target.z = 0;
+    } else if (view.startsWith("ear") || view === "nape") {
+        // Close on the ear on the figure's left and the hair round it:
+        // from the side, from in front of it and from behind it. And
+        // close on the nape of the neck.
+        span = EAR_VIEW.span;
+        yaw = { ear: 90, "ear-front": 50, "ear-back": 140, nape: 180 }[view];
+        target =
+            view === "nape"
+                ? new THREE.Vector3(
+                      0,
+                      eyeLine - EAR_VIEW.nape,
+                      eyeDepth - EAR_VIEW.behind
+                  )
+                : new THREE.Vector3(
+                      EAR_VIEW.aside,
+                      eyeLine - EAR_VIEW.below,
+                      eyeDepth - EAR_VIEW.behind
+                  );
     } else if (view.startsWith("body")) {
         target = new THREE.Vector3(0, (box.min.y + box.max.y) / 2, 0);
         span = (box.max.y - box.min.y) * BODY_SPAN;
@@ -684,6 +708,12 @@ async function figure() {
         ...counted,
         triangles,
         hair,
+        faceSpan,
+        // Its own hair, if its style gives it a cut.
+        cut: styled.hair && {
+            name: styled.hair.name,
+            triangles: styled.hair.geometry.index.count / 3,
+        },
         // The head in eye widths: its levels, and half its width at
         // each half an eye width below the eyes.
         head: styled.head && {

@@ -86,6 +86,20 @@ describe("a figure's shaders", () => {
             expect(body).toContain(`vec2<i32>( ${cell}, 0 )`);
     });
 
+    it("draw its hair from what each vertex says and two cells of its look", async () => {
+        const { figure } = await figureIn("full");
+        const { vertex, fragment } = shadersOf(figure.hair);
+        // Where it is on its lock comes with each vertex.
+        expect(vertex).toContain("strand");
+        // Its colour and its tips', with how much it shines and how
+        // dark it goes: the last two cells of the row, and no picture.
+        expect(fetches(fragment)).toBe(2);
+        expect(fragment).not.toMatch(PLACED);
+        expect(fragment).not.toContain("textureSample(");
+        // The body still reads its own five and no more.
+        expect(fetches(shadersOf(figure.meshes.body).fragment)).toBe(5);
+    });
+
     it("move a basic figure's face before its bones pose it", async () => {
         const { figure } = await figureIn("basic");
         for (const key of ["face", "ink"] as const) {
@@ -137,6 +151,14 @@ describe("a crowd's shaders", () => {
         expect(face.vertex).toContain("figureInstance");
         expect(face.fragment).not.toContain("vec2<i32>( 0, 0 )");
         expect(fetches(face.fragment)).toBeGreaterThan(0);
+        // Its hair hangs on one bone, like the face, and has no face
+        // to move.
+        const hair = shadersOf(crowd.meshes.hair);
+        expect(moves(hair.vertex)).toHaveLength(3);
+        expect(hair.vertex).not.toContain("faceBlink");
+        expect(fetches(hair.vertex)).toBe(8);
+        expect(hair.vertex).not.toContain("boneMatrices");
+        expect(hair.fragment).not.toContain("vec2<i32>( 0, 0 )");
         crowd.dispose();
     });
 });
