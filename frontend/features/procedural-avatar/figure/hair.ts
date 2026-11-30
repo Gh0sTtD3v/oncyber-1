@@ -1,4 +1,4 @@
-import { TriangleTree } from "./bake";
+import type { TriangleTree } from "./bake";
 import type { V3 } from "./shape";
 
 /**
@@ -703,6 +703,11 @@ export interface Scalp {
     out(d: V3): V3;
     /** The place that lies a way from the middle, so far from it. */
     at(d: V3, far: number): V3;
+    /**
+     * Triangles made ready to be looked for along a line, as this
+     * head's own skin was: hair finds the hair under a lock with it.
+     */
+    treeOf(positions: Float32Array, indices: Uint32Array): TriangleTree;
 }
 
 /**
@@ -841,6 +846,13 @@ export function scalpOf(
         exactly: (d) => seen(centre, unit(d)),
         out,
         at: (d, distance) => add(centre, out(unit(d)), distance),
+        // (Made as the head's own tree was, so that this file brings
+        // in nothing but types and the tools can load it as it is.)
+        treeOf: (positions, indices) =>
+            new (tree.constructor as new (
+                positions: Float32Array,
+                indices: Uint32Array
+            ) => TriangleTree)(positions, indices),
     };
 }
 
@@ -1186,7 +1198,7 @@ export function buildHair(
         // the lock is seen against the sky. One that stands clear of
         // the hair under it by more than its own thickness (a flicked
         // end, a spike) is left as it is.
-        const hair = new TriangleTree(
+        const hair = scalp.treeOf(
             Float32Array.from(position),
             Uint32Array.from(index)
         );

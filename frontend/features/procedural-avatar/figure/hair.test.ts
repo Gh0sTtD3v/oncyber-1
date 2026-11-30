@@ -1,4 +1,6 @@
 /** @jest-environment node */
+import { readFileSync } from "fs";
+import path from "path";
 import { TriangleTree } from "./bake";
 import {
     HAIRLINE,
@@ -100,6 +102,17 @@ const GROUP: LockGroup = {
     length: 0.9,
     width: 0.12,
 };
+
+describe("the hair generator's file", () => {
+    it("brings in nothing but types, so the tools can load it as it is", () => {
+        // tasks/avatar-figure's lock reader runs this file under Node,
+        // which finds no module by a name without its ending.
+        const source = readFileSync(path.join(__dirname, "hair.ts"), "utf8");
+        const imports = source.match(/^import .*$/gm) ?? [];
+        expect(imports.length).toBeGreaterThan(0);
+        for (const line of imports) expect(line).toMatch(/^import type /);
+    });
+});
 
 describe("ways about a head", () => {
     it("are told round and up, or over and aside", () => {
