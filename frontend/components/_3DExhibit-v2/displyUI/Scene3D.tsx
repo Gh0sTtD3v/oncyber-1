@@ -664,6 +664,13 @@ export function Scene3D_Child({
             checkpoint();
 
                 markLoad("idle-ready");
+                if (process.env.NEXT_PUBLIC_LOAD_STAGES === "1")
+                    void Promise.all([
+                        import("@3renderer"),
+                        import("@3utils/gpuLoadMarks"),
+                    ]).then(([renderer, marks]) =>
+                        marks.markGpuGrowth(renderer.default)
+                    );
                 load.end("idle-ready", {
                     modelTier: space?.modelSource?.quality ?? null,
                     roomPrefetched,
