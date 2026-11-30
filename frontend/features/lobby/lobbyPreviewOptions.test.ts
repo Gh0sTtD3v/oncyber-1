@@ -2,6 +2,7 @@
 import {
     readGaitFeel,
     readPacedGaits,
+    readProceduralGait,
     readTransportStyle,
     readRevealStyle,
 } from "./lobbyPreviewOptions";
@@ -50,4 +51,11 @@ test("a link can ask for the classic motion, or for single numbers of it", () =>
     expect(readPacedGaits()).toEqual({ ...PACED_GAITS, runPose: 0.8 });
     history.replaceState(null, "", "/?motion=classic&sprintPose=7");
     expect(readPacedGaits()).toEqual({ runPose: 1, sprintPose: 1 });
+});
+
+test("a link can ask for the gaits made in code", () => {
+    history.replaceState(null, "", "/?lobby=1");
+    expect(readProceduralGait()).toBe(false);
+    history.replaceState(null, "", "/?gait=procedural");
+    expect(readProceduralGait()).toBe(true);
 });

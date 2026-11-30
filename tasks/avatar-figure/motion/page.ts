@@ -68,9 +68,11 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
         for (let f = 0; f < frames; f++) {
             const dt = 1 / 60;
             const k = keyAt(t);
-            const forward = /w/i.test(k) ? -1 : /s/i.test(k) ? 1 : 0;
-            const strafe = /d/i.test(k) ? 1 : /a/i.test(k) ? -1 : 0;
-            const running = k !== "-" && k === k.toUpperCase();
+            // A key with ~ is half pressed (an analog stick): a walk.
+            const press = k.includes("~") ? 0.5 : 1;
+            const forward = (/w/i.test(k) ? -1 : /s/i.test(k) ? 1 : 0) * press;
+            const strafe = (/d/i.test(k) ? 1 : /a/i.test(k) ? -1 : 0) * press;
+            const running = /[A-Z]/.test(k);
             prevRot = body.rotation;
             step(
                 body,
@@ -125,6 +127,17 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
         };
     };
     w.__advance(0);
+    // What the lobby made of each gait for this avatar: how long a cycle
+    // is and the pace its planted feet say it is made for.
+    w.__gaits = Object.fromEntries(
+        ["WALK", "RUN", "SPRINT"].map((name) => [
+            name,
+            {
+                cycle: avatar.motionClips?.[name]?.duration,
+                speed: avatar.motionClips?.[name]?.speed,
+            },
+        ])
+    );
     w.__ready = true;
 })().catch((e) => {
     w.__error = String((e && e.stack) || e);

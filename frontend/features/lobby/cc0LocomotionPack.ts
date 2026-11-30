@@ -12,7 +12,19 @@ export interface CC0AnimationClip {
     name: string;
     duration: number;
     tracks: CC0AnimationTrack[];
+    /**
+     * JSON, as three's clips carry it. `pace` is the metres a second a gait
+     * is made for on the reference rig, where that is known and need not
+     * be measured from its feet (see `declaredPace`).
+     */
+    userData?: string;
 }
+
+/** Hip to ankle of the rig the clips are made on, metres. */
+export const REFERENCE_LEG = 0.8208;
+
+/** A clip's `userData` saying the pace it is made for. */
+export const declaredPace = (pace: number) => JSON.stringify({ pace });
 
 export interface CC0ClipMetadata {
     duration: number;

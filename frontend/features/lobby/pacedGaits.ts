@@ -1,4 +1,8 @@
-import type { CC0AnimationClip, CC0AnimationTrack } from "./cc0LocomotionPack";
+import {
+    declaredPace,
+    type CC0AnimationClip,
+    type CC0AnimationTrack,
+} from "./cc0LocomotionPack";
 
 /**
  * The gaits the controller's two paces need, made from the three the pack
@@ -127,9 +131,33 @@ export function paceGaits<T extends Record<string, CC0AnimationClip>>(
 ): T {
     const { WALK, RUN, SPRINT } = clips;
     if (!WALK || !RUN || !SPRINT) return clips;
+    const jog = blendGaits(WALK, RUN, gaits.runPose, "RUN");
+    const run = blendGaits(RUN, SPRINT, gaits.sprintPose, "SPRINT");
+    // The ground a mix covers in a cycle is the mix of what its two cover
+    // (the pack's walk 2.06 m, run 2.57 m and sprint 1.95 m on the
+    // reference rig); said outright, because measuring a fast gait's pace
+    // from its feet misreads it.
+    const stride = (from: number, to: number, weight: number) =>
+        from + (to - from) * weight;
     return {
         ...clips,
-        RUN: blendGaits(WALK, RUN, gaits.runPose, "RUN"),
-        SPRINT: blendGaits(RUN, SPRINT, gaits.sprintPose, "SPRINT"),
+        RUN:
+            jog === RUN
+                ? jog
+                : {
+                      ...jog,
+                      userData: declaredPace(
+                          stride(2.06, 2.57, gaits.runPose) / jog.duration
+                      ),
+                  },
+        SPRINT:
+            run === SPRINT
+                ? run
+                : {
+                      ...run,
+                      userData: declaredPace(
+                          stride(2.57, 1.95, gaits.sprintPose) / run.duration
+                      ),
+                  },
     };
 }

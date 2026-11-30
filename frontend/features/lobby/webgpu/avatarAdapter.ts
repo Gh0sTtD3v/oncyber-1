@@ -27,7 +27,7 @@ import {
     LOBBY_TRANSITIONS,
 } from "../advancedMotion";
 import { createMotionInertia } from "../motionInertia";
-import { readPacedGaits } from "../lobbyPreviewOptions";
+import { readPacedGaits, readProceduralGait } from "../lobbyPreviewOptions";
 import { createProceduralRig } from "../proceduralRig";
 import {
     PROCEDURAL_AVATARS,
@@ -272,7 +272,11 @@ function getMotionClips() {
     return (motionClips ||= (
         useCC0MotionPreview()
             ? loadCC0MotionPreview(fetchAsset)
-            : loadDefaultMotion(fetchAsset, readPacedGaits())
+            : loadDefaultMotion(
+                  fetchAsset,
+                  readPacedGaits(),
+                  readProceduralGait()
+              )
     ).catch((error) => {
         motionClips = undefined;
         throw error;
@@ -361,7 +365,14 @@ function retargetAnimation(
             );
         }
     }
-    return new THREE.AnimationClip("vrmAnimation", clip.duration, tracks);
+    const retargeted = new THREE.AnimationClip(
+        "vrmAnimation",
+        clip.duration,
+        tracks
+    );
+    // What the clip says of itself (the pace a gait is made for).
+    retargeted.userData = clip.userData;
+    return retargeted;
 }
 
 /** Parse a GLB or VRM file into its VRM humanoid. */

@@ -60,8 +60,35 @@ stop nor a fresh start, and does not show the idle.
 
 To compare by feel, a link can change these for one visit: `?motion=classic`
 for everything as it was, or single numbers (`?runPose=`, `?sprintPose=`,
-`?turnSteps=`, `?holdGait=`; see `features/lobby/lobbyPreviewOptions.ts`).
+`?turnSteps=`, `?holdGait=`, `?startRate=`; see
+`features/lobby/lobbyPreviewOptions.ts`).
 Native spaces load the same clips and use the same clock.
+
+## Gaits made in code
+
+`features/lobby/proceduralGait.ts` makes the walk, jog and run without the
+pack: a step clock sets each foot down, rolls it from heel to toe and
+swings it through; the hips ride as high as the legs under them reach,
+their corners eased; each leg is solved from its hip to its ankle; the
+spine, head and arms move against the legs. A gait is a table of numbers
+(`GaitShape`: pace, cycle, share of it on the ground, lean, arm swing and
+so on), so a pace that needs another gait, or a character that should move
+its own way, is another table and not another recording.
+
+What comes out is a clip in the pack's form, so contacts, starts, stops,
+turns and crowd bakes are made from it as from a recorded one, and drawing
+it costs the same. It replaces only WALK, RUN and SPRINT; idles, jumps and
+emotes stay recordings, and the fingers keep the pack's pose.
+
+It is behind a link for now (`?gait=procedural`), to be judged against the
+recorded gaits by eye and in the hand before it becomes the default.
+
+A clip may say the pace it is made for (`userData.pace`, metres a second
+on the reference rig). Calibration believes it, scaled by the figure's
+legs, where it used to measure every gait from its feet: that misread fast
+gaits, whose heels are off the ground for most of a short stance (a 5.4 m/s
+run read as 3.1, the pack's sprint as 7.7 on the figure). The gaits made in
+code say theirs exactly; the blended ones say the mix of their sources'.
 
 To look at motion without a GPU, bundle `features/lobby/webgpu/avatarAdapter.ts`
 into a page of its own, drive it with `multiplayer/protocol/movement` from a

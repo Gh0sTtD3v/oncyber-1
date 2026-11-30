@@ -9,7 +9,8 @@
  *   npm run motion -- --keys W:4 --from 2 --classic --out out/sprint-old.png
  *
  * `--keys` is what is held and for how long, in order: w a s d (and two
- * at once, as wd), capitals with Shift, `-` for nothing. `--from` is the
+ * at once, as wd), capitals with Shift, `~` after a key for half pressed
+ * (a walk), `-` for nothing. `--from` is the
  * second the strip starts at, `--every` the frames (sixtieths) between
  * pictures. `--view` is side (the default), back or quarter. `--avatar`
  * is an avatar URL (`/avatars/procedural/figure?outfit=street`).
@@ -156,6 +157,19 @@ try {
     });
     const failed = await page.evaluate("window.__error");
     if (failed) throw new Error(String(failed));
+    const gaits = (await page.evaluate("window.__gaits")) as Record<
+        string,
+        { cycle?: number; speed?: number }
+    >;
+    console.log(
+        Object.entries(gaits)
+            .map(
+                ([name, g]) =>
+                    `${name} ${g.cycle?.toFixed(2)} s a cycle, made for ` +
+                    `${g.speed?.toFixed(2)} m/s`
+            )
+            .join("; ")
+    );
     const tiles: string[] = [];
     const first = Math.round(Number(values.from) * 60);
     for (let i = 0; i < Number(values.shots); i++) {
