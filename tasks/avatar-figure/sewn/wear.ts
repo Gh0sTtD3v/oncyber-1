@@ -17,7 +17,11 @@ import {
     TriangleTree,
     bakeOpenness,
 } from "../../../frontend/features/procedural-avatar/figure/bake";
-import { CLOTH_KINDS } from "../../../frontend/features/procedural-avatar/figure/outfitFiles";
+import {
+    CLOTH_FABRICS,
+    CLOTH_KINDS,
+    CLOTH_SWINGS,
+} from "../../../frontend/features/procedural-avatar/figure/outfitFiles";
 import { bodyField, type BodyField } from "../clothes/bodyField";
 import { bind, coveredBy } from "../clothes/fit";
 import type { Figure } from "../clothes/figure";
@@ -42,6 +46,10 @@ export interface Layer {
     design: Record<string, unknown>;
     /** Simulator settings other than the usual. */
     sim?: Record<string, unknown>;
+    /** What it is woven as: a top is knit and a bottom twill unless said. */
+    fabric?: keyof typeof CLOTH_FABRICS;
+    /** Its open edges (hem, neckline) are ribbed bands, as a sweater's. */
+    ribbed?: boolean;
     /**
      * Its colours: the first whose pattern matches a panel's name colours
      * that panel (the last usually matches everything).
@@ -70,6 +78,8 @@ const FOLLOWS: [RegExp, string[]][] = [
     [/^pant_([fb]_l|l_)/, ["left_leg", "body"]],
     [/^pant_([fb]_r|r_)/, ["right_leg", "body"]],
 ];
+/** How far an open edge of cloth stands off what is under it, metres. */
+const EDGE_CLEAR = 0.014;
 const WORN_ON = {
     top: ["body", "left_arm", "right_arm"],
     bottom: ["body", "left_leg", "right_leg"],
@@ -174,6 +184,10 @@ interface Draped {
     group: Int8Array;
     joints: Uint16Array;
     weights: Float32Array;
+    /** Edges from the cloth's open edge, for each vertex (see edgeRings). */
+    edge: Int8Array;
+    /** What each vertex's cloth is like (see Piece.cloth). */
+    cloth: Float32Array;
 }
 
 /** Which way is out from the body at a point, or null far from it. */
@@ -186,6 +200,127 @@ function outward(body: BodyField, x: number, y: number, z: number) {
     ];
     const l = Math.hypot(g[0], g[1], g[2]);
     return l > 1e-9 ? [g[0] / l, g[1] / l, g[2] / l] : null;
+}
+
+/**
+ * Bones cloth does not follow, and the bone it follows in their place: a
+ * cuff stays on the forearm when the hand turns, a trouser hem on the
+ * shin, a collar on the neck. Bound to a hand, the cuff's edge crosses
+ * the wrist it should stand clear of.
+ */
+function settledBones(figure: Figure) {
+    const to = new Map<number, number>();
+    const give = (from: string[], parent: string) => {
+        let target = -1;
+        try {
+            target = figure.bone(parent);
+        } catch {
+            return;
+        }
+        if (target < 0) return;
+        for (const name of from) {
+            let index = -1;
+            try {
+                index = figure.bone(name);
+            } catch {
+                continue;
+            }
+            if (index >= 0) to.set(index, target);
+        }
+    };
+    const fingers = ["Thumb", "Index", "Middle", "Ring", "Little"].flatMap(
+        (finger) =>
+            ["Metacarpal", "Proximal", "Intermediate", "Distal"].map(
+                (joint) => finger + joint
+            )
+    );
+    for (const side of ["left", "right"]) {
+        give(
+            [`${side}Hand`, ...fingers.map((f) => side + f)],
+            `${side}LowerArm`
+        );
+        give([`${side}Foot`, `${side}Toes`], `${side}LowerLeg`);
+    }
+    give(["head", "jaw", "leftEye", "rightEye"], "neck");
+    return to;
+}
+
+/** Each vertex's bones with some replaced by others, their weights summed. */
+function follow(
+    joints: Uint16Array,
+    weights: Float32Array,
+    replace: Map<number, number>
+) {
+    for (let v = 0; v < joints.length; v += 4) {
+        const sum = new Map<number, number>();
+        for (let k = 0; k < 4; k++) {
+            if (!weights[v + k]) continue;
+            const bone = replace.get(joints[v + k]) ?? joints[v + k];
+            sum.set(bone, (sum.get(bone) || 0) + weights[v + k]);
+        }
+        const kept = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4);
+        const total = kept.reduce((n, [, w]) => n + w, 0) || 1;
+        for (let k = 0; k < 4; k++) {
+            joints[v + k] = kept[k]?.[0] ?? 0;
+            weights[v + k] = (kept[k]?.[1] ?? 0) / total;
+        }
+    }
+}
+
+/** One vertex's binding a share `t` of the way from one to another. */
+function blendBinding(
+    joints: Uint16Array,
+    weights: Float32Array,
+    otherJoints: Uint16Array,
+    otherWeights: Float32Array,
+    v: number,
+    t: number
+) {
+    const sum = new Map<number, number>();
+    for (let k = 0; k < 4; k++) {
+        const a = weights[v * 4 + k] * (1 - t);
+        const b = otherWeights[v * 4 + k] * t;
+        if (a)
+            sum.set(joints[v * 4 + k], (sum.get(joints[v * 4 + k]) || 0) + a);
+        if (b)
+            sum.set(
+                otherJoints[v * 4 + k],
+                (sum.get(otherJoints[v * 4 + k]) || 0) + b
+            );
+    }
+    const kept = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const total = kept.reduce((n, [, w]) => n + w, 0) || 1;
+    for (let k = 0; k < 4; k++) {
+        joints[v * 4 + k] = kept[k]?.[0] ?? 0;
+        weights[v * 4 + k] = (kept[k]?.[1] ?? 0) / total;
+    }
+}
+
+/**
+ * How many edges each vertex is from the cloth's open edge (a hem, a
+ * cuff's end, a neckline): 0 on it, up to `reach`, -1 beyond.
+ */
+function edgeRings(indices: Uint32Array, count: number, reach: number) {
+    const uses = new Map<number, number>();
+    const key = (a: number, b: number) =>
+        a < b ? a * count + b : b * count + a;
+    for (let t = 0; t < indices.length; t += 3)
+        for (let k = 0; k < 3; k++) {
+            const e = key(indices[t + k], indices[t + ((k + 1) % 3)]);
+            uses.set(e, (uses.get(e) || 0) + 1);
+        }
+    const rings = new Int8Array(count).fill(-1);
+    for (const [e, n] of uses)
+        if (n === 1) {
+            rings[Math.floor(e / count)] = 0;
+            rings[e % count] = 0;
+        }
+    const near = neighbours(indices, count);
+    for (let ring = 1; ring <= reach; ring++)
+        for (let v = 0; v < count; v++)
+            if (rings[v] === ring - 1)
+                for (const u of near[v]) if (rings[u] < 0) rings[u] = ring;
+    return rings;
 }
 
 /** One garment as the simulator left it, on the figure standing as its file does. */
@@ -250,12 +385,68 @@ function drapedLayer(
         const at = FOLLOWS.findIndex(([re]) => re.test(name));
         return at < 0 ? FOLLOWS.length : at;
     });
-    const skin = bind(
-        cloth.positions,
-        lowered,
-        undefined,
-        (v) => masks[maskOf[v]]
+    // A sleeve or a trouser leg follows the trunk only where it is sewn
+    // to it. Further along it hangs beside the trunk (a short sleeve's
+    // end by the ribs, a wide one's by the hip) and, bound to whatever
+    // skin is nearest, part of it would stay with the trunk when the limb
+    // moves away: the cloth tears into teeth.
+    const near = neighbours(cloth.indices, count);
+    const fromSeam = new Int16Array(count).fill(-1);
+    let ring: number[] = [];
+    for (let v = 0; v < count; v++)
+        if (
+            maskOf[v] < FOLLOWS.length &&
+            near[v].some((u) => maskOf[u] !== maskOf[v])
+        ) {
+            fromSeam[v] = 0;
+            ring.push(v);
+        }
+    for (let step = 1; ring.length; step++) {
+        const next: number[] = [];
+        for (const v of ring)
+            for (const u of near[v])
+                if (fromSeam[u] < 0 && maskOf[u] === maskOf[v]) {
+                    fromSeam[u] = step;
+                    next.push(u);
+                }
+        ring = next;
+    }
+    const limbOnly = FOLLOWS.map(([, limbs]) =>
+        Uint8Array.from(limb, (l) => (l === limbs[0] ? 1 : 0))
     );
+    const SEWN_ON = 6;
+    const skin = bind(cloth.positions, lowered, undefined, (v) =>
+        maskOf[v] < FOLLOWS.length && (fromSeam[v] < 0 || fromSeam[v] > SEWN_ON)
+            ? limbOnly[maskOf[v]]
+            : masks[maskOf[v]]
+    );
+    // A long top's hem hangs over the thighs. Bound to the trunk alone
+    // it stays behind when a leg comes forward, and the leg comes through
+    // it; so below the hips it goes most of the way with the leg under it.
+    if (layer.kind === "top") {
+        const withLegs = Uint8Array.from(limb, (l) =>
+            ["body", "left_leg", "right_leg"].includes(l) ? 1 : 0
+        );
+        const legs = bind(cloth.positions, lowered, undefined, (v) =>
+            maskOf[v] === FOLLOWS.length ? withLegs : masks[maskOf[v]]
+        );
+        const hips = figure.joint("leftUpperLeg")[1];
+        for (let v = 0; v < count; v++) {
+            if (maskOf[v] !== FOLLOWS.length) continue;
+            const below = (hips + 0.02 - cloth.positions[v * 3 + 1]) / 0.08;
+            if (below <= 0) continue;
+            const t = Math.min(1, below);
+            blendBinding(
+                skin.joints,
+                skin.weights,
+                legs.joints,
+                legs.weights,
+                v,
+                0.7 * t * t * (3 - 2 * t)
+            );
+        }
+    }
+    follow(skin.joints, skin.weights, settledBones(figure));
     let positions = raiseArms(
         cloth.positions,
         skin.joints,
@@ -270,7 +461,6 @@ function drapedLayer(
     // over the other. So the seam is drawn as a smooth line, and the
     // cloth eases into it over a few centimetres.
     const rings = seamRings(cloth.indices, group, count, 4);
-    const near = neighbours(cloth.indices, count);
     const eased = [1, 0.8, 0.5, 0.25, 0.1];
     for (let pass = 0; pass < 12; pass++) {
         const next = positions.slice();
@@ -293,18 +483,105 @@ function drapedLayer(
 
     // Nothing left under the skin: out along the field's slope to a few
     // millimetres clear.
-    const clear = 0.008;
+    // An open edge is drawn as a smooth line too: a gathered cuff's end
+    // or a hem's ripples, thinned, come out as a frayed zigzag.
+    const edge = edgeRings(cloth.indices, count, 4);
+    const edgeEased = [0.5, 0.35, 0.2, 0.1, 0.05];
+    for (let pass = 0; pass < 10; pass++) {
+        const next = positions.slice();
+        for (let v = 0; v < count; v++) {
+            const ring = edge[v];
+            if (ring < 0) continue;
+            const from = near[v].filter((u) => (ring ? true : edge[u] === 0));
+            if (from.length < 2) continue;
+            for (let k = 0; k < 3; k++) {
+                let mean = 0;
+                for (const u of from) mean += positions[u * 3 + k];
+                mean /= from.length;
+                next[v * 3 + k] +=
+                    (mean - positions[v * 3 + k]) * edgeEased[ring];
+            }
+        }
+        positions = next;
+    }
+
+    // An open edge stands further off than the cloth behind it: a hem
+    // or a cuff's end lying on the skin is crossed by it as soon as the
+    // figure bends there.
+    const clearAt = (v: number) =>
+        edge[v] < 0 ? 0.008 : EDGE_CLEAR - edge[v] * 0.0015;
     for (let pass = 0; pass < 4; pass++)
         for (let v = 0; v < count; v++) {
             const [x, y, z] = positions.subarray(v * 3, v * 3 + 3);
             const d = body.skin.eval(x, y, z);
+            const clear = clearAt(v);
             if (d >= clear) continue;
             const g = outward(body, x, y, z);
             if (!g) continue;
             for (let k = 0; k < 3; k++)
                 positions[v * 3 + k] += g[k] * (clear - d);
         }
+    // What the cloth is like at each vertex, for how it is drawn and how
+    // it moves. It swings the more the further it hangs from where it is
+    // held up (the shoulders, the waist) and the further it stands off
+    // the body; a sleeve from its forearm, a trouser leg from its shin,
+    // anything else from the hips.
+    const shoulders = figure.joint("leftUpperArm")[1];
+    const waist = figure.joint("hips")[1] + 0.06;
+    const swingOf = [
+        CLOTH_SWINGS.indexOf("leftLowerArm"),
+        CLOTH_SWINGS.indexOf("rightLowerArm"),
+        CLOTH_SWINGS.indexOf("leftLowerLeg"),
+        CLOTH_SWINGS.indexOf("rightLowerLeg"),
+        0,
+    ];
+    const fabric =
+        CLOTH_FABRICS[
+            layer.fabric ?? (layer.kind === "top" ? "knit" : "twill")
+        ];
+    const band = /cuff|^wb_|collar/;
+    const clothAt = new Float32Array(count * 4);
+    for (let v = 0; v < count; v++) {
+        const [x, y, z] = positions.subarray(v * 3, v * 3 + 3);
+        const off = Math.min(
+            1,
+            Math.max(0, (body.skin.eval(x, y, z) - 0.006) / 0.03)
+        );
+        const sleeve = maskOf[v] < 2;
+        const held = sleeve
+            ? Math.hypot(
+                  x -
+                      figure.joint(
+                          maskOf[v] ? "rightUpperArm" : "leftUpperArm"
+                      )[0],
+                  y - shoulders
+              ) / 0.4
+            : ((layer.kind === "top" ? shoulders : waist) - y) /
+              (layer.kind === "top" ? 0.38 : 0.55);
+        const hang = Math.min(1, Math.max(0, held));
+        clothAt[v * 4] = hang * (0.3 + 0.7 * off);
+        clothAt[v * 4 + 1] = (swingOf[maskOf[v]] + 0.5) / CLOTH_SWINGS.length;
+        clothAt[v * 4 + 2] = fabric;
+        clothAt[v * 4 + 3] = band.test(panel[v])
+            ? 1
+            : !layer.ribbed || edge[v] < 0
+            ? 0
+            : 1 - edge[v] / 4;
+    }
+    // Evened out over the cloth: neighbours that swing by different
+    // amounts pull the surface into spikes.
+    for (let pass = 0; pass < 12; pass++) {
+        const before = clothAt.slice();
+        for (let v = 0; v < count; v++) {
+            if (!near[v].length) continue;
+            let mean = 0;
+            for (const u of near[v]) mean += before[u * 4];
+            clothAt[v * 4] = (before[v * 4] + mean / near[v].length) / 2;
+        }
+    }
     return {
+        cloth: clothAt,
+        edge,
         layer,
         positions,
         indices: cloth.indices,
@@ -399,7 +676,12 @@ export async function wear(options: {
                 Array.from(normals.subarray(v * 3, v * 3 + 3));
             dirs.set(d, v * 3);
             const hit = under.cast(x, y, z, d[0], d[1], d[2], reach);
-            if (hit < reach) need[v] = hit + 0.007;
+            if (hit < reach)
+                need[v] =
+                    hit +
+                    (layers[l].edge[v] < 0
+                        ? 0.007
+                        : EDGE_CLEAR - layers[l].edge[v] * 0.0015);
         }
         const near = neighbours(indices, count);
         for (let pass = 0; pass < 6; pass++) {
@@ -459,13 +741,58 @@ export async function wear(options: {
                     ? 1
                     : 0;
         }
-        for (let t = 0; t < triangles; t++)
+        // Left out: what is covered at all three corners; and, away from
+        // the open edge of what is over it (where the cloth under has to
+        // show right up to the hem), what is covered at any corner and
+        // beside the cloth over it at the rest. A fold whose corner the
+        // ray missed otherwise stays, and comes through.
+        const overEdge = cellsOf(
+            layers.slice(l + 1).map((upper) => {
+                const at: number[] = [];
+                for (let v = 0; v < upper.edge.length; v++)
+                    if (upper.edge[v] >= 0 && upper.edge[v] <= 2)
+                        at.push(...upper.positions.subarray(v * 3, v * 3 + 3));
+                return Float32Array.from(at);
+            }),
+            0.03
+        );
+        const overCloth = cellsOf(
+            layers.slice(l + 1).map((upper) => upper.positions),
+            0.015
+        );
+        for (let t = 0; t < triangles; t++) {
+            const tri = [
+                indices[t * 3],
+                indices[t * 3 + 1],
+                indices[t * 3 + 2],
+            ];
+            const under = tri.filter((v) => covered[v]).length;
             if (
-                covered[indices[t * 3]] &&
-                covered[indices[t * 3 + 1]] &&
-                covered[indices[t * 3 + 2]]
+                under === 3 ||
+                (under >= 1 &&
+                    tri.every(
+                        (v) =>
+                            (covered[v] || overCloth.near(positions, v)) &&
+                            !overEdge.near(positions, v)
+                    ))
             )
                 seen[t] = 0;
+        }
+        // What is covered and still drawn (the band of it beside a hem)
+        // lies as close to the skin as it can: the two cloths move by
+        // different bones and springs, and a fold of the one under comes
+        // through the one over wherever they nearly touch.
+        for (let v = 0; v < count; v++) {
+            if (!covered[v]) continue;
+            const [x, y, z] = positions.subarray(v * 3, v * 3 + 3);
+            const d = outward(body, x, y, z);
+            if (!d) continue;
+            const sink = Math.min(
+                0.008,
+                Math.max(0, body.skin.eval(x, y, z) - 0.003)
+            );
+            for (let k = 0; k < 3; k++) positions[v * 3 + k] -= d[k] * sink;
+        }
         return seen;
     });
 
@@ -630,6 +957,7 @@ export async function wear(options: {
                 indices: kept,
                 colours,
                 kinds: new Float32Array(order.length).fill(CLOTH_KINDS.plain),
+                cloth: pick(draped.cloth, 4),
             });
         });
     });

@@ -19,6 +19,13 @@ export interface Piece {
     kinds: Float32Array;
     /** Where on the outfit's texture, if it has one. */
     uvs?: Float32Array;
+    /**
+     * What the cloth is like at each vertex, four numbers 0..1 (stored as
+     * bytes, `_CLOTH`): how freely it swings, what it swings from (see
+     * CLOTH_SWINGS), what it is woven as (CLOTH_FABRICS), and how much of
+     * a ribbed band it is (a cuff, a hem's edge).
+     */
+    cloth?: Float32Array;
     indices: Uint32Array;
     joints: Uint16Array;
     weights: Float32Array;
@@ -77,12 +84,20 @@ export function writeGlb(
     const joints = new Uint8Array(count * 4);
     const weights = new Uint8Array(count * 4);
     const uvs = new Float32Array(count * 2);
+    const cloth = pieces.some((p) => p.cloth)
+        ? new Uint8Array(count * 4)
+        : undefined;
     const indices: number[] = [];
     let base = 0;
     for (const p of pieces) {
         const n = p.positions.length / 3;
         positions.set(p.positions, base * 3);
         normals.set(p.normals, base * 3);
+        if (cloth && p.cloth)
+            for (let i = 0; i < n * 4; i++)
+                cloth[base * 4 + i] = Math.round(
+                    Math.min(1, Math.max(0, p.cloth[i])) * 255
+                );
         if (p.uvs) uvs.set(p.uvs, base * 2);
         else if (texture)
             for (let v = 0; v < n; v++) uvs.set(texture.blank, (base + v) * 2);
@@ -117,6 +132,7 @@ export function writeGlb(
         weights,
     ];
     if (texture) vertexArrays.push(uvs);
+    if (cloth) vertexArrays.push(cloth);
     // Rewritten in place by the reorder.
     const order = Uint32Array.from(indices);
     if (encoder) {
@@ -230,7 +246,7 @@ export function writeGlb(
                             COLOR_0: 2,
                             JOINTS_0: 3,
                             WEIGHTS_0: 4,
-                            ...(texture ? { TEXCOORD_0: 6 } : {}),
+                            ...(texture ? { TEXCOORD_0: cloth ? 7 : 6 } : {}),
                         },
                         indices: 5,
                         ...(texture ? { material: 0 } : {}),
@@ -273,6 +289,19 @@ export function writeGlb(
         bufferViews: views,
         buffers: [{ byteLength: length }],
     };
+    // The triangles' view comes after every vertex view.
+    json.accessors[5].bufferView = vertexArrays.length;
+    if (cloth) {
+        json.accessors.push({
+            bufferView: vertexArrays.length - 1,
+            componentType: 5121,
+            normalized: true,
+            count,
+            type: "VEC4",
+        });
+        json.meshes[0].primitives[0].attributes._CLOTH =
+            json.accessors.length - 1;
+    }
     if (texture) {
         json.accessors.push({
             bufferView: 5,
@@ -280,9 +309,6 @@ export function writeGlb(
             count,
             type: "VEC2",
         });
-        // The index buffer's view comes after the uvs' in `views`; point
-        // the indices at it.
-        json.accessors[5].bufferView = 6;
         json.images = [{ bufferView: imageView, mimeType: "image/webp" }];
         json.samplers = [{ magFilter: 9729, minFilter: 9987 }];
         json.textures = [

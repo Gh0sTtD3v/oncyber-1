@@ -2,8 +2,9 @@ import * as THREE from "three/webgpu";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { StyledFigure } from "./createFigure";
-import { OUTFIT_FILES, outfitUrl } from "./outfitFiles";
-import { createClothMaterial } from "./shading";
+import { CLOTH_SWINGS, OUTFIT_FILES, outfitUrl } from "./outfitFiles";
+import { createClothMaterial, swayCloth } from "./shading";
+import { uniform, uniformArray } from "three/tsl";
 
 interface LoadedOutfit {
     geometry: THREE.BufferGeometry;
@@ -15,6 +16,73 @@ interface LoadedOutfit {
     hides: number[];
     /** Single sheets of cloth, seen from both sides. */
     sheet: boolean;
+}
+
+/** How a garment's cloth swings: a soft spring, a few bounces a second. */
+const SWAY = { hertz: 2.6, damping: 0.45, most: 0.045 };
+
+/**
+ * The springs a sewn garment swings on: one for each part of the body
+ * cloth hangs from (CLOTH_SWINGS). Each trails its bone as a weight on a
+ * spring would, and the cloth is drawn that far from where its bones put
+ * it, as far as each vertex is free to move. `update` once a frame.
+ */
+export interface ClothSway {
+    update(delta: number): void;
+}
+function createClothSway(
+    mesh: THREE.SkinnedMesh,
+    bones: (THREE.Object3D | undefined)[]
+) {
+    const offsets = bones.map(() => new THREE.Vector3());
+    const hips = new THREE.Vector3();
+    const at = bones.map(() => new THREE.Vector3());
+    const speed = bones.map(() => new THREE.Vector3());
+    const target = new THREE.Vector3();
+    const pull = new THREE.Vector3();
+    const turn = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
+    const stiffness = (2 * Math.PI * SWAY.hertz) ** 2;
+    const drag = 2 * SWAY.damping * Math.sqrt(stiffness);
+    let started = false;
+    const sway: ClothSway = {
+        update(delta) {
+            if (!(delta > 0)) return;
+            mesh.getWorldQuaternion(turn).invert();
+            mesh.getWorldScale(scale);
+            const size = Math.abs(scale.y) || 1;
+            bones.forEach((bone, i) => {
+                if (!bone) return;
+                bone.getWorldPosition(target);
+                // Set down somewhere else, or just dressed: at rest there.
+                if (!started || at[i].distanceTo(target) > 0.5 * size) {
+                    at[i].copy(target);
+                    speed[i].set(0, 0, 0);
+                }
+                // Small steps: a spring this stiff overshoots a long one.
+                const steps = Math.min(8, Math.ceil(delta / 0.008));
+                const dt = Math.min(delta, 0.1) / steps;
+                for (let step = 0; step < steps; step++) {
+                    pull.subVectors(target, at[i])
+                        .multiplyScalar(stiffness)
+                        .addScaledVector(speed[i], -drag);
+                    speed[i].addScaledVector(pull, dt);
+                    at[i].addScaledVector(speed[i], dt);
+                }
+                const offset = offsets[i].subVectors(at[i], target);
+                const most = SWAY.most * size;
+                if (offset.length() > most) {
+                    offset.setLength(most);
+                    at[i].addVectors(target, offset);
+                }
+                // In the mesh's own space, where the shader adds it.
+                offset.applyQuaternion(turn).divideScalar(size);
+            });
+            if (bones[0]) mesh.worldToLocal(bones[0].getWorldPosition(hips));
+            started = true;
+        },
+    };
+    return { sway, offsets, hips };
 }
 
 /** Each outfit, fetched once per page and copied for each wearer. */
@@ -82,13 +150,33 @@ export async function wearClothes(
             new THREE.Uint16BufferAttribute(out, 4)
         );
     }
-    const material = createClothMaterial(outfit.stripes, file.map);
+    // A sewn garment says what its cloth is like, vertex by vertex.
+    const sewn = geometry.hasAttribute("_cloth");
+    const material = createClothMaterial(outfit.stripes, file.map, sewn);
     if (file.sheet) material.side = THREE.DoubleSide;
     const mesh = new THREE.SkinnedMesh(geometry, material);
     mesh.name = `Clothes_${id}`;
     mesh.frustumCulled = false;
     body.parent.add(mesh);
     mesh.bind(skeleton, body.bindMatrix);
+    if (sewn) {
+        // The figure's bones are named for their side and part
+        // ("J_Bip_L_LowerArm"), as the hair finds its head.
+        const ending = (name: string) =>
+            name.startsWith("left")
+                ? `_L_${name.slice(4)}`
+                : name.startsWith("right")
+                ? `_R_${name.slice(5)}`
+                : `_C_${name[0].toUpperCase()}${name.slice(1)}`;
+        const { sway, offsets, hips } = createClothSway(
+            mesh,
+            CLOTH_SWINGS.map((name) =>
+                skeleton.bones.find((bone) => bone.name.endsWith(ending(name)))
+            )
+        );
+        swayCloth(material, uniformArray(offsets), uniform(hips));
+        mesh.userData.sway = sway;
+    }
     hideCovered(body.geometry, file.hides);
     return mesh;
 }

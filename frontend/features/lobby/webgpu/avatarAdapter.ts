@@ -442,10 +442,14 @@ async function buildFigureAvatar(
     );
     // Hair rides the head bone and the clothes the body's bones, one draw
     // each, so the crowd still bakes them.
-    await Promise.all([
+    const [, clothes] = await Promise.all([
         figures.wearHair(figure, spec.hair, style.brows.colour),
         figures.wearClothes(figure, spec.outfit),
     ]);
+    // Sewn clothes swing on springs of their own (see wearClothes.ts).
+    const sway = clothes?.userData.sway as
+        | { update(delta: number): void }
+        | undefined;
     // Blink on a clock of its own, so a crowd doesn't blink as one.
     const seed = (spec.look * 0.618) % 1;
     let clock = 0;
@@ -454,6 +458,7 @@ async function buildFigureAvatar(
         clock += delta;
         if (figure.face) figure.face.blink.value = figures.blinkAt(clock, seed);
         update(delta);
+        sway?.update(delta);
     };
     return vrm;
 }

@@ -53,6 +53,25 @@ sewn/remote/outfit.sh street         # all three steps, into the app's folder
 python3 sewn/remote/pod.py down      # give it back
 ```
 
+## What a vertex says of its cloth
+
+Beside its colour, each vertex of a sewn outfit carries four numbers
+(`_CLOTH` in the file, `Piece.cloth` in `clothes/glb.ts`; the names are in
+`figure/outfitFiles.ts`), worked out in the wear step:
+
+-   how freely the cloth swings there: more the further it hangs from
+    where it is held up (shoulders, waist) and the further it stands off
+    the body, evened out over the surface;
+-   what it swings from: a sleeve from its forearm, a trouser leg from its
+    shin, anything else from the hips;
+-   what it is woven as (a layer's `fabric`: `plain`, `knit` or `twill`);
+-   how much of a ribbed band it is: cuffs, waistbands and collars, and
+    the open edges of a layer marked `ribbed` (a sweater's hem and neck).
+
+The app draws the fabric from these (`weave` in `figure/shading.ts`) and
+swings the cloth on five springs a wearer (`wearClothes.ts`): cheap, and
+not a simulation. A figure drawn in a crowd wears the same cloth, still.
+
 ## What was learnt
 
 -   Drape each garment alone. A long, wide top sewn to a waistband drags
@@ -67,15 +86,36 @@ python3 sewn/remote/pod.py down      # give it back
     (a chest measured across the arms' roots, a wrist measured across a
     lowered arm).
 -   GarmentCode's lapel and tall collars crumple at this size; plain
-    necklines, hoods and short band collars drape well.
+    necklines and short band collars drape well. A hood drapes well too,
+    but up over the head, where it cuts through any hair: no hoods until
+    one can be laid down the back.
+-   Cloth follows the forearm, the shin and the neck, never the hand,
+    the foot or the head: bound to a hand, a cuff's edge is crossed by
+    the wrist as soon as the hand turns.
+-   A sleeve or trouser leg may follow the trunk only within a few
+    centimetres of where it is sewn to it. A short sleeve's end hangs by
+    the ribs and a wide one's by the hip; bound to the nearest skin, part
+    of it stays with the trunk when the arm moves, and the edge tears into
+    teeth.
+-   A long top's hem goes most of the way with the leg under it (below
+    the hips), or the thigh comes through it at every step.
+-   Open edges are smoothed and stand 14 mm off what is under them;
+    cloth that is covered and still drawn (the band beside a hem) is
+    tucked in toward the skin, and away from hems covered cloth is left
+    out even where one corner's ray missed. Each of these was a visible
+    tear in the lobby's standing pose, none in the arms-out pose the
+    compare views draw: look at an outfit with
+    `npm run motion -- --avatar "/avatars/procedural/figure?outfit=<id>"`
+    as well, standing and jogging.
 
 ## Not done yet
 
 -   Nothing on the feet: shoes are not cloth. The `clothes` command's
     shoes and accessories could be laid over a sewn outfit.
 -   Where a sleeve joins the trunk the cloth still crosses itself a
-    little when the arms move, and hems pull where the legs lift: the
-    cloth follows the bones, it is not simulated in the app.
+    little when the arms move: it follows the bones and swings on
+    springs, it is not simulated in the app.
+-   A short sleeve's end (the tee) still shows a few small teeth.
 -   The folds are shaded per vertex. Baking them to a texture over the
     pattern's own layout (the simulator writes one) would keep more of
     them at this triangle count.

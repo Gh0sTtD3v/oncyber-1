@@ -57,7 +57,7 @@ OUTFIT_FILES["stagehand-wide"] = {
  * the feet.
  */
 const SEWN: [string, string, string[]][] = [
-    ["street", "Street", ["hoodie", "joggers"]],
+    ["street", "Street", ["sweatshirt", "joggers"]],
     ["summer", "Summer", ["tee", "shorts"]],
     ["dojo", "Dojo", ["wide-sleeved top", "wide trousers"]],
     ["academy", "Academy", ["band-collar jacket", "trousers"]],
@@ -94,3 +94,19 @@ export const CLOTH_KINDS = {
     /** Striped the other way: a tie's knot. */
     crossStriped: 0.25,
 } as const;
+
+/**
+ * What a sewn garment's vertex says of its cloth, beside its colour (four
+ * numbers 0..1 in the file's `_CLOTH`, see tasks/avatar-figure/sewn):
+ * how freely it swings; which part of the body it swings from (one of
+ * CLOTH_SWINGS, by its place in the list over the list's length); what it
+ * is woven as (CLOTH_FABRICS); and how much of a ribbed band it is.
+ */
+export const CLOTH_SWINGS = [
+    "hips",
+    "leftLowerArm",
+    "rightLowerArm",
+    "leftLowerLeg",
+    "rightLowerLeg",
+] as const;
+export const CLOTH_FABRICS = { plain: 0, knit: 0.5, twill: 1 } as const;
