@@ -1,15 +1,6 @@
 import { Client } from "colyseus";
 
-import {
-    buildScene,
-    checkScene,
-    createPhysicsWorld,
-    type PhysicsWorld,
-    type Quat,
-    type SceneSpec,
-    type Tumble,
-    type Vec3,
-} from "./world";
+import { buildScene, checkScene, createPhysicsWorld, type PhysicsWorld, type Quat, type SceneSpec, type Tumble, type Vec3 } from "./world";
 import { PacketBudget } from "../rooms/cyber/match/roster";
 
 // A party room's physics world, stepped here: the server is the authority.

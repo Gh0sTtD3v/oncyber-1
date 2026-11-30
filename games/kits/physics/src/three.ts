@@ -19,7 +19,10 @@ interface Placed {
     quaternion: { set(x: number, y: number, z: number, w: number): unknown };
 }
 interface Instanced {
-    instanceMatrix: { array: ArrayLike<number> & { [i: number]: number }; needsUpdate: boolean };
+    instanceMatrix: {
+        array: ArrayLike<number> & { [i: number]: number };
+        needsUpdate: boolean;
+    };
     count?: number;
     computeBoundingSphere?: () => void;
     boundingSphere?: unknown;
@@ -37,10 +40,18 @@ export function compose(
     s: Vec3 = [1, 1, 1]
 ) {
     const [x, y, z, w] = q;
-    const x2 = x + x, y2 = y + y, z2 = z + z;
-    const xx = x * x2, xy = x * y2, xz = x * z2;
-    const yy = y * y2, yz = y * z2, zz = z * z2;
-    const wx = w * x2, wy = w * y2, wz = w * z2;
+    const x2 = x + x,
+        y2 = y + y,
+        z2 = z + z;
+    const xx = x * x2,
+        xy = x * y2,
+        xz = x * z2;
+    const yy = y * y2,
+        yz = y * z2,
+        zz = z * z2;
+    const wx = w * x2,
+        wy = w * y2,
+        wz = w * z2;
     out[offset + 0] = (1 - (yy + zz)) * s[0];
     out[offset + 1] = (xy + wz) * s[0];
     out[offset + 2] = (xz - wy) * s[0];
@@ -94,7 +105,13 @@ export function createBodySync(physics: PhysicsWorld) {
                 const array = group.mesh.instanceMatrix.array;
                 group.handles.forEach((handle, i) => {
                     if (!physics.has(handle)) {
-                        compose(array, i * 16, [0, -1e5, 0], [0, 0, 0, 1], [0, 0, 0]);
+                        compose(
+                            array,
+                            i * 16,
+                            [0, -1e5, 0],
+                            [0, 0, 0, 1],
+                            [0, 0, 0]
+                        );
                         return;
                     }
                     physics.position(handle, p);

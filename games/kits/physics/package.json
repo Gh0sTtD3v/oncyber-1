@@ -8,7 +8,8 @@
         ".": "./src/index.ts",
         "./world": "./src/world.ts",
         "./three": "./src/three.ts",
-        "./follow": "./src/follow.ts"
+        "./follow": "./src/follow.ts",
+        "./link": "./src/link.ts"
     },
     "scripts": {
         "test": "node --experimental-strip-types --test test/*.test.mjs"

@@ -101,6 +101,18 @@
             "page": "room/gameMatch.ts",
             "doc": "docs/games/contract.md"
         },
+        "physics": {
+            "from": "game",
+            "sdk": "../../kits/physics/src/link.ts",
+            "page": "room/gameMatch.ts",
+            "doc": "docs/games/physics.md"
+        },
+        "physics-state": {
+            "from": "page",
+            "sdk": "../../kits/physics/src/link.ts",
+            "page": "room/gameMatch.ts",
+            "doc": "docs/games/physics.md"
+        },
         "match-limit": {
             "from": "page",
             "sdk": "partyLink.ts",

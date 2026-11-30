@@ -138,11 +138,15 @@ export function checkScene(scene: unknown, limits = SCENE_LIMITS): string[] {
             bad("id is text");
         if (typeof body.id === "string" && body.id.length > limits.idLength)
             bad("id is too long");
-        if (!["dynamic", "static", "kinematic", undefined].includes(body.motion))
+        if (
+            !["dynamic", "static", "kinematic", undefined].includes(body.motion)
+        )
             bad("motion is dynamic, static or kinematic");
         if (body.shape === "box") {
             if (!vec(body.size, 3) || !body.size.every(size))
-                bad(`size is [x, y, z], each ${limits.smallest} to ${limits.extent}`);
+                bad(
+                    `size is [x, y, z], each ${limits.smallest} to ${limits.extent}`
+                );
         } else if (body.shape === "sphere") {
             if (!size(body.radius)) bad("radius");
         } else if (body.shape === "capsule" || body.shape === "cylinder") {
@@ -270,9 +274,17 @@ export interface PhysicsWorld {
     /** Every live handle of a body that can move (dynamic or kinematic). */
     moving(): number[];
     /** The state of these bodies (every body by default), in order: `BODY_FLOATS` numbers each. */
-    snapshot(only?: number[]): { tick: number; handles: number[]; state: Float32Array };
+    snapshot(only?: number[]): {
+        tick: number;
+        handles: number[];
+        state: Float32Array;
+    };
     /** Puts the bodies back as a snapshot has them. Bodies it does not name stay. */
-    restore(snapshot: { tick?: number; handles: number[]; state: ArrayLike<number> }): void;
+    restore(snapshot: {
+        tick?: number;
+        handles: number[];
+        state: ArrayLike<number>;
+    }): void;
     /** A number that changes when any body's state does: equal hashes, equal worlds. */
     hash(): number;
     dispose(): void;
@@ -368,10 +380,7 @@ export function createPhysicsWorld(
                 const height = Math.max(spec.height ?? 1.8, 2 * radius);
                 return T.capsule.create({
                     radius,
-                    halfHeightOfCylinder: Math.max(
-                        0.001,
-                        height / 2 - radius
-                    ),
+                    halfHeightOfCylinder: Math.max(0.001, height / 2 - radius),
                 });
             }
             case "cylinder":
@@ -394,12 +403,13 @@ export function createPhysicsWorld(
     }
 
     const motionOf = (spec: BodySpec) => {
-        const motion = spec.motion ?? (spec.shape === "mesh" ? "static" : "dynamic");
+        const motion =
+            spec.motion ?? (spec.shape === "mesh" ? "static" : "dynamic");
         return motion === "static"
             ? T.MotionType.STATIC
             : motion === "kinematic"
-              ? T.MotionType.KINEMATIC
-              : T.MotionType.DYNAMIC;
+            ? T.MotionType.KINEMATIC
+            : T.MotionType.DYNAMIC;
     };
 
     const physics: PhysicsWorld = {
@@ -429,7 +439,8 @@ export function createPhysicsWorld(
                 settings.linearDamping = spec.damping;
                 settings.angularDamping = spec.damping;
             }
-            if (spec.gravity !== undefined) settings.gravityFactor = spec.gravity;
+            if (spec.gravity !== undefined)
+                settings.gravityFactor = spec.gravity;
             if (spec.sensor) settings.sensor = true;
             if (spec.fast) settings.motionQuality = 1;
             if (spec.mass !== undefined && motionType === T.MotionType.DYNAMIC)
@@ -485,7 +496,8 @@ export function createPhysicsWorld(
             return out;
         },
         spin(handle, out = [0, 0, 0]) {
-            if (alive(handle)) rb.getAngularVelocity(out, world, bodies[handle]);
+            if (alive(handle))
+                rb.getAngularVelocity(out, world, bodies[handle]);
             return out;
         },
         mass(handle) {
@@ -497,8 +509,8 @@ export function createPhysicsWorld(
             return type === T.MotionType.STATIC
                 ? "static"
                 : type === T.MotionType.KINEMATIC
-                  ? "kinematic"
-                  : "dynamic";
+                ? "kinematic"
+                : "dynamic";
         },
         push(handle, impulse, at) {
             if (!alive(handle)) return;
@@ -506,10 +518,12 @@ export function createPhysicsWorld(
             else rb.addImpulse(world, bodies[handle], impulse);
         },
         setVelocity(handle, velocity) {
-            if (alive(handle)) rb.setLinearVelocity(world, bodies[handle], velocity);
+            if (alive(handle))
+                rb.setLinearVelocity(world, bodies[handle], velocity);
         },
         setSpin(handle, spin) {
-            if (alive(handle)) rb.setAngularVelocity(world, bodies[handle], spin);
+            if (alive(handle))
+                rb.setAngularVelocity(world, bodies[handle], spin);
         },
         teleport(handle, position, rotation) {
             if (!alive(handle)) return;
@@ -628,7 +642,11 @@ export function createPhysicsWorld(
                 );
                 if (rb.getMotionType(world, body) === T.MotionType.DYNAMIC) {
                     rb.setLinearVelocity(world, body, [at(7), at(8), at(9)]);
-                    rb.setAngularVelocity(world, body, [at(10), at(11), at(12)]);
+                    rb.setAngularVelocity(world, body, [
+                        at(10),
+                        at(11),
+                        at(12),
+                    ]);
                 }
             });
             if (snapshot.tick !== undefined) tick = snapshot.tick;

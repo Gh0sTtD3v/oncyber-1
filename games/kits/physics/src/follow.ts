@@ -23,14 +23,22 @@ export interface ServerState {
 
 /** A state from the wire (bytes, or a plain list of numbers), or null. */
 export function readState(message: any): ServerState | null {
-    if (!message || !Number.isInteger(message.tick) || !Array.isArray(message.handles))
+    if (
+        !message ||
+        !Number.isInteger(message.tick) ||
+        !Array.isArray(message.handles)
+    )
         return null;
     const raw = message.state;
     let state: Float32Array;
     if (raw instanceof Float32Array) state = raw;
     else if (raw instanceof ArrayBuffer) state = new Float32Array(raw.slice(0));
     else if (ArrayBuffer.isView(raw)) {
-        const bytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+        const bytes = new Uint8Array(
+            raw.buffer,
+            raw.byteOffset,
+            raw.byteLength
+        );
         state = new Float32Array(bytes.slice().buffer);
     } else if (Array.isArray(raw)) state = Float32Array.from(raw);
     else return null;

@@ -5,7 +5,7 @@
 //   export default oncyberGame();
 //
 // It maps the SDK's names (@oncyber/game-runtime/*, @oncyber/avatar-kit,
-// @oncyber/kit-locomotion, @oncyber/game-ui) to the source this package
+// @oncyber/kit-locomotion, @oncyber/kit-physics, @oncyber/game-ui) to the source this package
 // carries, which the game bundles, and builds to ./dist with relative URLs
 // so the build runs from any release address. Pass your own Vite settings
 // to add to these: oncyberGame({ plugins: [...] }).
@@ -37,6 +37,14 @@ export const sdkAliases = () => [
     {
         find: /^@oncyber\/kit-locomotion$/,
         replacement: `${kits}/locomotion/src/index.ts`,
+    },
+    {
+        find: /^@oncyber\/kit-physics\/(world|three|follow|link)$/,
+        replacement: `${kits}/physics/src/$1.ts`,
+    },
+    {
+        find: /^@oncyber\/kit-physics$/,
+        replacement: `${kits}/physics/src/index.ts`,
     },
     { find: /^@oncyber\/game-ui\/(.*)$/, replacement: `${kits}/ui/$1` },
     { find: /^@oncyber\/game-ui$/, replacement: `${kits}/ui/src/index.ts` },
@@ -102,7 +110,11 @@ export function oncyberGame(extra = {}) {
                     "@oncyber/game-runtime",
                     "@oncyber/avatar-kit",
                     "@oncyber/kit-locomotion",
+                    "@oncyber/kit-physics",
                     "@oncyber/game-ui",
+                    // Finds its wasm beside its own modules, which the dev
+                    // server's pre-bundle would move away from it.
+                    "tumble.js",
                 ],
             },
             build: {

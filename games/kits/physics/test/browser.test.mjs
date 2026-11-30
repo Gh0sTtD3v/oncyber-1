@@ -20,7 +20,12 @@ const engine = join(kit, "node_modules/tumble.js/dist");
 const { chromium, skip } = browserForTests();
 await tumble.init();
 
-const TYPES = { ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".html": "text/html" };
+const TYPES = {
+    ".js": "text/javascript",
+    ".mjs": "text/javascript",
+    ".wasm": "application/wasm",
+    ".html": "text/html",
+};
 
 const PAGE = `<!doctype html><script type="module">
 import * as tumble from "/engine/index.js";
@@ -41,21 +46,30 @@ function serve() {
             let body;
             if (path === "/") body = PAGE;
             else if (path === "/world.js")
-                body = stripTypeScriptTypes(await readFile(join(kit, "src/world.ts"), "utf8"));
-            else if (path === "/pile.mjs") body = await readFile(join(here, "pile.mjs"));
+                body = stripTypeScriptTypes(
+                    await readFile(join(kit, "src/world.ts"), "utf8")
+                );
+            else if (path === "/pile.mjs")
+                body = await readFile(join(here, "pile.mjs"));
             else if (path.startsWith("/engine/")) {
-                const file = normalize(join(engine, path.slice("/engine/".length)));
+                const file = normalize(
+                    join(engine, path.slice("/engine/".length))
+                );
                 if (!file.startsWith(engine)) throw new Error("outside");
                 body = await readFile(file);
             } else throw new Error("none");
-            response.writeHead(200, { "content-type": TYPES[extname(path)] ?? "text/html" });
+            response.writeHead(200, {
+                "content-type": TYPES[extname(path)] ?? "text/html",
+            });
             response.end(body);
         } catch {
             response.writeHead(404);
             response.end();
         }
     });
-    return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
+    return new Promise((resolve) =>
+        server.listen(0, "127.0.0.1", () => resolve(server))
+    );
 }
 
 test("Chromium steps the pile to the same bits as Node", { skip }, async () => {
@@ -77,7 +91,11 @@ test("Chromium steps the pile to the same bits as Node", { skip }, async () => {
         const errors = [];
         page.on("pageerror", (e) => errors.push(e.message));
         await page.goto(`http://127.0.0.1:${server.address().port}/`);
-        await page.waitForFunction(() => window.result || null, null, { timeout: 30000 }).catch(() => {});
+        await page
+            .waitForFunction(() => window.result || null, null, {
+                timeout: 30000,
+            })
+            .catch(() => {});
         const result = await page.evaluate(() => window.result);
         assert.deepEqual(errors, []);
         assert.deepEqual(result.hashes, hashes);

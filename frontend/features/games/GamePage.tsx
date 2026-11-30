@@ -572,6 +572,10 @@ export default function GamePage({
                 match.send(event.data);
                 return;
             }
+            if (match && kind === "physics") {
+                match.physics(event.data);
+                return;
+            }
             if (relay && kind === "net") {
                 // Party notices are the page's to send, not the game's.
                 if (!readPartyLeave(event.data.data))
