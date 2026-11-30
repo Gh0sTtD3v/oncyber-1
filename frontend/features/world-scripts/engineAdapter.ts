@@ -38,9 +38,9 @@ import { createScriptPhysics } from "./engine/physics";
 import { createSpecials } from "./engine/specials";
 import { createThingLooks } from "./engine/thingLooks";
 import { createThings } from "./engine/things";
-import { readView } from "./engine/view";
+import { createViewReader } from "./engine/view";
 
-export { engineReady, playerHeight, playerOnFloor } from "./engine/facade";
+export { engineReady } from "./engine/facade";
 
 export interface InterfaceSink {
     hud(key: string, text: string | null, corner: HudCorner): void;
@@ -120,7 +120,7 @@ export function createEngineSink(
     const artworks = createArtworks();
 
     const sink: WorldScriptSink = {
-        view: readView,
+        view: createViewReader(),
         artworks: artworks.list,
         addThing: things.add,
         setThing: things.set,

@@ -4,10 +4,12 @@ import { PerspectiveCamera, Vector3 } from "three";
 jest.mock("./facade", () => ({
     currentCamera: jest.fn(),
     mainPlayer: jest.fn(),
+    floorBelow: jest.fn(),
+    playerOnFloor: jest.fn(),
 }));
 
 import { currentCamera, mainPlayer } from "./facade";
-import { readView } from "./view";
+import { createViewReader, readView } from "./view";
 
 const camera = currentCamera as jest.Mock;
 const player = mainPlayer as jest.Mock;
@@ -42,5 +44,44 @@ describe("where the visitor stands and looks", () => {
         const view = readView();
         expect(view.camera.position).toEqual([0, 0, 0]);
         expect(view.camera.forward).toEqual([0, 0, -1]);
+    });
+});
+
+describe("the view from a script's start", () => {
+    const at = (y: number) => ({
+        player: { position: [1, y, 2], forward: [0, 0, 1], yaw: 0 },
+        camera: { position: [1, y + 1.6, 4], forward: [0, 0, -1] },
+    });
+
+    test("a visitor held above the floor stands on it until they land", () => {
+        let y = 2.8;
+        let on = false;
+        const view = createViewReader(() => at(y) as any, {
+            onFloor: () => on,
+            floor: () => 0,
+        });
+        expect(view().player.position).toEqual([1, 0, 2]);
+        y = 0;
+        on = true;
+        expect(view().player.position).toEqual([1, 0, 2]);
+        // Landed once: a jump is where it is.
+        y = 1.2;
+        on = false;
+        expect(view().player.position).toEqual([1, 1.2, 2]);
+    });
+
+    test("with no floor below, or no walking controls, as read", () => {
+        expect(
+            createViewReader(() => at(2.8) as any, {
+                onFloor: () => false,
+                floor: () => null,
+            })().player.position
+        ).toEqual([1, 2.8, 2]);
+        expect(
+            createViewReader(() => at(2.8) as any, {
+                onFloor: () => null,
+                floor: () => 0,
+            })().player.position
+        ).toEqual([1, 2.8, 2]);
     });
 });

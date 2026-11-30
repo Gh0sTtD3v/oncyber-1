@@ -10,6 +10,8 @@ jest.mock("./engine/facade", () => ({
     currentCamera: () => null,
     worldCanvas: () => null,
     mainPlayer: () => null,
+    playerOnFloor: () => null,
+    floorBelow: () => null,
     teleport: jest.fn(),
     onMobile: () => false,
     onUpdate: jest.fn(),

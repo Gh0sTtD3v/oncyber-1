@@ -82,17 +82,29 @@ describe("whether the world is showing", () => {
 });
 
 describe("whether the visitor has landed", () => {
-    test("feet height and the floor, as the walking controls know them", () => {
-        expect(engine.playerHeight()).toBeNull();
-        mockPlayers.main = { position: { y: 2.8 } };
-        expect(engine.playerHeight()).toBe(2.8);
+    test("the floor, as the walking controls know it", () => {
         // No walking controls: not known.
         expect(engine.playerOnFloor()).toBeNull();
+        expect(engine.floorBelow([0, 2.8, 0])).toBeNull();
         // Controls that have not stepped yet: not landed.
-        mockCamera.currentControls = { world: { collisions: {} } };
+        const rayIntersect = jest.fn(() => ({
+            distance: 2.9,
+            position: { y: 0 },
+        }));
+        mockCamera.currentControls = {
+            world: { collisions: {}, rayIntersect },
+        };
         expect(engine.playerOnFloor()).toBe(false);
         mockCamera.currentControls.world.collisions.playerOnFloor = true;
         expect(engine.playerOnFloor()).toBe(true);
+        expect(engine.floorBelow([0, 2.8, 0])).toBe(0);
+        expect(rayIntersect).toHaveBeenCalledWith(
+            { x: 0, y: 2.9, z: 0 },
+            { x: 0, y: -1, z: 0 }
+        );
+        rayIntersect.mockReturnValue(null as any);
+        expect(engine.floorBelow([0, 2.8, 0])).toBeNull();
+        delete mockCamera.currentControls;
     });
 });
 
