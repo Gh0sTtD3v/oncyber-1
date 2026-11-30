@@ -77,11 +77,13 @@ describe("resolution governor", () => {
     };
 
     test("a steady 60 fps never changes anything", () => {
-        expect(run(createResolutionGovernor(), 16.7, 30)).toEqual([]);
+        expect(run(createResolutionGovernor({ graceMs: 0 }), 16.7, 30)).toEqual(
+            []
+        );
     });
 
     test("one slow window is not enough (a hitch, an artwork upload)", () => {
-        const governor = createResolutionGovernor();
+        const governor = createResolutionGovernor({ graceMs: 0 });
         expect(run(governor, 40, 1)).toEqual([]);
         expect(run(governor, 16.7, 1)).toEqual([]);
         expect(run(governor, 40, 1)).toEqual([]);
@@ -89,7 +91,7 @@ describe("resolution governor", () => {
     });
 
     test("sustained slow frames step down, measuring each new size", () => {
-        const governor = createResolutionGovernor();
+        const governor = createResolutionGovernor({ graceMs: 0 });
         // Two slow windows, a step; one ignored window; two more, a step.
         expect(run(governor, 40, 2)).toEqual([0.9]);
         expect(run(governor, 40, 1)).toEqual([]);
@@ -97,17 +99,20 @@ describe("resolution governor", () => {
     });
 
     test("never below LOW's size: 0.6 of HIGH, 0.75 of MEDIUM", () => {
-        const high = createResolutionGovernor({ quality: "high" });
+        const high = createResolutionGovernor({ graceMs: 0, quality: "high" });
         expect(run(high, 50, 60)).toEqual([0.9, 0.8, 0.7, 0.6]);
-        const medium = createResolutionGovernor({ quality: "medium" });
+        const medium = createResolutionGovernor({
+            graceMs: 0,
+            quality: "medium",
+        });
         // 0.8 x 0.75 = 0.6, the LOW multiplier.
         expect(run(medium, 50, 60)).toEqual([0.9, 0.8, 0.75]);
-        const low = createResolutionGovernor({ quality: "low" });
+        const low = createResolutionGovernor({ graceMs: 0, quality: "low" });
         expect(run(low, 50, 60)).toEqual([]);
     });
 
     test("recovers only after long, clearly fast stretches", () => {
-        const governor = createResolutionGovernor();
+        const governor = createResolutionGovernor({ graceMs: 0 });
         run(governor, 40, 2);
         expect(governor.scale).toBe(0.9);
         // 60 Hz frames are never "clearly fast": it stays down.
@@ -117,7 +122,7 @@ describe("resolution governor", () => {
     });
 
     test("under a 60 fps cap, holding 60 recovers the full size", () => {
-        const governor = createResolutionGovernor({ capFps: 60 });
+        const governor = createResolutionGovernor({ graceMs: 0, capFps: 60 });
         // A slow arrival steps down twice.
         expect(run(governor, 40, 5)).toEqual([0.9, 0.8]);
         // Capped frames can never be 8 ms: holding the cap is fast.
@@ -125,7 +130,7 @@ describe("resolution governor", () => {
     });
 
     test("a step up that turns slow again is not retried", () => {
-        const governor = createResolutionGovernor({ capFps: 60 });
+        const governor = createResolutionGovernor({ graceMs: 0, capFps: 60 });
         run(governor, 40, 2);
         expect(run(governor, 16.7, 6)).toEqual([1]);
         // The full size is too heavy: back down, and it stays there.
@@ -135,14 +140,42 @@ describe("resolution governor", () => {
     });
 
     test("a cap slower than the budget is not a slow device", () => {
-        const governor = createResolutionGovernor({ capFps: 30 });
+        const governor = createResolutionGovernor({ graceMs: 0, capFps: 30 });
         expect(run(governor, 33.4, 20)).toEqual([]);
         expect(run(governor, 60, 2)).toEqual([0.9]);
     });
 
     test("pauses and stalls are not frames", () => {
-        const governor = createResolutionGovernor();
+        const governor = createResolutionGovernor({ graceMs: 0 });
         expect(run(governor, MAX_FRAME_GAP_MS + 1, 10)).toEqual([]);
         expect(governor.scale).toBe(1);
+    });
+});
+
+describe("arrival", () => {
+    test("frames in the first seconds are not counted: arrival is slow on any device", () => {
+        const governor = createResolutionGovernor();
+        // Six seconds of 20 fps, as a framed world gets under the page's
+        // cover, then 60 fps.
+        const steps = [];
+        for (let i = 0; i < 120; i++) {
+            const scale = governor.observe(50);
+            if (scale != null) steps.push(scale);
+        }
+        for (let i = 0; i < 600; i++) {
+            const scale = governor.observe(16.7);
+            if (scale != null) steps.push(scale);
+        }
+        expect(steps).toEqual([]);
+    });
+
+    test("after them, a slow device still steps down", () => {
+        const governor = createResolutionGovernor();
+        const steps = [];
+        for (let i = 0; i < 400; i++) {
+            const scale = governor.observe(50);
+            if (scale != null) steps.push(scale);
+        }
+        expect(steps.length).toBeGreaterThan(0);
     });
 });
