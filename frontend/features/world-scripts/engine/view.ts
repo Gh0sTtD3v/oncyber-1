@@ -48,8 +48,22 @@ export function createViewReader(
     } = {}
 ): () => WorldView {
     let landed = false;
+    let told = 0;
     return () => {
         const view = read();
+        // TEMPORARY diagnostic for the preview's load report.
+        if (process.env.NEXT_PUBLIC_LOAD_STAGES === "1" && told < 12) {
+            const y = view.player.position[1];
+            const key = `world:view y=${y.toFixed(
+                2
+            )} onFloor=${onFloor()} floor=${floor(
+                view.player.position
+            )} landed=${landed}`;
+            told++;
+            try {
+                performance.mark(key);
+            } catch {}
+        }
         if (landed) return view;
         if (onFloor() !== false) {
             landed = true;
