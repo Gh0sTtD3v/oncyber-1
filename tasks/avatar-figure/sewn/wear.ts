@@ -73,6 +73,11 @@ export interface SewnOutfit {
     triangles: number;
     /** Pixels across each garment's square of the detail texture (768). */
     texture?: number;
+    /**
+     * The outfit whose drapes this one is made from, when it is another's
+     * cut in other colours (nothing new to drape).
+     */
+    drapes?: string;
     layers: Layer[];
 }
 

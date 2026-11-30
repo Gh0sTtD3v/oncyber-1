@@ -25,6 +25,16 @@ wait_for() { # <log> <word> <command>
 }
 id=$1
 shift
+# An outfit that is another's cut in other colours has nothing to drape:
+# it is made from that outfit's drapes, fetched when that one was made.
+from=$(python3 -c "
+import json
+print(json.load(open('$TOOL/sewn/outfits.json'))['$id'].get('drapes', ''))")
+if [ -n "$from" ]; then
+    cd "$TOOL"
+    npm run -s sewn -- wear "$id" "$OUT/$from" "$TOOL/../../frontend/public/models/clothes/$id.glb"
+    exit
+fi
 read -r arms layers < <(python3 -c "
 import json, sys
 o = json.load(open('$TOOL/sewn/outfits.json'))['$id']

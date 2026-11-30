@@ -11,6 +11,10 @@ innermost first. Each garment is a set of changes to
 its range), the colours of its panels, and whether it is worn on the trunk
 or the legs. Each is drafted and draped on its own, then they are layered.
 
+An outfit with `"drapes": "<other id>"` is that outfit's cut in other
+colours (`night` is `street` in black): nothing is draped for it, the wear
+step is run on the other's drapes.
+
 ## Steps
 
 1. **Body.** `npm run sewn -- body <dir> [cell] [arm degrees] [nohead]` writes the
