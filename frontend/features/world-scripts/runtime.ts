@@ -273,10 +273,6 @@ export function createLocalRuntime(
         void booted().then(
             async () => {
                 if (!host) return;
-                // TEMPORARY preview experiment: does the first-visit freeze move with the script's start?
-                if (process.env.NEXT_PUBLIC_LOAD_STAGES === "1")
-                    await new Promise((done) => setTimeout(done, 15_000));
-                if (!host) return;
                 loadMark("world:script starts");
                 const result = await host.start(saved.source);
                 loadMark("world:script started");
