@@ -5,7 +5,7 @@ import { createHash } from "crypto";
 import * as THREE from "three";
 import { decodeCC0LocomotionPack, CC0AnimationClip } from "./cc0LocomotionPack";
 import { loadDefaultMotion, loadCC0MotionPreview } from "./optionalMotionPack";
-import { UNPACED_GAITS } from "./pacedGaits";
+import { UNPACED_GAITS, leftLanding } from "./pacedGaits";
 import {
     CLASSIC_GAIT_FEEL,
     createLobbyLocomotion,
@@ -113,7 +113,7 @@ async function library(cc0 = false) {
     return { raw, clips, metadata, root, bone };
 }
 
-test("the shipped locomotion pack contains the original advanced clips with authored hands in under 170 KB", async () => {
+test("the shipped locomotion pack contains the original advanced clips with authored hands in under 185 KB", async () => {
     let bytes = 0;
     for (const pack of manifest.packs) {
         const data = fs.readFileSync(path.join(directory, pack.file));
@@ -130,7 +130,7 @@ test("the shipped locomotion pack contains the original advanced clips with auth
             ).toBe(true);
         }
     }
-    expect(bytes).toBeLessThan(170000);
+    expect(bytes).toBeLessThan(185000);
     const raw = await loadDefaultMotion(fetchAsset, UNPACED_GAITS);
     expect(Object.keys(raw)).toHaveLength(19);
     expect(raw.RUN.duration).toBeCloseTo(0.533333);
@@ -1470,27 +1470,46 @@ describe("the gaits the controller's two paces are given", () => {
         expect(pack.SPRINT.duration).toBeCloseTo(0.4);
     });
 
-    test("a jog keeps its heels lower than the run it is made from", async () => {
+    test("the jog is a recorded one, and every gait comes down on the walk's footfall", async () => {
         const paced = await loadDefaultMotion(fetchAsset);
         const pack = await loadDefaultMotion(fetchAsset, UNPACED_GAITS);
-        const lift = (clip: CC0AnimationClip) => {
+        // The jog is not a clip of its own downstream: it is the RUN.
+        expect(paced.JOG).toBeUndefined();
+        expect(pack.JOG).toBeUndefined();
+        const lift = (clip: CC0AnimationClip, foot = "LeftFoot") => {
             const pose = normalizedReferencePose(clip);
             let low = Infinity,
                 high = -Infinity;
             for (let i = 0; i < 32; i++) {
-                const y = pose(i / 32)("LeftFoot").y;
+                const y = pose(i / 32)(foot).y;
                 low = Math.min(low, y);
                 high = Math.max(high, y);
             }
             return high - low;
         };
-        expect(lift(paced.RUN)).toBeLessThan(lift(pack.RUN) * 0.8);
-        expect(lift(paced.RUN)).toBeGreaterThan(lift(pack.WALK));
+        // A run's heels, well clear of a walk's, and alike left and right
+        // (the walk and run mixed out of step lifted one foot and not the
+        // other).
+        expect(lift(paced.RUN)).toBeGreaterThan(lift(pack.WALK) * 1.5);
+        expect(lift(paced.RUN) / lift(paced.RUN, "RightFoot")).toBeGreaterThan(
+            0.8
+        );
+        expect(lift(paced.RUN) / lift(paced.RUN, "RightFoot")).toBeLessThan(
+            1.25
+        );
         // The loop still closes.
         const pose = normalizedReferencePose(paced.RUN);
         expect(
             pose(0)("LeftFoot").distanceTo(pose(1)("LeftFoot"))
         ).toBeLessThan(0.02);
+        // In step: the left foot of each comes down where the walk's does.
+        const apart = (a: number, b: number) =>
+            Math.min((a - b + 1) % 1, (b - a + 1) % 1);
+        const walk = leftLanding(paced.WALK);
+        expect(apart(leftLanding(paced.RUN), walk)).toBeLessThan(0.04);
+        expect(apart(leftLanding(paced.SPRINT), walk)).toBeLessThan(0.04);
+        // As the pack has them, its run starts on the other foot.
+        expect(apart(leftLanding(pack.RUN), walk)).toBeGreaterThan(0.3);
     });
 
     test("a body driven the other way keeps jogging through the turn", async () => {

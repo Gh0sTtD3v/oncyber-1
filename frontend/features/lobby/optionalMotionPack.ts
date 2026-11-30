@@ -42,16 +42,22 @@ export async function loadDefaultMotion(
     /** Walk, run and sprint made in code in place of the pack's. */
     procedural = false
 ) {
-    const [{ decodeCC0LocomotionPack }, core, air] = await Promise.all([
+    const [{ decodeCC0LocomotionPack }, core, air, jog] = await Promise.all([
         import("./cc0LocomotionPack"),
         fetchAsset("/lobby/locomotion/core.0e2fa3a1be67.lcp"),
         fetchAsset("/lobby/locomotion/air.2dccf421740f.lcp"),
+        fetchAsset("/lobby/locomotion/jog.cc6cb39779cd.lcp"),
     ]);
     const pack = {
         ...decodeCC0LocomotionPack(core).clips,
         ...decodeCC0LocomotionPack(air).clips,
+        ...decodeCC0LocomotionPack(jog).clips,
     };
-    if (procedural) return proceduralGaits(pack);
-    // Its run and sprint are refitted to the paces the controller moves at.
+    if (procedural) {
+        const { JOG: unused, ...rest } = pack;
+        return proceduralGaits(rest);
+    }
+    // Its gaits are begun on one footfall and fitted to the paces the
+    // controller moves at: the jog for the ordinary one.
     return paceGaits(pack, gaits);
 }

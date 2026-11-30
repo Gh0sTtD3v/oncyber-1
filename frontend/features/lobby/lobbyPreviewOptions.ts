@@ -55,8 +55,12 @@ export function readRevealStyle(): "tiles" | "sweep" {
  *                      stick held halfway) and Shift is the ordinary jog
  *   ?motion=classic    as it was: the pack's own run and sprint, and a
  *                      gait that follows a reversal's momentary stop
- *   ?runPose=0.65      how much of the pack's run the ordinary pace is,
- *                      the rest being the walk (1 is the athletic run)
+ *   ?jogPose=0.8       how much of the recorded jog the ordinary pace is,
+ *                      the rest being the walk
+ *   ?jog=0             the walk and the pack's run mixed, not the jog
+ *   ?sync=0            gaits left on the feet they start on, as they were
+ *   ?runPose=0.65      with no jog: how much of the pack's run the
+ *                      ordinary pace is, the rest being the walk
  *   ?sprintPose=0.3    how much of the pack's sprint a sprint is, the rest
  *                      being the run
  *   ?turnSteps=1       gait cycles per full turn of the body (0 to 3)
@@ -93,12 +97,19 @@ export const readWalkingVisit = () => readPreviewOption("pace") === "walk";
 
 /** The gaits the paces are given, as the link has them. */
 export function readPacedGaits(): PacedGaits {
-    const gaits = numbers<PacedGaits>(classic() ? UNPACED_GAITS : PACED_GAITS, [
+    const base = classic() ? UNPACED_GAITS : PACED_GAITS;
+    const gaits = numbers<PacedGaits>(base, [
         "runPose",
         "sprintPose",
+        "jogPose",
     ]) as PacedGaits;
+    const asked = (name: string) => readPreviewOption(name);
     return {
+        ...gaits,
         runPose: Math.min(1, Math.max(0, gaits.runPose)),
         sprintPose: Math.min(1, Math.max(0, gaits.sprintPose)),
+        ...(asked("sync") === "0" ? { sync: false } : {}),
+        // Asking for a share of the pack's run asks for the mix, not the jog.
+        ...(asked("jog") === "0" || asked("runPose") ? { jog: false } : {}),
     };
 }

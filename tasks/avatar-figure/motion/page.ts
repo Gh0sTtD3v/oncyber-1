@@ -124,7 +124,12 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
             renderer.render(scene, camera);
         } else if (view === "side")
             camera.position.set(body.x + 9, 1.1, body.z);
-        else if (view === "back") camera.position.set(body.x, 1.6, body.z + 9);
+        else if (view === "feet") {
+            // The side again, close on the feet and level with them.
+            target.y = 0.3;
+            camera.position.set(body.x + 3.2, 0.3, body.z);
+        } else if (view === "back")
+            camera.position.set(body.x, 1.6, body.z + 9);
         else camera.position.set(body.x + 6, 2.2, body.z + 6);
         if (view !== "lobby") {
             camera.lookAt(target);

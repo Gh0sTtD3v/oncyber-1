@@ -41,11 +41,20 @@ The controller moves at 3.2 m/s, and 5.4 with Shift. The pack's run is an
 athletic one made for 4.8 m/s (knees high, heels to the hips) and its
 sprint a flat-out one at five steps a second, so at those paces the run
 played in slow motion and the sprint hovered and flailed. Where the clips
-load (`features/lobby/pacedGaits.ts`), the two are refitted and keep their
-names, so contacts, strides, turns and crowd bakes are made from them:
+load (`features/lobby/pacedGaits.ts`), the gaits are fitted to the paces
+and keep their names, so contacts, strides, turns and crowd bakes are made
+from them:
 
--   `RUN` is a jog: 65% of the pack's run eased toward the walk at the same
-    step. It is made for about 3.6 m/s and plays at its own cadence.
+-   **Every gait begins on the walk's footfall** (`syncGait`). The pack's
+    run and sprint start on the other foot from its walk, and gaits are
+    mixed and crossfaded at the same point of the cycle: mixed half a
+    cycle apart, a walk and a run make a shuffle that lifts one foot and
+    not the other, which is what the ordinary pace's jog was. Measure it
+    with `leftLanding` before mixing any two loops.
+-   `RUN` is a recorded jog: Oncyber's own run (a 0.7 s cycle, packed on
+    its own as `jog.*.lcp` from `native-avatar-motion.json`), eased a fifth
+    of the way toward the walk so its stride suits 3.2 m/s. It is made for
+    about 3.6 m/s and plays at its own cadence.
 -   `SPRINT` is the pack's run with 30% of its sprint's lean: about 5 m/s,
     four steps a second.
 
@@ -59,8 +68,10 @@ stopped. Passing through zero speed while the input drives is neither a
 stop nor a fresh start, and does not show the idle.
 
 To compare by feel, a link can change these for one visit: `?motion=classic`
-for everything as it was, or single numbers (`?runPose=`, `?sprintPose=`,
-`?turnSteps=`, `?holdGait=`, `?startRate=`; see
+for everything as it was, `?jog=0` for the walk and run mixed in place of
+the recorded jog, `?sync=0` for gaits left on the feet they start on, or
+single numbers (`?jogPose=`, `?runPose=`, `?sprintPose=`, `?turnSteps=`,
+`?holdGait=`, `?startRate=`; see
 `features/lobby/lobbyPreviewOptions.ts`).
 Native spaces load the same clips and use the same clock.
 

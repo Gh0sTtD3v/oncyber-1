@@ -129,6 +129,26 @@
           "loop": false
         }
       }
+    },
+    {
+      "group": "jog",
+      "file": "jog.cc6cb39779cd.lcp",
+      "sha256": "cc6cb39779cda9f64c0fc3184f1c43be86761291dee67f63f3a5093ce78e4761",
+      "bytes": 12071,
+      "gzipBytes": 7931,
+      "brotliBytes": 7014,
+      "uncompressedFloatJsonBytes": 81831,
+      "sourceKeys": 938,
+      "packedKeys": 820,
+      "measuredMaxAngularErrorDegrees": 0.171924,
+      "measuredMaxPositionErrorCm": 0.000406,
+      "clips": {
+        "JOG": {
+          "sourceName": "Oncyber run (native-avatar-motion.json)",
+          "duration": 0.699999988079071,
+          "loop": true
+        }
+      }
     }
   ]
 }

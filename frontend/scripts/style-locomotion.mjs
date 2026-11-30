@@ -83,6 +83,24 @@ export function styleLocomotion(raw, name, oncyberWalk) {
             }),
         };
     }
+    // The same export as the walk's, with the same doubled thigh keys; a
+    // finger it holds still has one key, and a packed track needs two.
+    if (name === "JOG")
+        return {
+            ...raw,
+            tracks: raw.tracks
+                .filter(keep)
+                .map(uniqueTimes)
+                .map((track) =>
+                    track.times.length > 1
+                        ? track
+                        : {
+                              ...track,
+                              times: [0, raw.duration],
+                              values: [...track.values, ...track.values],
+                          }
+                ),
+        };
     if (name !== "IDLE") return raw;
 
     const duration = 4;

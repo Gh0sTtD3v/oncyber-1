@@ -40,6 +40,7 @@ export function createMovingTurns(
     let armed = true,
         pending = 0,
         pendingAge = 0,
+        pendingSpeed = 0,
         pendingSide = 1,
         pendingAngle = 90;
     let interrupted = "",
@@ -178,6 +179,7 @@ export function createMovingTurns(
             ) {
                 pending = 0.4;
                 pendingAge = 0;
+                pendingSpeed = approachSpeed;
                 pendingSide = Math.sign(intent);
                 pendingAngle = Math.abs(intent) > 2.35 ? 180 : 90;
                 armed = false;
@@ -213,7 +215,10 @@ export function createMovingTurns(
                 // it where it stands: by the time a cut could begin there
                 // is no run left to cut, and it would play its planted
                 // pose slowly over a body already sliding the other way.
-                if (best && speed > 1.6) {
+                // So a cut needs most of the pace the turn was met at, not
+                // just some pace: two frames into a reversal's stop there
+                // is still some, on whichever step the phase happens to be.
+                if (best && speed > Math.max(1.6, pendingSpeed * 0.8)) {
                     cut = best;
                     cutTime = cutAge = cancel = 0;
                     cutFrom = mode === "free" ? base : weight >= 0.5 ? b : a;

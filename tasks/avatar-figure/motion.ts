@@ -12,8 +12,9 @@
  * at once, as wd), capitals with Shift, `~` after a key for half pressed
  * (a walk), `-` for nothing. `--from` is the
  * second the strip starts at, `--every` the frames (sixtieths) between
- * pictures. `--view` is side (the default), back, quarter, or lobby (where
- * the lobby's own camera sits, behind and over the shoulder). `--avatar`
+ * pictures. `--view` is side (the default), feet (the side, close on the
+ * feet), back, quarter, or lobby (where the lobby's own camera sits,
+ * behind and over the shoulder). `--avatar`
  * is an avatar URL (`/avatars/procedural/figure?outfit=street`).
  * `--classic` is the motion as it was (`?motion=classic`); `--set
  * holdGait=2` changes one number of the gait's feel (repeatable).
