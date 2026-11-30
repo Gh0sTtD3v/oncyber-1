@@ -96,6 +96,12 @@ export function mainPlayer(): {
     return (Players as any).main ?? null;
 }
 
+/** How high the visitor's feet are, or null while there is no visitor. */
+export function playerHeight(): number | null {
+    const y = mainPlayer()?.position?.y;
+    return typeof y === "number" && Number.isFinite(y) ? y : null;
+}
+
 /** Puts the visitor somewhere. The controls refuse while travelling. */
 export function teleport(position: Vec3) {
     try {

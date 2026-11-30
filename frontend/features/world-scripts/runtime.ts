@@ -14,6 +14,7 @@ import { NEUTRAL_STYLE, WorldStyle } from "./style";
 import { readContext } from "./runtimeRelay";
 import { worldHasScene } from "./engine/worldUp";
 import { froze, FROZE_REASON, takeFrozenNote } from "./frozen";
+import { waitForLanding } from "./landing";
 import {
     getWorldScriptScreen,
     resetWorldScriptScreen,
@@ -209,7 +210,7 @@ export function createLocalRuntime(
             throw new Error(WORLD_NOT_UP);
         }
         const [
-            { createEngineSink, engineReady },
+            { createEngineSink, engineReady, playerHeight },
             { WorldScriptHost },
             { InWorldVersion },
         ] = await Promise.all([
@@ -221,6 +222,15 @@ export function createLocalRuntime(
             if (disposed) return;
             throw new Error(WORLD_NOT_UP);
         }
+        // Not while the visitor is still dropping onto the floor: a
+        // script reads where they stand when it starts (./landing.ts).
+        if (playerHeight)
+            await waitForLanding({
+                height: playerHeight,
+                pause: () => new Promise((resolve) => setTimeout(resolve, 50)),
+                stop: () => disposed,
+            });
+        if (disposed) return;
         const sink = createEngineSink(ui, style || undefined);
         engine = sink;
         const open = inWorld

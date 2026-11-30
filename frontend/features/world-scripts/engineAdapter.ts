@@ -40,7 +40,7 @@ import { createThingLooks } from "./engine/thingLooks";
 import { createThings } from "./engine/things";
 import { readView } from "./engine/view";
 
-export { engineReady } from "./engine/facade";
+export { engineReady, playerHeight } from "./engine/facade";
 
 export interface InterfaceSink {
     hud(key: string, text: string | null, corner: HudCorner): void;
