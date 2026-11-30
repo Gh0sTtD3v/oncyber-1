@@ -294,6 +294,7 @@ const SAMPLES: Record<ThingPropKey, unknown> = {
     name: "Ada",
     say: "Hello",
     motion: "wave",
+    body: { type: "dynamic", mass: 2, bounce: 0.5 },
 };
 
 describe("a thing's properties are one table", () => {

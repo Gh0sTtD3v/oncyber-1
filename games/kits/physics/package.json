@@ -1,0 +1,23 @@
+{
+    "name": "@oncyber/kit-physics",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Optional kit: rigid body physics (tumble) that steps the same in a browser and on the multiplayer server, plus drawing it with three.js. TypeScript source; the game bundles it and brings tumble.js itself.",
+    "exports": {
+        ".": "./src/index.ts",
+        "./world": "./src/world.ts",
+        "./three": "./src/three.ts",
+        "./follow": "./src/follow.ts",
+        "./link": "./src/link.ts"
+    },
+    "scripts": {
+        "test": "node --experimental-strip-types --test test/*.test.mjs"
+    },
+    "peerDependencies": {
+        "tumble.js": "0.0.0-canary-20261123-89d3af2b"
+    },
+    "devDependencies": {
+        "tumble.js": "0.0.0-canary-20261123-89d3af2b"
+    }
+}

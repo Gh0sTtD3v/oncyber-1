@@ -2,8 +2,11 @@ import {
     MATCH_BURST,
     MATCH_MAX_BYTES,
     MatchBridge,
+    PHYSICS_INPUT_BURST,
+    PHYSICS_SCENE_BYTES,
     matchSeatKey,
     readMatchSend,
+    readPhysicsSend,
     readRoomRoster,
 } from "./gameMatch";
 
@@ -151,4 +154,59 @@ it("keeps one seat key for the tab", () => {
     expect(key).toMatch(/^[a-f0-9]{36}$/);
     expect(matchSeatKey(storage)).toBe(key);
     expect(matchSeatKey(null)).not.toBe(key);
+});
+
+it("carries physics both ways: the frame's ops to the room, the room's states to the frame", () => {
+    const { match, posted, advance } = bridge();
+    const room = fakeRoom();
+    match.attach(room);
+    expect(
+        match.physics({ op: "scene", scene: { bodies: [] }, extra: 1 })
+    ).toBe(true);
+    expect(room.sent.at(-1)).toEqual([
+        "game-physics",
+        { op: "scene", scene: { bodies: [] } },
+    ]);
+    expect(match.physics({ op: "teleport", id: "ball" })).toBe(false);
+    expect(
+        match.physics({ op: "push", id: "x".repeat(700), impulse: [0, 1, 0] })
+    ).toBe(false);
+    room.handlers.get("game-physics-state")!({ op: "state", tick: 3 });
+    expect(posted.at(-1)).toEqual([
+        "physics-state",
+        { message: { op: "state", tick: 3 } },
+    ]);
+    // Pushes are paced; the scene and stop never are.
+    let sent = 0;
+    for (let i = 0; i < 100; i++)
+        if (match.physics({ op: "push", id: "ball", impulse: [0, 1, 0] }))
+            sent++;
+    expect(sent).toBe(PHYSICS_INPUT_BURST);
+    expect(match.physics({ op: "stop" })).toBe(true);
+    advance(1000);
+    expect(match.physics({ op: "push", id: "ball", impulse: [0, 1, 0] })).toBe(
+        true
+    );
+});
+
+it("keeps only what the room reads from a physics message", () => {
+    expect(
+        readPhysicsSend({
+            op: "move",
+            id: "paddle",
+            position: [1, 2, 3],
+            secret: "x",
+        })
+    ).toEqual({
+        op: "move",
+        id: "paddle",
+        position: [1, 2, 3],
+    });
+    expect(readPhysicsSend(null)).toBe(null);
+    expect(
+        readPhysicsSend({
+            op: "scene",
+            scene: { pad: "x".repeat(PHYSICS_SCENE_BYTES) },
+        })
+    ).toBe(null);
 });

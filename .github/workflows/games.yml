@@ -73,5 +73,8 @@ jobs:
             # keep true, the two halves of the contract, and that every
             # committed build was built from the source beside it.
             - run: pnpm games:test
+            # The physics kit: tumble, stepped in Node and in Chromium to the
+            # same bits, and the copy the multiplayer server steps.
+            - run: pnpm games:physics:test
             # The `oncyber` command: a game outside this repository.
             - run: pnpm games:cli:test

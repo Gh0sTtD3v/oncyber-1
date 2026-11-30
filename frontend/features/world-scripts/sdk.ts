@@ -31,6 +31,7 @@ export const WORLD_SCRIPT_SDK = String.raw`
     var sentHud = {};
     var updaters = [];
     var clickers = [];
+    var hitters = [];
     var keyDown = [];
     var keyUp = [];
     var timers = [];
@@ -291,6 +292,9 @@ export const WORLD_SCRIPT_SDK = String.raw`
             name: spec.name == null ? undefined : String(spec.name),
             say: undefined,
             motion: spec.motion || undefined,
+            // physics: "dynamic" | "static" | "kinematic", or { type, mass, bounce, friction }
+            body: spec.body == null ? undefined : spec.body,
+            _hits: [],
             // model: what it is made of (the things that are parts of this
             // one are in _kids).
             parts: [],
@@ -326,6 +330,16 @@ export const WORLD_SCRIPT_SDK = String.raw`
                 ops.push({ op: "remove", id: id });
             },
             onClick: function (fn) { thing._click = fn; return thing; },
+            // Physics (a thing with a body): an impulse, kg m/s, at its centre or a point.
+            push: function (impulse, at) {
+                var o = { op: "push", id: id, impulse: arr(fromAny(impulse, v3(0, 0, 0))) };
+                if (at != null) o.at = arr(fromAny(at, v3(0, 0, 0)));
+                ops.push(o);
+                return thing;
+            },
+            setVelocity: function (velocity) { ops.push({ op: "velocity", id: id, velocity: arr(fromAny(velocity, v3(0, 0, 0))) }); return thing; },
+            // fn(other, speed): other is a thing, world.player, or null for the world itself.
+            onHit: function (fn) { thing._hits.push(fn); return thing; },
             distanceTo: function (other) { return distance(thing, other); },
             // A part of this thing: it moves, turns and is removed with it.
             add: function (partSpec) {
@@ -459,6 +473,10 @@ export const WORLD_SCRIPT_SDK = String.raw`
         onUpdate: function (fn) { updaters.push(fn); },
         onClick: function (fn) { clickers.push(fn); },
         restart: function () { post({ t: "restart" }); },
+        // Physics: fn(a, b, speed) when two things with bodies (or one and
+        // the player, or the world) meet; gravity([x, y, z]) in m/s2.
+        onHit: function (fn) { hitters.push(fn); },
+        gravity: function (g) { ops.push({ op: "gravity", gravity: arr(fromAny(g, v3(0, -9.81, 0))) }); },
         // The world's creative direction: summary, palette, look.
         style: { summary: "", palette: ["#ffffff"], look: "matte" },
     };
@@ -570,10 +588,47 @@ export const WORLD_SCRIPT_SDK = String.raw`
         }
     }
 
+    // Where the world's physics put the things with bodies, and what met.
+    // A thing in the world's own frame is already where it is (its place
+    // is the scene's); elsewhere it is told, and the host is not told back.
+    function hitTarget(id) {
+        if (id === "player") return player;
+        return id && things[id] ? things[id] : null;
+    }
+    function moved(physics) {
+        var bodies = physics.bodies || {};
+        for (var id in bodies) {
+            var thing = things[id];
+            if (!thing || thing._bound) continue;
+            var b = bodies[id];
+            var last = sent[id] || (sent[id] = {});
+            thing.position = v3(b[0], b[1], b[2]);
+            thing.rotation = v3(b[3], b[4], b[5]);
+            last.position = [thing.position.x, thing.position.y, thing.position.z];
+            last.rotation = [thing.rotation.x, thing.rotation.y, thing.rotation.z];
+        }
+        var hits = physics.hits || [];
+        for (var i = 0; i < hits.length; i++) {
+            var a = hitTarget(hits[i][0]), c = hitTarget(hits[i][1]), speed = +hits[i][2] || 0;
+            if (a && a._hits) for (var j = 0; j < a._hits.length; j++) safe(a._hits[j], c, speed);
+            if (c && c._hits) for (var k = 0; k < c._hits.length; k++) safe(c._hits[k], a, speed);
+            for (var h = 0; h < hitters.length; h++) safe3(hitters[h], a, c, speed);
+        }
+    }
+    function safe3(fn, a, b, c) {
+        try {
+            var result = fn(a, b, c);
+            if (result && typeof result.catch === "function") result.catch(report);
+        } catch (error) {
+            report(error);
+        }
+    }
+
     function tick(message) {
         var dt = Math.min(0.1, Math.max(0, +message.dt || 0));
         time += dt;
         setView(message.view);
+        if (message.physics) moved(message.physics);
         var due = timers.filter(function (t) { return !t.cancelled && t.at <= time; });
         for (var i = 0; i < due.length; i++) {
             var timer = due[i];
