@@ -75,8 +75,8 @@ export const QUALITY_RESOLUTION_MULTIPLIER = {
 /** Chrome's battery saver holds pages to 30 fps. */
 export const BROWSER_CAP_MS = 1000 / 30;
 
-/** A window whose frames vary less than this is held by a cap. */
-export const STEADY_SPREAD_MS = 4;
+/** How far over the cap's interval a capped window may average. */
+export const CAP_SLACK_MS = 4;
 
 /** How long after arrival the resolution governor starts counting. */
 export const ARRIVAL_GRACE_MS = 6000;
@@ -101,7 +101,7 @@ export const ARRIVAL_GRACE_MS = 6000;
  * - a step up that is followed by a step down sets a ceiling: the governor
  *   does not try that size again, so it cannot keep swinging between two.
  *
- * - a window held steadily at 30 fps while `browserCapped()` says the
+ * - a window held at about 30 fps while `browserCapped()` says the
  *   browser may be capping frames (on battery, low: Chrome's battery
  *   saver) is not slow. The cap would hold a smaller canvas to 30 fps too.
  *
@@ -142,8 +142,6 @@ export function createResolutionGovernor({
     );
     let scale = 1;
     let measured = 0;
-    let shortest = Infinity;
-    let longest = 0;
     let frames = 0;
     let slow = 0;
     let fast = 0;
@@ -168,25 +166,20 @@ export function createResolutionGovernor({
             if (frameMs > maxGapMs) return null;
             measured += frameMs;
             frames++;
-            shortest = Math.min(shortest, frameMs);
-            longest = Math.max(longest, frameMs);
             if (measured < windowMs) return null;
             const average = measured / frames;
-            const steady = longest - shortest < STEADY_SPREAD_MS;
             measured = 0;
             frames = 0;
-            shortest = Infinity;
-            longest = 0;
             if (settling) {
                 settling = false;
                 return null;
             }
             // The browser holding every frame to 30 fps (Chrome's battery
             // saver) is not a slow device: a smaller canvas only blurs it.
+            // A hitch in the window (a throw, an upload) still averages
+            // near the cap, so allow a little over it.
             const capped =
-                steady &&
-                Math.abs(average - BROWSER_CAP_MS) < 2 &&
-                browserCapped();
+                average < BROWSER_CAP_MS + CAP_SLACK_MS && browserCapped();
             slow = average > slowMs && !capped ? slow + 1 : 0;
             fast = average < fastMs ? fast + 1 : 0;
             let next = scale;
