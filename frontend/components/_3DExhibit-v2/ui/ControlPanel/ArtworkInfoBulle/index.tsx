@@ -6,6 +6,7 @@ import { ArtworkInfoProvider } from "@components/modals/ArtworkInfo/D/ArtworkCon
 import { Mode, usePanel } from "../context/PanelProvider";
 import BasicArtworkInfoBulle from "./Basic";
 import HelperArtworkInfoBulle from "./Helper";
+import InWorldArtworkInfoBulle from "./InWorld";
 import MobileArtworkInfoBulle from "./Mobile";
 
 const ArtworkInfoC = dynamic(() => import("@components/modals/ArtworkInfo/C"), {
@@ -117,7 +118,17 @@ export default function ArtworkInfoBulle(props: ArtworkInfoBulleProps) {
 
     ****************************************************************************/
 
-    if (activeArtworkInfoBulle === "helper") {
+    // Beside the artwork in the world, outside the virtual tour; an artwork
+    // to mint keeps its own bubble with the mint button.
+    const inWorld =
+        (activeArtworkInfoBulle === "basic" ||
+            activeArtworkInfoBulle === "helper") &&
+        props.selectedMode !== Mode.VIRTUAL_TOUR &&
+        !props.artwork?.mintable;
+
+    if (inWorld) {
+        artworkInfoBulle = <InWorldArtworkInfoBulle {...props} />;
+    } else if (activeArtworkInfoBulle === "helper") {
         artworkInfoBulle = <HelperArtworkInfoBulle {...props} />;
     } else if (activeArtworkInfoBulle === "mobile") {
         artworkInfoBulle = (

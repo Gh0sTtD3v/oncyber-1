@@ -44,6 +44,14 @@ export const gameTokens = {
         textShadow: "0 2px 18px #00000052, 0 1px 2px #00000040",
     },
     radius: { line: 12, key: 10 },
+    /** The label beside an artwork's bottom-right corner. */
+    artLabel: {
+        width: 260,
+        title: 14,
+        meta: 12,
+        metaOpacity: 0.72,
+        padding: "10px 12px 11px",
+    },
     /** Side margin of HUD corners: the same line the chat and dock sit on
      *  (content-host/experienceChrome.ts). */
     edge: 24,
