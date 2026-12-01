@@ -142,11 +142,6 @@ export async function createFigureFamily(
          * and not once a pixel: see `FigureCastOptions.looksOnce`.
          */
         looksOnce?: boolean;
-        /**
-         * Draw avatars under this many pixels tall with their clothes as
-         * paint on their bodies: see `FigureCastOptions.paintUnder`.
-         */
-        paintUnder?: number;
         /** For checking it: a maker in place of the family's own. */
         makerFor?: (figures: Figures) => FigureMaker;
     } = {}
@@ -189,41 +184,6 @@ export async function createFigureFamily(
         })
         .catch(() => undefined);
     const { skeleton } = figure.meshes.body;
-    // The figure's own body at rest: what clothes are painted on, where
-    // small avatars' are.
-    const body = options.paintUnder
-        ? (() => {
-              const place =
-                  figure.meshes.body.geometry.getAttribute("position");
-              const positions = new Float32Array(place.count * 3);
-              for (let v = 0; v < place.count; v++) {
-                  positions[v * 3] = place.getX(v);
-                  positions[v * 3 + 1] = place.getY(v);
-                  positions[v * 3 + 2] = place.getZ(v);
-              }
-              // The bone that carries each vertex most.
-              const bone =
-                  figure.meshes.body.geometry.getAttribute("skinIndex");
-              const share =
-                  figure.meshes.body.geometry.getAttribute("skinWeight");
-              const carriers = new Uint16Array(place.count);
-              for (let v = 0; v < place.count; v++) {
-                  let most = 0;
-                  for (let k = 1; k < 4; k++)
-                      if (
-                          share.getComponent(v, k) > share.getComponent(v, most)
-                      )
-                          most = k;
-                  carriers[v] = bone.getComponent(v, most);
-              }
-              return {
-                  positions,
-                  index: figure.levels.index("body", 0)
-                      .array as ArrayLike<number>,
-                  carriers,
-              };
-          })()
-        : undefined;
     const bones = skeleton.bones.length;
     const names = skeleton.bones.map((bone) => bone.name);
     const head = names.findIndex((name) => /_C_Head$/.test(name));
@@ -366,7 +326,6 @@ export async function createFigureFamily(
                 poses,
                 reveal: true,
                 looksOnce: !!options.looksOnce,
-                paintUnder: options.paintUnder,
             });
             cast.object.name = "lobby-figure-family";
             cast.object.userData.lobbyCrowd = true;
@@ -389,8 +348,7 @@ export async function createFigureFamily(
                         cast.wearer,
                         cutter,
                         undefined,
-                        !!options.leanFolds,
-                        body
+                        !!options.leanFolds
                     );
                     outfits.set(worn.entry.id, made);
                 }

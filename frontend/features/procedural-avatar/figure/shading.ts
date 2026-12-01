@@ -988,7 +988,7 @@ function faceColour(u: Uniforms, v: FigureVertexData) {
 }
 
 /** The body: skin, and underwear between the waist and the hem. */
-function bodyColour(u: Uniforms, v: FigureVertexData, paint?: FigurePaint) {
+function bodyColour(u: Uniforms, v: FigureVertexData) {
     return Fn(() => {
         const p = v.rest;
         const { bake } = v;
@@ -1040,17 +1040,6 @@ function bodyColour(u: Uniforms, v: FigureVertexData, paint?: FigurePaint) {
                 inside
             )
         );
-        // What it wears, as paint: where a vertex is covered its cloth's
-        // colour, matte in the same light. The edge between covered and
-        // bare runs through the triangles between the two, kept crisp.
-        if (paint)
-            colour.assign(
-                mix(
-                    colour,
-                    litMatte(s, paint.cloth, bake.x.mul(0.5).add(0.5)),
-                    smoothstep(0.4, 0.6, paint.covered)
-                )
-            );
         return colour;
     })();
 }
@@ -1373,16 +1362,6 @@ function hairColour(u: Uniforms): Node {
         .add(lit.mul(edge).mul(u.hairSheen).mul(0.5));
 }
 
-/**
- * Clothes drawn as paint on the body's own surface (see clothPaint.ts):
- * the cloth's colour at each vertex, as light, and whether the vertex is
- * covered, 0 or 1, each as it comes to a pixel between vertices.
- */
-export interface FigurePaint {
-    cloth: Node;
-    covered: Node;
-}
-
 /** How the three materials come by what differs from figure to figure. */
 export interface FigureMaterialOptions {
     /**
@@ -1419,11 +1398,6 @@ export interface FigureMaterialOptions {
      * cells for it, and go on reading them for each pixel.
      */
     looksOnce?: boolean;
-    /**
-     * What a body wears as paint on its surface, where whoever draws it
-     * has any: nothing, and a body is skin and its underwear.
-     */
-    paint?: FigurePaint;
 }
 
 /** The materials a figure is drawn with: its three, and its hair's. */
@@ -1455,7 +1429,7 @@ export function createFigureMaterials(
     };
     const body = new THREE.MeshBasicNodeMaterial();
     body.name = "figure-body";
-    body.colorNode = bodyColour(few, vertex.body, options.paint);
+    body.colorNode = bodyColour(few, vertex.body);
     const face = new THREE.MeshBasicNodeMaterial();
     face.name = "figure-face";
     face.colorNode = faceColour(u, vertex.face);

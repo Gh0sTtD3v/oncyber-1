@@ -1,6 +1,5 @@
 import * as THREE from "three/webgpu";
 import type { CastOutfit, FigureCast } from "./cast";
-import { paintOf, pictureReader, type PaintedBody } from "./clothPaint";
 import { LEVEL_COUNT, levelTolerance } from "./levels";
 import { OUTFIT_FILES, type OutfitFile } from "./outfitFiles";
 import { createClothMaterial } from "./shading";
@@ -153,14 +152,7 @@ export function castOutfitOf(
     cutter?: TriangleCutter,
     later: WhenIdle = whenIdle,
     /** Keep a sewn outfit's texture at one byte a pixel: see `leanFolds`. */
-    lean = false,
-    /**
-     * The figure's own body at rest, for a cast that draws small
-     * wearers' clothes as paint on it (clothPaint.ts): the outfit then
-     * says how it is painted. Worked out when first asked for, when the
-     * page next has a moment.
-     */
-    body?: PaintedBody
+    lean = false
 ): CastOutfit {
     const geometry = file.geometry.clone();
     // The file counts joints in the figure's own order; map by name in
@@ -186,8 +178,6 @@ export function castOutfitOf(
     if (file.sheet) material.side = THREE.DoubleSide;
 
     const level = cutByLevel(geometry, cutter, later);
-    let painted: Uint8Array | null = null;
-    let asked = false;
     return {
         key: outfit.id,
         geometry,
@@ -195,29 +185,6 @@ export function castOutfitOf(
         hides: file.hides,
         shrink: file.shrink,
         level,
-        paint: body
-            ? () => {
-                  if (!asked) {
-                      asked = true;
-                      later(() => {
-                          painted = paintOf(
-                              {
-                                  geometry,
-                                  hides: file.hides,
-                                  stripes: outfit.stripes,
-                                  // A sewn outfit's picture is its
-                                  // folds, in grey: no colour of its own.
-                                  picture: sewn
-                                      ? undefined
-                                      : pictureReader(file.map),
-                              },
-                              body
-                          );
-                      });
-                  }
-                  return painted;
-              }
-            : undefined,
     };
 }
 
@@ -235,11 +202,6 @@ export interface CastOutfitOptions {
      * pixel, not four: see `leanFolds`. Not unless asked.
      */
     leanFolds?: boolean;
-    /**
-     * The figure's body at rest, for a cast that paints small wearers'
-     * clothes on it: see `castOutfitOf`.
-     */
-    paintOn?: PaintedBody;
 }
 
 /**
@@ -273,7 +235,6 @@ export async function loadCastOutfit(
         wearer,
         cutter,
         undefined,
-        options.leanFolds,
-        options.paintOn
+        options.leanFolds
     );
 }

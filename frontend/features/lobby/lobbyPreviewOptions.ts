@@ -146,21 +146,6 @@ export const readGrownHair = () => readPreviewOption("cuts") === "grown";
 export const readShadersLate = () => readPreviewOption("shaders") === "late";
 
 /**
- * Figure avatars drawn small with their clothes as paint on their bodies,
- * while that is judged. For one visit:
- *
- *   ?paint=120   under 120 pixels tall, what an avatar wears is drawn as
- *                its body's own surface in the cloth's colours, with no
- *                mesh of its own (figure/clothPaint.ts); left out, cloth
- *                is cloth at every size
- */
-export function readPaintUnder(): number | undefined {
-    const value = readPreviewOption("paint");
-    const pixels = value === null ? NaN : Number(value);
-    return pixels > 0 && pixels <= 4000 ? pixels : undefined;
-}
-
-/**
  * Where a figure avatar's colours are read from their table, while the two
  * are timed. For one visit:
  *

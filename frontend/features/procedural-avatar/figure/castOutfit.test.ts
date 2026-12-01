@@ -157,51 +157,6 @@ describe("an outfit for a cast", () => {
         expect(same.level(5)).toBe(same.level(4));
     });
 
-    it("says how it is painted on a body, for a cast that paints, when the page has a moment", () => {
-        const waiting: (() => void)[] = [];
-        const later: WhenIdle = (work) => waiting.push(work);
-        const file = strip();
-        // A body of two triangles: the strip covers the first.
-        const body = {
-            positions: [0, 1, 0, 0.1, 1, 0, 0, 1.1, 0, 0.1, 1.1, 0],
-            index: [0, 1, 2, 2, 1, 3],
-        };
-        const outfit = castOutfitOf(
-            OUTFIT_FILES.stagehand,
-            { ...file, hides: [0, 1] },
-            ["hips", "spine"],
-            wearer,
-            undefined,
-            later,
-            false,
-            body
-        );
-        // Not yet: it is worked out when there is a moment, once.
-        expect(outfit.paint()).toBeNull();
-        expect(outfit.paint()).toBeNull();
-        expect(waiting).toHaveLength(1);
-        waiting.shift()();
-        const paint = outfit.paint();
-        // Four numbers a vertex of the body: the strip is white cloth.
-        expect(Array.from(paint)).toEqual([
-            ...[255, 255, 255, 255],
-            ...[255, 255, 255, 255],
-            ...[255, 255, 255, 255],
-            ...[0, 0, 0, 0],
-        ]);
-        expect(outfit.paint()).toBe(paint);
-        expect(waiting).toHaveLength(0);
-        // Given no body, it says nothing of paint: it is always a mesh.
-        expect(
-            castOutfitOf(
-                OUTFIT_FILES.stagehand,
-                file,
-                ["hips", "spine"],
-                wearer
-            ).paint
-        ).toBeUndefined();
-    });
-
     /** The pixel stage of what a mesh would be drawn with, as text. */
     const fragmentOf = (mesh: THREE.Mesh) => {
         const canvas = {
