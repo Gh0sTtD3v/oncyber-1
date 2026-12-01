@@ -507,13 +507,16 @@ speed))`** hear contacts as they begin; `other` is a thing,
 ### Light
 
 Most rooms have their light baked into their textures, so a lit material
-finds next to no lights to catch. A script's lit looks take the room
-itself as their light instead (`engine/roomLight.ts`), in place of the
-scene's flat ambient: the environment the engine made for the room's
-reflections, else the space's own 360 (the one taken for portals and
-previews), else the room drawn all around where the things are. Faces turned down
-also keep a little less light than faces turned up. `?roomlight=0` turns
-the room light off, to compare.
+finds next to no lights to catch and a crate came out one flat colour. A
+script's lit looks take their shading from the room itself
+(`engine/roomLight.ts`, `roomLight` in `looks.ts`): the light coming from
+where each face looks, against the room's average, so a face turned to a
+lit ceiling is brighter and warmer and one turned to a dark floor darker,
+at the brightness the scene already draws things at. Glossy and metal
+looks also mirror the room. The room's light is the environment the
+engine made for its reflections, else the space's own 360 (the one taken
+for portals and previews), else the room drawn all around where the
+things are. `?roomlight=0` turns it off, to compare.
 
 It is tumble, the engine the games and the multiplayer server use
 ([games/physics.md](games/physics.md)), stepped at 60 Hz in the world's

@@ -15,7 +15,6 @@
  * was taken.
  */
 import type { Object3D } from "three";
-import { pmremTexture } from "three/tsl";
 import {
     drawRoomLight,
     panoramaLight,
@@ -93,7 +92,7 @@ export function createRoomLight({
             if (map !== room) {
                 room = map;
                 panorama = null;
-                ready(pmremTexture(map as any));
+                ready(map);
             }
             return true;
         }
@@ -103,7 +102,7 @@ export function createRoomLight({
         const texture = await from.fromPanorama(url);
         if (disposed || !texture) return false;
         panorama = url;
-        ready(pmremTexture(texture as any));
+        ready(texture);
         return true;
     }
 
@@ -115,11 +114,11 @@ export function createRoomLight({
         if (!drawnTarget?.texture) return;
         target = drawnTarget;
         last = at;
-        if (!node) ready(pmremTexture(target.texture));
+        if (!node) ready(target.texture);
     }
 
     return {
-        /** The room's light as a material's environment, once there. */
+        /** The room's light, a PMREM texture, once there. */
         get environment() {
             return node;
         },

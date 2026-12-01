@@ -97,7 +97,7 @@ export function createEngineSink(
     const lit = !/[?&]roomlight=0\b/.test(globalThis.location?.search ?? "");
     roomLight.onReady(() => {
         if (lit) looks.setEnvironment(roomLight.environment);
-        const note = `world:room light from ${roomLight.source}${
+        const note = `world:room light (shade) from ${roomLight.source}${
             lit ? "" : " (off)"
         }`;
         console.info(note);

@@ -34,7 +34,9 @@ import {
     normalize,
     normalView,
     positionViewDirection,
+    pmremTexture,
     positionWorld,
+    reflectVector,
     pow,
     sign,
     sqrt,
@@ -42,7 +44,6 @@ import {
     float as tslFloat,
     fract,
     length,
-    lights,
     mix,
     mx_fractal_noise_float,
     mx_noise_float,
@@ -317,8 +318,47 @@ function buildExpr(expr: ShaderExpr, spec: LookSpec): Node {
     }
 }
 
-/** The room's light on a script's things, against the room itself. */
-export const ROOM_LIGHT_GAIN = 1.7;
+/**
+ * How the room's light falls on a surface, from its PMREM: the light
+ * coming from where the face looks, against the room's average, so a
+ * face turned to a lit ceiling is brighter and warmer and one turned to
+ * a dark floor is darker, at the same overall strength the scene already
+ * draws things at. (Taken as it is, the room drawn without the engine's
+ * own exposure left everything far too dark.)
+ */
+export function roomLight(texture: unknown) {
+    const map = texture as any;
+    const around = (x: number, y: number, z: number) =>
+        pmremTexture(map, vec3(x, y, z), tslFloat(1)).rgb;
+    const average = around(1, 0, 0)
+        .add(around(-1, 0, 0))
+        .add(around(0, 1, 0))
+        .add(around(0, -1, 0))
+        .add(around(0, 0, 1))
+        .add(around(0, 0, -1))
+        .div(6);
+    const level = max(dot(average, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
+    return {
+        shade: clamp(
+            pmremTexture(map, normalWorld, tslFloat(1)).rgb.div(level),
+            ROOM_SHADE_MIN,
+            ROOM_SHADE_MAX
+        ),
+        /** The room mirrored in the surface, blurred by `roughness`. */
+        reflection: (roughness: number) =>
+            clamp(
+                pmremTexture(map, reflectVector, tslFloat(roughness)).rgb.div(
+                    level
+                ),
+                0,
+                ROOM_SHADE_MAX * 1.5
+            ),
+    };
+}
+
+/** The darkest and brightest a face gets from the room's light. */
+export const ROOM_SHADE_MIN = 0.35;
+export const ROOM_SHADE_MAX = 1.6;
 
 /** How much light a face turned to the floor keeps, against one facing up. */
 export const SHADE_BELOW = 0.7;
@@ -372,11 +412,15 @@ export function createLookMaterial(spec: LookSpec): NodeMaterial {
     }
     // Light from above, a little shade from below: most rooms are baked,
     // with no lights in the scene, and without it a crate's faces were one
-    // colour. Flat and toon looks keep their own.
-    if (material instanceof MeshStandardNodeMaterial && spec.look !== "glow")
+    // colour. Flat and toon looks keep their own. Once the room's light is
+    // there (createLookCache), it takes this one's place.
+    if (material instanceof MeshStandardNodeMaterial && spec.look !== "glow") {
+        material.userData.lookColour = colour;
+        material.userData.look = spec.look;
         colour = colour.mul(
             mix(SHADE_BELOW, 1, normalWorld.y.mul(0.5).add(0.5))
         );
+    }
     material.colorNode = colour;
     let seeThrough = spec.opacity < 1;
     if (shader?.glow != null && "emissiveNode" in material)
@@ -423,29 +467,25 @@ export function createLookCache() {
         string,
         { material: NodeMaterial; users: number }
     >();
-    const noSceneLights = lights([]);
     // The room's own light (engine/roomLight), once it has been taken.
-    let environment: any = null;
+    let environment: unknown = null;
     const light = (material: NodeMaterial) => {
-        // A flat look takes no light at all.
-        if (!environment || material instanceof MeshBasicNodeMaterial)
-            return material;
-        (material as any).envNode = environment;
-        // The room is the whole light: the scene's own lights are a flat
-        // white ambient (baked rooms need none), which washed every face
-        // to one colour.
-        (material as any).lightsNode = noSceneLights;
-        // A baked room's walls show their light at full strength; the
-        // same light averaged over the whole room (dark floor included)
-        // left a white crate greyer than the white wall behind it.
-        (material as any).envMapIntensity = ROOM_LIGHT_GAIN;
+        const own = (material as any).userData?.lookColour;
+        if (!environment || !own) return material;
+        const room = roomLight(environment);
+        const look = (material as any).userData.look as string;
+        material.colorNode = own.mul(room.shade);
+        if (look === "glossy" || look === "metal")
+            (material as any).emissiveNode = room
+                .reflection(look === "metal" ? 0.3 : 0.12)
+                .mul(look === "metal" ? own.mul(0.8) : 0.22);
         material.needsUpdate = true;
         return material;
     };
     return {
         /** Every surface, now and from now on, lit by the room. */
-        setEnvironment(node: unknown) {
-            environment = node;
+        setEnvironment(texture: unknown) {
+            environment = texture;
             entries.forEach((entry) => light(entry.material));
         },
         take(spec: LookSpec) {
