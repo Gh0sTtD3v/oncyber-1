@@ -21,6 +21,16 @@ import {
 } from "@utils/lobbyDestinationBridge";
 
 jest.mock("@utils/net/publicFetch", () => ({ publicFetch: jest.fn() }));
+const mockStoredWorld = jest.fn(
+    async (_id: string) => ({ exists: false } as any)
+);
+jest.mock("@utils/firebaseAdmin", () => ({
+    db: {
+        collection: () => ({
+            doc: (id: string) => ({ get: () => mockStoredWorld(id) }),
+        }),
+    },
+}));
 jest.mock("@components/context/UserContext", () => ({
     UserContext: require("react").createContext({}),
 }));
@@ -646,4 +656,25 @@ test("a frame speaks from its own origin only where the sandbox gives it one", (
             host
         )
     ).toBe("null");
+});
+
+test("a world whose record this site can read takes its title from there, and only when published", async () => {
+    const asked = (publicFetch as jest.Mock).mock.calls.length;
+    mockStoredWorld.mockResolvedValueOnce({
+        exists: true,
+        data: () => ({ isPublished: true, headline: " Dawn  Of Acid " }),
+    });
+    expect((await aweRoute({ params: { id: "storedOne" } })).props?.title).toBe(
+        "Dawn Of Acid"
+    );
+    expect((publicFetch as jest.Mock).mock.calls.length).toBe(asked);
+    // A draft's name is not shown: the player's page decides.
+    mockStoredWorld.mockResolvedValueOnce({
+        exists: true,
+        data: () => ({ isPublished: false, headline: "Secret draft" }),
+    });
+    (publicFetch as jest.Mock).mockResolvedValueOnce({ status: 404 });
+    expect(await aweRoute({ params: { id: "storedDraft" } })).toEqual({
+        notFound: true,
+    });
 });

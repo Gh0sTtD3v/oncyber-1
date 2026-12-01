@@ -62,6 +62,33 @@ export function shareTitle(html: string): string {
         .slice(0, 160);
 }
 
+const STORED_TITLE_WAIT_MS = 1000;
+
+/**
+ * The title of a published world where its record is in the database this
+ * site reads, which is one quick read. "" where it is not there, not
+ * published or not answered in time: the player's page is asked instead,
+ * and it alone says whether a visitor may enter.
+ */
+async function storedTitle(id: string): Promise<string> {
+    try {
+        const { db } = await import("@utils/firebaseAdmin");
+        const record = await Promise.race([
+            db.collection("games").doc(id).get(),
+            new Promise<null>((resolve) =>
+                setTimeout(() => resolve(null), STORED_TITLE_WAIT_MS)
+            ),
+        ]);
+        const data = record?.exists ? record.data() : null;
+        if (data?.isPublished !== true) return "";
+        return typeof data.headline === "string"
+            ? data.headline.replace(/\s+/g, " ").trim().slice(0, 160)
+            : "";
+    } catch {
+        return "";
+    }
+}
+
 /**
  * A published world's title, read from the page the player serves for it:
  * null when the player says there is no such world, "" when it could not
@@ -70,6 +97,13 @@ export function shareTitle(html: string): string {
 async function worldTitle(id: string): Promise<string | null> {
     const kept = titles.get(id);
     if (kept && kept.until > Date.now()) return kept.title;
+    const keep = (title: string) => {
+        if (titles.size >= TITLE_MAX) titles.clear();
+        titles.set(id, { title, until: Date.now() + TITLE_TTL_MS });
+        return title;
+    };
+    const stored = await storedTitle(id);
+    if (stored) return keep(stored);
     try {
         const url = new URL(
             `/play/${id}`,
@@ -84,10 +118,7 @@ async function worldTitle(id: string): Promise<string | null> {
         if (response.status === 404 || response.status === 403) return null;
         if (response.status !== 200) return "";
         const title = shareTitle(response.body.toString("utf8"));
-        if (title) {
-            if (titles.size >= TITLE_MAX) titles.clear();
-            titles.set(id, { title, until: Date.now() + TITLE_TTL_MS });
-        }
+        if (title) keep(title);
         return title;
     } catch {
         return "";
