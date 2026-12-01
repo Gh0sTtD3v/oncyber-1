@@ -511,7 +511,7 @@ finds next to no lights to catch. A script's lit looks take the room
 itself as their light instead (`engine/roomLight.ts`), in place of the
 scene's flat ambient: the environment the engine made for the room's
 reflections, else the space's own 360 (the one taken for portals and
-previews), else the room drawn into a small cube where the things are. Faces turned down
+previews), else the room drawn all around where the things are. Faces turned down
 also keep a little less light than faces turned up. `?roomlight=0` turns
 the room light off, to compare.
 

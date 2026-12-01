@@ -10,32 +10,20 @@
  * for the room's reflections (the room's 360 image, or the room drawn all
  * around when it loaded). It is used as it is. Next is the 360 a space
  * took at its arrival point for portals and previews. A space with
- * neither is drawn into a small cube where the things are (six views,
- * the script's own things hidden), and again only when the things are
- * far from where it was taken.
+ * neither is drawn all around where the things are (the script's own
+ * things hidden), and again only when the things are far from where it
+ * was taken.
  */
-import { CubeCamera, HalfFloatType, type Object3D } from "three";
-import * as WebGPU from "three/webgpu";
+import type { Object3D } from "three";
 import { pmremTexture } from "three/tsl";
 import {
-    describeRoomEnvironment,
+    drawRoomLight,
     panoramaLight,
     roomEnvironment,
     roomPanorama,
-    worldRenderer,
-    worldScene,
 } from "./facade";
 
 type Vec3 = [number, number, number];
-
-/** What the engine holds for the room's light, for the preview's report. */
-function describeRoom(): string {
-    try {
-        return describeRoomEnvironment();
-    } catch {
-        return "";
-    }
-}
 
 /** A mark for a preview's load report (features/worlds/loadReport). */
 function mark(name: string) {
@@ -45,8 +33,6 @@ function mark(name: string) {
     } catch {}
 }
 
-/** Six views of this many pixels a side: light, not a picture. */
-export const ROOM_LIGHT_SIZE = 128;
 /** Taken again when the things are this far from the last place. */
 export const ROOM_LIGHT_MOVE = 12;
 
@@ -64,16 +50,15 @@ export interface RoomLightSources {
     room: () => unknown;
     panorama: () => string | null;
     fromPanorama: (url: string) => Promise<unknown>;
-    renderer: () => Promise<any>;
-    scene: () => Object3D | null;
+    /** The room drawn around `at` as a PMREM target (into `reuse`). */
+    draw: (at: Vec3, reuse: unknown, hide: Object3D) => Promise<any>;
 }
 
 const ENGINE: RoomLightSources = {
     room: roomEnvironment,
     panorama: roomPanorama,
     fromPanorama: panoramaLight,
-    renderer: worldRenderer,
-    scene: worldScene,
+    draw: drawRoomLight,
 };
 
 export function createRoomLight({
@@ -86,7 +71,6 @@ export function createRoomLight({
 }) {
     const from = { ...ENGINE, ...sources };
     let target: any = null;
-    let camera: CubeCamera | null = null;
     let node: unknown = null;
     /** Where the room was drawn; a picture needs no retaking. */
     let last: Vec3 | null = null;
@@ -105,11 +89,6 @@ export function createRoomLight({
     /** The room's environment or the space's 360. False: neither. */
     async function fromPicture(): Promise<boolean> {
         const map = from.room();
-        mark(
-            `world:room light sources room=${map ? "yes" : "no"} 360=${
-                from.panorama() ? "yes" : "no"
-            } ${describeRoom()}`
-        );
         if (map) {
             if (map !== room) {
                 room = map;
@@ -130,25 +109,11 @@ export function createRoomLight({
 
     async function drawn(at: Vec3) {
         if (!shouldRetake(last, at)) return;
-        const draw = await from.renderer();
-        const scene = from.scene();
-        if (disposed || !draw || !scene) return;
-        if (!target) {
-            target = new (WebGPU as any).CubeRenderTarget(ROOM_LIGHT_SIZE, {
-                type: HalfFloatType,
-                generateMipmaps: true,
-            });
-            camera = new CubeCamera(0.05, 400, target);
-        }
-        camera!.position.set(at[0], at[1], at[2]);
-        camera!.updateMatrixWorld(true);
-        const shown = hide.visible;
-        hide.visible = false;
-        try {
-            camera!.update(draw, scene as any);
-        } finally {
-            hide.visible = shown;
-        }
+        // Drawn again into the same target: the light follows by itself.
+        const drawnTarget = await from.draw(at, target, hide);
+        if (disposed) return drawnTarget?.dispose?.();
+        if (!drawnTarget?.texture) return;
+        target = drawnTarget;
         last = at;
         if (!node) ready(pmremTexture(target.texture));
     }
@@ -191,7 +156,6 @@ export function createRoomLight({
             disposed = true;
             target?.dispose();
             target = null;
-            camera = null;
             listeners.clear();
         },
     };

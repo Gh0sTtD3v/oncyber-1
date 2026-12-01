@@ -1,10 +1,9 @@
 jest.mock("./facade", () => ({
     worldScene: () => null,
     roomEnvironment: () => null,
-    describeRoomEnvironment: () => "",
     roomPanorama: () => null,
     panoramaLight: async () => null,
-    worldRenderer: async () => null,
+    drawRoomLight: async () => null,
 }));
 import { Group } from "three";
 import { createRoomLight, ROOM_LIGHT_MOVE, shouldRetake } from "./roomLight";
@@ -18,14 +17,14 @@ test("the room is drawn once, and again only far away", () => {
 });
 
 test("a space's own 360 is the light, loaded once, nothing drawn", async () => {
-    const renderer = jest.fn(async () => ({}));
+    const renderer = jest.fn(async () => null);
     const fromPanorama = jest.fn(async (url: string) => ({ url }));
     const light = createRoomLight({
         hide: new Group(),
         sources: {
             panorama: () => "https://example.com/room-360.jpg",
             fromPanorama,
-            renderer,
+            draw: renderer,
         },
     });
     const ready = jest.fn();
@@ -41,15 +40,37 @@ test("a space's own 360 is the light, loaded once, nothing drawn", async () => {
     expect(ready).toHaveBeenCalledTimes(1);
 });
 
-test("without a 360 the room is drawn instead; with no scene yet nothing breaks", async () => {
-    const renderer = jest.fn(async () => ({}));
+test("without a picture the room is drawn, into the same target when far", async () => {
+    const target = { texture: { isTexture: true } };
+    const draw = jest.fn(async () => target);
     const light = createRoomLight({
         hide: new Group(),
-        sources: { panorama: () => null, renderer, scene: () => null },
+        sources: { room: () => null, panorama: () => null, draw },
     });
     light.around([0, 1.5, 0]);
     await settle();
-    expect(renderer).toHaveBeenCalled();
+    expect(light.source).toBe("drawn");
+    expect(light.environment).toBeTruthy();
+    light.around([1, 1.5, 0]);
+    await settle();
+    expect(draw).toHaveBeenCalledTimes(1);
+    light.around([ROOM_LIGHT_MOVE + 5, 1.5, 0]);
+    await settle();
+    expect(draw).toHaveBeenCalledTimes(2);
+    expect((draw.mock.calls[1] as any)[1]).toBe(target);
+});
+
+test("with nothing drawn yet nothing breaks", async () => {
+    const light = createRoomLight({
+        hide: new Group(),
+        sources: {
+            room: () => null,
+            panorama: () => null,
+            draw: async () => null,
+        },
+    });
+    light.around([0, 1.5, 0]);
+    await settle();
     expect(light.environment).toBe(null);
     expect(light.source).toBe(null);
     light.dispose();
@@ -65,7 +86,7 @@ test("a 360 that fails to load falls back to drawing the room", async () => {
             fromPanorama: async () => {
                 throw new Error("404");
             },
-            renderer,
+            draw: renderer,
         },
     });
     light.around([0, 1.5, 0]);
@@ -76,7 +97,7 @@ test("a 360 that fails to load falls back to drawing the room", async () => {
 });
 
 test("the room's own environment comes first, and nothing is loaded or drawn", async () => {
-    const renderer = jest.fn(async () => ({}));
+    const renderer = jest.fn(async () => null);
     const fromPanorama = jest.fn(async () => ({}));
     const map = { isTexture: true };
     const light = createRoomLight({
@@ -85,7 +106,7 @@ test("the room's own environment comes first, and nothing is loaded or drawn", a
             room: () => map,
             panorama: () => "https://example.com/room-360.jpg",
             fromPanorama,
-            renderer,
+            draw: renderer,
         },
     });
     light.around([0, 1.5, 0]);

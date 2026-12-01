@@ -80,16 +80,6 @@ export function worldScene(): Object3D | null {
  * room's environment picture, or the room drawn all around once when it
  * loaded (`space.cubeMap`, a PMREM texture). Null while there is none.
  */
-export function describeRoomEnvironment(): string {
-    const space = (CURRENT_SPACE as any)?.space;
-    const map = space?.cubeMap;
-    return `space=${
-        space ? Object.keys(space).slice(0, 14).join("|") : "none"
-    } cubeMap=${
-        map ? map.constructor?.name + (map.isTexture ? ":texture" : "") : "none"
-    }`;
-}
-
 export function roomEnvironment(): unknown {
     const map = (CURRENT_SPACE as any)?.space?.cubeMap;
     const texture = map?.isTexture ? map : map?.texture;
@@ -112,10 +102,31 @@ export async function panoramaLight(url: string): Promise<unknown> {
     return (Loader as any).loadCubeMapfrom360(url);
 }
 
-/** The engine's renderer, once it may draw. */
-export async function worldRenderer(): Promise<unknown> {
+/**
+ * The room drawn all around `at` as light (a PMREM render target), by the
+ * engine's own generator: it clears each face itself, which the engine's
+ * renderer (set not to clear between its passes) would not.
+ */
+export async function drawRoomLight(
+    at: [number, number, number],
+    reuse: unknown,
+    hide: Object3D
+): Promise<any> {
+    const { default: Loader } = await import("@3/three/loader");
     const { rendererReady } = await import("@3/three/renderer");
-    return rendererReady;
+    await rendererReady;
+    const generator = await (Loader as any).getPMREMGenerator();
+    const { Vector3 } = await import("three");
+    const shown = hide.visible;
+    hide.visible = false;
+    try {
+        return generator.fromScene(Scene as any, 0, 0.05, 400, {
+            position: new Vector3(at[0], at[1], at[2]),
+            renderTarget: reuse,
+        });
+    } finally {
+        hide.visible = shown;
+    }
 }
 
 /** The world's sky and fog colours, where it has them. */

@@ -43,9 +43,14 @@ const CONTRACT: Array<[string, string, RegExp[]]> = [
         [method("loadCubeMapfrom360"), /export default new Loader\(\)/],
     ],
     [
-        "worldRenderer: the renderer says when it may draw",
+        "drawRoomLight: the renderer says when it may draw",
         "renderer.js",
         [/export const rendererReady\s*=/],
+    ],
+    [
+        "drawRoomLight: the loader shares its PMREM generator",
+        "loader.js",
+        [method("getPMREMGenerator")],
     ],
     [
         "worldHasScene: the scene leaves itself on the page as window.scene",
