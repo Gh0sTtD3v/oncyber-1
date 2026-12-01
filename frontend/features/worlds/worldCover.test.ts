@@ -1,4 +1,4 @@
-import { WORLD_COVER_OPACITY, isGated, worldCover } from "./worldStars";
+import { WORLD_COVER_OPACITY, isGated, worldCover } from "./worldCover";
 
 const loading = {
     phase: "loading",

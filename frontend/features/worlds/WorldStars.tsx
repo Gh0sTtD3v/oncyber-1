@@ -4,13 +4,13 @@ import { isLobbyDestination } from "@utils/lobbyDestinationBridge";
 import { sayLoadStage } from "@utils/loadTimings";
 import { finishSpaceEntrance } from "@utils/spaceEntrance";
 import { startStarfield } from "@utils/starfield/startStarfield";
-import { WORLD_COVER_OPACITY, worldCover } from "./worldStars";
+import { WORLD_COVER_OPACITY, worldCover } from "./worldCover";
 
 const FADE_MS = baseTokens.motion.enter * 2;
 
 /**
  * The star field over a framed world while it loads, drawn by the page
- * (./worldStars.ts says why), by the clock and off the page's main thread
+ * (./worldCover.ts says why), by the clock and off the page's main thread
  * where the browser allows (utils/starfield). The same stars the world
  * draws, so the hand-over to the world reads as one effect.
  */

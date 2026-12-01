@@ -19,7 +19,7 @@ import {
 } from "@features/world-scripts/store";
 import type { RemoteRuntime } from "@features/world-scripts/runtimeRelay";
 import type { PageScriptSpace } from "@features/world-scripts/PageWorldScripts";
-import { isGated } from "./worldStars";
+import { isGated } from "./worldCover";
 import { readWorldLocation, worldSpaceId } from "./worldLocation";
 import {
     CONNECTION_ACTION,
