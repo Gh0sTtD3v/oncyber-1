@@ -22,6 +22,7 @@ import { relayLobbyDestination } from "@utils/lobbyDestinationBridge";
 import { finishWorldTravel } from "@utils/nativeWorldTravel";
 import { finishSpaceEntrance } from "@utils/spaceEntrance";
 import { WORLD_GAME_ID } from "./worldDocument";
+import { bridgeGameSafeArea } from "@features/games/contract/safeArea";
 import type { RoomIdentity } from "./roomRelay";
 import {
     readDock,
@@ -222,6 +223,22 @@ export default function WorldFrameView({
         const promise = new Promise<void>((done) => (resolve = done));
         drawn.current = { promise, resolve };
     }
+    // Whatever the page floats over the world (the header, the dock) is
+    // measured and sent as it changes, so a script's HUD keeps clear of it
+    // (features/world-scripts/safeArea).
+    useEffect(
+        () =>
+            bridgeGameSafeArea(element.current, WORLD_GAME_ID, {
+                post: (kind, data) =>
+                    element.current?.contentWindow?.postMessage(
+                        { ...data, type: GAME_MESSAGE_PREFIX + kind },
+                        frameTarget(frame.world)
+                    ),
+                kindOf: (data: any) =>
+                    readGameMessage(data?.type, WORLD_GAME_ID)?.kind,
+            }),
+        [frame.world]
+    );
     const voice = useRef<ReturnType<typeof hostWorldVoice> | null>(null);
     useEffect(() => {
         const post = (kind: string, data: object) =>

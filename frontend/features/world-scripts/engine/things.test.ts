@@ -155,6 +155,23 @@ describe("a script's things in the scene", () => {
         expect(solid.size).toBe(0);
     });
 
+    test("a thing with a body is solid unless it says not, and follows physics", () => {
+        const { things, solid, calls, named } = scene();
+        things.add("crate", { shape: "box", body: { type: "dynamic" } });
+        things.add("ball", {
+            shape: "sphere",
+            body: { type: "dynamic" },
+            solid: false,
+        });
+        expect([...solid.keys()]).toEqual(["crate"]);
+        // Physics writes to the scene; the solid follows at the frame.
+        named("crate")!.position.set(0, 0.3, 1);
+        things.frame();
+        expect(calls).toContain("solid moved crate");
+        things.set("crate", { body: null });
+        expect(solid.size).toBe(0);
+    });
+
     test("a model, a solid, an opening or an avatar is a holder for what stands behind it", () => {
         const { things, calls, named } = scene();
         things.add("guide", { shape: "avatar", position: [0, 0, 2] });

@@ -494,7 +494,7 @@ export const THING_PROPS: {
         travels: "live",
         briefed: true,
     },
-    solid: { clean: flag, draws: [], travels: "live", briefed: false },
+    solid: { clean: flag, draws: [], travels: "live", briefed: true },
     parts: {
         clean: (value) =>
             Array.isArray(value) ? cleanParts(value, cleanColor) : undefined,

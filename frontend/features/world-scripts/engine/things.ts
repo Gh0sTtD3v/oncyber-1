@@ -174,10 +174,15 @@ export function createThings(world: {
         if (thing.object.parent !== target) target.add(thing.object);
     }
 
-    /** A plain shape the script made solid: its box cannot be walked through. */
+    /**
+     * A plain shape the script made solid: its box cannot be walked through.
+     * A thing with a physics body is solid unless the script says not: a
+     * crate stops a visitor like a wall does, and moves with its body.
+     */
     function applySolid(id: string, thing: Thing) {
         const solid =
-            thing.props.solid === true &&
+            (thing.props.solid === true ||
+                (!!thing.props.body && thing.props.solid !== false)) &&
             SOLID_SHAPES.includes(thing.props.shape) &&
             thing.geometry;
         if (!solid) {
@@ -187,6 +192,11 @@ export function createThings(world: {
         }
         solids.set(id, thing.object, shapeBoxPositions(thing.geometry));
         thing.solid = true;
+        // Physics moves it by writing to the scene: noticed once a frame.
+        if (thing.props.body && !thing.seen) {
+            thing.seen = placeOf(thing.object);
+            watchedStale = true;
+        }
     }
 
     return {
@@ -250,7 +260,11 @@ export function createThings(world: {
                 thing.special?.moved?.();
                 if (thing.solid) solids.moved(id);
             }
-            if (props.solid !== undefined || shapeChanged)
+            if (
+                props.solid !== undefined ||
+                props.body !== undefined ||
+                shapeChanged
+            )
                 applySolid(id, thing);
             if (
                 thing.props.body &&

@@ -34,8 +34,12 @@ describe("the Crate tower example", () => {
 
         script.send({ t: "key", down: true, key: "e", code: "KeyE" });
         const thrown = cleanOps(script.tick()).ops;
-        expect(of(thrown, "add").map((a) => a.id)).toEqual(["ball-0"]);
-        expect(of(thrown, "velocity")[0].velocity).toEqual([0, 2, 16]);
+        const ball = of(thrown, "add");
+        expect(ball.map((a) => a.id)).toEqual(["ball-0"]);
+        // From the chest, the way the camera faces, not into the floor.
+        expect(ball[0].props.position).toEqual([0, 1.3, 0.9]);
+        expect(ball[0].props.solid).toBe(false);
+        expect(of(thrown, "velocity")[0].velocity).toEqual([0, 2.5, 15]);
 
         // Physics carries every crate away.
         const bodies: Record<string, number[]> = {};

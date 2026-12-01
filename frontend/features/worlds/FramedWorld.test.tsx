@@ -154,10 +154,15 @@ const retry = () => host.querySelector<HTMLButtonElement>("[data-retry]");
 /** Messages posted to the frame now on the page. */
 const listen = () => {
     sent = [];
-    jest.spyOn(element().contentWindow!, "postMessage").mockImplementation(
-        ((message: any, target: string) =>
-            void sent.push({ message, target })) as any
-    );
+    jest.spyOn(element().contentWindow!, "postMessage").mockImplementation(((
+        message: any,
+        target: string
+    ) => {
+        // The page's interface over the world, measured as it changes
+        // (features/world-scripts/safeArea), has tests of its own.
+        if (message?.type === "oncyber:game:safe-area") return;
+        sent.push({ message, target });
+    }) as any);
 };
 /** A message as the browser delivers it from the world. */
 const fromWorld = (

@@ -494,7 +494,12 @@ speed))`** hear contacts as they begin; `other` is a thing,
     visitors walk on) is given to physics as triangles the first time a
     body is made, once the world has them. The visitor is a kinematic
     capsule as tall as they are drawn (1.75 m times the world's avatar
-    scale) that follows them, so walking into a stack knocks it over.
+    scale) that follows them, so walking into a stack shoves it.
+-   **Solid.** A thing with a body is solid to walking, like a wall: the
+    visitor stops at a crate instead of passing through it, and their
+    capsule, a little wider than the one they walk with, shoves it on.
+    `solid: false` lets them pass (small things that would trip them, like
+    thrown balls). Its collider follows the body once a frame.
 
 It is tumble, the engine the games and the multiplayer server use
 ([games/physics.md](games/physics.md)), stepped at 60 Hz in the world's

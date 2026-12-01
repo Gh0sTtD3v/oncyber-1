@@ -130,6 +130,9 @@ export default function Chat({
             ref={containerRef}
             className="chat-container"
             id="native-room-chat"
+            // A world script's HUD keeps clear of it (world-scripts/safeArea).
+            data-game-overlay="chat"
+            data-game-overlay-edge="bottom"
             data-phone-chat-open={chat.isMobileChatOpen || undefined}
             $hidden={hidden}
             onFocusCapture={() => chat.setIsTyping(true)}

@@ -229,6 +229,8 @@ export default function ExperienceShell({
             )}
             <div
                 className="experience-place"
+                data-game-overlay="place"
+                data-game-overlay-edge="top"
                 style={framedWorld ? { display: "none" } : undefined}
             >
                 <button
@@ -307,6 +309,8 @@ export default function ExperienceShell({
             {actions.length > 0 && (
                 <div
                     className="experience-dock"
+                    data-game-overlay="dock"
+                    data-game-overlay-edge="bottom"
                     role="toolbar"
                     aria-label="World actions"
                     aria-hidden={framedWorld || undefined}

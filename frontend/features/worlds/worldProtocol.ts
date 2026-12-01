@@ -49,6 +49,8 @@ export const PAGE_TO_WORLD = {
     answer: "the answer to an ask, by its number",
     "dock-press": "the visitor pressed one of the world's dock buttons",
     avatar: "the avatar the visitor chose in the page's picker: wear it",
+    "safe-area":
+        "the room the page's interface leaves over the world, as insets (features/games/contract/safeArea.ts); a script's HUD keeps inside it",
 } as const;
 
 export type WorldKind = keyof typeof WORLD_TO_PAGE;

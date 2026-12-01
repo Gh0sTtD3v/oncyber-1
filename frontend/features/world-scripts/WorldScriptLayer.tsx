@@ -32,6 +32,7 @@ import {
     WORLD_SCRIPTS_ENABLED,
 } from "./store";
 import { useScriptAccess } from "./useScriptAccess";
+import { followSafeArea } from "./safeArea";
 
 const AiSidebar = dynamic(() => import("./AiSidebar"), { ssr: false });
 
@@ -171,6 +172,9 @@ function Layer({ experience }: { experience: LayerExperience }) {
         };
     }, [experience.id]);
 
+    // The HUD stays clear of the site's interface as it comes and goes.
+    useEffect(() => followSafeArea(worldDocument()), []);
+
     const corners: HudCorner[] = ["top", "top-left", "top-right", "bottom"];
     const hud = Object.entries(shown.hud);
     const sidebar =
@@ -218,14 +222,26 @@ const Overlay = styled.div`
     text-shadow: ${lobbyTokens.glass.textShadow};
 `;
 
+/*
+ * Each corner sits just inside the space the site's interface leaves
+ * (./safeArea): under the header while it shows, near the top while the
+ * visitor looks around. Without word from the page, where the header and
+ * the dock usually are.
+ */
 const Corner = styled.div`
+    --hud-top: calc(var(--oncyber-safe-top, 64px) + 12px);
+    --hud-bottom: calc(var(--oncyber-safe-bottom, 92px) + 12px);
     position: absolute;
     display: flex;
     flex-direction: column;
     gap: 6px;
     max-width: min(420px, calc(100vw - 32px));
+    transition: top 180ms ease, bottom 180ms ease;
+    @media (prefers-reduced-motion: reduce) {
+        transition: none;
+    }
     &[data-corner="top"] {
-        top: 76px;
+        top: var(--hud-top);
         left: 50%;
         transform: translateX(-50%);
         align-items: center;
@@ -233,20 +249,20 @@ const Corner = styled.div`
     }
     /* The movement hint sits where the top line does until it is dismissed. */
     body:has(.interaction-helper) &[data-corner="top"] {
-        top: 128px;
+        top: calc(var(--hud-top) + 52px);
     }
     &[data-corner="top-left"] {
-        top: 76px;
-        left: 16px;
+        top: var(--hud-top);
+        left: calc(var(--oncyber-safe-left, 0px) + 16px);
     }
     &[data-corner="top-right"] {
-        top: 76px;
-        right: 16px;
+        top: var(--hud-top);
+        right: calc(var(--oncyber-safe-right, 0px) + 16px);
         align-items: flex-end;
         text-align: right;
     }
     &[data-corner="bottom"] {
-        bottom: 104px;
+        bottom: var(--hud-bottom);
         left: 50%;
         transform: translateX(-50%);
         align-items: center;

@@ -157,6 +157,7 @@ export function createEngineSink(
             // Bodies move before what follows them (solids, avatars) looks.
             physics.step(delta);
             things.frame();
+            solids.flush();
         }, undefined);
         onFrame?.(delta);
     });

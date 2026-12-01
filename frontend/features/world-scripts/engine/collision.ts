@@ -81,6 +81,9 @@ export function shapeBoxPositions(geometry: BufferGeometry): Float32Array {
 export function createSolids() {
     const meshes = new Map<string, Mesh>();
     let octree: Octree | null = null;
+    // Moves are gathered and the collision tree rebuilt once a frame: a
+    // pile of crates tumbling moves twenty solids at once.
+    let stale = false;
 
     function register(mesh: Mesh) {
         mesh.updateWorldMatrix(true, false);
@@ -116,13 +119,19 @@ export function createSolids() {
             }
             octree?.updateDynOctree();
         },
-        /** The solid moved with its holder. */
+        /** The solid moved with its holder: in the tree at the next flush. */
         moved(id: string) {
             const mesh = meshes.get(id);
             if (!mesh || !octree) return;
             octree.removeCollider(mesh);
             register(mesh);
-            octree.updateDynOctree();
+            stale = true;
+        },
+        /** Once a frame, after the moves: the tree is rebuilt if any. */
+        flush() {
+            if (!stale) return;
+            stale = false;
+            octree?.updateDynOctree();
         },
         /** Once a frame: a new collision world gets every solid again. */
         sync() {

@@ -259,7 +259,11 @@ export function createScriptPhysics(options: ScriptPhysicsOptions = {}) {
                 id: PLAYER_BODY,
                 shape: "capsule",
                 motion: "kinematic",
-                radius: height * 0.17,
+                // A little wider than the walking capsule (0.55 m at a
+                // visitor's 1.75 m): bodies are solid to walking
+                // (./things.ts), so the visitor stops at a crate and this
+                // capsule, just reaching it, shoves it on.
+                radius: (height / 1.75) * 0.55 + 0.06,
                 height,
                 position: center,
             });

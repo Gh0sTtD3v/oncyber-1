@@ -105,7 +105,11 @@ export default function PointerLockHint({
     if (!shown) return null;
     if (locked)
         return (
-            <Hint role="status">
+            <Hint
+                role="status"
+                data-game-overlay="pointer-hint"
+                data-game-overlay-edge="bottom"
+            >
                 <span>
                     Press <kbd>Esc</kbd> to regain control of your mouse
                 </span>
