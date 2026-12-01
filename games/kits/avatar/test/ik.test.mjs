@@ -228,6 +228,27 @@ test("a handle with a radius lies on the palm and the fingers wrap it without go
     assert.ok(wrap(0.016) > wrap(0.035) + 0.1);
 });
 
+test("a reach can turn the palm up, to carry or to get under a ball", () => {
+    const { bones, upper, frame } = body();
+    const palm = () =>
+        new THREE.Vector3(0, -1, 0).applyQuaternion(
+            bones.rightHand.getWorldQuaternion(new THREE.Quaternion())
+        );
+    const target = at(bones.rightUpperArm).add(
+        new THREE.Vector3(-0.1, -0.3, 0.3)
+    );
+    upper.reach("right", target);
+    frame(60);
+    assert.ok(palm().y < 0.9, "left to the clip, the palm is not up");
+    upper.reach("right", target, { palm: "up" });
+    frame(60);
+    assert.ok(palm().y > 0.99, `palm ${palm().toArray()}`);
+    assert.ok(at(bones.rightHand).distanceTo(target) < 0.01);
+    upper.reach("right", null);
+    frame(90);
+    assert.ok(upper.idle);
+});
+
 test("groundFromPhysics looks past bodies it is told to skip", async () => {
     const { groundFromPhysics } = await import("../src/ground.ts");
     // A ball at 1 m over a floor at 0.2 m.

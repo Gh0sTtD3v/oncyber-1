@@ -180,6 +180,12 @@ kit.self.grip("left", 1); // a fist, holding nothing
     yourself. Give a handle its `radius` too (`{ radius: 0.017 }` for a
     racket) and the fingers wrap it the same way. Letting go puts it back where it came from, at the place it
     is in the world.
+-   **Carrying.** A walk swings the arms, and what the hand holds swings
+    with them. To carry something on the way, reach the holding hand to a
+    point that moves with the body (an `Object3D` under `avatar.root`,
+    in front of the hip) and say which way the palm faces:
+    `reach("right", carryPoint, { palm: "up" })` for a ball riding on the
+    hand. Let go of the reach when the throw begins.
 -   **Ground.** `setGround((x, z, top) => y | null)`; `traversal.ground` or
     `groundFromPhysics(physics, { skip })` from a physics world.
     Without it the feet stand on a flat floor at the avatar's root, as in

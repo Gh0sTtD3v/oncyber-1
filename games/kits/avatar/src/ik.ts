@@ -23,6 +23,12 @@ export interface ReachOptions {
     weight?: number;
     /** Seconds to ease in. Default 0.25. */
     ease?: number;
+    /**
+     * Which way the palm faces at the reach, in the world: `up` to carry
+     * something on the hand or get under a ball, `down` to rest on a
+     * table, or any direction. Without it the hand keeps the clip's turn.
+     */
+    palm?: "up" | "down" | THREE.Vector3;
 }
 export interface HoldOptions {
     /**
@@ -193,6 +199,8 @@ interface Effector {
     ease: number;
     point: THREE.Vector3;
     aim: Aim;
+    /** Where the palm should face (world), if anywhere. */
+    palm: THREE.Vector3 | null;
 }
 const effector = (): Effector => ({
     weight: 0,
@@ -200,6 +208,7 @@ const effector = (): Effector => ({
     ease: 0.25,
     point: v(),
     aim: null,
+    palm: null,
 });
 
 /**
@@ -317,6 +326,9 @@ export function createUpperBody(options: {
         CURL_Y = new THREE.Vector3(0, 1, 0);
     /** Skin over the bone: a fingertip's bone stops this far off a surface. */
     const SKIN = 0.008;
+    const palmTurn = q(),
+        palmNone = q(),
+        palmParent = q();
     const handleAxis = v(),
         ballCentre = v(),
         joint = v(),
@@ -462,6 +474,15 @@ export function createUpperBody(options: {
             r.aim = aim ?? null;
             r.goal = aim ? clamp(opts.weight ?? 1, 0, 1) : 0;
             r.ease = opts.ease ?? 0.25;
+            if (aim)
+                r.palm =
+                    opts.palm === "up"
+                        ? new THREE.Vector3(0, 1, 0)
+                        : opts.palm === "down"
+                        ? new THREE.Vector3(0, -1, 0)
+                        : opts.palm
+                        ? opts.palm.clone().normalize()
+                        : null;
             if (aim) pointAt(aim, r.point);
         },
         /**
@@ -677,6 +698,20 @@ export function createUpperBody(options: {
                         hint,
                         smooth(r.weight)
                     );
+                    // The palm turned to face where the game said. In a
+                    // T-pose the palm faces down, whichever hand it is.
+                    if (r.palm) {
+                        arm.hand.updateWorldMatrix(true, false);
+                        arm.hand.getWorldQuaternion(turn);
+                        local.set(0, -1, 0).applyQuaternion(turn);
+                        palmTurn.setFromUnitVectors(local, r.palm);
+                        palmTurn.slerp(palmNone, 1 - smooth(r.weight));
+                        turn.premultiply(palmTurn);
+                        arm.hand.parent!.getWorldQuaternion(palmParent);
+                        arm.hand.quaternion.copy(
+                            palmParent.invert().multiply(turn)
+                        );
+                    }
                 }
                 // Fingers curl toward the palm; round a ball, each one
                 // only until it touches.

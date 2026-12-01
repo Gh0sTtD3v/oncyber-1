@@ -590,6 +590,11 @@ function shotAtelier(config: {
             scene.add(racket);
             bot.avatar.hold("right", racket, { radius: 0.017 });
         }
+        // Where the hand carries what it holds on the walk: in front of
+        // the hip, so the walk's arm swing doesn't swing a bowling ball.
+        const carry = new THREE.Object3D();
+        carry.position.set(-0.23, 0.94, 0.22);
+        bot.avatar.root.add(carry);
         const body = physics.add({
             shape: "sphere",
             radius: config.ball,
@@ -654,6 +659,7 @@ function shotAtelier(config: {
             flying: false,
             speed: 0,
             from: { x: 0, z: 0 },
+            carry,
         };
     });
     type Station = (typeof stations)[number];
@@ -670,6 +676,12 @@ function shotAtelier(config: {
                 radius: config.ball,
             });
         } else s.ballMesh.visible = false;
+        s.bot.avatar.reach("right", s.carry, {
+            ease: 0.35,
+            weight: 0.9,
+            // A ball rides on the upturned hand; a racket hangs as it is.
+            palm: config.racket ? undefined : "up",
+        });
     };
     const letGo = (s: Station) => {
         const m = s.paced!.moments.release;
@@ -775,6 +787,8 @@ function shotAtelier(config: {
                         s.from = { x: p.x, z: p.z };
                         bot.carried = { x: p.x, z: p.z, heading: Math.PI };
                         bot.emote = NAME;
+                        // The move has the arm from here.
+                        bot.avatar.reach("right", null, { ease: 0.2 });
                         s.released = false;
                         s.phase = "shot";
                         s.clock = 0;
