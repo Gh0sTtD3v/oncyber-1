@@ -721,6 +721,12 @@ bench()
             columns: COLUMNS,
             reading: lines,
         };
+        // Tell whoever serves the page, who keeps it with the others.
+        fetch("/result", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(state.__bench),
+        }).catch(() => undefined);
     })
     .catch((error) => {
         status.textContent = `It failed: ${error?.message || error}`;

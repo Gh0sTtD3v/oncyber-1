@@ -64,7 +64,8 @@
  * page `--run` opens and `--scale 2` how many of the screen's pixels it
  * has to a point, as a laptop's sharper screen has (`--size 1512x982
  * --scale 2`); the lobby draws such a screen at three to a point. What
- * it measured is written to `out/bench/`.
+ * a page measured is printed here, whichever browser opened it, and
+ * written to `out/bench/` (`--out` for another folder).
  *
  * `--software` runs it in a browser with no card, drawing in software:
  * that checks the tool, and its times say nothing about a card. Such a
@@ -134,11 +135,91 @@ const served: Record<string, string> = {
     "/page.js": bundle,
     "/figure.vrm": FIGURE,
 };
+const outDir = path.resolve(values.out || path.join(HERE, "out/bench"));
+mkdirSync(outDir, { recursive: true });
+
+/** Print a table: its first column from the left, the rest from the right. */
+const print = (table: string[][]) => {
+    const wide = table[0].map((_, column) =>
+        Math.max(...table.map((row) => row[column].length))
+    );
+    for (const row of table)
+        console.log(
+            "  " +
+                row
+                    .map((cell, column) =>
+                        column
+                            ? cell.padStart(wide[column])
+                            : cell.padEnd(wide[column])
+                    )
+                    .join("  ")
+        );
+};
+/**
+ * Print what a page measured and keep it, and say what it was kept as.
+ * A page can be anyone's on the network: what it sends is taken as
+ * text of a known shape and no more.
+ */
+const keep = (result: Record<string, any>) => {
+    const plain = (text: unknown) =>
+        String(text ?? "")
+            .replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ")
+            .slice(0, 400);
+    const lines = (list: unknown, most: number) =>
+        Array.isArray(list) ? list.slice(0, most).map(plain) : [];
+    const table = Array.isArray(result.table)
+        ? result.table.slice(0, 24).map((row: unknown) => lines(row, 12))
+        : [];
+    if (result.status !== "ready" || table.length < 2)
+        throw new Error("Not a page's results");
+    const name = [result.through, `${plain(result.samples)}x`, result.card]
+        .map((part) =>
+            plain(part)
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, "-")
+                .replace(/^-|-$/g, "")
+                .slice(0, 48)
+        )
+        .filter(Boolean)
+        .join("_");
+    writeFileSync(
+        path.join(outDir, `${name}.json`),
+        JSON.stringify(result, null, 4)
+    );
+    console.log(`\n${plain(result.heading)}`);
+    if (result.software) console.log(plain(result.software));
+    console.log("");
+    print(table);
+    console.log(`\n${plain(result.columns)}\n`);
+    for (const line of lines(result.reading, 24)) console.log(`  - ${line}`);
+    console.log(`\n  Kept in ${path.join(outDir, `${name}.json`)}`);
+    return name;
+};
+
 const server = createServer((request, response) => {
     const url = new URL(request.url, "http://localhost");
     if (url.pathname === "/") {
         response.setHeader("content-type", "text/html");
         response.end(SHELL);
+        return;
+    }
+    // A page tells what it measured. With `--run` this command reads
+    // the page itself.
+    if (url.pathname === "/result" && request.method === "POST") {
+        let sent = "";
+        request.setEncoding("utf8");
+        request.on("data", (part) => {
+            sent += part;
+            if (sent.length > 1e6) request.destroy();
+        });
+        request.on("end", () => {
+            try {
+                if (!values.run) keep(JSON.parse(sent));
+            } catch {
+                response.statusCode = 400;
+            }
+            response.end();
+        });
         return;
     }
     const file = served[url.pathname];
@@ -187,24 +268,6 @@ const measured = values.renderer
             .map((samples) => [renderer.trim(), samples.trim()])
     );
 
-/** Print a table: its first column from the left, the rest from the right. */
-const print = (table: string[][]) => {
-    const wide = table[0].map((_, column) =>
-        Math.max(...table.map((row) => row[column].length))
-    );
-    for (const row of table)
-        console.log(
-            "  " +
-                row
-                    .map((cell, column) =>
-                        column
-                            ? cell.padStart(wide[column])
-                            : cell.padEnd(wide[column])
-                    )
-                    .join("  ")
-        );
-};
-
 if (!values.run) {
     const hosts = values.lan
         ? Object.values(networkInterfaces())
@@ -230,15 +293,16 @@ if (!values.run) {
             "A page fetched over the network without HTTPS is given no " +
                 "WebGPU: it\nmeasures the WebGL fallback, and says so."
         );
-    console.log("Ctrl-C stops serving.");
+    console.log(
+        "What each page measures is printed here and kept in " +
+            `${outDir}.\nCtrl-C stops serving.`
+    );
 } else {
     const need = createRequire(import.meta.url);
     const { chromium } = need("playwright") as typeof import("playwright");
     const [width, height] = values.size.split("x").map(Number);
     if (!(width > 0 && height > 0))
         throw new Error("--size is a width and a height: 1920x1080");
-    const outDir = path.resolve(values.out || path.join(HERE, "out/bench"));
-    mkdirSync(outDir, { recursive: true });
     // A window, so that the browser draws with the machine's card;
     // without one, a browser that draws in software.
     const browser = await chromium
@@ -302,22 +366,9 @@ if (!values.run) {
                 any
             >;
             if (result.status !== "ready") throw new Error(result.message);
-            const name = `${String(result.through)
-                .toLowerCase()
-                .replace(/\W+/g, "")}-${result.samples}x`;
+            const name = keep(result);
             await page.screenshot({ path: path.join(outDir, `${name}.png`) });
-            writeFileSync(
-                path.join(outDir, `${name}.json`),
-                JSON.stringify(result, null, 4)
-            );
             await page.close();
-            console.log(`\n${result.heading}`);
-            if (result.software) console.log(result.software);
-            console.log("");
-            print(result.table);
-            console.log(`\n${result.columns}\n`);
-            for (const line of result.reading) console.log(`  - ${line}`);
-            console.log(`\n  Kept in ${path.join(outDir, `${name}.json`)}`);
         }
     } finally {
         await browser.close();
