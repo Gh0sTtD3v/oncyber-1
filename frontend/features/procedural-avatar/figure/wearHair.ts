@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { HAIR_FILES, hairUrl } from "./hairFiles";
 import type { StyledFigure } from "./createFigure";
 
@@ -10,7 +11,9 @@ const loaded = new Map<string, Promise<THREE.BufferGeometry>>();
 export function hairFile(id: string) {
     let pending = loaded.get(id);
     if (!pending) {
-        pending = new GLTFLoader().loadAsync(hairUrl(id)).then((gltf) => {
+        // Hair files are packed with meshopt (tasks/avatar-figure/pack.ts).
+        const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+        pending = loader.loadAsync(hairUrl(id)).then((gltf) => {
             let geometry: THREE.BufferGeometry | undefined;
             gltf.scene.traverse((object) => {
                 const mesh = object as THREE.Mesh;

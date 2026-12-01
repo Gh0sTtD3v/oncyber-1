@@ -2,7 +2,11 @@
 import { createHash } from "crypto";
 import { readFileSync } from "fs";
 import path from "path";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import type * as THREE from "three/webgpu";
 import { characterOf } from "./cast";
+import { HAIR_FILES } from "./hairFiles";
 import { styleFile } from "./make";
 import { STAGEHAND_STYLE } from "./style";
 
@@ -114,4 +118,54 @@ describe("the figure packed for the wire", () => {
             }
         }
     });
+});
+
+/**
+ * The hair files, packed where they lie (`npm run pack -- --hair`, and
+ * `npm run hair` writes them so). What each unpacks to is pinned: the
+ * name of its numbers as they were before it was packed. A cut that is
+ * made again is other hair, and its name here is to be changed with it.
+ */
+const HAIR_AS_IT_WAS: Record<string, string> = {
+    sakurada:
+        "95057f34c5f07aa59d7b6d5dedb1e0f086ca355a0f0b7d0a51e68e7d95094a46",
+    bob: "cd633184187ba1b5e450b6ae819e5ee6bbac867dfdd4d379b62f9552215dd3a3",
+    short: "428b925aa1bfc6f3ed75b7fa2a0cad91a6ca3be7d1e17f50742f449f8f1ad17f",
+};
+
+describe("the hair files packed for the wire", () => {
+    it.each(Object.keys(HAIR_FILES))(
+        "%s is packed, and unpacks to the hair it was",
+        async (id) => {
+            const file = read(`hair/${id}.glb`);
+            expect(jsonOf(file).extensionsRequired).toContain(
+                "EXT_meshopt_compression"
+            );
+            const gltf = await new GLTFLoader()
+                .setMeshoptDecoder(MeshoptDecoder)
+                .parseAsync(bytesOf(file), "");
+            let geometry: THREE.BufferGeometry | undefined;
+            gltf.scene.traverse((object) => {
+                const mesh = object as THREE.Mesh;
+                if (mesh.isMesh && !geometry) geometry = mesh.geometry;
+            });
+            const named = createHash("sha256");
+            for (const list of [
+                geometry.getAttribute("position"),
+                geometry.getAttribute("normal"),
+                geometry.getAttribute("color"),
+                geometry.index,
+            ]) {
+                const { array } = list as THREE.BufferAttribute;
+                named.update(
+                    new Uint8Array(
+                        array.buffer,
+                        array.byteOffset,
+                        array.byteLength
+                    )
+                );
+            }
+            expect(named.digest("hex")).toBe(HAIR_AS_IT_WAS[id]);
+        }
+    );
 });

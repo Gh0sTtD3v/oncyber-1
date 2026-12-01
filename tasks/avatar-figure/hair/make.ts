@@ -12,7 +12,7 @@ import path from "node:path";
 import * as THREE from "three/webgpu";
 import { VRMLoaderPlugin } from "@pixiv/three-vrm";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptSimplifier } from "meshoptimizer";
+import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import { styleFigure } from "../../../frontend/features/procedural-avatar/figure/createFigure";
 import { STAGEHAND_STYLE } from "../../../frontend/features/procedural-avatar/figure/style";
 import {
@@ -21,6 +21,7 @@ import {
     weld,
 } from "../../../frontend/features/procedural-avatar/figure/bake";
 import { HAIR_FILES } from "../../../frontend/features/procedural-avatar/figure/hairFiles";
+import { pack } from "../packGlb";
 import { readGlb, worldOf } from "../vrmFile";
 
 declare const process: { argv: string[]; env: Record<string, string> };
@@ -348,6 +349,7 @@ function glb(mesh: Mesh, name: string) {
 const models = process.argv[2];
 const only = process.argv[3];
 await MeshoptSimplifier.ready;
+await MeshoptEncoder.ready;
 const figure = await loadFigure();
 mkdirSync(OUT, { recursive: true });
 for (const file of Object.values(HAIR_FILES)) {
@@ -361,7 +363,11 @@ for (const file of Object.values(HAIR_FILES)) {
     const mesh = donorHair(from, figure);
     const before = mesh.indices.length / 3;
     const made = shaded(simplified(joined(mesh), file.triangles), figure.skin);
-    writeFileSync(path.join(OUT, `${file.id}.glb`), glb(made, file.id));
+    // Packed for the wire, every number as it is (see ../packGlb.ts).
+    writeFileSync(
+        path.join(OUT, `${file.id}.glb`),
+        pack(glb(made, file.id), false, false)
+    );
     console.log(
         `${file.id}: ${before} → ${made.indices.length / 3} triangles, ` +
             `${made.positions.length / 3} vertices, sha256 of the model ` +
