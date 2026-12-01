@@ -39,7 +39,9 @@ export function applyTraversal(
         bindings.set(avatar, b);
     }
     avatar.root.position.set(out.position.x, out.position.y, out.position.z);
-    avatar.root.rotation.y = out.heading;
+    // All three angles: a root turned through its quaternion can read back
+    // a half turn as x and z, and setting y alone would undo it.
+    avatar.root.rotation.set(0, out.heading, 0);
     for (const side of SIDES) {
         const hand = out.hands[side];
         if (hand) {

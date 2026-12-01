@@ -281,7 +281,8 @@ export function createTraversal(options: TraversalOptions) {
         hangAt = v(),
         velocity = v();
     let target: Vec | null = null;
-    let shimmyPhase = 0,
+    let crossing = 0.5,
+        shimmyPhase = 0,
         drawY = NaN;
     const output: TraversalOutput = {
         mode,
@@ -332,7 +333,14 @@ export function createTraversal(options: TraversalOptions) {
             : add(l.edge, l.normal, -(l.depth + 0.7));
         to = land;
         const over = add(l.edge, l.normal, -l.depth * 0.5);
-        control = v(over.x, l.edge.y + 0.55 * k, over.z);
+        // The feet clear the top by a hand, highest over the obstacle.
+        control = v(over.x, l.edge.y + 0.14 * k, over.z);
+        const all = Math.hypot(to.x - from.x, to.z - from.z) || 1;
+        crossing = clamp(
+            Math.hypot(over.x - from.x, over.z - from.z) / all,
+            0.2,
+            0.8
+        );
         begin("vault", clamp(0.75 - speed * 0.05, 0.5, 0.75));
     }
     function startMantle(l: Ledge, at: Vec) {
@@ -483,7 +491,21 @@ export function createTraversal(options: TraversalOptions) {
             output.crouch = 0;
             output.motion = "ground";
             if (mode === "vault") {
-                const p = curve(from, control, to, smooth(t * 1.05));
+                // Across at a steady pace, up and over in two arcs that
+                // meet at the top.
+                const u = smooth(Math.min(1, t * 1.05));
+                const tc = crossing;
+                const y =
+                    u < tc
+                        ? from.y +
+                          (control.y - from.y) * (1 - ((tc - u) / tc) ** 2)
+                        : to.y +
+                          (control.y - to.y) * (1 - ((u - tc) / (1 - tc)) ** 2);
+                const p = v(
+                    from.x + (to.x - from.x) * u,
+                    y,
+                    from.z + (to.z - from.z) * u
+                );
                 output.position = p;
                 // The lead hand on the top while the body passes over it.
                 if (t > 0.12 && t < 0.62) output.hands.left = g.centre;
@@ -696,7 +718,9 @@ export function createTraversal(options: TraversalOptions) {
         };
         mode = lift > 0.02 || falling ? "air" : "walk";
         ledge = null;
+        // The walker is somewhere new: walls count from here.
         lastReal = { x: at.x, z: at.z };
+        seen = new WeakMap();
         output.position = at;
         output.driving = false;
     }
@@ -705,7 +729,7 @@ export function createTraversal(options: TraversalOptions) {
      * Keep the walker out of walls: give it as its `constrain`. Steps up to
      * `stepHeight` are fine; anything taller stops the body at `radius`.
      */
-    const seen = new WeakMap<object, { x: number; z: number }>();
+    let seen = new WeakMap<object, { x: number; z: number }>();
     let lastReal: { x: number; z: number } | null = null;
     function constrain(
         state: { x: number; z: number; y: number },
@@ -810,6 +834,7 @@ export function createTraversal(options: TraversalOptions) {
         place(x: number, z: number, top = 50) {
             base = groundAt(x, z, top, 200) ?? 0;
             lastReal = { x, z };
+            seen = new WeakMap();
             mode = "walk";
             ledge = null;
             started = true;

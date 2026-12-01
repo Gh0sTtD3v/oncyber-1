@@ -16,7 +16,8 @@
     },
     "scripts": {
         "test": "node --experimental-strip-types --import ./test/lobby-resolve.mjs --test test/*.test.mjs",
-        "motion": "node scripts/sync-motion.mjs"
+        "motion": "node scripts/sync-motion.mjs",
+        "lab": "vite --config lab/vite.config.js"
     },
     "peerDependencies": {
         "@pixiv/three-vrm": "^3.0.0",
@@ -24,6 +25,8 @@
     },
     "devDependencies": {
         "@pixiv/three-vrm": "3.5.5",
-        "three": "0.180.0"
+        "three": "0.180.0",
+        "tumble.js": "0.0.0-canary-20261123-89d3af2b",
+        "vite": "6.4.1"
     }
 }

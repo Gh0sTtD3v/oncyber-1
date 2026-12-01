@@ -136,8 +136,17 @@ test("finds a ledge: height, depth, a face toward the body, room on top", () => 
 });
 
 test("running at a low fence and jumping vaults it, landing beyond", () => {
+    let overFence = Infinity;
     const { modes, out } = run([[-3, 0, -3.15, 3, 0.95, -3]], {
         frames: 220,
+        setup: (i, o) => {
+            if (
+                o.mode === "vault" &&
+                o.position.z < -2.95 &&
+                o.position.z > -3.2
+            )
+                overFence = Math.min(overFence, o.position.y);
+        },
         input: (i, last) => ({
             running: true,
             jump: !!last && last.mode === "walk" && last.position.z < -2.0,
@@ -145,6 +154,9 @@ test("running at a low fence and jumping vaults it, landing beyond", () => {
     });
     assert.ok(modes.has("vault"), [...modes].join());
     assert.ok(out.position.z < -3.4, `z ${out.position.z}`);
+    // The feet clear the fence's top on the way over.
+    assert.ok(Number.isFinite(overFence), "crossed during the vault");
+    assert.ok(overFence >= 0.95, `over ${overFence}`);
     assert.equal(out.base, 0);
 });
 
