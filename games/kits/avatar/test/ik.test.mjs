@@ -160,6 +160,43 @@ test("hold puts the object in the palm at its own size, fingers closed; letting 
     assert.ok(upper.idle);
 });
 
+test("a ball sits on the palm, not in the hand, and each finger closes until it touches", () => {
+    const hold = (radius, scale = 1) => {
+        const { bones, upper, frame, root } = body();
+        root.scale.setScalar(scale);
+        const scene = new THREE.Scene();
+        scene.add(root);
+        const ball = new THREE.Object3D();
+        scene.add(ball);
+        upper.hold("right", ball, { grip: "ball", radius });
+        frame(60);
+        // Palm to the ball's centre is its radius: the surface on the skin.
+        const gap = at(ball).distanceTo(at(ball.parent));
+        assert.ok(Math.abs(gap - radius) < 1e-4, `gap ${gap} for ${radius}`);
+        // No part of the hand is inside the ball, and each fingertip lies
+        // on it (a skin's thickness off the bone).
+        const centre = at(ball);
+        for (const f of ["Index", "Middle", "Ring", "Little"]) {
+            const joints = ["Proximal", "Intermediate", "Distal"].map((p) =>
+                at(bones[`right${f}${p}`]).distanceTo(centre)
+            );
+            for (const d of joints)
+                assert.ok(d >= radius, `${f} ${d} inside ${radius}`);
+        }
+        assert.ok(at(bones.rightHand).distanceTo(centre) >= radius);
+        return bones.rightIndexProximal.quaternion.angleTo(
+            new THREE.Quaternion()
+        );
+    };
+    const bowling = hold(0.108),
+        tennis = hold(0.033);
+    // A big ball barely curls the fingers; a small one closes them further.
+    assert.ok(bowling > 0.05 && bowling < 0.8, `bowling ${bowling}`);
+    assert.ok(tennis > bowling + 0.2, `tennis ${tennis}`);
+    // A bigger avatar's longer fingers wrap further round the same ball.
+    assert.ok(hold(0.108, 2) > bowling + 0.1);
+});
+
 test("groundFromPhysics looks past bodies it is told to skip", async () => {
     const { groundFromPhysics } = await import("../src/ground.ts");
     // A ball at 1 m over a floor at 0.2 m.

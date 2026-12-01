@@ -173,8 +173,12 @@ kit.self.grip("left", 1); // a fist, holding nothing
 -   **Held objects** sit in the palm with their own size whatever the
     avatar's scale. Model one standing up, its grip at the origin (`grip:
 "handle"`, the default: a racket, a sword, a torch), or resting on the
-    palm (`grip: "palm"`). Letting go puts it back where it came from, at
-    the place it is in the world.
+    palm (`grip: "palm"`). A ball is `grip: "ball"` with its `radius` in
+    metres: its surface rests against the palm and each finger closes
+    only until it touches, so no hand is ever inside the ball, whatever
+    the ball's size or the avatar's. Don't parent a ball to the wrist
+    yourself. Letting go puts it back where it came from, at the place it
+    is in the world.
 -   **Ground.** `setGround((x, z, top) => y | null)`; `traversal.ground` or
     `groundFromPhysics(physics, { skip })` from a physics world.
     Without it the feet stand on a flat floor at the avatar's root, as in

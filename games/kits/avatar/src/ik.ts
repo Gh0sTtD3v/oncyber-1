@@ -29,9 +29,14 @@ export interface HoldOptions {
      * How the object sits in the hand. `handle` (default): the object's +y
      * runs out of the fist on the thumb side, its origin in the palm, like
      * a racket, a sword or a torch modelled standing up. `palm`: resting on
-     * the open palm, +y out of the palm, like a tray or a ball.
+     * the open palm, +y out of the palm, like a tray. `ball`: a round thing
+     * of `radius`, its surface against the palm and the fingers closed
+     * just far enough to lie on it, whatever the hand's size: a bowling
+     * ball barely curls them, a tennis ball nearly makes a fist.
      */
-    grip?: "handle" | "palm";
+    grip?: "handle" | "palm" | "ball";
+    /** The ball's radius in world metres (`grip: "ball"`). Default 0.05. */
+    radius?: number;
     /** Extra placement in the grip's frame (metres, radians). */
     offset?: THREE.Vector3;
     rotation?: THREE.Euler;
@@ -223,6 +228,8 @@ export function createUpperBody(options: {
             reach: Effector;
             closure: number;
             closureGoal: number;
+            /** A held ball's radius in world metres (0: not a ball). */
+            ball: number;
         }
     >;
     for (const side of ["left", "right"] as Side[]) {
@@ -244,6 +251,7 @@ export function createUpperBody(options: {
             reach: effector(),
             closure: 0,
             closureGoal: 0,
+            ball: 0,
         };
     }
     const legs = {} as Record<
@@ -293,7 +301,87 @@ export function createUpperBody(options: {
         turn = q(),
         hint = v();
 
-    const gripFrame = (side: Side, kind: "handle" | "palm") => {
+    // How far each joint of a finger (and of the thumb) turns in a fist.
+    const FINGER_CURL = [1.25, 1.35, 0.9],
+        THUMB_CURL = [0.35, 0.45, 0.4],
+        CURL_Z = new THREE.Vector3(0, 0, 1),
+        CURL_Y = new THREE.Vector3(0, 1, 0);
+    /** Skin over the bone: a fingertip's bone stops this far off a surface. */
+    const SKIN = 0.008;
+    const ballCentre = v(),
+        joint = v(),
+        step3 = v(),
+        chainTurn = q();
+    /** A held ball in its hand's own space: centre and radius (with skin). */
+    const ballInHand = (arm: (typeof arms)[Side]) => {
+        if (!arm.grip || !arm.held || arm.held.parent !== arm.grip) return null;
+        ballCentre
+            .copy(arm.held.position)
+            .multiply(arm.grip.scale)
+            .applyQuaternion(arm.grip.quaternion)
+            .add(arm.grip.position);
+        // The grip's scale is one over the hand's world scale.
+        return {
+            centre: ballCentre,
+            radius: (arm.ball + SKIN) * arm.grip.scale.x,
+        };
+    };
+    /**
+     * How far a finger closes (0 open .. 1 a fist) before any of it would
+     * be inside the ball: the furthest curl that leaves every joint and
+     * the tip on or outside the surface.
+     */
+    const touch = (
+        chain: THREE.Object3D[],
+        ball: { centre: THREE.Vector3; radius: number },
+        curl: number[],
+        about: THREE.Vector3,
+        sign: number,
+        open = 0
+    ) => {
+        if (
+            !chain.length ||
+            (chain[0].parent !== arms.left.hand &&
+                chain[0].parent !== arms.right.hand)
+        )
+            return 1;
+        const clear = (k: number) => {
+            joint.copy(chain[0].position);
+            chainTurn.identity();
+            let nearest = Infinity;
+            for (let i = 0; i < chain.length; i++) {
+                chainTurn
+                    .multiply(chain[i].quaternion)
+                    .multiply(
+                        turn.setFromAxisAngle(about, sign * k * (curl[i] ?? 0))
+                    );
+                // The next joint, or past the last bone, the fingertip.
+                const next = chain[i + 1] ?? chain[i].children[0];
+                if (next) step3.copy(next.position);
+                else step3.copy(chain[i].position).multiplyScalar(0.8);
+                joint.add(step3.applyQuaternion(chainTurn));
+                nearest = Math.min(nearest, joint.distanceTo(ball.centre));
+            }
+            return nearest - ball.radius;
+        };
+        // `lo` is clear of the ball, `hi` is not. A thumb that rests
+        // inside a big ball opens (below 0) until it is out.
+        let lo = 0,
+            hi = 1;
+        if (clear(0) <= 0) {
+            if (open >= 0 || clear(open) <= 0) return open;
+            lo = open;
+            hi = 0;
+        } else if (clear(1) >= 0) return 1;
+        for (let i = 0; i < 10; i++) {
+            const mid = (lo + hi) / 2;
+            if (clear(mid) > 0) lo = mid;
+            else hi = mid;
+        }
+        return lo;
+    };
+
+    const gripFrame = (side: Side, kind: "handle" | "palm" | "ball") => {
         const arm = arms[side];
         if (!arm.hand) return null;
         if (!arm.grip) {
@@ -371,6 +459,7 @@ export function createUpperBody(options: {
                 (arm.heldFrom ?? root.parent ?? root).attach(was);
                 arm.held = arm.heldFrom = null;
                 arm.closureGoal = 0;
+                arm.ball = 0;
             }
             if (!object || arm.held === object) return;
             const grip = gripFrame(side, opts.grip ?? "handle");
@@ -382,6 +471,15 @@ export function createUpperBody(options: {
             if (opts.rotation) object.quaternion.setFromEuler(opts.rotation);
             else object.quaternion.identity();
             arm.closureGoal = opts.grip === "palm" ? 0.25 : 1;
+            arm.ball = 0;
+            if (opts.grip === "ball") {
+                // The grip frame is in world metres (it undoes the
+                // avatar's scale each frame): the centre sits one radius
+                // out of the palm, so the surface touches the skin. Each
+                // finger then closes until it lies on the ball (update).
+                arm.ball = Math.max(0.005, opts.radius ?? 0.05);
+                object.position.y += arm.ball;
+            }
         },
         /** Close (1) or open (0) a hand, holding nothing. */
         grip(side: Side, amount: number) {
@@ -551,22 +649,36 @@ export function createUpperBody(options: {
                         smooth(r.weight)
                     );
                 }
-                // Fingers curl toward the palm.
+                // Fingers curl toward the palm; round a ball, each one
+                // only until it touches.
                 if (arm.closure > 1e-4) {
                     const s = (side === "left" ? -1 : 1) * flip;
-                    const k = arm.closure;
-                    for (const chain of arm.fingers)
+                    const ball = arm.ball && arm.held && ballInHand(arm);
+                    arm.fingers.forEach((chain) => {
+                        const k =
+                            arm.closure *
+                            (ball
+                                ? touch(chain, ball, FINGER_CURL, CURL_Z, s)
+                                : 1);
                         chain.forEach((node, i) => {
-                            const angle = s * k * [1.25, 1.35, 0.9][i];
                             node.quaternion.multiply(
-                                turn.setFromAxisAngle(axis.set(0, 0, 1), angle)
+                                turn.setFromAxisAngle(
+                                    CURL_Z,
+                                    s * k * FINGER_CURL[i]
+                                )
                             );
                         });
+                    });
+                    const k =
+                        arm.closure *
+                        (ball
+                            ? touch(arm.thumb, ball, THUMB_CURL, CURL_Y, -s, -2)
+                            : 1);
                     arm.thumb.forEach((node, i) => {
                         node.quaternion.multiply(
                             turn.setFromAxisAngle(
-                                axis.set(0, 1, 0),
-                                -s * k * [0.35, 0.45, 0.4][i]
+                                CURL_Y,
+                                -s * k * THUMB_CURL[i]
                             )
                         );
                     });

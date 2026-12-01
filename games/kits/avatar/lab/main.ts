@@ -250,6 +250,21 @@ Promise.all([
         const look = looks[params.get("style") ?? ""];
         if (look) avatar.setStyle(look);
         avatar.addClips(clips);
+        // ?ball=0.108 puts a ball of that radius (metres) in the right
+        // hand: a bowling ball is 0.108, a tennis ball 0.033.
+        const radius = Number(params.get("ball"));
+        if (radius > 0) {
+            const ball = new THREE.Mesh(
+                new THREE.SphereGeometry(radius, 32, 20),
+                new THREE.MeshStandardMaterial({
+                    color: 0x2b3f8c,
+                    roughness: 0.3,
+                })
+            );
+            ball.castShadow = true;
+            scene.add(ball);
+            avatar.hold("right", ball, { grip: "ball", radius });
+        }
         // ?clip=run-leap plays a generated motion (test/fixtures/kimodo, or
         // any .npz URL) on a loop, standing in place, to judge the retarget.
         const clip = params.get("clip");
