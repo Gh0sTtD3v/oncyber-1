@@ -12,7 +12,7 @@
  *
  * It stands 200 figures of a style at random within 24 metres of a
  * visitor, each in a stance and a look of its own, looks at them as the
- * lobby's camera looks at its visitor, and draws them ten ways, each
+ * lobby's camera looks at its visitor, and draws them eleven ways, each
  * several times round:
  *
  * - every figure whole, in the lobby's larger picture (the lobby starts
@@ -22,11 +22,13 @@
  * - every figure whole;
  * - every figure as fine as its size can show (figure/levels.ts);
  * - only the figures in the picture, as fine as their size can show;
- * - the same to within a whole pixel instead of a quarter of one, and
- *   the same with each figure at its coarsest;
- * - the figures in the picture, as fine as shows, in the larger picture;
- * - the same triangles in a picture a tenth as high, which has next to
- *   no pixels in it: what is left is placing vertices and sending draws;
+ * - the same nearest first, which is how a crowd draws when it is told
+ *   who is looking (figure/crowd.ts);
+ * - that to within a whole pixel instead of a quarter of one, and with
+ *   each figure at its coarsest;
+ * - that in the lobby's larger picture;
+ * - that in a picture a tenth as high, which has next to no pixels in
+ *   it: what is left is placing vertices and sending draws;
  * - no figures, in a picture of each of those two sizes.
  *
  * For each it gives the picture's size, the figures, triangles and draws
@@ -35,8 +37,8 @@
  * with nothing waiting on the screen; and the card's own count of its
  * drawing, where the browser gives one. Under the table it reads the
  * differences: what the pixels cost and what the vertices cost, and what
- * levels, leaving out unseen figures and the larger picture are worth
- * here. Last it draws two of the ways once for each beat of the screen
+ * levels, leaving out unseen figures, drawing nearest first and the
+ * larger picture are worth here. Last it draws two of the ways once for each beat of the screen
  * for a few seconds, as a visitor would have them.
  *
  * A time is this machine's, in this browser. Without `--run` the page is

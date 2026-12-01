@@ -13,8 +13,9 @@ import {
 } from "three/tsl";
 import type { StyledFigure } from "./createFigure";
 import { createFigureLooks, type FigureLooks } from "./looks";
-import { levelFor, pixelSize } from "./levels";
+import { LEVEL_COUNT, levelFor, pixelSize } from "./levels";
 import {
+    FACE_MOTION,
     beforePosition,
     blinkNode,
     createFigureMaterials,
@@ -33,6 +34,11 @@ import {
  *
  * Nothing is lost by it: a figure of a crowd is drawn by the same shaders
  * from the same numbers as one drawn alone.
+ *
+ * Told who is looking, a crowd also leaves out every figure no part of
+ * which can be in the picture, and draws the rest nearest first, so that
+ * a figure behind another is not shaded only to be drawn over. Neither
+ * changes the picture.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -129,6 +135,28 @@ export function createFigurePoses(
     };
 }
 
+/**
+ * No length comes out of a matrix's turning and scaling more than this
+ * many times as long: 1 for one that only turns and moves.
+ */
+export function stretchOf(matrix: THREE.Matrix4) {
+    // The largest row sum of the matrix times itself turned over, which
+    // nothing it stretches by, squared, can exceed.
+    const e = matrix.elements;
+    let most = 0;
+    for (let i = 0; i < 3; i++) {
+        let sum = 0;
+        for (let j = 0; j < 3; j++)
+            sum += Math.abs(
+                e[i * 4] * e[j * 4] +
+                    e[i * 4 + 1] * e[j * 4 + 1] +
+                    e[i * 4 + 2] * e[j * 4 + 2]
+            );
+        most = Math.max(most, sum);
+    }
+    return Math.sqrt(most);
+}
+
 /** What one figure of a crowd has of its own. Left out, it stays. */
 export interface CrowdFigure {
     /** Where it stands and which way it faces, in the crowd's space. */
@@ -164,6 +192,13 @@ export interface CrowdView {
      * `DETAIL_PIXELS` if left out. 0 draws every figure whole.
      */
     pixels?: number;
+    /**
+     * `false` draws the figures that cannot be in the picture as well,
+     * as a view that is not the only one looking would want.
+     */
+    cull?: boolean;
+    /** `false` draws the figures in the order they were set. */
+    sort?: boolean;
 }
 
 /**
@@ -178,6 +213,8 @@ const INSTANCE_SIZE = 6;
 const RECORD_SIZE = 16 + INSTANCE_SIZE;
 /** Roughly where a figure's middle is above its feet, metres. */
 const MIDDLE = 0.9;
+/** What a figure's reach is taken to be out by at most, metres. */
+const REACH_SLACK = 1e-3;
 
 /**
  * A crowd of one character. `figure` must be in its basic form; it is
@@ -186,7 +223,9 @@ const MIDDLE = 0.9;
  * What is set for a figure shows from the next `update`. Given who is
  * looking, `update` also draws each figure with as much of its mesh as
  * its size in that view can show (see levels.ts): figures of a like size
- * are drawn together, three draws for each size in use.
+ * are drawn together, three draws for each size in use. It leaves out
+ * the figures that view cannot see any of, and lists the others nearest
+ * first, the finer sizes before the coarser.
  */
 export function createFigureCrowd(
     figure: StyledFigure,
@@ -280,6 +319,97 @@ export function createFigureCrowd(
             });
     }
 
+    // How far from its own place each bone carries anything (less than
+    // nothing: it carries nothing). A vertex goes with its bones, so in
+    // any pose it is no further from one of them than it is at rest, and
+    // a ball round every bone's reach holds the whole figure.
+    const { skeleton, bindMatrixInverse } = figure.meshes.body;
+    const atRest = skeleton.boneInverses.map((inverse) =>
+        new THREE.Vector3()
+            .setFromMatrixPosition(new THREE.Matrix4().copy(inverse).invert())
+            .applyMatrix4(bindMatrixInverse)
+    );
+    const reach = new Float32Array(poses.bones).fill(-1);
+    /** Counts each time a bone turns out to reach further. */
+    let reaches = 0;
+    const carried = (geometry: THREE.BufferGeometry) => {
+        const place = geometry.getAttribute("position");
+        const bones = geometry.getAttribute("skinIndex");
+        const shares = geometry.getAttribute("skinWeight");
+        // A face's vertices also travel to blink and to talk.
+        const travels = [FACE_MOTION.blink, FACE_MOTION.talk]
+            .map((name) => geometry.getAttribute(name))
+            .filter(Boolean);
+        const vertex = new THREE.Vector3();
+        const moved = new THREE.Vector3();
+        for (let v = 0; v < place.count; v++) {
+            vertex.fromBufferAttribute(place, v);
+            let travel = 0;
+            for (const motion of travels)
+                travel += moved.fromBufferAttribute(motion, v).length();
+            for (let k = 0; k < 4; k++) {
+                if (!(shares.getComponent(v, k) > 0)) continue;
+                const bone = bones.getComponent(v, k);
+                const far = vertex.distanceTo(atRest[bone]) + travel;
+                if (far > reach[bone]) {
+                    reach[bone] = far;
+                    reaches++;
+                }
+            }
+        }
+    };
+    for (const key of keys) carried(figure.meshes[key].geometry);
+    // A ball that holds the figure in each pose: its middle and how far
+    // it reaches, in the space the figure is placed in. Worked out from
+    // the table of poses when asked for, and again when the table or a
+    // bone's reach has changed.
+    const balls = new Float32Array(poses.capacity * 4);
+    const ballTable = new Int32Array(poses.capacity).fill(-1);
+    const ballReaches = new Int32Array(poses.capacity).fill(-1);
+    /** Where each bone's own place goes in a pose, and its reach there. */
+    const joints = new Float32Array(poses.bones * 4);
+    const posing = new THREE.Matrix4();
+    const joint = new THREE.Vector3();
+    const ballOf = (row: number) => {
+        const at = row * 4;
+        const table = poses.texture;
+        if (ballTable[row] === table.version && ballReaches[row] === reaches)
+            return at;
+        ballTable[row] = table.version;
+        ballReaches[row] = reaches;
+        const low = [Infinity, Infinity, Infinity];
+        const high = [-Infinity, -Infinity, -Infinity];
+        for (let b = 0; b < poses.bones; b++) {
+            if (reach[b] < 0) continue;
+            posing.fromArray(table.image.data, (row * poses.bones + b) * 16);
+            joint.copy(atRest[b]).applyMatrix4(posing);
+            // What it carries comes out no longer than the pose
+            // stretches it.
+            const round = reach[b] * stretchOf(posing);
+            joints.set([joint.x, joint.y, joint.z, round], b * 4);
+            for (let k = 0; k < 3; k++) {
+                low[k] = Math.min(low[k], joints[b * 4 + k] - round);
+                high[k] = Math.max(high[k], joints[b * 4 + k] + round);
+            }
+        }
+        for (let k = 0; k < 3; k++)
+            balls[at + k] = low[k] <= high[k] ? (low[k] + high[k]) / 2 : 0;
+        let radius = 0;
+        for (let b = 0; b < poses.bones; b++) {
+            if (reach[b] < 0) continue;
+            radius = Math.max(
+                radius,
+                Math.hypot(
+                    joints[b * 4] - balls[at],
+                    joints[b * 4 + 1] - balls[at + 1],
+                    joints[b * 4 + 2] - balls[at + 2]
+                ) + joints[b * 4 + 3]
+            );
+        }
+        balls[at + 3] = radius;
+        return at;
+    };
+
     const object = new THREE.Group();
     object.name = "figure-crowd";
     /** The figures drawn at one level: three meshes and what fills them. */
@@ -318,9 +448,16 @@ export function createFigureCrowd(
             mesh.name = `figure-crowd-${key}${level ? `-${level}` : ""}`;
             mesh.instanceMatrix = matrices;
             mesh.count = 0;
-            // Its figures stand anywhere, in any pose: the host decides
-            // what is in view.
+            // Its figures stand anywhere, in any pose: which of them are
+            // in view is found figure by figure, in `update`.
             mesh.frustumCulled = false;
+            // The finer sizes first: they are the nearer figures. Which
+            // of a size's meshes comes first is left as it was, to the
+            // renderer, which takes the nearer of them first: far off,
+            // where hair and the skin under it can come out equally
+            // deep, the one drawn later is the one that shows.
+            mesh.renderOrder = level / LEVEL_COUNT;
+            if (key === "hair") carried(geometry);
             return mesh;
         };
         const meshes: Record<(typeof keys)[number], THREE.InstancedMesh> & {
@@ -330,7 +467,7 @@ export function createFigureCrowd(
             face: make("face"),
             ink: make("ink"),
         };
-        // Drawn after the faces it lies on.
+        // Drawn after the faces it lies on, whatever their size.
         meshes.ink.renderOrder = 1;
         object.add(meshes.body, meshes.face, meshes.ink);
         if (hair) {
@@ -353,23 +490,74 @@ export function createFigureCrowd(
 
     let count = 0;
     const drawn = { figures: 0, triangles: 0, draws: 0 };
+    /** The figures that are drawn, in the order they are drawn in. */
+    const order = new Uint32Array(capacity);
+    let shown = 0;
+    /** How far each of them is from who is looking. */
+    const far = new Float32Array(capacity);
     const eye = new THREE.Vector3();
     const middle = new THREE.Vector3();
     const stands = new THREE.Matrix4();
-    /** Choose each figure's level for a view. */
+    const seen = new THREE.Frustum();
+    const seeing = new THREE.Matrix4();
+    const held = [new THREE.Vector3(), new THREE.Vector3()];
+    const round = [0, 0];
+    /**
+     * Whether any of figure `i`, standing as `stands` has it, can be in
+     * what `seen` holds. A figure between two poses lies between them, so
+     * it is out only where both are, beyond the same side.
+     */
+    const inView = (i: number) => {
+        const own = i * RECORD_SIZE + 16;
+        const between = records[own + 2] > 0 ? 2 : 1;
+        const grown = stretchOf(stands);
+        for (let pose = 0; pose < between; pose++) {
+            const ball = ballOf(records[own + pose]);
+            held[pose]
+                .set(balls[ball], balls[ball + 1], balls[ball + 2])
+                .applyMatrix4(stands);
+            round[pose] = balls[ball + 3] * grown + REACH_SLACK;
+        }
+        for (const side of seen.planes) {
+            let beyond = true;
+            for (let pose = 0; pose < between && beyond; pose++)
+                beyond = side.distanceToPoint(held[pose]) < -round[pose];
+            if (beyond) return false;
+        }
+        return true;
+    };
+    /**
+     * Choose the figures a view draws, the level each is drawn at and
+     * the order they are drawn in.
+     */
     const choose = (view: CrowdView | undefined) => {
         const pixels = view ? view.pixels ?? DETAIL_PIXELS : 0;
-        if (!view || !(pixels > 0) || !figure.levels.known) {
+        const levelled = pixels > 0 && figure.levels.known;
+        shown = 0;
+        if (!view) {
             chosen.fill(0, 0, count);
+            while (shown < count) order[shown] = shown++;
             return;
         }
+        const { camera } = view;
         object.updateWorldMatrix(true, false);
-        view.camera.updateWorldMatrix(true, false);
-        eye.setFromMatrixPosition(view.camera.matrixWorld);
+        camera.updateWorldMatrix(true, false);
+        eye.setFromMatrixPosition(camera.matrixWorld);
+        const culled = view.cull !== false;
+        if (culled)
+            seen.setFromProjectionMatrix(
+                seeing.multiplyMatrices(
+                    camera.projectionMatrix,
+                    camera.matrixWorldInverse
+                ),
+                camera.coordinateSystem,
+                camera.reversedDepth
+            );
         for (let i = 0; i < count; i++) {
             stands
                 .fromArray(records, i * RECORD_SIZE)
                 .premultiply(object.matrixWorld);
+            if (culled && !inView(i)) continue;
             const scale = stands.getMaxScaleOnAxis() || 1;
             middle.set(0, MIDDLE, 0).applyMatrix4(stands);
             // To the nearest it comes, give or take: its middle, less
@@ -378,15 +566,24 @@ export function createFigureCrowd(
                 0.05,
                 middle.distanceTo(eye) - MIDDLE * scale
             );
-            const pixel = pixelSize(view.camera, distance, view.height);
+            far[i] = distance;
             // What the view can show, in the figure's own metres.
-            chosen[i] = levelFor((pixels * pixel) / scale);
+            chosen[i] = levelled
+                ? levelFor(
+                      (pixels * pixelSize(camera, distance, view.height)) /
+                          scale
+                  )
+                : 0;
+            order[shown++] = i;
         }
+        if (view.sort !== false)
+            order.subarray(0, shown).sort((a, b) => far[a] - far[b] || a - b);
     };
     /** Hand each level the figures drawn at it. */
     const pack = () => {
         for (const tier of tiers.values()) tier.count = 0;
-        for (let i = 0; i < count; i++) {
+        for (let n = 0; n < shown; n++) {
+            const i = order[n];
             let tier = tiers.get(chosen[i]);
             if (!tier) {
                 tier = tierAt(chosen[i]);
@@ -400,7 +597,7 @@ export function createFigureCrowd(
                     records[from + 16 + k];
             tier.count++;
         }
-        drawn.figures = count;
+        drawn.figures = shown;
         drawn.triangles = 0;
         drawn.draws = 0;
         for (const tier of tiers.values()) {
@@ -495,8 +692,9 @@ export function createFigureCrowd(
         },
         /**
          * Show what has been set, at a time in seconds (what the figures
-         * blink by). With `view`, each figure is drawn as fine as its
-         * size in that view can show; without, every figure whole.
+         * blink by). With `view`, the figures in that view are drawn,
+         * nearest first, each as fine as its size there can show;
+         * without, every figure, whole.
          */
         update(time: number, view?: CrowdView) {
             seconds.value = time;

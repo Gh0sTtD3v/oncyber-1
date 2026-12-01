@@ -264,7 +264,12 @@ style and an outfit. The parts it is made from are shared.
     (a row of a table of poses taken from the figure itself), look, and
     moment to blink. `variedLook` gives a look that differs a little
     from a style's. A figure in a crowd is drawn by the same shaders
-    from the same numbers as one by itself. The basic form's materials
+    from the same numbers as one by itself. Told who is looking
+    (`crowd.update(time, view)`), a crowd leaves out every figure no
+    part of which can be in the picture, by a ball round all it reaches
+    in its pose, and draws the rest nearest first, so that a figure
+    behind another is not shaded only to be drawn over; neither changes
+    a pixel. The basic form's materials
     are also ones the lobby's own crowd takes
     (`lobby/webgpu/crowdMaterial.ts`); the lobby does not offer figures
     yet. `/dev/figure-avatar` shows both (`form=basic`, `crowd=60`), and

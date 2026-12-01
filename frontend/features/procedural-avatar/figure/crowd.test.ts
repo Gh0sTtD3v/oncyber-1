@@ -6,7 +6,12 @@ import { VRMLoaderPlugin } from "@pixiv/three-vrm";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { supportsNativeAvatarMaterial } from "../../lobby/webgpu/avatarMaterials";
 import { styleFigure } from "./createFigure";
-import { bonesUsed, createFigureCrowd, createFigurePoses } from "./crowd";
+import {
+    bonesUsed,
+    createFigureCrowd,
+    createFigurePoses,
+    stretchOf,
+} from "./crowd";
 import { morphName, type FigureInfo } from "./format";
 import { LOOK_CELLS, LOOK_SIZE, createFigureLooks, lookOf } from "./looks";
 import { FACE_MOTION, blinkAt } from "./shading";
@@ -665,6 +670,7 @@ describe("a crowd", () => {
     it("draws each figure with as much of its mesh as the view can show", async () => {
         const { figure } = await basic();
         const poses = createFigurePoses(figure, 1);
+        poses.capture(0);
         const crowd = createFigureCrowd(figure, { capacity: 4, poses });
         // One at arm's length, one across a room, one down the street.
         const far = [1, 12, 60];
@@ -730,6 +736,279 @@ describe("a crowd", () => {
         crowd.update(0, view);
         expect(crowd.levels[1].level).toBeLessThan(levels[1].level);
         crowd.dispose();
+    });
+
+    it("leaves out the figures none of which the view can show, and no others", async () => {
+        const { vrm, figure } = await basic(STAGEHAND_STYLE);
+        const stances = Object.values(STANCES);
+        const poses = createFigurePoses(figure, stances.length + 1);
+        stances.forEach((stance, row) => {
+            standFigure(vrm, stance, figure.frames.forwardZ);
+            poses.capture(row);
+        });
+        const count = 96;
+        const crowd = createFigureCrowd(figure, { capacity: count, poses });
+        // A lobby's camera: behind and above a visitor, looking down.
+        const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.08, 100);
+        camera.position.set(0, 2.58, 4.8);
+        camera.lookAt(0, 1.2, 0);
+        camera.updateMatrixWorld(true);
+        // Figures all round, most of them near an edge of the picture:
+        // some upright, some on their sides, some twice the size, each
+        // in a stance or between two.
+        let seed = 11;
+        const random = () => {
+            seed = (seed * 1664525 + 1013904223) >>> 0;
+            return seed / 4294967296;
+        };
+        const place = new THREE.Object3D();
+        const stands = Array.from({ length: count }, (_, i) => {
+            const far = 1 + random() * 22;
+            // Round the edges of what the camera takes in, and beyond.
+            const round = (random() - 0.5) * 2 * (i % 3 ? 1.1 : Math.PI);
+            place.position.set(
+                Math.sin(round) * far,
+                (random() - 0.5) * (i % 5 ? 0 : 6),
+                4.8 - Math.cos(round) * far
+            );
+            place.rotation.set(
+                i % 7 ? 0 : random() * 3,
+                random() * 6,
+                i % 11 ? 0 : random() * 3
+            );
+            place.scale.setScalar(i % 13 ? 1 : 2);
+            place.updateMatrix();
+            const pose: [number, number, number] = [
+                i % stances.length,
+                (i * 3 + 1) % stances.length,
+                i % 4 ? random() : 0,
+            ];
+            crowd.set(i, {
+                matrix: place.matrix,
+                pose,
+                talk: 1,
+            });
+            return { matrix: place.matrix.clone(), pose };
+        });
+        crowd.count = count;
+        // Whole, so that every figure is the one mesh.
+        const view = { camera, height: 1080, pixels: 0 };
+        crowd.update(0, view);
+
+        // Where every vertex of a figure goes, as the shader has it:
+        // its face moved as far as it goes, then its bones' matrices by
+        // its weights, in each of its two poses and between them.
+        const table = poses.texture.image.data as Float32Array;
+        const boneOf = (row: number, bone: number) =>
+            new THREE.Matrix4().fromArray(
+                table,
+                (row * poses.bones + bone) * 16
+            );
+        const geometries = [
+            figure.meshes.body.geometry,
+            figure.meshes.face.geometry,
+            figure.meshes.ink.geometry,
+            figure.hairLevels.at(0),
+        ];
+        const shows = new THREE.Matrix4().multiplyMatrices(
+            camera.projectionMatrix,
+            camera.matrixWorldInverse
+        );
+        const inside = (stand: (typeof stands)[number]) => {
+            const [from, to, mix] = stand.pose;
+            const vertex = new THREE.Vector3();
+            const moved = new THREE.Vector3();
+            const posed = [new THREE.Vector3(), new THREE.Vector3()];
+            const at = new THREE.Vector4();
+            let nearest = Infinity;
+            for (const geometry of geometries) {
+                const position = geometry.getAttribute("position");
+                const bones = geometry.getAttribute("skinIndex");
+                const weights = geometry.getAttribute("skinWeight");
+                const motions = [FACE_MOTION.blink, FACE_MOTION.talk]
+                    .map((name) => geometry.getAttribute(name))
+                    .filter(Boolean);
+                for (let v = 0; v < position.count; v++) {
+                    vertex.fromBufferAttribute(position, v);
+                    for (const motion of motions)
+                        vertex.add(moved.fromBufferAttribute(motion, v));
+                    [from, to].forEach((row, pose) => {
+                        posed[pose].set(0, 0, 0);
+                        for (let k = 0; k < 4; k++) {
+                            const weight = weights.getComponent(v, k);
+                            if (!(weight > 0)) continue;
+                            posed[pose].addScaledVector(
+                                moved
+                                    .copy(vertex)
+                                    .applyMatrix4(
+                                        boneOf(row, bones.getComponent(v, k))
+                                    ),
+                                weight
+                            );
+                        }
+                    });
+                    posed[0].lerp(posed[1], mix).applyMatrix4(stand.matrix);
+                    at.set(posed[0].x, posed[0].y, posed[0].z, 1).applyMatrix4(
+                        shows
+                    );
+                    // How far outside the picture, in the picture's own
+                    // measure: nothing or less is inside.
+                    nearest = Math.min(
+                        nearest,
+                        Math.max(
+                            Math.abs(at.x) - at.w,
+                            Math.abs(at.y) - at.w,
+                            -at.w - at.z,
+                            at.z - at.w
+                        )
+                    );
+                }
+            }
+            return nearest;
+        };
+        const drawn = new Set<string>();
+        const tier = crowd.meshes.body;
+        const key = (matrix: ArrayLike<number>, at = 0) =>
+            [12, 13, 14].map((k) => matrix[at + k].toFixed(4)).join(" ");
+        for (let n = 0; n < tier.count; n++)
+            drawn.add(key(tier.instanceMatrix.array, n * 16));
+        expect(drawn.size).toBe(crowd.drawn.figures);
+        let showing = 0;
+        let farOut = 0;
+        for (const stand of stands) {
+            const outside = inside(stand);
+            const isDrawn = drawn.has(key(stand.matrix.elements));
+            // Any of it in the picture: it is drawn.
+            if (outside <= 0) {
+                showing++;
+                expect(isDrawn).toBe(true);
+            }
+            // All of it well outside: it is not.
+            if (outside > 2.5) {
+                farOut++;
+                expect(isDrawn).toBe(false);
+            }
+        }
+        // The crowd was laid out to have plenty of each.
+        expect(showing).toBeGreaterThan(20);
+        expect(farOut).toBeGreaterThan(15);
+        expect(crowd.drawn.figures).toBeLessThan(count - farOut + 1);
+        // No more is drawn than a ball round each figure makes
+        // unavoidable: few that show nothing.
+        expect(crowd.drawn.figures - showing).toBeLessThan(count * 0.2);
+
+        // A pose that was never taken puts every vertex in one place,
+        // which is nothing to draw.
+        crowd.set(0, { matrix: new THREE.Matrix4(), pose: stances.length });
+        crowd.update(0, view);
+        expect(crowd.drawn.figures).toBeLessThanOrEqual(drawn.size);
+
+        // Told to, it draws them all, seen or not.
+        crowd.update(0, { ...view, cull: false });
+        expect(crowd.drawn.figures).toBe(count);
+        expect(tier.count).toBe(count);
+        // And with nobody looking, all of them, as they were set.
+        crowd.update(0);
+        expect(crowd.drawn.figures).toBe(count);
+        expect(key(tier.instanceMatrix.array, 5 * 16)).toBe(
+            key(stands[5].matrix.elements)
+        );
+        crowd.dispose();
+    });
+
+    it("draws the nearest figures first, and the finer sizes before the coarser", async () => {
+        const { figure } = await basic(STAGEHAND_STYLE);
+        const poses = createFigurePoses(figure, 1);
+        poses.capture(0);
+        const crowd = createFigureCrowd(figure, { capacity: 12, poses });
+        const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 500);
+        camera.position.set(0, 0.9, 0);
+        camera.updateMatrixWorld(true);
+        // Set far to near and back again, two of them in one place.
+        const far = [40, 3, 18, 3, 9, 60, 5, 25];
+        far.forEach((z, i) =>
+            crowd.set(i, {
+                matrix: new THREE.Matrix4().makeTranslation(0, 0, -z),
+                look: i,
+            })
+        );
+        crowd.count = far.length;
+        const view = { camera, height: 1080, pixels: 0 };
+        crowd.update(0, view);
+        const tier = crowd.meshes.body;
+        const own = tier.geometry.getAttribute("figureInstance");
+        const listed = () =>
+            Array.from({ length: tier.count }, (_, n) => ({
+                far: -tier.instanceMatrix.array[n * 16 + 14],
+                look: own.getW(n),
+            }));
+        // Nearest first; of two as near as each other, the one set
+        // first.
+        expect(listed().map((one) => one.far)).toEqual(
+            [...far].sort((a, b) => a - b)
+        );
+        expect(listed().slice(0, 2)).toEqual([
+            { far: 3, look: 1 },
+            { far: 3, look: 3 },
+        ]);
+        // Asked not to, or with nobody looking: as they were set.
+        crowd.update(0, { ...view, sort: false });
+        expect(listed().map((one) => one.far)).toEqual(far);
+        crowd.update(0);
+        expect(listed().map((one) => one.far)).toEqual(far);
+
+        // By size: each size's meshes come after the finer sizes', and
+        // every size's lines after them all. Among one size's meshes
+        // the renderer chooses, as it did.
+        crowd.update(0, { camera, height: 1080 });
+        const levels = crowd.levels.map(({ level }) => level);
+        expect(levels.length).toBeGreaterThan(3);
+        const turn = (name: string) =>
+            (crowd.object.getObjectByName(name) as THREE.Mesh).renderOrder;
+        const named = (part: string, level: number) =>
+            `figure-crowd-${part}${level ? `-${level}` : ""}`;
+        levels.forEach((level, at) => {
+            for (const part of ["face", "hair"])
+                expect(turn(named(part, level))).toBe(
+                    turn(named("body", level))
+                );
+            expect(turn(named("body", level))).toBeLessThan(
+                turn(named("ink", level))
+            );
+            if (at)
+                expect(turn(named("body", levels[at - 1]))).toBeLessThan(
+                    turn(named("body", level))
+                );
+        });
+        expect(turn(named("ink", levels[0]))).toBe(1);
+        crowd.dispose();
+    });
+
+    it("knows how much longer a matrix can make anything", () => {
+        const turned = new THREE.Matrix4()
+            .makeRotationFromEuler(new THREE.Euler(0.4, 1.3, -2))
+            .setPosition(3, 4, 5);
+        expect(stretchOf(new THREE.Matrix4())).toBe(1);
+        expect(stretchOf(turned)).toBeCloseTo(1, 9);
+        expect(stretchOf(new THREE.Matrix4().makeScale(2, 0.5, 1))).toBe(2);
+        expect(stretchOf(new THREE.Matrix4().multiplyScalar(0))).toBe(0);
+        // One that leans as well: never less than it really stretches.
+        const leaning = new THREE.Matrix4()
+            .makeShear(0.3, 0, 0.7, 0, 0, 0.2)
+            .premultiply(turned);
+        const most = stretchOf(leaning);
+        const way = new THREE.Vector3();
+        for (let i = 0; i < 500; i++) {
+            way.set(Math.sin(i), Math.cos(i * 1.7), Math.sin(i * 0.3 + 1))
+                .normalize()
+                .transformDirection(new THREE.Matrix4());
+            const out = way
+                .clone()
+                .applyMatrix4(leaning)
+                .sub(new THREE.Vector3().applyMatrix4(leaning));
+            expect(out.length()).toBeLessThanOrEqual(most + 1e-9);
+        }
+        expect(most).toBeLessThan(2);
     });
 
     it("takes its poses from the figure as it stands", async () => {

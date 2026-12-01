@@ -43,9 +43,6 @@ const SCREEN = Math.min(devicePixelRatio || 1, 2);
 /** What the lobby starts at: a larger picture, scaled down to the screen. */
 const LARGER = Math.min(SCREEN * (SCREEN < 1.5 ? 2 : 1.5), 3);
 
-/** A figure's middle above its feet, and its reach from there, metres. */
-const MIDDLE = 0.9;
-const REACH = 1.1;
 /** The first few stances are ways of standing still. */
 const CALM = 3;
 
@@ -53,8 +50,13 @@ const CALM = 3;
 interface Way {
     id: string;
     name: string;
-    /** Which figures are drawn. */
+    /**
+     * Which figures are drawn: every one, those the crowd finds in the
+     * picture, or none.
+     */
     figures: "all" | "seen" | "none";
+    /** Whether those in the picture are drawn nearest first. */
+    nearest?: boolean;
     /**
      * How much of a pixel a figure's mesh may be off by: 0 draws every
      * figure whole, a great many draws each at its coarsest.
@@ -98,30 +100,42 @@ const WAYS: Way[] = [
         ratio: SCREEN,
     },
     {
-        id: "pixel",
-        name: "figures in the picture, to within a whole pixel",
+        id: "nearest",
+        name: "the same, nearest first: as a crowd now draws",
         figures: "seen",
+        nearest: true,
+        pixels: 0.25,
+        ratio: SCREEN,
+    },
+    {
+        id: "pixel",
+        name: "as a crowd draws, to within a whole pixel",
+        figures: "seen",
+        nearest: true,
         pixels: 1,
         ratio: SCREEN,
     },
     {
         id: "coarsest",
-        name: "figures in the picture, at their coarsest",
+        name: "as a crowd draws, each figure at its coarsest",
         figures: "seen",
+        nearest: true,
         pixels: 1e6,
         ratio: SCREEN,
     },
     {
         id: "seen-larger",
-        name: "figures in the picture, as fine as shows, the larger picture",
+        name: "as a crowd draws, in the lobby's larger picture",
         figures: "seen",
+        nearest: true,
         pixels: 0.25,
         ratio: LARGER,
     },
     {
         id: "small",
-        name: "figures in the picture, as fine as shows, a tenth as high",
+        name: "as a crowd draws, in a picture a tenth as high",
         figures: "seen",
+        nearest: true,
         pixels: 0.25,
         ratio: SCREEN / 10,
         thinnedFor: SCREEN,
@@ -270,22 +284,6 @@ async function bench() {
     );
     camera.lookAt(0, LOBBY.at, 0);
     camera.updateMatrixWorld(true);
-    /** Whether any of a figure standing there can be in the picture. */
-    const inPicture = (x: number, z: number) => {
-        const at = new THREE.Vector3(x, MIDDLE, z).applyMatrix4(
-            camera.matrixWorldInverse
-        );
-        const depth = -at.z;
-        if (depth < LOBBY.near - REACH || depth > LOBBY.far + REACH)
-            return false;
-        const up = Math.tan(THREE.MathUtils.degToRad(LOBBY.fov) / 2);
-        const across = up * camera.aspect;
-        return (
-            Math.abs(at.x) <= across * depth + REACH * Math.hypot(1, across) &&
-            Math.abs(at.y) <= up * depth + REACH * Math.hypot(1, up)
-        );
-    };
-
     // The visitor's own figure in the middle, its back to the camera;
     // the others anywhere within reach, each in a stance and a look of
     // its own.
@@ -311,19 +309,9 @@ async function bench() {
                     : stance,
             seed: (i * 0.618) % 1,
             talk: i % 5 === 3 ? 0.7 : 0,
-            seen: inPicture(place.position.x, place.position.z),
         };
     });
-    const show = (which: Way["figures"]) => {
-        const drawn =
-            which === "none"
-                ? []
-                : which === "seen"
-                ? stands.filter((stand) => stand.seen)
-                : stands;
-        drawn.forEach((stand, at) => crowd.set(at, stand));
-        crowd.count = drawn.length;
-    };
+    stands.forEach((stand, at) => crowd.set(at, stand));
 
     /**
      * Wait until the card has drawn what it was sent. Through WebGL that
@@ -372,12 +360,15 @@ async function bench() {
         ] as const;
         if (kept) kept.setSize(...size);
         else renderer.setSize(...size, false);
-        show(way.figures);
-        return way.pixels > 0
+        crowd.count = way.figures === "none" ? 0 : count;
+        // A crowd shown to nobody draws every figure whole.
+        return way.pixels > 0 || way.figures === "seen"
             ? {
                   camera,
                   height: high * (way.thinnedFor ?? way.ratio),
                   pixels: way.pixels,
+                  cull: way.figures === "seen",
+                  sort: way.nearest === true,
               }
             : undefined;
     };
@@ -485,7 +476,7 @@ async function bench() {
     if (live > 0 && !kept) {
         say("Counting the beats of the screen");
         beat = under(await beats(null, 0.7), 0.5);
-        for (const id of ["lobby", "seen"]) {
+        for (const id of ["lobby", "nearest"]) {
             const way = ways.find((one) => one.id === id);
             if (!way) continue;
             say(`For ${live} s as a visitor has it: ${way.name}`);
@@ -505,7 +496,7 @@ async function bench() {
         }
     }
     // Left as most would see it.
-    const rest = ways.find((way) => way.id === "seen") || ways[0];
+    const rest = ways.find((way) => way.id === "nearest") || ways[0];
     crowd.update(clock, set(rest));
     renderer.render(scene, camera);
 
@@ -534,7 +525,10 @@ async function bench() {
         samples,
         figures: count,
         within,
-        seen: stands.filter((stand) => stand.seen).length,
+        seen:
+            taken.get("nearest")?.drawn.figures ??
+            taken.get("seen")?.drawn.figures ??
+            null,
         trianglesEach: crowd.trianglesEach,
         style: style.id,
         cut: style.shape.hair || "none",
@@ -561,8 +555,9 @@ const many = (value: number) =>
 const heading = (results: Results) =>
     `${results.card}, through ${results.through}, ${results.samples} ` +
     `sample${results.samples > 1 ? "s" : ""} a pixel. ${results.figures} ` +
-    `figures within ${results.within} m of the visitor, ${results.seen} ` +
-    `of them in the picture; each is ${many(results.trianglesEach)} ` +
+    `figures within ${results.within} m of the visitor` +
+    (results.seen === null ? "" : `, ${results.seen} of them in the picture`) +
+    `; each is ${many(results.trianglesEach)} ` +
     `triangles whole. The page is ${results.page.join(" x ")}` +
     (results.screen === 1
         ? "."
@@ -631,7 +626,10 @@ function reading(results: Results) {
     // screen's size and at a tenth of it, where there is next to nothing
     // to shade: the second is the vertices and the draws, and the rest
     // of the first is the pixels.
-    const [full, small] = [less("seen", "none"), less("small", "none-small")];
+    const [full, small] = [
+        less("nearest", "none"),
+        less("small", "none-small"),
+    ];
     tell(
         full === null || small === null ? null : full - small,
         (gap) => `Shading the figures' pixels costs ${gap}.`
@@ -651,12 +649,16 @@ function reading(results: Results) {
         (gap) => `Leaving out the figures outside the picture saves ${gap}.`
     );
     tell(
-        less("seen", "pixel"),
+        less("seen", "nearest"),
+        (gap) => `Drawing them nearest first saves ${gap}.`
+    );
+    tell(
+        less("nearest", "pixel"),
         (gap) =>
             `Letting a mesh be a whole pixel off, not a quarter, saves ${gap}.`
     );
     tell(
-        less("seen-larger", "seen"),
+        less("seen-larger", "nearest"),
         (gap) => `The lobby's larger picture costs ${gap}.`
     );
     for (const way of results.lived)
