@@ -94,7 +94,7 @@ describe("shoulder camera", () => {
             5
         );
         expect(after.distanceScale - before.distanceScale).toBeGreaterThan(0);
-        expect(after.distanceScale - before.distanceScale).toBeLessThan(0.02);
+        expect(after.distanceScale - before.distanceScale).toBeLessThan(0.05);
     });
 
     it("fades out when inactive", () => {

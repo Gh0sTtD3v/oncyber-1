@@ -16,13 +16,22 @@ describe("motionBlurOptions", () => {
             expect(motionBlurOptions(`?motionblur=${on}`).enabled).toBe(true);
     });
 
+    test("the shoulder camera brings blur unless it is turned off", () => {
+        expect(motionBlurOptions("?camera=shoulder").enabled).toBe(true);
+        expect(
+            motionBlurOptions("?camera=shoulder&motionblur=0").enabled
+        ).toBe(false);
+    });
+
     test("shutter and samples default, and stay in range", () => {
         expect(motionBlurOptions("?motionblur=1")).toEqual({
             enabled: true,
             shutter: DEFAULT_SHUTTER,
             samples: DEFAULT_SAMPLES,
             edges: 1,
+            move: 0.35,
         });
+        expect(motionBlurOptions("?mbmove=2").move).toBe(1);
         expect(motionBlurOptions("?mbedges=0").edges).toBe(0);
         expect(motionBlurOptions("?mbshutter=0.25").shutter).toBe(0.25);
         expect(motionBlurOptions("?mbshutter=4").shutter).toBe(1);
@@ -35,9 +44,9 @@ describe("motionBlurOptions", () => {
     });
 });
 
-test("tiles are the longest blur: 6% of the height", () => {
-    expect(tileSize(1080)).toBe(65);
-    expect(tileSize(2160)).toBe(130);
+test("tiles are the longest blur: 8% of the height", () => {
+    expect(tileSize(1080)).toBe(87);
+    expect(tileSize(2160)).toBe(173);
     expect(tileSize(10)).toBe(4);
 });
 

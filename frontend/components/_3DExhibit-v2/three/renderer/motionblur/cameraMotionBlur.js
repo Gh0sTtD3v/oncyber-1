@@ -68,9 +68,13 @@ import { isCameraCut, tileSize } from "./settings"
  */
 export class CameraMotionBlur {
 
-	constructor({ shutter = 1, samples = 16, edges = 1 } = {}) {
+	constructor({ shutter = 1, samples = 16, edges = 1, move = 0.35 } = {}) {
 
 		this.shutter = shutter
+
+		// How much the camera's own travel blurs, next to its turning (1: as
+		// much). Games keep walking forward fairly sharp and blur turns.
+		this.move = move
 
 		this.samples = samples
 
@@ -581,7 +585,24 @@ export class CameraMotionBlur {
 
 		u.projectionInverse.value.copy( camera.projectionMatrixInverse )
 
-		u.reprojection.value.copy( this.previousViewProjection ).multiply( camera.matrixWorld )
+		// World blur: the previous frame's view, but only `move` of the
+		// camera's travel, so turning blurs fully and walking much less.
+		if ( cut || this.move >= 1 ) {
+
+			u.reprojection.value.copy( this.previousViewProjection ).multiply( camera.matrixWorld )
+
+		} else {
+
+			s.blurPosition ??= new Vector3()
+
+			s.blurView ??= new Matrix4()
+
+			s.blurPosition.copy( s.position ).lerp( this.previous.position, this.move )
+
+			s.blurView.compose( s.blurPosition, this.previous.quaternion, s.scale ).invert()
+
+			u.reprojection.value.multiplyMatrices( camera.projectionMatrix, s.blurView ).multiply( camera.matrixWorld )
+		}
 
 		// The shutter stays open for `shutter` of a 30 fps frame whatever
 		// the frame rate (1: 1/30 s, the strong blur of console games), so
@@ -591,9 +612,9 @@ export class CameraMotionBlur {
 
 		u.scale.value = 0.5 * Math.min( 2, this.shutter / 30 / gap )
 
-		u.centre.value = 1 - 0.75 * this.edges
+		u.centre.value = 1 - 0.85 * this.edges
 
-		u.edge.value = 1 + 0.5 * this.edges
+		u.edge.value = 1 + this.edges
 
 		this.updateAnchor( camera, time )
 

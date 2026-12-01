@@ -39,14 +39,14 @@ export interface ShoulderCameraFrame {
 export const SHOULDER_CAMERA_DEFAULTS: Readonly<ShoulderCameraSettings> = {
     enabled: false,
     side: 0.11,
-    near: 0.55,
-    far: 1,
+    near: 0.66,
+    far: 1.2,
 };
 
 // Pull back a little quicker than closing in again: turning to face the
 // camera should open the view promptly, walking off should settle softly.
-const PULL_BACK_RATE = 2.6;
-const CLOSE_IN_RATE = 1.6;
+const PULL_BACK_RATE = 7;
+const CLOSE_IN_RATE = 4;
 const BLEND_RATE = 3;
 
 function number(

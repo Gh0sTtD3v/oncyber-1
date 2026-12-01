@@ -8,7 +8,8 @@
  * is the strong blur of console games). `?mbsamples=` changes the number of
  * taps per pixel (4 to 32, default 16). `?mbedges=` (0 to 1, default 1)
  * keeps the middle of the view crisp and puts the blur at the edges; 0 blurs
- * the whole view evenly.
+ * the whole view evenly. `?mbmove=` (0 to 1, default 0.35) is how much
+ * walking blurs next to turning. `?camera=shoulder` turns the blur on too.
  */
 
 export const DEFAULT_SHUTTER = 1;
@@ -20,9 +21,9 @@ export const DEFAULT_EDGES = 1;
 /**
  * Longest blur, as a fraction of the drawing buffer's height. It is also
  * the tile size of the reconstruction filter, so it bounds the cost of the
- * tile pass. 6% is about 65 px on a 1080 px tall view.
+ * tile pass. 8% is about 86 px on a 1080 px tall view.
  */
-export const MAX_BLUR_FRACTION = 0.06;
+export const MAX_BLUR_FRACTION = 0.08;
 
 /** A camera jump longer than this (scene units, metres) is a cut: no blur. */
 export const CUT_DISTANCE = 3;
@@ -38,7 +39,11 @@ export interface MotionBlurOptions {
     shutter: number;
     samples: number;
     edges: number;
+    /** How much the camera's travel blurs next to its turning (0 to 1). */
+    move: number;
 }
+
+export const DEFAULT_MOVE = 0.35;
 
 const ON = new Set(["1", "on", "true", "yes"]);
 
@@ -59,12 +64,18 @@ export function motionBlurOptions(search: string = ""): MotionBlurOptions {
     const params = new URLSearchParams(search);
     const flag = params.get("motionblur");
     return {
-        enabled: flag !== null && ON.has(flag.trim().toLowerCase()),
+        // The over-the-shoulder camera (?camera=shoulder) comes with blur
+        // unless ?motionblur=0 says otherwise.
+        enabled:
+            flag !== null
+                ? ON.has(flag.trim().toLowerCase())
+                : params.get("camera") === "shoulder",
         shutter: numberIn(params.get("mbshutter"), DEFAULT_SHUTTER, 0, 1),
         samples: Math.round(
             numberIn(params.get("mbsamples"), DEFAULT_SAMPLES, 4, 32)
         ),
         edges: numberIn(params.get("mbedges"), DEFAULT_EDGES, 0, 1),
+        move: numberIn(params.get("mbmove"), DEFAULT_MOVE, 0, 1),
     };
 }
 
@@ -76,6 +87,7 @@ export function pageMotionBlurOptions(): MotionBlurOptions {
             shutter: DEFAULT_SHUTTER,
             samples: DEFAULT_SAMPLES,
             edges: DEFAULT_EDGES,
+            move: DEFAULT_MOVE,
         };
     return motionBlurOptions(window.location.search);
 }
