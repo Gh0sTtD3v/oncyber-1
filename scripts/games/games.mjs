@@ -4,6 +4,10 @@
 //   node scripts/games/games.mjs check <id> [--headed] [--video]
 //   node scripts/games/games.mjs publish <id> [--headed] [--video]
 //
+// Both play the build as a visitor too, on a phone and a desktop screen
+// (the play tester, playtest.mjs); --no-playtest skips it and
+// --update-references saves its named shots as the references.
+//
 // check   Serves frontend/public/game-builds/<id>/ on a loopback port, opens it in
 //         the same sandboxed frame the site uses, with ?check. The game plays
 //         its scenario.json through the lifecycle and reports back; this
@@ -44,6 +48,7 @@ import { listingStage } from "./listing.mjs";
 import { networkStage, REPORT_PATH } from "./networkCheck.mjs";
 import { checkHealth, healthHarness } from "./health-stage.mjs";
 import { checkCredits } from "./credits.mjs";
+import { describePlaytest, playtest as runPlaytest, scriptFor } from "./playtest.mjs";
 import { SCENE_PROBE, describeScene, readScene, sceneProfile, servedLog } from "./scene-profile.mjs";
 import { hostedReleaseStage } from "./releases/stage.mjs";
 import { publishRelease, releaseTarget } from "./releases/publish.mjs";
@@ -55,6 +60,8 @@ const [command, id, ...flags] = process.argv.slice(2);
 const headed = flags.includes("--headed");
 // Record the bot's run in the process stage (off by default: it is slow).
 const video = flags.includes("--video") || process.env.GAMES_CHECK_VIDEO === "1";
+// --no-playtest: skip the play tester (docs/games/playtest.md).
+const playtesting = !flags.includes("--no-playtest") && process.env.GAMES_CHECK_PLAYTEST !== "0";
 // --lobby <url>: record the lobby's first frame from a running app (departure-check.mjs).
 const lobbyUrl = flags.includes("--lobby") ? flags[flags.indexOf("--lobby") + 1] : null;
 
@@ -136,7 +143,7 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "applic
 const harness = (query, visit) => `<!doctype html><meta charset="utf-8"><title>check</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%;display:block}</style>
-<iframe id="game" sandbox="allow-scripts allow-pointer-lock" referrerpolicy="no-referrer" allow="gamepad; autoplay" src="/game-builds/${id}/index.html?check${query}"></iframe>
+<iframe id="game" sandbox="allow-scripts allow-pointer-lock" referrerpolicy="no-referrer" allow="gamepad; autoplay" src="/game-builds/${id}/index.html${query === null ? "" : `?check${query}`}"></iframe>
 <script>
 const frame = document.getElementById("game");
 ${savedFreshVisitor}
@@ -178,6 +185,11 @@ function serve() {
             res.writeHead(200, { "content-type": "text/html" });
             return res.end(harness("=locomotion", { arrival: "direct", party: 0 }));
         }
+        // The play tester's visit: a visitor's own, with no check in the address (playtest.mjs).
+        if (url.pathname === "/playtest") {
+            res.writeHead(200, { "content-type": "text/html" });
+            return res.end(harness(null, { arrival: "direct", party: 0 }));
+        }
         // The device profiles' visits: the scenario's own visit again, on a phone and with a gamepad.
         if (url.pathname === "/devices/phone" || url.pathname === "/devices/gamepad") {
             res.writeHead(200, { "content-type": "text/html" });
@@ -217,6 +229,7 @@ async function check() {
     // Every browser the check opens is watched for requests to hosts the game didn't declare (docs/games/trust.md).
     const launch = async () => network.patrol(await chromium.launch({ headless: !headed, channel: process.env.PW_CHANNEL || undefined, args: ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] }));
     const browser = await launch();
+    let playtested = null;
     let report = null, gameError = null, readyAt = null, greeted = null, social = null, keys = null, safeArea = null, reported = null, devices = null, loading = null, locomotion = null, ui = { screens: [], warnings: [] }, listing = null, health = { findings: [], summary: null }, drawn = null, firstFrame = null;
     const started = Date.now();
     try {
@@ -283,6 +296,22 @@ async function check() {
         if (report && !gameError) safeArea = await checkSafeArea({ browser, origin: `http://127.0.0.1:${server.address().port}`, id, shots: join(source, ".check") });
         // The same scenario on a phone and with a gamepad (docs/games/devices.md): one more visit of the check page each, the real controls pressed.
         if (report) devices = await checkDevices({ browser, port: server.address().port, id, manifest, source, lifecycle, desktop: report });
+        // The play tester (docs/games/playtest.md): a visitor's own visit on a phone and a desktop, played from the game's playtest.json (or its bot) and then by the tester itself, looking for flicker, unreadable text, controls out of reach, freezes and slow frames.
+        if (report && !gameError && playtesting) {
+            const script = await scriptFor(source, { explore: Number(process.env.GAMES_CHECK_PLAYTEST_S) || 10 });
+            playtested = await runPlaytest({
+                playwright: createRequire(import.meta.url)("playwright"),
+                launch: (options) => chromium.launch(options).then((b) => network.patrol(b)),
+                url: `http://127.0.0.1:${server.address().port}/playtest`,
+                game: id,
+                script,
+                outDir: join(source, ".check/playtest"),
+                refDir: join(source, "playtest"),
+                update: flags.includes("--update-references"),
+                headed,
+                log: () => {},
+            }).catch((error) => ({ status: "failed", findings: [{ code: "PLAYTEST_ERROR", severity: "blocking", message: String(error.message).slice(0, 300) }], profiles: {}, blocking: 1, warnings: 0 }));
+        }
         // Games that walk like the lobby (docs/games/locomotion.md): one more visit of the check page, straight in and alone, forward held for two seconds.
         if (report && manifest.locomotion === "lobby") {
             const walk = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -313,7 +342,7 @@ async function check() {
         version: 1,
         game: id,
         checkedAt: new Date().toISOString(),
-        status: report?.status === "passed" && report.stages.every((s) => s.status === "passed") && social?.status === "passed" && !gameError && !scan.findings.length && !(report.bootOnly && pageErrors.length) && safeArea?.status !== "failed" && avatars.status === "passed" && party.status !== "failed" && !devices?.blocking.length && loading?.status !== "failed" && locomotion?.status !== "failed" && saved.status === "passed" && !listing?.findings.length && !health.findings.length && !hosted.findings.length ? "passed" : "failed",
+        status: report?.status === "passed" && report.stages.every((s) => s.status === "passed") && social?.status === "passed" && !gameError && !scan.findings.length && !(report.bootOnly && pageErrors.length) && safeArea?.status !== "failed" && avatars.status === "passed" && party.status !== "failed" && !devices?.blocking.length && loading?.status !== "failed" && locomotion?.status !== "failed" && saved.status === "passed" && !listing?.findings.length && !health.findings.length && !hosted.findings.length && playtested?.status !== "failed" ? "passed" : "failed",
         // Boot only: the game doesn't implement the lifecycle, so no scenario ran.
         scope: lifecycle ? "scenario" : "boot",
         files: { count: scan.files, bytes: scan.bytes, largest: scan.largest },
@@ -337,13 +366,14 @@ async function check() {
             ...party.findings,
             ...(loading?.findings ?? []),
             ...(locomotion?.status === "failed" ? [{ code: "STAGE_LOCOMOTION", message: locomotion.error }] : []),
+            ...(playtested?.findings ?? []).filter((f) => f.severity === "blocking").map((f) => ({ code: f.code.startsWith("PLAYTEST_") ? f.code : `PLAYTEST_${f.code}`, message: `${f.profile ? `${f.profile}: ` : ""}${f.message}` })),
         ],
         loading: loading && { ...loading, findings: undefined },
         social,
         safeArea,
         party: { status: party.status, ms: party.ms, ...party.detail },
         // Advice that never blocks: menu screens that don't use the UI kit, and what the scene costs.
-        warnings: [...ui.warnings, ...scene.warnings],
+        warnings: [...ui.warnings, ...scene.warnings, ...(playtested?.findings ?? []).filter((f) => f.severity !== "blocking").map((f) => ({ code: `PLAYTEST_${f.code}`, message: `${f.profile ? `${f.profile}: ` : ""}${f.message}` }))],
         scene: { ...scene, warnings: undefined },
         ui: { screens: ui.screens },
         // Console errors are reported, not blocking: games load avatars and
@@ -360,6 +390,7 @@ async function check() {
         run: report,
         keys: keys?.report ?? null,
         ...(locomotion ? { locomotion } : {}),
+        playtest: playtested && { status: playtested.status, blocking: playtested.blocking, warnings: playtested.warnings, report: shown(root, join(source, ".check/playtest/report.html")), profiles: Object.fromEntries(Object.entries(playtested.profiles).map(([k, p]) => [k, { frames: p.frames, software: p.software, shots: p.shots.length, references: p.references.length }])) },
     };
     // The process stage, last: brief, offer, solo, bot, arrival, handoff, video.
     result.process = await processStage({ id, root, manifest, chromium, headed, video, network });
@@ -382,6 +413,7 @@ async function check() {
     for (const finding of result.findings) console.log(`  ${finding.code}: ${finding.message}`);
     for (const warning of [...warnings, ...result.warnings]) console.log(`  warning ${warning.code}: ${warning.message}`);
     for (const line of devices?.lines ?? []) console.log(line);
+    if (playtested?.profiles) console.log(`  ${describePlaytest(playtested)[0]} · ${shown(root, join(source, ".check/playtest/report.html"))}`);
     if (locomotion) console.log(`  locomotion: ${locomotion.status}` + (locomotion.metres != null ? ` · walked ${locomotion.metres} m in ${locomotion.seconds} s (the lobby: ${locomotion.lobbyMetres} m)` : ""));
     for (const warning of rights.warnings) console.log(`  warning ${warning.code}: ${warning.message}`);
     if (errors.length) console.log(`  ${errors.length} console error(s), first: ${errors[0]}`);

@@ -22,7 +22,13 @@ import {
     readAdvice,
     unpublishGame,
 } from "./publish.mjs";
-import { PLAYWRIGHT_MISSING, hasPlaywright, npmRun, runCheck } from "./run.mjs";
+import {
+    PLAYWRIGHT_MISSING,
+    hasPlaywright,
+    npmRun,
+    runCheck,
+    runPlaytest,
+} from "./run.mjs";
 import { SiteError, createSite } from "./site.mjs";
 import { createStarter } from "./starter.mjs";
 
@@ -76,6 +82,18 @@ const commands = {
     dev: ({ rest }, { cwd }) => npmRun(readProject(cwd), "dev", rest),
     build: (_, { cwd }) => npmRun(readProject(cwd), "build"),
     check: ({ flags }, { cwd }) => check(readProject(cwd), flags),
+    playtest({ flags }, { cwd }) {
+        const project = readProject(cwd);
+        if (!flags.cloud && !hasPlaywright(project)) {
+            console.error(`oncyber: ${PLAYWRIGHT_MISSING}`);
+            return 1;
+        }
+        // The cloud plays the published release; here, the build in ./dist.
+        const args = flags.cloud ? ["--game", project.id] : [];
+        for (const [name, value] of Object.entries(flags))
+            args.push(`--${name}`, ...(value === true ? [] : [String(value)]));
+        return runPlaytest(project, args);
+    },
     async login(_, { env }) {
         const connection = createSite({ baseUrl: baseUrl(env) });
         const { userId, path } = await login({

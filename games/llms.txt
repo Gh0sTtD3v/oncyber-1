@@ -66,6 +66,14 @@ Know before you start:
     budget is a `warning SCENE_...` line that says what to change
     (`docs/games/scene-profile.md`). Warnings do not block a publish; work
     them down anyway, because each budget is where real visits get slow.
+-   The check also play tests the build on a phone and a desktop screen
+    from outside, like a visitor, and warns about flicker, small or faint
+    text, controls too small or covered, hitches and slow frames
+    (`PLAYTEST_*`; `docs/games/playtest.md`). Open
+    `.check/playtest/report.html` and look at it. A `playtest.json` (or
+    `oncyber playtest --record`) plays your game's path; `shot` steps with
+    committed reference pictures block a publish when the look changes.
+    `oncyber playtest --ai` adds an AI review of the screenshots (credits).
 -   Publishing is not the end. The check ran on your machine;
     `oncyber health` says how the game starts and runs on visitors'
     machines, for each kind of device, and what that asks for, as findings

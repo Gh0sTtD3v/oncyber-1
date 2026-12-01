@@ -1,7 +1,7 @@
 {
   "version": 1,
   "game": "lantern-tag",
-  "checkedAt": "2026-11-27T13:03:10.609Z",
+  "checkedAt": "2026-12-01T09:50:14.413Z",
   "status": "passed",
   "scope": "scenario",
   "files": {
@@ -17,7 +17,7 @@
     "party": 2,
     "findings": [],
     "skipped": [],
-    "ms": 6089,
+    "ms": 5245,
     "facts": {
       "arrival": {
         "booted": true,
@@ -198,7 +198,7 @@
         "audioInput": 0,
         "audioLevel": 0,
         "hostPhase": "entered",
-        "hostFrames": 16,
+        "hostFrames": 19,
         "hostArrival": "lobby",
         "hostParty": 2,
         "hostPartyArrived": 2,
@@ -324,7 +324,7 @@
         "audioInput": 0,
         "audioLevel": 0,
         "hostPhase": "entered",
-        "hostFrames": 21,
+        "hostFrames": 24,
         "hostArrival": "lobby",
         "hostParty": 2,
         "hostPartyArrived": 2,
@@ -450,7 +450,7 @@
         "audioInput": 0,
         "audioLevel": 0,
         "hostPhase": "entered",
-        "hostFrames": 46,
+        "hostFrames": 51,
         "hostArrival": "lobby",
         "hostParty": 2,
         "hostPartyArrived": 2,
@@ -531,15 +531,15 @@
     "release": "57ad0cdd3b8e988f",
     "files": 15,
     "verified": 15,
-    "bootMs": 578,
-    "ms": 788
+    "bootMs": 499,
+    "ms": 694
   },
   "findings": [],
   "loading": {
     "status": "passed",
-    "firstFrameMs": 971,
+    "firstFrameMs": 516,
     "firstFrameBudgetMs": 5000,
-    "gameFirstFrameMs": 634,
+    "gameFirstFrameMs": 219,
     "progress": {
       "messages": 2,
       "labels": [
@@ -580,7 +580,7 @@
   "social": {
     "stage": "social",
     "status": "passed",
-    "ms": 2531,
+    "ms": 2483,
     "facts": {
       "chatCarried": true,
       "chatDelivered": true,
@@ -918,7 +918,7 @@
   },
   "party": {
     "status": "passed",
-    "ms": 11773,
+    "ms": 11499,
     "options": {
       "1": [
         "solo"
@@ -944,10 +944,10 @@
       {
         "dropped": "guest",
         "packetsPerSecond": {
-          "a": 30.2,
+          "a": 30.1,
           "b": 0.6
         },
-        "largestPacket": 104,
+        "largestPacket": 106,
         "refused": 0,
         "after": {
           "role": "authority",
@@ -958,7 +958,7 @@
       {
         "dropped": "host",
         "packetsPerSecond": {
-          "a": 30,
+          "a": 29.6,
           "b": 0.6
         },
         "largestPacket": 106,
@@ -971,7 +971,52 @@
       }
     ]
   },
-  "warnings": [],
+  "warnings": [
+    {
+      "code": "PLAYTEST_TEXT_SMALL",
+      "message": "desktop: \"A night-time courtyard\" is 10 px; 12 px is the smallest readable here"
+    },
+    {
+      "code": "PLAYTEST_TEXT_SMALL",
+      "message": "desktop: \"Lanterns\" is 10 px; 12 px is the smallest readable here"
+    },
+    {
+      "code": "PLAYTEST_TEXT_SMALL",
+      "message": "desktop: \"Time\" is 10 px; 12 px is the smallest readable here"
+    },
+    {
+      "code": "PLAYTEST_TEXT_SMALL",
+      "message": "phone: \"A night-time courtyard\" is 10 px; 12 px is the smallest readable here"
+    },
+    {
+      "code": "PLAYTEST_TAP_SMALL",
+      "message": "phone: \"Lobby\" is 74 x 40 px; 44 px is the smallest target here"
+    },
+    {
+      "code": "PLAYTEST_TAP_SMALL",
+      "message": "phone: \"Step into the courtyard\" is 183 x 40 px; 44 px is the smallest target here"
+    },
+    {
+      "code": "PLAYTEST_TAP_SMALL",
+      "message": "phone: \"Avatar\" is 74 x 40 px; 44 px is the smallest target here"
+    },
+    {
+      "code": "PLAYTEST_TAP_SMALL",
+      "message": "phone: \"Start a round\" is 118 x 40 px; 44 px is the smallest target here"
+    },
+    {
+      "code": "PLAYTEST_TAP_SMALL",
+      "message": "phone: \"Solo round You against the night\" is 318 x 39 px; 44 px is the smallest target here"
+    },
+    {
+      "code": "PLAYTEST_TAP_SMALL",
+      "message": "phone: \"Back\" is 65 x 40 px; 44 px is the smallest target here"
+    },
+    {
+      "code": "PLAYTEST_TAP_SMALL",
+      "message": "phone: \"Start\" is 66 x 40 px; 44 px is the smallest target here"
+    }
+  ],
   "scene": {
     "version": 1,
     "start": {
@@ -991,9 +1036,9 @@
           "bytes": 31856
         }
       ],
-      "hereMs": 971,
+      "hereMs": 516,
       "downloadMs": 913,
-      "estimatedMs": 1884,
+      "estimatedMs": 1429,
       "budgetMs": 5000,
       "referenceMbit": 9
     },
@@ -1013,8 +1058,8 @@
       "passes": [
         {
           "screen": true,
-          "triangles": 3824,
-          "calls": 122
+          "triangles": 1976,
+          "calls": 63
         }
       ],
       "sceneDraws": 1,
@@ -1063,12 +1108,12 @@
   },
   "results": [
     {
-      "match": "lt-ujrvxh78mwyzpgh2",
+      "match": "lt-28ipxxgpmx4ij6lo",
       "format": "solo",
       "durationSeconds": 19.9,
       "teams": [
         {
-          "score": 11,
+          "score": 12,
           "players": [
             {
               "id": "self",
@@ -1078,7 +1123,7 @@
           ]
         },
         {
-          "score": 1,
+          "score": 0,
           "players": [
             {
               "id": "cpu-night",
@@ -1147,17 +1192,17 @@
           "version": 1,
           "status": "passed",
           "backend": "webgl2",
-          "bootMs": 762,
+          "bootMs": 550,
           "stages": [
             {
               "stage": "boot",
               "status": "passed",
-              "ms": 762
+              "ms": 550
             },
             {
               "stage": "scenario",
               "status": "passed",
-              "ms": 14814
+              "ms": 12709
             },
             {
               "stage": "lifecycle",
@@ -1167,14 +1212,14 @@
             {
               "stage": "frames",
               "status": "passed",
-              "ms": 20094
+              "ms": 18719
             }
           ],
           "frames": {
             "count": 180,
-            "medianMs": 116.6,
-            "p95Ms": 133.4,
-            "worstMs": 133.5
+            "medianMs": 100,
+            "p95Ms": 133.3,
+            "worstMs": 150
           },
           "inspect": {
             "booted": true,
@@ -1218,8 +1263,8 @@
             "audioDucked": false,
             "audioSuspended": false,
             "audioGain": 1,
-            "audioInput": 0.1041,
-            "audioLevel": 0.1041,
+            "audioInput": 0.1138,
+            "audioLevel": 0.1138,
             "hostPhase": "entered",
             "hostFrames": 307,
             "hostArrival": "lobby",
@@ -1241,17 +1286,17 @@
           "version": 1,
           "status": "passed",
           "backend": "webgl2",
-          "bootMs": 581,
+          "bootMs": 485,
           "stages": [
             {
               "stage": "boot",
               "status": "passed",
-              "ms": 581
+              "ms": 485
             },
             {
               "stage": "scenario",
               "status": "passed",
-              "ms": 8290
+              "ms": 7338
             },
             {
               "stage": "lifecycle",
@@ -1261,14 +1306,14 @@
             {
               "stage": "frames",
               "status": "passed",
-              "ms": 12210
+              "ms": 10246
             }
           ],
           "frames": {
             "count": 180,
-            "medianMs": 66.7,
-            "p95Ms": 83.4,
-            "worstMs": 100
+            "medianMs": 50,
+            "p95Ms": 66.7,
+            "worstMs": 83.4
           },
           "inspect": {
             "booted": true,
@@ -1288,7 +1333,7 @@
             "phase": "playing",
             "score": 0,
             "missed": 2,
-            "left": 78,
+            "left": 80,
             "lanterns": 2,
             "lanternsLit": true,
             "players": 1,
@@ -1315,7 +1360,7 @@
             "audioInput": 0,
             "audioLevel": 0,
             "hostPhase": "entered",
-            "hostFrames": 306,
+            "hostFrames": 307,
             "hostArrival": "lobby",
             "hostParty": 0,
             "hostPartyArrived": 0,
@@ -1328,7 +1373,7 @@
   },
   "saved": {
     "status": "passed",
-    "ms": 0,
+    "ms": 1,
     "keys": 0,
     "runs": []
   },
@@ -1374,17 +1419,17 @@
     "version": 1,
     "status": "passed",
     "backend": "webgl2",
-    "bootMs": 579,
+    "bootMs": 547,
     "stages": [
       {
         "stage": "boot",
         "status": "passed",
-        "ms": 579
+        "ms": 547
       },
       {
         "stage": "scenario",
         "status": "passed",
-        "ms": 7831
+        "ms": 6497
       },
       {
         "stage": "lifecycle",
@@ -1394,12 +1439,12 @@
       {
         "stage": "frames",
         "status": "passed",
-        "ms": 11471
+        "ms": 9426
       },
       {
         "stage": "sound",
         "status": "passed",
-        "ms": 3554,
+        "ms": 3642,
         "facts": {
           "audioState": "running",
           "audioRouted": true,
@@ -1408,18 +1453,18 @@
           "audioVolume": 1,
           "audioDucked": false,
           "audioSuspended": false,
-          "audioGain": 0.978,
-          "audioInput": 0.1102,
-          "audioLevel": 0.1075
+          "audioGain": 0.964,
+          "audioInput": 0.1019,
+          "audioLevel": 0.0983
         }
       },
       {
         "stage": "departure",
         "status": "passed",
-        "ms": 2300,
+        "ms": 1883,
         "departure": {
-          "answerMs": 593.9,
-          "frameMs": 75,
+          "answerMs": 519.2,
+          "frameMs": 55.55,
           "lobbyFrame": "projected",
           "view": {
             "cameraOffset": {
@@ -1451,22 +1496,22 @@
           },
           "frames": [
             {
-              "ms": 71,
+              "ms": 46,
               "phase": "playing",
-              "lit": 0.726
+              "lit": 0.732
             },
             {
-              "ms": 1220,
+              "ms": 876,
               "phase": "leaving",
               "lit": 0.017
             },
             {
-              "ms": 1749,
+              "ms": 1350,
               "phase": "last",
               "lit": 0.017
             },
             {
-              "ms": 2207,
+              "ms": 1829,
               "phase": "held",
               "lit": 0.017
             }
@@ -1476,14 +1521,14 @@
       {
         "stage": "results",
         "status": "passed",
-        "ms": 23206
+        "ms": 22985
       }
     ],
     "frames": {
       "count": 180,
-      "medianMs": 66.6,
-      "p95Ms": 83.3,
-      "worstMs": 83.4
+      "medianMs": 50,
+      "p95Ms": 66.7,
+      "worstMs": 66.7
     },
     "inspect": {
       "booted": true,
@@ -1503,8 +1548,8 @@
       "phase": "playing",
       "score": 0,
       "missed": 2,
-      "left": 78,
-      "lanterns": 2,
+      "left": 81,
+      "lanterns": 1,
       "lanternsLit": true,
       "players": 1,
       "leaving": false,
@@ -1567,11 +1612,49 @@
   },
   "locomotion": {
     "status": "passed",
-    "seconds": 2.017,
-    "wallSeconds": 2.028,
-    "metres": 5.658,
-    "lobbyMetres": 5.658,
+    "seconds": 2.05,
+    "wallSeconds": 2.07,
+    "metres": 5.764,
+    "lobbyMetres": 5.764,
     "tolerance": 0.05
+  },
+  "playtest": {
+    "status": "passed",
+    "blocking": 0,
+    "warnings": 11,
+    "report": "games/lantern-tag/.check/playtest/report.html",
+    "profiles": {
+      "desktop": {
+        "frames": {
+          "frames": 611,
+          "seconds": 36,
+          "fps": 16.9,
+          "medianMs": 58.1,
+          "p95Ms": 71.7,
+          "worstMs": 92.6,
+          "hitches": 0,
+          "freezes": []
+        },
+        "software": true,
+        "shots": 6,
+        "references": 0
+      },
+      "phone": {
+        "frames": {
+          "frames": 430,
+          "seconds": 37.7,
+          "fps": 11.4,
+          "medianMs": 85.5,
+          "p95Ms": 112.6,
+          "worstMs": 149.9,
+          "hitches": 52,
+          "freezes": []
+        },
+        "software": true,
+        "shots": 6,
+        "references": 0
+      }
+    }
   },
   "process": {
     "status": "passed",
@@ -1624,7 +1707,7 @@
     "video": null,
     "log": [
       {
-        "at": 0.5,
+        "at": 0.4,
         "event": "revealed",
         "answered": true,
         "screen": "arrival",
@@ -1639,29 +1722,29 @@
         }
       },
       {
-        "at": 3.7,
+        "at": 3.5,
         "event": "arrival",
         "status": "passed"
       },
       {
-        "at": 29.2,
+        "at": 28.6,
         "event": "play",
         "status": "passed"
       },
       {
-        "at": 30.8,
+        "at": 30.2,
         "event": "leave",
         "status": "passed"
       },
       {
-        "at": 31.8,
+        "at": 31.2,
         "event": "facts",
         "facts": {
           "booted": true,
           "screen": "arrival",
           "position": [
-            -2.58,
-            -0.39
+            -2.69,
+            -1.15
           ],
           "arrival": {
             "distance": 4.78,
@@ -1706,10 +1789,10 @@
           "audioDucked": false,
           "audioSuspended": false,
           "audioGain": 1,
-          "audioInput": 0.0955,
-          "audioLevel": 0.0955,
+          "audioInput": 0.1305,
+          "audioLevel": 0.1305,
           "hostPhase": "entered",
-          "hostFrames": 1861,
+          "hostFrames": 1851,
           "hostArrival": "lobby",
           "hostParty": 0,
           "hostPartyArrived": 0,

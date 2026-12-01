@@ -21,6 +21,8 @@
         "games:build": "node scripts/games/build.mjs",
         "games:check": "node scripts/games/games.mjs check",
         "games:publish": "node scripts/games/games.mjs publish",
+        "games:playtest": "node scripts/games/playtest.mjs",
+        "games:playtest:worker": "node scripts/games/playtest-worker.mjs",
         "games:catalog": "node scripts/games/catalog.mjs",
         "games:new": "node scripts/games/new.mjs",
         "games:score": "node scripts/games/score.mjs",

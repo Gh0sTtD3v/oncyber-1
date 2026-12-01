@@ -119,6 +119,13 @@ export const nodeEnv = {
     OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY,
     WORLD_SCRIPTS_AI_ALLOWLIST: process.env.WORLD_SCRIPTS_AI_ALLOWLIST,
     WORLD_SCRIPTS_AI_DAILY_LIMIT: process.env.WORLD_SCRIPTS_AI_DAILY_LIMIT,
+    // Server-only, for the play tester (docs/games/playtest.md): the AI
+    // reviewer's model, the cloud workers' shared secret, and credits every
+    // account starts with (docs/credits.md). Read in
+    // features/games/playtest/ and features/credits/.
+    PLAYTEST_MODEL: process.env.PLAYTEST_MODEL,
+    PLAYTEST_WORKER_SECRET: process.env.PLAYTEST_WORKER_SECRET,
+    CREDITS_WELCOME: process.env.CREDITS_WELCOME,
     // Server-only. "1" shows games before launch: their pages, static
     // builds, saved data and releases (features/games/gamesPreview.ts).
     GAMES_PREVIEW: process.env.GAMES_PREVIEW,
