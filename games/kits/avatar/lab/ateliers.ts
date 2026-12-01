@@ -287,19 +287,44 @@ interface Made {
 }
 async function readMade(
     url: string,
-    entry: { id: string; role?: string; atelier?: string },
+    entry: {
+        id: string;
+        role?: string;
+        atelier?: string;
+        /** Seconds into the clip, when the maker knows them (from footage). */
+        moments?: { top?: number; release?: number };
+    },
     standIn = false
 ): Promise<Made> {
-    const npz = readNpz(await (await fetch(url)).arrayBuffer());
+    let npz = readNpz(await (await fetch(url)).arrayBuffer());
+    // A clip that shakes as made is played cleaned, as a game would.
+    if (checkKimodo(npz).shake > 0.003) npz = smoothKimodo(npz);
     const made = kimodoClip(npz, { name: entry.id });
-    // The top of the wind-up is the hand furthest back; the release (or
-    // the impact) is the hand at its fastest after that.
+    // A moment the maker gave is that frame; otherwise the top of the
+    // wind-up is the hand furthest back, and the release (or the impact)
+    // is the hand at its fastest after that.
+    const frames = npz.posed_joints.shape[0];
+    const given = (seconds: number | undefined) => {
+        if (typeof seconds !== "number") return null;
+        const share = Math.min(1, Math.max(0, (seconds * 30) / (frames - 1)));
+        return { from: share, to: share };
+    };
     const [top] = kimodoMoments(npz, [
-        { name: "top", joint: "rightHand", pick: "rearmost", to: 0.85 },
+        {
+            name: "top",
+            joint: "rightHand",
+            pick: "rearmost",
+            ...(given(entry.moments?.top) ?? { to: 0.85 }),
+        },
     ]);
     const from = Math.min(0.95, top.time / made.clip.duration);
     const [release] = kimodoMoments(npz, [
-        { name: "release", joint: "rightHand", pick: "fastest", from },
+        {
+            name: "release",
+            joint: "rightHand",
+            pick: "fastest",
+            ...(given(entry.moments?.release) ?? { from }),
+        },
     ]);
     const moments: Record<string, KimodoMoment> = { top, release };
     return {

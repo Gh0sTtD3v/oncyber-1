@@ -34,3 +34,9 @@ raw output: `posed_joints`, `global_rot_mats`, `foot_contacts`).
 The page finds each move's moments itself: the top of the wind-up is the
 right hand furthest behind the hips, the release (or impact) is the hand at
 its fastest after that.
+
+When the maker knows a moment (a stroke made from footage has its contact
+frame), say it in seconds and the page uses it instead:
+`"moments": { "top": 1.1, "release": 1.57 }`. A clip that fails the shake
+check as made is played through `smoothKimodo`, and its report is the
+cleaned clip's.
