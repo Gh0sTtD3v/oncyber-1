@@ -33,7 +33,7 @@ describe("the figure packed for the wire", () => {
     });
 
     it("is two thirds the size, and keeps every expression", () => {
-        expect(packed.length).toBeLessThan(whole.length * 0.66);
+        expect(packed.length).toBeLessThan(whole.length * 0.67);
         const [own, json] = [jsonOf(whole), jsonOf(packed)];
         expect(json.extensionsRequired).toContain("EXT_meshopt_compression");
         const targets = (file: typeof json) =>
@@ -51,6 +51,16 @@ describe("the figure packed for the wire", () => {
         expect(json.bufferViews.length).toBeLessThan(30);
         // The app's copy is the exact one.
         expect(json.asset.extras.rounded).toBeUndefined();
+        // Every place keeps its bounds, which a loader looks for.
+        for (const mesh of json.meshes)
+            for (const primitive of mesh.primitives)
+                for (const index of [
+                    primitive.attributes.POSITION,
+                    ...(primitive.targets ?? []).map(
+                        (target: { POSITION: number }) => target.POSITION
+                    ),
+                ])
+                    expect(json.accessors[index].min).toHaveLength(3);
     });
 
     it("makes the character the figure's own file makes, to the bit", async () => {

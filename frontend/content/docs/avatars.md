@@ -108,11 +108,11 @@ style and an outfit. The parts it is made from are shared.
     draw calls, 578 kB. Twelve of the expressions are exact sums of
     others (a blink is each eye's own); the file holds their parts, and
     what drives them is given those. The app loads a packed copy,
-    `figure_male.packed.vrm`, 377 kB (`npm run pack` in
+    `figure_male.packed.vrm`, 384 kB (`npm run pack` in
     `tasks/avatar-figure` makes it): every list coded by meshopt, which
     the loader unpacks to the same numbers, so a character made from it
     is the same to the bit. Rounding the file's numbers first
-    (`--round`) packs it to 304 kB, and is not done: no vertex moves a
+    (`--round`) packs it to 310 kB, and is not done: no vertex moves a
     hundredth of a millimetre, but hair grows a hair differently and
     about one pixel in seventy of a figure changes by a level or two.
     What a texture would have held is stored on the

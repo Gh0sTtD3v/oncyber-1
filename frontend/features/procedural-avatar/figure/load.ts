@@ -7,7 +7,7 @@ import type { FigureStyle } from "./style";
 /** The figures there are, and where each is served from. */
 export const FIGURE_URLS = {
     /**
-     * The figure's file packed for the wire, at half the size
+     * The figure's file packed for the wire, at two thirds the size
      * (`tasks/avatar-figure`'s `pack` makes it from `figure_male.vrm`,
      * which the tools and the tests read).
      */

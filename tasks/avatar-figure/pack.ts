@@ -239,9 +239,25 @@ export function pack(file: Buffer, round = false) {
                 { into: to.sparse.indices, from: wide },
                 { into: to.sparse.values, from: "reach" }
             );
-            // What an expression reaches is not held to bounds.
-            delete to.min;
-            delete to.max;
+            if (round) {
+                // How far it reaches at most, as the format asks to be
+                // told: over the vertices it moves, and none at all for
+                // the rest.
+                const moves = new Float32Array(
+                    reach.parts[reach.parts.length - 1].buffer
+                );
+                const still = count < from.count ? 0 : Infinity;
+                to.min = [still, still, still].map((at) => Math.min(at, 0));
+                to.max = [-still, -still, -still].map((at) => Math.max(at, 0));
+                if (count >= from.count) {
+                    to.min = [Infinity, Infinity, Infinity];
+                    to.max = [-Infinity, -Infinity, -Infinity];
+                }
+                for (let i = 0; i < moves.length; i++) {
+                    to.min[i % 3] = Math.min(to.min[i % 3], moves[i]);
+                    to.max[i % 3] = Math.max(to.max[i % 3], moves[i]);
+                }
+            }
         }
         moved.set(key, accessors.push(to) - 1);
         return moved.get(key);
