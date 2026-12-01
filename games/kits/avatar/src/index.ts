@@ -89,6 +89,18 @@ export {
     type KimodoContacts,
     type KimodoOptions,
 } from "./kimodo.ts";
+export {
+    createMoves,
+    matchMoves,
+    moveWords,
+    type LoadedMove,
+    type MoveCatalogue,
+    type MoveEntry,
+    type MoveMatch,
+    type MoveRequest,
+    type Moves,
+    type MovesOptions,
+} from "./moves.ts";
 export { applyStyle, type AvatarStyle } from "./style.ts";
 export {
     INTENT_KIND,

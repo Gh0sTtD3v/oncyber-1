@@ -295,6 +295,26 @@ hold and the feet's ground probe work on top as they do on any clip.
     planted feet that slide, joints under the floor, snaps, and hands or
     feet that miss where the game pinned them. A motion that fails is
     generated again, not shipped.
+-   A game asks for moves in words and plays what the library has:
+
+    ```js
+    const moves = createMoves({
+        catalogue, // the library's list of moves
+        load: (file) => fetch(base + file).then((r) => r.arrayBuffer()),
+        generate, // optional: the page's service for a move nobody has made
+        onMove: (move) => kit.self.addClips({ [move.name]: move.clip }),
+    });
+    await moves.need([
+        { name: "BOWL", prompt: "bowl underhand, ball in the right hand" },
+    ]);
+    kit.self.motion = { emote: "BOWL" };
+    ```
+
+    `need` resolves as soon as each move has the library's closest clip; a
+    clip made for the request arrives later through `onMove`, under the
+    same name. Write the prompt as a mocap label would: who moves what,
+    in which order. Give `pins` where a hand or foot must be.
+
 -   Try one in the lab: `?clip=run-leap` (the fixtures in
     `games/kits/avatar/test/fixtures/kimodo/`), or `?clip=<url of an .npz>`.
 

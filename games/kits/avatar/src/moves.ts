@@ -1,0 +1,326 @@
+/**
+ * Moves on demand. A game says what its avatars must be able to do, in
+ * words ("bowl underhand, the ball in the right hand"); the library
+ * answers with the closest move anyone has made before, at once, and a
+ * move made for this game replaces it when one is ready. Every move made
+ * is kept, so each game makes the next one start faster.
+ *
+ * This file is the matching and the bookkeeping. It makes no network call
+ * of its own: the game (or the page) gives it the catalogue, a way to
+ * fetch a move's file and, optionally, a way to ask for a new one.
+ */
+import type { ClipData } from "./rig.ts";
+import {
+    checkKimodo,
+    kimodoClip,
+    readNpz,
+    type KimodoContacts,
+    type KimodoPin,
+} from "./kimodo.ts";
+
+/** What a game asks for. */
+export interface MoveRequest {
+    /** The name the game plays it by (`motion.emote = name`). */
+    name: string;
+    /** The move in plain words, as a mocap label would put it. */
+    prompt: string;
+    /** Seconds, when it matters. */
+    duration?: number;
+    /** Where hands and feet must be, and when (the move's own space). */
+    pins?: KimodoPin[];
+    /** The kind of game or setting: "bowling", "sports", "traversal". */
+    tags?: string[];
+}
+
+/** One move in the library. */
+export interface MoveEntry {
+    id: string;
+    prompt: string;
+    tags?: string[];
+    /** The move's file (a Kimodo .npz), relative to the catalogue. */
+    file: string;
+    duration: number;
+    /** Games that kept it. A well-used move wins a close call. */
+    uses?: number;
+    /** The prompt's embedding, when the library was built with one. */
+    vector?: number[];
+}
+
+export interface MoveCatalogue {
+    version: 1;
+    moves: MoveEntry[];
+}
+
+export interface MoveMatch {
+    entry: MoveEntry;
+    /** 0 nothing alike .. 1 the same request. */
+    score: number;
+}
+
+// Words that say nothing about the motion.
+const FILLER = new Set(
+    "a an the of to and then with in on at by for from into onto their his her its it is are person someone avatar player character while as up".split(
+        " "
+    )
+);
+// Different words for one motion, folded to one.
+const SAME: Record<string, string> = {
+    throws: "throw",
+    throwing: "throw",
+    toss: "throw",
+    tosses: "throw",
+    lob: "throw",
+    bowls: "bowl",
+    bowling: "bowl",
+    runs: "run",
+    running: "run",
+    sprint: "run",
+    sprints: "run",
+    jog: "run",
+    walks: "walk",
+    walking: "walk",
+    steps: "step",
+    jumps: "jump",
+    jumping: "jump",
+    leap: "jump",
+    leaps: "jump",
+    hop: "jump",
+    climbs: "climb",
+    climbing: "climb",
+    mantle: "climb",
+    mantles: "climb",
+    vaults: "vault",
+    hurdle: "vault",
+    swings: "swing",
+    swinging: "swing",
+    hits: "hit",
+    hitting: "hit",
+    strike: "hit",
+    strikes: "hit",
+    smash: "hit",
+    kicks: "kick",
+    kicking: "kick",
+    picks: "pick",
+    grab: "pick",
+    grabs: "pick",
+    lifts: "lift",
+    cheer: "celebrate",
+    cheers: "celebrate",
+    celebrates: "celebrate",
+    celebrating: "celebrate",
+    victory: "celebrate",
+    sad: "disappointed",
+    slump: "disappointed",
+    slumps: "disappointed",
+    serves: "serve",
+    serving: "serve",
+    hangs: "hang",
+    hanging: "hang",
+    sits: "sit",
+    sitting: "sit",
+    waves: "wave",
+    waving: "wave",
+    dances: "dance",
+    dancing: "dance",
+    hands: "hand",
+    feet: "foot",
+    arms: "arm",
+    legs: "leg",
+    forwards: "forward",
+    backwards: "backward",
+    back: "backward",
+};
+
+/** A request's words, reduced to the ones that carry the motion. */
+export function moveWords(text: string): string[] {
+    return text
+        .toLowerCase()
+        .replace(/[^a-z0-9 ]+/g, " ")
+        .split(/\s+/)
+        .filter((w) => w && !FILLER.has(w))
+        .map((w) => SAME[w] ?? w);
+}
+
+function cosine(a: number[], b: number[]) {
+    let dot = 0,
+        la = 0,
+        lb = 0;
+    for (let i = 0; i < a.length; i++) {
+        dot += a[i] * b[i];
+        la += a[i] * a[i];
+        lb += b[i] * b[i];
+    }
+    return la && lb ? dot / Math.sqrt(la * lb) : 0;
+}
+
+/**
+ * The library's moves closest to a request, best first. With embeddings
+ * on both sides the match is by meaning; without, by the words that carry
+ * the motion, so the kit works offline and in a test.
+ */
+export function matchMoves(
+    request: MoveRequest & { vector?: number[] },
+    catalogue: MoveCatalogue,
+    limit = 3
+): MoveMatch[] {
+    const want = new Set(moveWords(request.prompt));
+    const wantTags = new Set((request.tags ?? []).map((t) => t.toLowerCase()));
+    const scored = catalogue.moves.map((entry) => {
+        let score: number;
+        if (request.vector && entry.vector?.length === request.vector.length)
+            score = Math.max(0, cosine(request.vector, entry.vector));
+        else {
+            const have = new Set(moveWords(entry.prompt));
+            let shared = 0;
+            for (const w of want) if (have.has(w)) shared++;
+            const all = new Set([...want, ...have]).size;
+            score = all ? shared / all : 0;
+        }
+        // The same kind of game is a small push; a well-used move wins a tie.
+        if ((entry.tags ?? []).some((t) => wantTags.has(t.toLowerCase())))
+            score = Math.min(1, score + 0.08);
+        if (
+            request.duration &&
+            Math.abs(entry.duration - request.duration) > request.duration
+        )
+            score *= 0.8;
+        score += Math.min(entry.uses ?? 0, 50) * 0.0002;
+        return { entry, score: Math.min(1, score) };
+    });
+    return scored
+        .filter((m) => m.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, limit);
+}
+
+/** A move ready to play. */
+export interface LoadedMove {
+    name: string;
+    clip: ClipData;
+    contacts: KimodoContacts;
+    /** The library move it came from. */
+    id: string;
+    /** How close it was to what the game asked for (1 when made for it). */
+    score: number;
+    /** True when it was made for this request, not borrowed. */
+    exact: boolean;
+}
+
+export interface MovesOptions {
+    catalogue: MoveCatalogue;
+    /** Fetch a move's file. */
+    load(file: string): Promise<ArrayBuffer | Uint8Array>;
+    /**
+     * Ask for a new move (the page's generation service). Resolves with
+     * the new library entry once it is made and has passed its checks, or
+     * null when the service has none to give.
+     */
+    generate?(request: MoveRequest): Promise<MoveEntry | null>;
+    /** At or over this, a library move is taken as the move itself. Default 0.8. */
+    goodEnough?: number;
+    /** Each move as it becomes playable: give it to `avatar.addClips`. */
+    onMove(move: LoadedMove): void;
+}
+
+export interface Moves {
+    /**
+     * Ask for a game's moves. Resolves once each has something to play
+     * (the closest library move); a better one made for the request
+     * arrives later through `onMove`, under the same name.
+     */
+    need(requests: MoveRequest[]): Promise<LoadedMove[]>;
+    /** Resolves when every asked-for move has settled on its final clip. */
+    settled(): Promise<void>;
+    /** Moves the library could not answer at all. */
+    readonly missing: string[];
+}
+
+export function createMoves(options: MovesOptions): Moves {
+    const goodEnough = options.goodEnough ?? 0.8;
+    const files = new Map<string, Promise<ArrayBuffer | Uint8Array>>();
+    const pending: Promise<unknown>[] = [];
+    const missing: string[] = [];
+
+    async function read(
+        entry: MoveEntry,
+        request: MoveRequest,
+        score: number,
+        exact: boolean
+    ): Promise<LoadedMove | null> {
+        let bytes = files.get(entry.file);
+        if (!bytes) files.set(entry.file, (bytes = options.load(entry.file)));
+        const npz = readNpz(await bytes);
+        // A library move was checked when it was made; one made for these
+        // pins is checked against them here, and refused if it misses.
+        const report = checkKimodo(npz, {
+            pins: exact ? request.pins : undefined,
+        });
+        if (!report.ok) {
+            console.warn(`Move ${entry.id}: ${report.problems.join(" ")}`);
+            return null;
+        }
+        const made = kimodoClip(npz, { name: request.name });
+        return {
+            name: request.name,
+            clip: made.clip,
+            contacts: made.contacts,
+            id: entry.id,
+            score,
+            exact,
+        };
+    }
+
+    return {
+        missing,
+        async need(requests) {
+            const first = await Promise.all(
+                requests.map(async (request) => {
+                    const best = matchMoves(request, options.catalogue, 3);
+                    let now: LoadedMove | null = null;
+                    for (const match of best) {
+                        now = await read(
+                            match.entry,
+                            request,
+                            match.score,
+                            match.score >= goodEnough && !request.pins?.length
+                        ).catch(() => null);
+                        if (now) break;
+                    }
+                    if (now) options.onMove(now);
+                    else missing.push(request.name);
+                    // Close enough is the move; otherwise ask for one.
+                    if (options.generate && (!now || now.score < goodEnough)) {
+                        pending.push(
+                            options
+                                .generate(request)
+                                .then(async (entry) => {
+                                    if (!entry) return;
+                                    const made = await read(
+                                        entry,
+                                        request,
+                                        1,
+                                        true
+                                    );
+                                    if (!made) return;
+                                    const at = missing.indexOf(request.name);
+                                    if (at >= 0) missing.splice(at, 1);
+                                    options.onMove(made);
+                                })
+                                .catch((error) =>
+                                    console.warn(
+                                        `Move ${request.name} was not made:`,
+                                        error
+                                    )
+                                )
+                        );
+                    }
+                    return now;
+                })
+            );
+            return first.filter((m): m is LoadedMove => !!m);
+        },
+        async settled() {
+            while (pending.length) await pending.shift();
+        },
+    };
+}

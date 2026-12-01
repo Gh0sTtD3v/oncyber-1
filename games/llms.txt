@@ -258,6 +258,10 @@ const packet = kit.intent(); // look, hands, feet to other players; kit.applyInt
 -   Never send bones: send `kit.intent()` in `net` packets and let each
     device run the IK.
 -   Try it in the IK lab: `npm run lab` in `games/kits/avatar`.
+-   A move the lobby's clips lack (a serve, a bowl, a vault): ask for it in
+    words with `createMoves`, then play it with `motion.emote = name`. The
+    library's closest move plays at once. `checkKimodo` and `kimodoClip`
+    are the pieces underneath.
 
 Page: `docs/games/avatar-kit.md`.
 
