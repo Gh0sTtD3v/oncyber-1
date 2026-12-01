@@ -47,6 +47,12 @@ import { createTravelPreviewWorld } from "./testing/createTravelPreviewWorld";
 import type { LobbyMotionInput } from "./locomotion";
 import { SpeechBubbles } from "./speechBubbles";
 import {
+    advanceShoulderCamera,
+    createShoulderCameraState,
+    shoulderCameraSettings,
+    shoulderLeft,
+} from "./shoulderCamera";
+import {
     WORLD_TRAVEL_HANDOFF_MS,
     easeWorldTravelHandoff,
 } from "./worldTravelPose";
@@ -232,6 +238,8 @@ export function createLobbyScene(backend: LobbySceneBackend) {
                 let setAvatarReveal: ((amount: number) => void) | undefined;
                 let yaw = 0;
                 let pitch = -0.28;
+                // ?camera=shoulder: over-the-shoulder follow camera.
+                const shoulder = createShoulderCameraState();
                 let targetYaw = yaw;
                 let targetPitch = pitch;
                 // Use the same origin as prediction, including on renderer recovery.
@@ -2568,11 +2576,33 @@ export function createLobbyScene(backend: LobbySceneBackend) {
                     const distance =
                         (5 + entrance * 1.5 - flashMix * 1.6) *
                         (1 - 0.3 * portalCameraMix);
-                    const horizontalDistance = Math.cos(pitch) * distance;
+                    const shoulderFrame = advanceShoulderCamera(
+                        shoulder,
+                        {
+                            heading: self.group.rotation.y,
+                            cameraYaw: yaw,
+                            dt: delta,
+                            active: !travelVisual && !arrivalCamera,
+                        },
+                        shoulderCameraSettings(),
+                        5
+                    );
+                    const shoulderSide = shoulderLeft(yaw);
+                    const horizontalDistance =
+                        Math.cos(pitch) *
+                        distance *
+                        shoulderFrame.distanceScale;
                     camera.position.set(
-                        displayPosition.x + Math.sin(yaw) * horizontalDistance,
-                        LOOK_HEIGHT - Math.sin(pitch) * distance,
-                        displayPosition.z + Math.cos(yaw) * horizontalDistance
+                        displayPosition.x +
+                            Math.sin(yaw) * horizontalDistance +
+                            shoulderSide.x * shoulderFrame.side,
+                        LOOK_HEIGHT -
+                            Math.sin(pitch) *
+                                distance *
+                                shoulderFrame.distanceScale,
+                        displayPosition.z +
+                            Math.cos(yaw) * horizontalDistance +
+                            shoulderSide.z * shoulderFrame.side
                     );
                     camera.rotation.set(pitch, yaw, 0, "YXZ");
                     camera.updateMatrixWorld();
