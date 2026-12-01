@@ -6,17 +6,20 @@
  * that is what their materials take: warm from a lit ceiling, dark from
  * the floor, the hall itself in a glossy ball.
  *
- * Most spaces already have that picture: the 360 taken at their arrival
- * point for portals and previews. It is used as it is. A space without
- * one is drawn into a small cube where the things are (six views, the
- * script's own things hidden), and again only when the things are far
- * from where it was taken.
+ * Most rooms already have that picture: the environment the engine made
+ * for the room's reflections (the room's 360 image, or the room drawn all
+ * around when it loaded). It is used as it is. Next is the 360 a space
+ * took at its arrival point for portals and previews. A space with
+ * neither is drawn into a small cube where the things are (six views,
+ * the script's own things hidden), and again only when the things are
+ * far from where it was taken.
  */
 import { CubeCamera, HalfFloatType, type Object3D } from "three";
 import * as WebGPU from "three/webgpu";
 import { pmremTexture } from "three/tsl";
 import {
     panoramaLight,
+    roomEnvironment,
     roomPanorama,
     worldRenderer,
     worldScene,
@@ -47,6 +50,8 @@ export function shouldRetake(last: Vec3 | null, at: Vec3): boolean {
 }
 
 export interface RoomLightSources {
+    /** The room's environment as the engine made it, if it has one. */
+    room: () => unknown;
     panorama: () => string | null;
     fromPanorama: (url: string) => Promise<unknown>;
     renderer: () => Promise<any>;
@@ -54,6 +59,7 @@ export interface RoomLightSources {
 }
 
 const ENGINE: RoomLightSources = {
+    room: roomEnvironment,
     panorama: roomPanorama,
     fromPanorama: panoramaLight,
     renderer: worldRenderer,
@@ -72,9 +78,10 @@ export function createRoomLight({
     let target: any = null;
     let camera: CubeCamera | null = null;
     let node: unknown = null;
-    /** Where the room was drawn; the 360 needs no retaking. */
+    /** Where the room was drawn; a picture needs no retaking. */
     let last: Vec3 | null = null;
     let panorama: string | null = null;
+    let room: unknown = null;
     let taking: Promise<void> | null = null;
     let disposed = false;
     const listeners = new Set<() => void>();
@@ -85,8 +92,17 @@ export function createRoomLight({
         if (first) listeners.forEach((listener) => listener());
     };
 
-    /** The space's 360, if it has one. False: there is none to use. */
+    /** The room's environment or the space's 360. False: neither. */
     async function fromPicture(): Promise<boolean> {
+        const map = from.room();
+        if (map) {
+            if (map !== room) {
+                room = map;
+                panorama = null;
+                ready(pmremTexture(map as any));
+            }
+            return true;
+        }
         const url = from.panorama();
         if (!url) return false;
         if (url === panorama) return true;
@@ -128,8 +144,8 @@ export function createRoomLight({
             return node;
         },
         /** Which picture the light came from, for the preview's report. */
-        get source(): "360" | "drawn" | null {
-            return panorama ? "360" : last ? "drawn" : null;
+        get source(): "room" | "360" | "drawn" | null {
+            return room ? "room" : panorama ? "360" : last ? "drawn" : null;
         },
         /** Called once the light is first there. */
         onReady(listener: () => void) {
@@ -139,8 +155,10 @@ export function createRoomLight({
         /** Things are around `at`: light them from the room. */
         around(at: Vec3) {
             if (disposed || taking) return;
-            if (panorama && panorama === from.panorama()) return;
-            if (!panorama && !shouldRetake(last, at)) return;
+            const map = from.room();
+            if (room && map === room) return;
+            if (!map && panorama && panorama === from.panorama()) return;
+            if (!map && !panorama && !shouldRetake(last, at)) return;
             taking = fromPicture()
                 .catch((error) => {
                     console.warn("World scripts: the room's 360", error);

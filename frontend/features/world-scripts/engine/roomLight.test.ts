@@ -1,5 +1,6 @@
 jest.mock("./facade", () => ({
     worldScene: () => null,
+    roomEnvironment: () => null,
     roomPanorama: () => null,
     panoramaLight: async () => null,
     worldRenderer: async () => null,
@@ -71,4 +72,25 @@ test("a 360 that fails to load falls back to drawing the room", async () => {
     await settle();
     expect(renderer).toHaveBeenCalled();
     warn.mockRestore();
+});
+
+test("the room's own environment comes first, and nothing is loaded or drawn", async () => {
+    const renderer = jest.fn(async () => ({}));
+    const fromPanorama = jest.fn(async () => ({}));
+    const map = { isTexture: true };
+    const light = createRoomLight({
+        hide: new Group(),
+        sources: {
+            room: () => map,
+            panorama: () => "https://example.com/room-360.jpg",
+            fromPanorama,
+            renderer,
+        },
+    });
+    light.around([0, 1.5, 0]);
+    await settle();
+    expect(light.source).toBe("room");
+    expect(light.environment).toBeTruthy();
+    expect(fromPanorama).not.toHaveBeenCalled();
+    expect(renderer).not.toHaveBeenCalled();
 });

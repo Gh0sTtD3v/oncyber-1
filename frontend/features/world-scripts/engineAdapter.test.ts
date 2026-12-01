@@ -22,6 +22,7 @@ jest.mock("./engine/facade", () => ({
     artworkType: () => "",
     worldModel: () => null,
     worldScene: () => null,
+    roomEnvironment: () => null,
     roomPanorama: () => null,
     panoramaLight: async () => null,
     worldRenderer: async () => null,

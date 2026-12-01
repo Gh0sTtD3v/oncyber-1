@@ -76,6 +76,17 @@ export function worldScene(): Object3D | null {
 }
 
 /**
+ * The room's own light, as the engine made it for its reflections: the
+ * room's environment picture, or the room drawn all around once when it
+ * loaded (`space.cubeMap`, a PMREM texture). Null while there is none.
+ */
+export function roomEnvironment(): unknown {
+    const map = (CURRENT_SPACE as any)?.space?.cubeMap;
+    const texture = map?.isTexture ? map : map?.texture;
+    return texture?.isTexture ? texture : null;
+}
+
+/**
  * The room's own 360 picture (taken at its arrival point for portals and
  * previews), where the space has one. A safe web address or null.
  */
