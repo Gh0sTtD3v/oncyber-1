@@ -134,6 +134,12 @@ interface Way {
      * and not once a pixel: the same picture (see `looksOnce` in cast.ts).
      */
     once?: boolean;
+    /**
+     * Whether nothing is worked out for a pixel: every pixel of a figure
+     * one flat colour. Not a way to draw anyone: what is left when the
+     * pixels cost nothing, to tell what they cost.
+     */
+    plain?: boolean;
 }
 const WAYS: Way[] = [
     {
@@ -169,6 +175,14 @@ const WAYS: Way[] = [
         clothes: "levels",
         pixels: 0.25,
         once: true,
+    },
+    {
+        id: "plain",
+        name: "as the lobby draws, nothing worked out for a pixel",
+        by: "cast",
+        clothes: "levels",
+        pixels: 0.25,
+        plain: true,
     },
     {
         id: "loose",
@@ -445,7 +459,11 @@ async function bench() {
                 ),
         });
     }
-    const castFor = async (clothes: Way["clothes"], once = false) => {
+    const castFor = async (
+        clothes: Way["clothes"],
+        once = false,
+        plain = false
+    ) => {
         const cast = createFigureCast(bare.made.figure, {
             capacity: count,
             poses,
@@ -500,6 +518,18 @@ async function bench() {
             cast.set(i, { ...stand.own, character, look: stand.look });
         });
         cast.count = count;
+        if (plain)
+            // Every pixel of every figure one colour, nothing worked out.
+            for (const material of [
+                cast.materials.body,
+                cast.materials.face,
+                cast.materials.ink,
+                cast.materials.hair,
+                ...[...outfits.values(), ...hairs.values()].map(
+                    (worn) => worn?.material
+                ),
+            ])
+                if (material) material.outputNode = vec4(0.7, 0.55, 0.5, 1);
         return {
             object: cast.object,
             update: (time: number, pixels: number) =>
@@ -513,28 +543,30 @@ async function bench() {
                 ),
         } satisfies Drawer;
     };
-    for (const [clothes, once] of [
-        [undefined, false],
-        ["whole", false],
-        ["levels", false],
-        ["levels", true],
+    for (const [clothes, once, plain] of [
+        [undefined, false, false],
+        ["whole", false, false],
+        ["levels", false, false],
+        ["levels", true, false],
+        ["levels", false, true],
     ] as const)
         if (
             ways.some(
                 (way) =>
                     way.by === "cast" &&
                     way.clothes === clothes &&
-                    !!way.once === once
+                    !!way.once === once &&
+                    !!way.plain === plain
             )
         ) {
             say(
                 clothes
                     ? `Dressing a cast (clothes ${clothes}${
                           once ? ", colours once a vertex" : ""
-                      })`
+                      }${plain ? ", pixels plain" : ""})`
                     : "Standing a cast"
             );
-            const made = await stoodStill(() => castFor(clothes, once));
+            const made = await stoodStill(() => castFor(clothes, once, plain));
             if (clothes === "whole")
                 arriving.push([
                     `${outfitIds.length - 1} outfits and ${
@@ -544,7 +576,9 @@ async function bench() {
                     made.still,
                 ]);
             drawers.set(
-                `cast ${clothes ?? ""}${once ? " once" : ""}`,
+                `cast ${clothes ?? ""}${once ? " once" : ""}${
+                    plain ? " plain" : ""
+                }`,
                 made.made
             );
         }
@@ -565,7 +599,9 @@ async function bench() {
         drawers.get(
             way.by === "crowds"
                 ? "crowds"
-                : `cast ${way.clothes ?? ""}${way.once ? " once" : ""}`
+                : `cast ${way.clothes ?? ""}${way.once ? " once" : ""}${
+                      way.plain ? " plain" : ""
+                  }`
         );
     const taken = new Map(
         ways.map((way) => [
@@ -717,12 +753,13 @@ function reading(results: Results) {
                 : `, the page still for ${many(still)} ms at most`)
     );
     const of = (id: string) => results.ways.find((way) => way.id === id);
-    const [apart, together, dressed, levels, once] = [
+    const [apart, together, dressed, levels, once, plain] = [
         of("apart"),
         of("together"),
         of("dressed"),
         of("levels"),
         of("once"),
+        of("plain"),
     ];
     if (apart?.frame && together?.frame)
         lines.push(
@@ -753,6 +790,13 @@ function reading(results: Results) {
                     levels.frame
                 )}. Where it is the shorter here, ?looks=vertex does the ` +
                 `same in the lobby for a visit.`
+        );
+    if (levels?.frame && plain?.frame)
+        lines.push(
+            `What the pixels cost at most: with nothing worked out for any ` +
+                `pixel of a figure a frame is ${ms(plain.frame)} ms against ` +
+                `${ms(levels.frame)}. No shorter shader can save more than ` +
+                `the difference.`
         );
     return lines;
 }

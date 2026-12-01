@@ -360,8 +360,9 @@ view)`): anything costing under a quarter of a pixel is left out, so a
     picture and the shaders written for it, and for a cast how long
     compiling them ahead of that picture took) and a frame of them
     undressed as crowds and as one cast, dressed with clothes whole and
-    cut down by size, that with colours read once a vertex, and to
-    within a pixel and a half.
+    cut down by size, that with colours read once a vertex, with nothing
+    worked out for a pixel (which tells what the pixels cost at most),
+    and to within a pixel and a half.
 -   **From a picture to a character.** A style is fitted to a picture of
     the character with `tasks/avatar-figure`'s `compare` command. It
     draws the styled figure from fixed views and sets it beside the
