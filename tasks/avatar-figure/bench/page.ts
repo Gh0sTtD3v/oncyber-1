@@ -51,10 +51,11 @@ interface Way {
     id: string;
     name: string;
     /**
-     * Which figures are drawn: every one, those the crowd finds in the
-     * picture, or none.
+     * Which figures are drawn: every one; those the lobby's own crowd
+     * would draw, by its own test of what is in the picture; those the
+     * figure's crowd finds in the picture; or none.
      */
-    figures: "all" | "seen" | "none";
+    figures: "all" | "lobby" | "seen" | "none";
     /** Whether those in the picture are drawn nearest first. */
     nearest?: boolean;
     /**
@@ -81,8 +82,8 @@ const WAYS: Way[] = [
     {
         id: "lobby",
         crowd: "loose",
-        name: "all figures whole, the lobby's larger picture",
-        figures: "all",
+        name: "as the lobby draws avatars now: whole, its larger picture",
+        figures: "lobby",
         pixels: 0,
         ratio: LARGER,
     },
@@ -329,6 +330,15 @@ async function bench() {
     );
     camera.lookAt(0, LOBBY.at, 0);
     camera.updateMatrixWorld(true);
+    const lobbySees = new THREE.Frustum().setFromProjectionMatrix(
+        new THREE.Matrix4().multiplyMatrices(
+            camera.projectionMatrix,
+            camera.matrixWorldInverse
+        ),
+        camera.coordinateSystem,
+        camera.reversedDepth
+    );
+    const reached = new THREE.Sphere();
     // The visitor's own figure in the middle, its back to the camera;
     // the others anywhere within reach, each in a stance and a look of
     // its own.
@@ -355,9 +365,13 @@ async function bench() {
                     : stance,
             seed: (i * 0.618) % 1,
             talk: i % 5 === 3 ? 0.7 : 0,
+            // What the lobby's own crowd goes by: a ball of 1.8 metres
+            // round an avatar's middle (lobby/webgpu/avatarCrowd.ts).
+            lobby: lobbySees.intersectsSphere(
+                reached.set(reached.center.copy(place.position).setY(0.9), 1.8)
+            ),
         };
     });
-    for (const one of both) stands.forEach((stand, at) => one.set(at, stand));
 
     /**
      * Wait until the card has drawn what it was sent. Through WebGL that
@@ -408,8 +422,13 @@ async function bench() {
         else renderer.setSize(...size, false);
         crowd = crowds[way.crowd ?? "now"];
         for (const one of both) one.object.visible = one === crowd;
-        crowd.count = way.figures === "none" ? 0 : count;
-        // A crowd shown to nobody draws every figure whole.
+        const held =
+            way.figures === "lobby"
+                ? stands.filter((stand) => stand.lobby)
+                : stands;
+        held.forEach((stand, at) => crowd.set(at, stand));
+        crowd.count = way.figures === "none" ? 0 : held.length;
+        // A crowd shown to nobody draws every figure it holds, whole.
         return way.pixels > 0 || way.figures === "seen"
             ? {
                   camera,

@@ -409,11 +409,15 @@ export function createFigureCrowd(
     // nothing: it carries nothing). A vertex goes with its bones, so in
     // any pose it is no further from one of them than it is at rest, and
     // a ball round every bone's reach holds the whole figure.
-    const { skeleton, bindMatrixInverse } = figure.meshes.body;
+    // (A bone's own place among the vertices is where the matrix it was
+    // bound by puts it. The mesh's own inverse of that is not it once the
+    // figure has been turned or moved: it follows the mesh.)
+    const { skeleton, bindMatrix } = figure.meshes.body;
+    const unbound = new THREE.Matrix4().copy(bindMatrix).invert();
     const atRest = skeleton.boneInverses.map((inverse) =>
         new THREE.Vector3()
             .setFromMatrixPosition(new THREE.Matrix4().copy(inverse).invert())
-            .applyMatrix4(bindMatrixInverse)
+            .applyMatrix4(unbound)
     );
     const reach = new Float32Array(poses.bones).fill(-1);
     /** Counts each time a bone turns out to reach further. */

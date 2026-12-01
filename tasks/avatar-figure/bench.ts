@@ -15,10 +15,10 @@
  * lobby's camera looks at its visitor, and draws them thirteen ways,
  * each several times round:
  *
- * - every figure whole, in the lobby's larger picture (the lobby starts
- *   by drawing more pixels than the screen has and scaling down): what
- *   the lobby would do with figures, drawing them as it draws avatars
- *   now;
+ * - as the lobby draws avatars now: whole, those its own crowd finds in
+ *   the picture (by a ball of 1.8 metres round each), in its larger
+ *   picture (it starts by drawing more pixels than the screen has and
+ *   scaling down);
  * - every figure whole;
  * - every figure as fine as its size can show (figure/levels.ts);
  * - only the figures in the picture, as fine as their size can show;

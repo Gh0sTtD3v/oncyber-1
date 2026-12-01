@@ -2,7 +2,7 @@
 import { readFileSync } from "fs";
 import path from "path";
 import * as THREE from "three/webgpu";
-import { VRMLoaderPlugin } from "@pixiv/three-vrm";
+import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { supportsNativeAvatarMaterial } from "../../lobby/webgpu/avatarMaterials";
 import { styleFigure } from "./createFigure";
@@ -947,7 +947,11 @@ describe("a crowd", () => {
     });
 
     it("leaves out the figures none of which the view can show, and no others", async () => {
-        const { vrm, figure } = await basic(STAGEHAND_STYLE);
+        // Turned to face forwards, as the app loads it.
+        const vrm = await load();
+        VRMUtils.rotateVRM0(vrm);
+        vrm.scene.updateMatrixWorld(true);
+        const figure = styleFigure(vrm, STAGEHAND_STYLE, { form: "basic" });
         const stances = Object.values(STANCES);
         const poses = createFigurePoses(figure, stances.length + 1);
         stances.forEach((stance, row) => {
@@ -1103,7 +1107,7 @@ describe("a crowd", () => {
         expect(crowd.drawn.figures).toBeLessThan(count - farOut + 1);
         // No more is drawn than a ball round each figure makes
         // unavoidable: few that show nothing.
-        expect(crowd.drawn.figures - showing).toBeLessThan(count * 0.2);
+        expect(crowd.drawn.figures - showing).toBeLessThan(count * 0.1);
 
         // A pose that was never taken puts every vertex in one place,
         // which is nothing to draw.
