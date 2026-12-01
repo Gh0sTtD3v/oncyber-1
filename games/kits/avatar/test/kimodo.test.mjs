@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { kimodoClip, readNpz, CANONICAL_HIPS_CM } from "../src/kimodo.ts";
+import {
+    checkKimodo,
+    kimodoClip,
+    readNpz,
+    CANONICAL_HIPS_CM,
+} from "../src/kimodo.ts";
 
 // Two motions from Kimodo's own examples (Apache-2.0, see fixtures/kimodo/README.md),
 // cut short: a run and leap, and a two-handed pick-up.
@@ -57,4 +62,38 @@ test("foot contacts come from the model's labels", () => {
     // Picking up in place, both feet stay down.
     assert.deepEqual(pick.contacts.left, [[0, 1]]);
     assert.deepEqual(pick.contacts.right, [[0, 1]]);
+});
+
+test("the checks pass Kimodo's own examples and name what is wrong with a bad motion", () => {
+    for (const name of ["run-leap", "pick-up"]) {
+        const report = checkKimodo(load(name));
+        assert.ok(report.ok, `${name}: ${report.problems.join(" ")}`);
+    }
+    // The left foot (joint 24) drifts sideways while it is planted.
+    const slid = load("pick-up");
+    for (let f = 0; f < 45; f++)
+        slid.posed_joints.data[(f * 30 + 24) * 3] += f * 0.03;
+    const slide = checkKimodo(slid);
+    assert.ok(!slide.ok && /slides/.test(slide.problems[0]));
+    // A hand (joint 13) dips under the floor for a frame.
+    const sunk = load("pick-up");
+    sunk.posed_joints.data[(20 * 30 + 13) * 3 + 1] = -0.2;
+    assert.ok(
+        checkKimodo(sunk).problems.some((p) => /under the floor/.test(p))
+    );
+});
+
+test("a pinned hand is measured against where the game asked for it", () => {
+    const npz = load("pick-up");
+    const f = 30,
+        j = 19; // right hand
+    const at = [0, 1, 2].map(
+        (c) => npz.posed_joints.data[(f * 30 + j) * 3 + c]
+    );
+    const pin = { joint: "rightHand", time: 1, at };
+    assert.ok(checkKimodo(npz, { pins: [pin] }).pinMiss < 1e-6);
+    const off = checkKimodo(npz, {
+        pins: [{ ...pin, at: [at[0] + 0.2, at[1], at[2]] }],
+    });
+    assert.ok(!off.ok && /misses its place by 20.0 cm/.test(off.problems[0]));
 });

@@ -494,3 +494,172 @@ function rotate(q: number[], v: number[]) {
         iz * w + iw * -z + ix * -y - iy * -x,
     ];
 }
+
+/** A point a hand or foot must be at, in the motion's own space (metres). */
+export interface KimodoPin {
+    joint: "leftHand" | "rightHand" | "leftFoot" | "rightFoot";
+    /** Seconds into the motion. */
+    time: number;
+    at: [number, number, number];
+}
+
+export interface KimodoReport {
+    ok: boolean;
+    /** What failed, in words a person or a model can act on. */
+    problems: string[];
+    /** Fastest a planted foot slides along the ground (m/s). */
+    footSlide: number;
+    /** Deepest any joint goes under the floor (metres, 0 when none). */
+    underFloor: number;
+    /** Largest jump of any joint between frames, as a speed (m/s). */
+    snap: number;
+    /** Worst miss of a pinned hand or foot (metres). */
+    pinMiss: number;
+}
+
+const PIN_JOINTS = {
+    leftHand: "LeftHand",
+    rightHand: "RightHand",
+    leftFoot: "LeftFoot",
+    rightFoot: "RightFoot",
+};
+
+/**
+ * Is a generated motion fit to play? Measured on the model's own joints,
+ * before any avatar: planted feet that slide, joints under the floor,
+ * sudden snaps, and hands or feet that miss where the game pinned them.
+ * A clip that fails is regenerated, not shipped.
+ */
+export function checkKimodo(
+    npz: Record<string, NpyArray>,
+    options: {
+        fps?: number;
+        pins?: KimodoPin[];
+        limits?: Partial<{
+            footSlide: number;
+            underFloor: number;
+            snap: number;
+            pinMiss: number;
+        }>;
+    } = {}
+): KimodoReport {
+    const pos = npz.posed_joints;
+    if (!pos) throw new Error("Needs posed_joints");
+    const [frames, joints] = pos.shape;
+    const names = joints === 77 ? SOMA77 : joints === 30 ? SOMA30 : null;
+    if (!names) throw new Error(`Unknown SOMA skeleton with ${joints} joints`);
+    const fps = options.fps ?? 30;
+    const P = pos.data as Float32Array;
+    const p = (f: number, j: number, c: number) => P[(f * joints + j) * 3 + c];
+    const limits = {
+        footSlide: 0.25,
+        underFloor: 0.04,
+        snap: 20,
+        pinMiss: 0.06,
+        ...options.limits,
+    };
+
+    let underFloor = 0,
+        snap = 0;
+    for (let f = 0; f < frames; f++)
+        for (let j = 0; j < joints; j++) {
+            underFloor = Math.max(underFloor, -p(f, j, 1));
+            if (f)
+                snap = Math.max(
+                    snap,
+                    Math.hypot(
+                        p(f, j, 0) - p(f - 1, j, 0),
+                        p(f, j, 1) - p(f - 1, j, 1),
+                        p(f, j, 2) - p(f - 1, j, 2)
+                    ) * fps
+                );
+        }
+
+    // A planted heel or toe should hold still on the ground plane.
+    let footSlide = 0;
+    const contacts = npz.foot_contacts;
+    if (contacts) {
+        const width = contacts.shape[1];
+        const c = contacts.data;
+        const feet =
+            width === 4
+                ? ["LeftFoot", "LeftToeBase", "RightFoot", "RightToeBase"]
+                : [
+                      "LeftFoot",
+                      "LeftToeBase",
+                      "LeftToeEnd",
+                      "RightFoot",
+                      "RightToeBase",
+                      "RightToeEnd",
+                  ];
+        feet.forEach((name, k) => {
+            const j = names.indexOf(name);
+            if (j < 0) return;
+            // Inside a contact, away from its first and last frame, where
+            // the foot is still arriving or already leaving.
+            for (let f = 2; f < frames - 1; f++)
+                if (
+                    c[(f - 2) * width + k] &&
+                    c[(f - 1) * width + k] &&
+                    c[f * width + k] &&
+                    c[(f + 1) * width + k]
+                )
+                    footSlide = Math.max(
+                        footSlide,
+                        Math.hypot(
+                            p(f, j, 0) - p(f - 1, j, 0),
+                            p(f, j, 2) - p(f - 1, j, 2)
+                        ) * fps
+                    );
+        });
+    }
+
+    let pinMiss = 0;
+    for (const pin of options.pins ?? []) {
+        const j = names.indexOf(PIN_JOINTS[pin.joint]);
+        const f = Math.max(0, Math.min(frames - 1, Math.round(pin.time * fps)));
+        pinMiss = Math.max(
+            pinMiss,
+            Math.hypot(
+                p(f, j, 0) - pin.at[0],
+                p(f, j, 1) - pin.at[1],
+                p(f, j, 2) - pin.at[2]
+            )
+        );
+    }
+
+    const problems: string[] = [];
+    const cm = (m: number) => `${(m * 100).toFixed(1)} cm`;
+    if (footSlide > limits.footSlide)
+        problems.push(
+            `A planted foot slides at ${footSlide.toFixed(2)} m/s (limit ${
+                limits.footSlide
+            }).`
+        );
+    if (underFloor > limits.underFloor)
+        problems.push(
+            `A joint goes ${cm(underFloor)} under the floor (limit ${cm(
+                limits.underFloor
+            )}).`
+        );
+    if (snap > limits.snap)
+        problems.push(
+            `A joint snaps at ${snap.toFixed(1)} m/s between frames (limit ${
+                limits.snap
+            }).`
+        );
+    if (pinMiss > limits.pinMiss)
+        problems.push(
+            `A pinned hand or foot misses its place by ${cm(
+                pinMiss
+            )} (limit ${cm(limits.pinMiss)}).`
+        );
+    return {
+        ok: !problems.length,
+        problems,
+        footSlide,
+        underFloor,
+        snap,
+        pinMiss,
+    };
+}
