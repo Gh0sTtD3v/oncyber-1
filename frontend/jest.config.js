@@ -28,6 +28,8 @@ module.exports = {
         // `import.meta.url` worker bundling does not parse under CommonJS.
         "^\\./workerFactory$":
             "<rootDir>/features/procedural-avatar/workerFactory.jest.ts",
+        "^\\./figureMakerWorkerFactory$":
+            "<rootDir>/features/procedural-avatar/figure/figureMakerWorkerFactory.jest.ts",
         "^\\./destinationWarmupWorkerFactory$":
             "<rootDir>/features/lobby/destinationWarmupWorkerFactory.jest.ts",
     },

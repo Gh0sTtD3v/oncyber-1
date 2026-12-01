@@ -44,6 +44,21 @@ export {
 } from "./hair";
 export { HAIR_CUTS, cutOf } from "./hairCuts";
 export { FIGURE_URLS, loadFigure } from "./load";
+export {
+    shapeKeyOf,
+    styleFile,
+    takeCharacter,
+    type MadeCharacter,
+    type MadeHair,
+    type StyledFile,
+} from "./make";
+export {
+    createFigureMaker,
+    type FigureMaker,
+    type FigureMakerCounts,
+    type FigureMakerOptions,
+    type MakeOptions,
+} from "./maker";
 export { createFigureLooks, type FigureLooks } from "./looks";
 export { blinkAt } from "./shading";
 export { STANCES, standFigure, type Stance } from "./stances";

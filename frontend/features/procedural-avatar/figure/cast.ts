@@ -854,23 +854,40 @@ export function createFigureCast(
             /** The heads of hair worn at this level, each a mesh. */
             hair: new Map<
                 string,
-                { filled: Filled; mesh: THREE.InstancedMesh; triangles: number }
+                {
+                    filled: Filled;
+                    mesh: THREE.InstancedMesh;
+                    triangles: number;
+                    /** The hair's own mesh this one draws from. */
+                    source: THREE.BufferGeometry;
+                }
             >(),
         };
     };
     type Tier = ReturnType<typeof tierAt>;
     const tiers = new Map<number, Tier>([[0, tierAt(0)]]);
+    /** Hair's own mesh for a level, with the figures it is to draw. */
+    const wearing = (hair: Hair, level: number, filled: Filled) => {
+        // A copy of its own: each level's mesh has its own figures.
+        const source = hairGeometry(hair, level);
+        const geometry = new THREE.BufferGeometry();
+        geometry.setIndex(source.index);
+        for (const [name, data] of Object.entries(source.attributes))
+            geometry.setAttribute(name, data);
+        geometry.setAttribute("figureInstance", filled.own);
+        geometry.setAttribute("figureFace", filled.ownFace);
+        return { geometry, source, triangles: source.index.count / 3 };
+    };
     const hairAt = (tier: Tier, key: string) => {
         let worn = tier.hair.get(key);
         if (!worn) {
             const hair = hairs.get(key);
-            // A copy of its own: each level's mesh has its own figures.
-            const source = hairGeometry(hair, tier.level);
-            const geometry = new THREE.BufferGeometry();
-            geometry.setIndex(source.index);
-            for (const [name, data] of Object.entries(source.attributes))
-                geometry.setAttribute(name, data);
             const filled = instancesFor();
+            const { geometry, source, triangles } = wearing(
+                hair,
+                tier.level,
+                filled
+            );
             worn = {
                 filled,
                 mesh: meshFor(
@@ -882,11 +899,31 @@ export function createFigureCast(
                     }`,
                     tier.level
                 ),
-                triangles: source.index.count / 3,
+                triangles,
+                source,
             };
             tier.hair.set(key, worn);
         }
         return worn;
+    };
+    /**
+     * Hair may be drawn from a nearby level's mesh while its own is
+     * being made (see maker.ts): when its own has come, it takes it.
+     */
+    const renew = (tier: Tier, key: string) => {
+        const worn = tier.hair.get(key);
+        const hair = hairs.get(key);
+        if (!worn || !hair) return;
+        if (hairGeometry(hair, tier.level) === worn.source) return;
+        const { geometry, source, triangles } = wearing(
+            hair,
+            tier.level,
+            worn.filled
+        );
+        worn.mesh.geometry.dispose();
+        worn.mesh.geometry = geometry;
+        worn.triangles = triangles;
+        worn.source = source;
     };
 
     // --- The figures.
@@ -1079,8 +1116,10 @@ export function createFigureCast(
         };
         for (const tier of tiers.values()) {
             show(Object.values(tier.meshes), tier.filled, tier.triangles);
-            for (const worn of tier.hair.values())
+            for (const [key, worn] of tier.hair) {
+                if (worn.filled.count) renew(tier, key);
                 show([worn.mesh], worn.filled, worn.triangles);
+            }
         }
     };
 
