@@ -284,7 +284,12 @@ view)`): anything costing under a quarter of a pixel is left out, so a
     figure half the screen high keeps nearly all of its mesh and one a
     tenth as high about a third. The coarser meshes are other lists of
     triangles over the same vertices, so nothing else is stored or
-    loaded for them.
+    loaded for them. What a crowd costs on a given machine is measured
+    with `tasks/avatar-figure`'s `bench` command: it stands 200 figures
+    as the lobby would see them, draws them whole, by size, only those
+    in the picture, in the lobby's larger picture and with next to no
+    pixels, and says how long a frame of each takes there and what the
+    pixels and the vertices each cost.
 -   **From a picture to a character.** A style is fitted to a picture of
     the character with `tasks/avatar-figure`'s `compare` command. It
     draws the styled figure from fixed views and sets it beside the

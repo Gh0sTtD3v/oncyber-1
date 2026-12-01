@@ -107,6 +107,7 @@ import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { ROOT, bundlePage } from "./compare/bundle.ts";
 import {
     ASKED_VIEWS,
     BODY_SPAN,
@@ -119,7 +120,6 @@ import {
 } from "./compare/views.ts";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
-const ROOT = path.resolve(HERE, "../..");
 const FIGURE = path.join(ROOT, "frontend/public/models/figure_male.vrm");
 
 const EXPRESSIONS = ["blink", "aa", "happy", "Surprised", "angry", "sad"];
@@ -160,33 +160,12 @@ mkdirSync(outDir, { recursive: true });
 // Packages come from this folder; failing that, from wherever Node is
 // told to look (NODE_PATH), as on machines that keep a browser ready.
 const need = createRequire(import.meta.url);
-const { build } = need("esbuild") as typeof import("esbuild");
 const { chromium } = need("playwright") as typeof import("playwright");
 
-const three = path.join(ROOT, "node_modules/three");
-const bundle = path.join(HERE, "out", "page.js");
-await build({
-    entryPoints: [path.join(HERE, "compare/page.ts")],
-    bundle: true,
-    format: "iife",
-    outfile: bundle,
-    target: "es2022",
-    logLevel: "error",
-    nodePaths: [
-        path.join(ROOT, "node_modules"),
-        path.join(ROOT, "frontend/node_modules"),
-    ],
-    // One copy of three, the build the app uses.
-    alias: {
-        "three/webgpu": path.join(three, "build/three.webgpu.js"),
-        "three/tsl": path.join(three, "build/three.tsl.js"),
-        "three/examples/jsm/loaders/GLTFLoader.js": path.join(
-            three,
-            "examples/jsm/loaders/GLTFLoader.js"
-        ),
-        three: path.join(three, "build/three.webgpu.js"),
-    },
-});
+const bundle = await bundlePage(
+    path.join(HERE, "compare/page.ts"),
+    path.join(HERE, "out", "page.js")
+);
 
 const reference = values.reference && path.resolve(values.reference);
 if (reference && !existsSync(reference))

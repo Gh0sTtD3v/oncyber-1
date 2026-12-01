@@ -2,9 +2,10 @@
     "name": "avatar-figure",
     "version": "1.0.0",
     "private": true,
-    "description": "Builds a figure (a bare, texture-free humanoid that characters are made from) out of a base model, and sets a styled figure beside a picture of its character",
+    "description": "Builds a figure (a bare, texture-free humanoid that characters are made from) out of a base model, sets a styled figure beside a picture of its character, and times a crowd of them",
     "type": "module",
     "scripts": {
+        "bench": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON bench.ts",
         "build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON build.ts",
         "compare": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON compare.ts",
         "locks": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON locks.ts"

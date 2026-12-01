@@ -1,0 +1,326 @@
+/**
+ * Times a lobby's worth of figures on this machine, to show where a
+ * frame goes before anything is changed to make one shorter.
+ *
+ *   cd tasks/avatar-figure && npm ci
+ *   npm run bench               # then open the address it prints
+ *   npm run bench -- --run      # or have it open a browser itself
+ *
+ * It needs the frontend's packages installed (`pnpm install` at the
+ * root) and, for `--run`, a Chromium for Playwright (`npx playwright
+ * install chromium`, once).
+ *
+ * It stands 200 figures of a style at random within 24 metres of a
+ * visitor, each in a stance and a look of its own, looks at them as the
+ * lobby's camera looks at its visitor, and draws them ten ways, each
+ * several times round:
+ *
+ * - every figure whole, in the lobby's larger picture (the lobby starts
+ *   by drawing more pixels than the screen has and scaling down): what
+ *   the lobby would do with figures, drawing them as it draws avatars
+ *   now;
+ * - every figure whole;
+ * - every figure as fine as its size can show (figure/levels.ts);
+ * - only the figures in the picture, as fine as their size can show;
+ * - the same to within a whole pixel instead of a quarter of one, and
+ *   the same with each figure at its coarsest;
+ * - the figures in the picture, as fine as shows, in the larger picture;
+ * - the same triangles in a picture a tenth as high, which has next to
+ *   no pixels in it: what is left is placing vertices and sending draws;
+ * - no figures, in a picture of each of those two sizes.
+ *
+ * For each it gives the picture's size, the figures, triangles and draws
+ * in it, and three times in milliseconds: the page's own work for a
+ * frame; a whole frame, from starting it until the card has drawn it,
+ * with nothing waiting on the screen; and the card's own count of its
+ * drawing, where the browser gives one. Under the table it reads the
+ * differences: what the pixels cost and what the vertices cost, and what
+ * levels, leaving out unseen figures and the larger picture are worth
+ * here. Last it draws two of the ways once for each beat of the screen
+ * for a few seconds, as a visitor would have them.
+ *
+ * A time is this machine's, in this browser. Without `--run` the page is
+ * served for any browser to open: this machine's own or, with `--lan`, a
+ * phone's on the same network. Keep the page in front while it runs: a
+ * browser slows a page it cannot see. A phone that is warm or saving its
+ * battery draws at half its screen's beat whatever the page does, which
+ * shows in the beats and not in the table. A browser gives WebGPU only
+ * to a page it holds secure, which one fetched over a network without
+ * HTTPS is not: such a page measures the WebGL fallback, and says so.
+ * To measure WebGPU on a phone, make the address the phone's own
+ * localhost (for Android, `adb reverse tcp:4173 tcp:4173`) or serve it
+ * over HTTPS.
+ *
+ * `--figures 200`, `--within 24` (metres), `--style stagehand` and
+ * `--cut bob` (or `none`) say what stands there. `--frames 120` is how
+ * many frames of each way are kept, over `--rounds 3`; `--live 3` how
+ * many seconds each of the last two runs (0 leaves them out).
+ * `--samples 4,1` measures with the lobby's four samples to a pixel and
+ * then with one; `--renderer webgl` measures the WebGL fallback instead
+ * of WebGPU, `--renderer webgpu,webgl` both. `--ways whole,seen,none`
+ * measures only those (the names are in bench/page.ts). `--card 0`
+ * leaves the card's own count unasked, for a browser that stalls on it.
+ * `--port 4173` is where the page is served. `--size 1920x1080` is the
+ * page `--run` opens and `--scale 2` how many of the screen's pixels it
+ * has to a point, as a laptop's sharper screen has (`--size 1512x982
+ * --scale 2`); the lobby draws such a screen at three to a point. What
+ * it measured is written to `out/bench/`.
+ *
+ * `--software` runs it in a browser with no card, drawing in software:
+ * that checks the tool, and its times say nothing about a card. Such a
+ * browser cannot show WebGPU on a page, so through WebGPU it draws into
+ * a picture kept off the page (`to=target` in the page's address), and
+ * the beats of the screen, which nothing then waits on, are left out.
+ */
+import { createRequire } from "node:module";
+import { createServer } from "node:http";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { networkInterfaces } from "node:os";
+import path from "node:path";
+import { parseArgs } from "node:util";
+import { ROOT, bundlePage } from "./compare/bundle.ts";
+
+const HERE = path.dirname(new URL(import.meta.url).pathname);
+const FIGURE = path.join(ROOT, "frontend/public/models/figure_male.vrm");
+
+const { values } = parseArgs({
+    options: {
+        figures: { type: "string" },
+        within: { type: "string" },
+        style: { type: "string" },
+        cut: { type: "string" },
+        frames: { type: "string" },
+        rounds: { type: "string" },
+        live: { type: "string" },
+        ways: { type: "string" },
+        card: { type: "string" },
+        samples: { type: "string", default: "4,1" },
+        renderer: { type: "string", default: "webgpu" },
+        size: { type: "string", default: "1920x1080" },
+        scale: { type: "string", default: "1" },
+        port: { type: "string", default: "4173" },
+        lan: { type: "boolean", default: false },
+        run: { type: "boolean", default: false },
+        software: { type: "boolean", default: false },
+        out: { type: "string" },
+    },
+});
+
+const bundle = await bundlePage(
+    path.join(HERE, "bench/page.ts"),
+    path.join(HERE, "out", "bench.js")
+);
+const SHELL =
+    '<!doctype html><meta charset="utf-8"><meta name="viewport" ' +
+    'content="width=device-width,initial-scale=1"><title>Figures: what a ' +
+    "frame costs</title><style>" +
+    "html,body{margin:0;height:100%;overflow:hidden;background:#f5edf0;" +
+    "font:14px/1.45 system-ui,sans-serif;color:#1b1719}" +
+    "canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}" +
+    "section{position:fixed;left:16px;top:16px;box-sizing:border-box;" +
+    "max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);" +
+    "overflow:auto;padding:14px 18px;border-radius:10px;" +
+    "background:rgba(255,255,255,.92)}" +
+    "h1{margin:0 0 6px;font-size:17px}p{margin:0 0 8px;max-width:76ch}" +
+    ".note{color:#5c5357;font-size:13px}.warn{font-weight:600}" +
+    "table{border-collapse:collapse;margin:8px 0}" +
+    "th,td{padding:3px 14px 3px 0;text-align:left;vertical-align:top}" +
+    "th{font-weight:600;font-size:12px;color:#5c5357}" +
+    "td.count{text-align:right;white-space:nowrap;" +
+    "font-variant-numeric:tabular-nums}" +
+    "ul{margin:8px 0 0;padding-left:18px;max-width:76ch}" +
+    '</style><body><script src="/page.js"></script></body>';
+const served: Record<string, string> = {
+    "/page.js": bundle,
+    "/figure.vrm": FIGURE,
+};
+const server = createServer((request, response) => {
+    const url = new URL(request.url, "http://localhost");
+    if (url.pathname === "/") {
+        response.setHeader("content-type", "text/html");
+        response.end(SHELL);
+        return;
+    }
+    const file = served[url.pathname];
+    if (!file) {
+        response.statusCode = 404;
+        response.end();
+        return;
+    }
+    response.end(readFileSync(file));
+});
+// With `--run` the page is this command's own: any free port will do.
+await new Promise<void>((listening) =>
+    server.listen(
+        values.run ? 0 : Number(values.port),
+        values.lan ? "0.0.0.0" : "127.0.0.1",
+        listening
+    )
+);
+const address = server.address();
+const port = typeof address === "object" ? address.port : 0;
+
+/** The page's address for one way of measuring. */
+const queryOf = (renderer: string, samples: string) => {
+    const query = new URLSearchParams({ renderer, samples });
+    for (const name of [
+        "figures",
+        "within",
+        "style",
+        "cut",
+        "frames",
+        "rounds",
+        "live",
+        "ways",
+        "card",
+    ] as const)
+        if (values[name] !== undefined) query.set(name, values[name]);
+    // A browser with no card cannot show WebGPU on a page.
+    if (values.software && renderer === "webgpu") query.set("to", "target");
+    return query;
+};
+const measured = values.renderer
+    .split(",")
+    .flatMap((renderer) =>
+        values.samples
+            .split(",")
+            .map((samples) => [renderer.trim(), samples.trim()])
+    );
+
+/** Print a table: its first column from the left, the rest from the right. */
+const print = (table: string[][]) => {
+    const wide = table[0].map((_, column) =>
+        Math.max(...table.map((row) => row[column].length))
+    );
+    for (const row of table)
+        console.log(
+            "  " +
+                row
+                    .map((cell, column) =>
+                        column
+                            ? cell.padStart(wide[column])
+                            : cell.padEnd(wide[column])
+                    )
+                    .join("  ")
+        );
+};
+
+if (!values.run) {
+    const hosts = values.lan
+        ? Object.values(networkInterfaces())
+              .flat()
+              .filter((one) => one && one.family === "IPv4" && !one.internal)
+              .map((one) => one.address)
+        : [];
+    console.log("Open one of these in the browser to measure, and keep it");
+    console.log("in front until the table shows:");
+    for (const [renderer, samples] of measured) {
+        console.log(
+            `  ${renderer}, ${samples} sample${
+                samples === "1" ? "" : "s"
+            } a pixel:`
+        );
+        for (const host of ["localhost", ...hosts])
+            console.log(
+                `    http://${host}:${port}/?${queryOf(renderer, samples)}`
+            );
+    }
+    if (hosts.length)
+        console.log(
+            "A page fetched over the network without HTTPS is given no " +
+                "WebGPU: it\nmeasures the WebGL fallback, and says so."
+        );
+    console.log("Ctrl-C stops serving.");
+} else {
+    const need = createRequire(import.meta.url);
+    const { chromium } = need("playwright") as typeof import("playwright");
+    const [width, height] = values.size.split("x").map(Number);
+    if (!(width > 0 && height > 0))
+        throw new Error("--size is a width and a height: 1920x1080");
+    const outDir = path.resolve(values.out || path.join(HERE, "out/bench"));
+    mkdirSync(outDir, { recursive: true });
+    // A window, so that the browser draws with the machine's card;
+    // without one, a browser that draws in software.
+    const browser = await chromium
+        .launch(
+            values.software
+                ? {
+                      args: [
+                          "--use-gl=angle",
+                          "--use-angle=swiftshader",
+                          "--enable-unsafe-swiftshader",
+                          "--ignore-gpu-blocklist",
+                          "--enable-unsafe-webgpu",
+                          "--use-webgpu-adapter=swiftshader",
+                      ],
+                  }
+                : {
+                      headless: false,
+                      args: [
+                          "--ignore-gpu-blocklist",
+                          "--enable-unsafe-webgpu",
+                          ...(process.platform === "linux"
+                              ? ["--enable-features=Vulkan"]
+                              : []),
+                      ],
+                  }
+        )
+        .catch((error) => {
+            throw new Error(
+                "No browser window could be opened here. Run without " +
+                    "--run and open the address in a browser, or with " +
+                    `--software to check the tool.\n${error}`
+            );
+        });
+    try {
+        for (const [renderer, samples] of measured) {
+            const page = await browser.newPage({
+                viewport: { width, height },
+                deviceScaleFactor: Number(values.scale) || 1,
+            });
+            page.on("pageerror", (error) => console.error(`  ${error}`));
+            page.on("console", (message) => {
+                const text = message.text();
+                if (text.startsWith("bench: "))
+                    console.log(`  ${text.slice(7)}`);
+            });
+            console.log(`\nMeasuring through ${renderer}, ${samples}x:`);
+            await page.goto(
+                `http://localhost:${port}/?${queryOf(renderer, samples)}`,
+                {
+                    timeout: 600_000,
+                }
+            );
+            await page.bringToFront();
+            await page.waitForFunction(
+                "window.__bench && window.__bench.status !== 'running'",
+                null,
+                { timeout: 3_600_000 }
+            );
+            const result = (await page.evaluate("window.__bench")) as Record<
+                string,
+                any
+            >;
+            if (result.status !== "ready") throw new Error(result.message);
+            const name = `${String(result.through)
+                .toLowerCase()
+                .replace(/\W+/g, "")}-${result.samples}x`;
+            await page.screenshot({ path: path.join(outDir, `${name}.png`) });
+            writeFileSync(
+                path.join(outDir, `${name}.json`),
+                JSON.stringify(result, null, 4)
+            );
+            await page.close();
+            console.log(`\n${result.heading}`);
+            if (result.software) console.log(result.software);
+            console.log("");
+            print(result.table);
+            console.log(`\n${result.columns}\n`);
+            for (const line of result.reading) console.log(`  - ${line}`);
+            console.log(`\n  Kept in ${path.join(outDir, `${name}.json`)}`);
+        }
+    } finally {
+        await browser.close();
+        server.close();
+    }
+}
