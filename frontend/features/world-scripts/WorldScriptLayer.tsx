@@ -11,7 +11,7 @@ import { useEffect } from "react";
 import dynamic from "next/dynamic";
 import styled from "styled-components";
 import { worldDocument } from "@features/worlds/worldDocument";
-import { baseTokens, lobbyTokens } from "@styles/tokens";
+import { baseTokens, gameTokens, lobbyTokens } from "@styles/tokens";
 import type { HudCorner, WorldScriptRecord } from "./protocol";
 import { createController } from "./controller";
 import { createLocalRuntime, type WorldScriptRuntime } from "./runtime";
@@ -225,15 +225,14 @@ function Layer({ experience }: { experience: LayerExperience }) {
  * The game interface: small soft-glass pills in play, white key glyphs,
  * one bold banner for big moments. Plus Jakarta Sans ("Oncyber Game Sans").
  */
-const GAME_FONT = `"Oncyber Game Sans", ${baseTokens.font.sans}`;
 
 const Overlay = styled.div`
     position: fixed;
     inset: 0;
     pointer-events: none;
     z-index: 900;
-    font-family: ${GAME_FONT};
-    color: #ffffff;
+    font-family: ${gameTokens.font.sans};
+    color: ${gameTokens.color.ink};
     -webkit-font-smoothing: antialiased;
     @media (prefers-reduced-motion: reduce) {
         & * {
@@ -313,19 +312,18 @@ const HudLine = styled.div`
     flex-wrap: wrap;
     gap: 0 2px;
     padding: 7px 12px;
-    border-radius: 12px;
-    background: rgba(40, 36, 32, 0.36);
-    backdrop-filter: blur(16px) saturate(1.5);
-    -webkit-backdrop-filter: blur(16px) saturate(1.5);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16),
-        inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 14px rgba(0, 0, 0, 0.14);
-    font-size: 13px;
-    font-weight: 650;
+    border-radius: ${gameTokens.radius.line}px;
+    background: ${gameTokens.glass.tint};
+    backdrop-filter: ${gameTokens.glass.blur};
+    -webkit-backdrop-filter: ${gameTokens.glass.blur};
+    box-shadow: ${gameTokens.glass.edge}, ${gameTokens.glass.shadow};
+    font-size: ${gameTokens.font.size.line}px;
+    font-weight: ${gameTokens.font.weight.line};
     line-height: 20px;
     font-variant-numeric: tabular-nums;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+    text-shadow: ${gameTokens.glass.textShadow};
     white-space: pre-wrap;
-    animation: hud-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+    animation: hud-in ${gameTokens.motion.lineIn} both;
     @keyframes hud-in {
         from {
             opacity: 0;
@@ -338,14 +336,14 @@ const HudLine = styled.div`
 const Key = styled.span`
     display: inline-grid;
     place-items: center;
-    min-width: 20px;
-    height: 20px;
+    min-width: ${gameTokens.key.size}px;
+    height: ${gameTokens.key.size}px;
     margin: 0 3px;
-    border-radius: 10px;
-    background: #ffffff;
-    color: #1b1b1a;
-    font-size: 11px;
-    font-weight: 800;
+    border-radius: ${gameTokens.radius.key}px;
+    background: ${gameTokens.color.keyFill};
+    color: ${gameTokens.color.keyInk};
+    font-size: ${gameTokens.font.size.key}px;
+    font-weight: ${gameTokens.font.weight.key};
     line-height: 1;
     text-shadow: none;
     vertical-align: middle;
@@ -366,14 +364,14 @@ const Banner = styled.div`
     display: flex;
     align-items: center;
     gap: 0.15em;
-    font-size: clamp(34px, 5.6vw, 60px);
-    font-weight: 800;
+    font-size: ${gameTokens.banner.size};
+    font-weight: ${gameTokens.font.weight.banner};
     letter-spacing: -0.015em;
     line-height: 1.05;
     text-align: center;
     white-space: nowrap;
-    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.32), 0 1px 2px rgba(0, 0, 0, 0.25);
-    animation: banner-in 420ms cubic-bezier(0.2, 0.9, 0.25, 1.2) both;
+    text-shadow: ${gameTokens.banner.textShadow};
+    animation: banner-in ${gameTokens.motion.bannerIn} both;
     ${Key} {
         min-width: 0.9em;
         height: 0.9em;
