@@ -175,6 +175,9 @@ export function createProceduralRig(
         lead: -1,
         weight: 0,
         swap: null as boolean | null,
+        /** Which foot the idle clip stands with ahead, once seen (-1: not yet). */
+        idleFront: -1,
+        idleFor: 0,
     };
     let settleWeight = 0,
         stillFor = 0;
@@ -206,6 +209,7 @@ export function createProceduralRig(
         stance.lead = -1;
         stance.weight = 0;
         stance.swap = null;
+        stance.idleFor = 0;
         settleWeight = 0;
         stillFor = 0;
         seated = null;
@@ -565,22 +569,29 @@ export function createProceduralRig(
                 // How far the first foot is ahead of the second in the clip.
                 const gap =
                     legs[0].animated.dot(facing) - legs[1].animated.dot(facing);
-                if (!idle) {
+                // Stopping: the input let go, or already still.
+                const halting = idle || motion.stopping === true;
+                // The idle clip stands with one foot ahead; learn which.
+                stance.idleFor = idle ? stance.idleFor + step : 0;
+                if (stance.idleFor > 0.8 && Math.abs(gap) > 0.06 * unit)
+                    stance.idleFront = gap > 0 ? 0 : 1;
+                if (!halting) {
                     // The foot further ahead leads when the walk stops.
                     if (Math.abs(gap) > 0.02 * unit)
                         stance.lead = gap > 0 ? 0 : 1;
                     stance.swap = null;
-                } else if (
-                    stance.swap === null &&
-                    stance.lead >= 0 &&
-                    Math.abs(gap) > 0.06 * unit
-                )
-                    // Decided once per stop: the idle's sway mustn't stop a
-                    // swap halfway, with a foot in the air.
-                    stance.swap = (gap > 0 ? 0 : 1) !== stance.lead;
-                const swap = idle && stance.swap === true;
+                } else if (stance.swap === null && stance.lead >= 0) {
+                    // Decided once per stop, as the stop begins when the
+                    // idle's front foot is known: the swap then rides the
+                    // clip's own stop step, one step, not a second one after.
+                    if (stance.idleFront >= 0)
+                        stance.swap = stance.idleFront !== stance.lead;
+                    else if (idle && Math.abs(gap) > 0.06 * unit)
+                        stance.swap = (gap > 0 ? 0 : 1) !== stance.lead;
+                }
+                const swap = halting && stance.swap === true;
                 stance.weight = swap
-                    ? Math.min(1, stance.weight + step / 0.35)
+                    ? Math.min(1, stance.weight + step / 0.3)
                     : Math.max(0, stance.weight - step / 0.2);
                 if (stance.weight > 0) {
                     // The idle with its legs the other way round: each foot

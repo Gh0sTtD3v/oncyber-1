@@ -240,3 +240,30 @@ test("a foot planted mid-walk with its toe on the next step comes down onto its 
     for (const side of ["left", "right"])
         expect(at(r.bones[`${side}Foot`]).y).toBeCloseTo(0.1, 2);
 });
+
+test("once the idle's front foot is known, the swap rides the stop step instead of following it", () => {
+    const r = rig(() => 0);
+    const stagger = (left: number) => {
+        r.bones.leftUpperLeg.position.z = left;
+        r.bones.rightUpperLeg.position.z = -left;
+        r.root.updateMatrixWorld(true);
+    };
+    const frames = (n: number, motion: object) => {
+        for (let i = 0; i < n; i++) {
+            r.controller.restore();
+            r.controller.update(1 / 60, { ...still, ...motion });
+        }
+        r.root.updateMatrixWorld(true);
+    };
+    // The idle stands left foot ahead.
+    stagger(0.15);
+    frames(90, {});
+    // Walking with the right foot ahead, then the input lets go: still
+    // moving, the clip already easing toward its idle stance.
+    stagger(-0.15);
+    frames(20, { speed: 1 });
+    stagger(0.1);
+    frames(12, { speed: 0.6, stopping: true });
+    // The right foot is already on its way to the front.
+    expect(at(r.bones.rightFoot).z).toBeGreaterThan(-0.05);
+});
