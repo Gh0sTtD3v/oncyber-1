@@ -1,0 +1,181 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as THREE from "three";
+import { createUpperBody, solveTwoBone } from "../src/ik.ts";
+
+// A small normalized humanoid: identity rest, facing +z, left arm along +x.
+function body() {
+    const root = new THREE.Group();
+    const bones = {};
+    const add = (name, parent, x, y, z = 0) => {
+        const b = new THREE.Bone();
+        b.name = name;
+        b.position.set(x, y, z);
+        parent.add(b);
+        return (bones[name] = b);
+    };
+    const hips = add("hips", root, 0, 1);
+    const chest = add("chest", hips, 0, 0.3);
+    const upperChest = add("upperChest", chest, 0, 0.15);
+    const neck = add("neck", upperChest, 0, 0.15);
+    add("head", neck, 0, 0.1);
+    for (const [side, s] of [
+        ["left", 1],
+        ["right", -1],
+    ]) {
+        const upper = add(`${side}UpperArm`, upperChest, s * 0.18, 0.1);
+        const lower = add(`${side}LowerArm`, upper, s * 0.28, 0);
+        const hand = add(`${side}Hand`, lower, s * 0.26, 0);
+        for (const f of ["Index", "Middle", "Ring", "Little"]) {
+            const p = add(`${side}${f}Proximal`, hand, s * 0.08, 0);
+            const i = add(`${side}${f}Intermediate`, p, s * 0.03, 0);
+            add(`${side}${f}Distal`, i, s * 0.02, 0);
+        }
+    }
+    root.updateMatrixWorld(true);
+    const upper = createUpperBody({ bone: (n) => bones[n] ?? null, root });
+    const frame = (n = 60) => {
+        for (let i = 0; i < n; i++) {
+            upper.restore();
+            upper.update(1 / 60);
+        }
+        root.updateMatrixWorld(true);
+    };
+    return { root, bones, upper, frame };
+}
+const at = (o) => o.getWorldPosition(new THREE.Vector3());
+
+test("solveTwoBone reaches a point in range and keeps both lengths", () => {
+    const { bones } = body();
+    const u = bones.rightUpperArm,
+        l = bones.rightLowerArm,
+        h = bones.rightHand;
+    const l1 = at(u).distanceTo(at(l)),
+        l2 = at(l).distanceTo(at(h));
+    const target = at(u).add(new THREE.Vector3(-0.2, -0.25, 0.25));
+    solveTwoBone(u, l, h, target, new THREE.Vector3(0, -1, 0));
+    assert.ok(at(h).distanceTo(target) < 1e-4);
+    assert.ok(Math.abs(at(u).distanceTo(at(l)) - l1) < 1e-6);
+    assert.ok(Math.abs(at(l).distanceTo(at(h)) - l2) < 1e-6);
+    // The elbow bends toward the hint, below the shoulder-hand line.
+    assert.ok(at(l).y < (at(u).y + at(h).y) / 2);
+});
+
+test("an out-of-reach target gets a straight arm pointing at it", () => {
+    const { bones } = body();
+    const u = bones.leftUpperArm;
+    const target = at(u).add(new THREE.Vector3(0, 0, 3));
+    solveTwoBone(
+        u,
+        bones.leftLowerArm,
+        bones.leftHand,
+        target,
+        new THREE.Vector3(0, -1, 0)
+    );
+    const dir = at(bones.leftHand).sub(at(u)).normalize();
+    assert.ok(dir.z > 0.999);
+});
+
+test("reach eases in, follows a moving object and lets go", () => {
+    const { bones, upper, frame, root } = body();
+    const handle = new THREE.Object3D();
+    handle.position.set(0.25, 1.2, 0.35);
+    root.add(handle);
+    root.updateMatrixWorld(true);
+    upper.reach("left", handle);
+    upper.restore();
+    upper.update(1 / 60);
+    root.updateMatrixWorld(true);
+    assert.ok(at(bones.leftHand).distanceTo(at(handle)) > 0.05, "eases in");
+    frame(60);
+    assert.ok(at(bones.leftHand).distanceTo(at(handle)) < 0.01);
+    handle.position.x += 0.05;
+    root.updateMatrixWorld(true);
+    frame(2);
+    assert.ok(at(bones.leftHand).distanceTo(at(handle)) < 0.01, "follows");
+    upper.reach("left", null);
+    frame(90);
+    assert.ok(upper.idle);
+    upper.restore();
+    assert.ok(
+        bones.leftUpperArm.quaternion.angleTo(new THREE.Quaternion()) < 1e-9
+    );
+});
+
+test("look-at turns the head toward the target, shared down the neck", () => {
+    const { bones, upper, frame } = body();
+    upper.lookAt(new THREE.Vector3(3, 1.7, 3)); // 45 degrees to the left
+    frame(120);
+    const face = new THREE.Vector3(0, 0, 1).applyQuaternion(
+        bones.head.getWorldQuaternion(new THREE.Quaternion())
+    );
+    const yaw = Math.atan2(face.x, face.z);
+    assert.ok(Math.abs(yaw - Math.PI / 4) < 0.05, `yaw ${yaw}`);
+    assert.ok(bones.neck.quaternion.angleTo(new THREE.Quaternion()) > 0.1);
+});
+
+test("look-at doesn't spin to look straight behind", () => {
+    const { bones, upper, frame } = body();
+    upper.lookAt(new THREE.Vector3(0, 1.7, -3));
+    frame(120);
+    assert.ok(bones.head.quaternion.angleTo(new THREE.Quaternion()) < 0.05);
+});
+
+test("look-at follows the body's facing", () => {
+    const { bones, upper, frame, root } = body();
+    root.rotation.y = Math.PI / 2; // facing +x
+    root.updateMatrixWorld(true);
+    upper.lookAt(new THREE.Vector3(5, 1.7, 0)); // straight ahead
+    frame(60);
+    assert.ok(bones.head.quaternion.angleTo(new THREE.Quaternion()) < 0.02);
+});
+
+test("hold puts the object in the palm at its own size, fingers closed; letting go returns it", () => {
+    const { bones, upper, frame, root } = body();
+    root.scale.setScalar(2);
+    const scene = new THREE.Scene();
+    scene.add(root);
+    const racket = new THREE.Object3D();
+    scene.add(racket);
+    upper.hold("right", racket);
+    frame(30);
+    const hand = at(bones.rightHand);
+    assert.ok(at(racket).distanceTo(hand) < 0.25);
+    const scale = racket.getWorldScale(new THREE.Vector3());
+    assert.ok(Math.abs(scale.x - 1) < 1e-6 && Math.abs(scale.y - 1) < 1e-6);
+    // The handle runs out of the fist toward the thumb side (+z in a T-pose).
+    const handle = new THREE.Vector3(0, 1, 0).applyQuaternion(
+        racket.getWorldQuaternion(new THREE.Quaternion())
+    );
+    assert.ok(handle.z > 0.99, `handle ${handle.toArray()}`);
+    assert.ok(
+        bones.rightIndexProximal.quaternion.angleTo(new THREE.Quaternion()) >
+            0.8
+    );
+    const world = at(racket);
+    upper.hold("right", null);
+    assert.equal(racket.parent, scene);
+    assert.ok(at(racket).distanceTo(world) < 1e-6);
+    frame(60);
+    assert.ok(upper.idle);
+});
+
+test("groundFromPhysics looks past bodies it is told to skip", async () => {
+    const { groundFromPhysics } = await import("../src/ground.ts");
+    // A ball at 1 m over a floor at 0.2 m.
+    const world = {
+        ray(origin, _down, length) {
+            if (origin[1] > 1 && origin[1] - 1 <= length)
+                return { point: [origin[0], 1, origin[2]], handle: 7 };
+            if (origin[1] > 0.2 && origin[1] - 0.2 <= length)
+                return { point: [origin[0], 0.2, origin[2]], handle: 1 };
+            return null;
+        },
+    };
+    assert.equal(groundFromPhysics(world)(0, 0, 2), 1);
+    assert.equal(
+        groundFromPhysics(world, { skip: (h) => h === 7 })(0, 0, 2),
+        0.2
+    );
+    assert.equal(groundFromPhysics(world, { depth: 0.3 })(0, 0, 0.6), null);
+});

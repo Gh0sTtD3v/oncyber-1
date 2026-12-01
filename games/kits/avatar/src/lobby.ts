@@ -20,7 +20,10 @@ import {
 } from "../../../../frontend/features/lobby/advancedMotion.ts";
 import { authorMovingTurns } from "../../../../frontend/features/lobby/authorMovingTurns.ts";
 import { isMotionOneShot } from "../../../../frontend/features/lobby/motionNames.ts";
-import { createProceduralRig } from "../../../../frontend/features/lobby/proceduralRig.ts";
+import {
+    createProceduralRig,
+    type GroundProbe,
+} from "../../../../frontend/features/lobby/proceduralRig.ts";
 import { createMotionInertia } from "../../../../frontend/features/lobby/motionInertia.ts";
 import { decodeCC0LocomotionPack } from "../../../../frontend/features/lobby/cc0LocomotionPack.ts";
 import type { ClipData, VrmLike } from "./rig.ts";
@@ -159,7 +162,10 @@ export function createLobbyDriver(options: {
     /** The VRM's hips height over the source skeleton's, in the scene's units. */
     hipsScale: number;
     random?: number;
+    /** Where the ground is under each foot; without it, flat at the root. */
+    ground?: GroundProbe | null;
 }) {
+    let ground = options.ground ?? null;
     const { vrm, root, mixer } = options;
     const bone = (name: string) =>
         vrm.humanoid.getNormalizedBoneNode(name) || null;
@@ -256,7 +262,8 @@ export function createLobbyDriver(options: {
             THREE as any,
             root as any,
             bone as any,
-            metadata
+            metadata,
+            { ground }
         );
         const nodes = new Set<THREE.Object3D>();
         for (const clip of clips)
@@ -295,6 +302,11 @@ export function createLobbyDriver(options: {
         },
         /** Before the mixer: undo last frame's detail. */
         restore,
+        /** Feet on this ground (null: a flat floor at the root's height). */
+        setGround(probe: GroundProbe | null) {
+            ground = probe;
+            rig?.setGround(probe);
+        },
         /**
          * Sample the clock into the lobby actions. `share` (0..1) is how much
          * of the body the clock owns this frame; the rest is the kit's own

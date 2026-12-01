@@ -1,0 +1,533 @@
+/**
+ * The upper body over the clips: where the head looks, where each hand
+ * reaches, what each hand holds and how tightly the fingers close. It runs
+ * after the clips (and the lobby's planted feet) and before the avatar's
+ * meshes follow its bones, so a game says what the body should do, never
+ * how each bone turns:
+ *
+ *     avatar.lookAt(ball);
+ *     avatar.hold("right", racket);
+ *     avatar.reach("left", handle);
+ *
+ * Everything eases in and out. Bones it turns are put back before the next
+ * frame's clips, so nothing accumulates.
+ */
+import * as THREE from "three";
+
+export type Side = "left" | "right";
+/** A point to aim at: a world position, an object (its world position), or nothing. */
+export type Aim = THREE.Vector3 | THREE.Object3D | null | undefined;
+
+export interface ReachOptions {
+    /** How much of the arm the reach takes, 0..1. Default 1. */
+    weight?: number;
+    /** Seconds to ease in. Default 0.25. */
+    ease?: number;
+}
+export interface HoldOptions {
+    /**
+     * How the object sits in the hand. `handle` (default): the object's +y
+     * runs out of the fist on the thumb side, its origin in the palm, like
+     * a racket, a sword or a torch modelled standing up. `palm`: resting on
+     * the open palm, +y out of the palm, like a tray or a ball.
+     */
+    grip?: "handle" | "palm";
+    /** Extra placement in the grip's frame (metres, radians). */
+    offset?: THREE.Vector3;
+    rotation?: THREE.Euler;
+    /** Where the object goes when it is let go. Default: where it came from. */
+    home?: THREE.Object3D | null;
+}
+export interface LookOptions {
+    /** 0..1. Default 1. */
+    weight?: number;
+    /** Use the eyes too, when the avatar has them. Default true. */
+    eyes?: boolean;
+}
+
+export interface UpperBodyState {
+    look: THREE.Vector3 | null;
+    reach: Record<Side, THREE.Vector3 | null>;
+    hold: Record<Side, THREE.Object3D | null>;
+    /** Finger closure, 0 open to 1 a fist. */
+    grip: Record<Side, number>;
+}
+
+type Lookup = (name: string) => THREE.Object3D | null;
+
+const FINGERS = ["Index", "Middle", "Ring", "Little"] as const;
+const PHALANGES = ["Proximal", "Intermediate", "Distal"] as const;
+
+const v = () => new THREE.Vector3();
+const q = () => new THREE.Quaternion();
+const approach = (a: number, b: number, rate: number, s: number) =>
+    a + (b - a) * Math.min(1, rate * s);
+const clamp = (x: number, lo: number, hi: number) =>
+    Math.max(lo, Math.min(hi, x));
+/** Steady progress toward a goal, then eased: starts and lands softly. */
+const toward = (a: number, b: number, by: number) =>
+    a < b ? Math.min(b, a + by) : Math.max(b, a - by);
+const smooth = (x: number) => x * x * (3 - 2 * x);
+
+const pointAt = (aim: Aim, out: THREE.Vector3) => {
+    if (!aim) return null;
+    if ((aim as THREE.Object3D).isObject3D)
+        return (aim as THREE.Object3D).getWorldPosition(out);
+    return out.copy(aim as THREE.Vector3);
+};
+
+/** Scratch for the world-space bone helpers. */
+const world = q(),
+    parentWorld = q(),
+    delta = q();
+
+/** Turn a bone by a rotation given in world space. */
+export function worldRotate(node: THREE.Object3D, rotation: THREE.Quaternion) {
+    node.getWorldQuaternion(world);
+    world.premultiply(rotation);
+    if (node.parent) {
+        node.parent.getWorldQuaternion(parentWorld).invert();
+        world.premultiply(parentWorld);
+    }
+    node.quaternion.copy(world).normalize();
+    node.updateWorldMatrix(false, true);
+}
+
+/** Give a bone this world rotation. */
+export function setWorldRotation(
+    node: THREE.Object3D,
+    rotation: THREE.Quaternion
+) {
+    if (node.parent) node.parent.getWorldQuaternion(parentWorld).invert();
+    else parentWorld.identity();
+    node.quaternion.copy(parentWorld).multiply(rotation).normalize();
+    node.updateWorldMatrix(false, true);
+}
+
+const a = v(),
+    b = v(),
+    c = v(),
+    t = v(),
+    dir = v(),
+    pole = v(),
+    knee = v(),
+    from = v(),
+    to = v(),
+    endRotation = q();
+
+/**
+ * Two bones (upper, lower, end) reach for `target`, bending toward `hint`
+ * (a world direction). Bone lengths never change; a target out of reach
+ * gets the arm pointing at it. `weight` blends from the pose as it was.
+ * The end keeps its world rotation.
+ */
+export function solveTwoBone(
+    upper: THREE.Object3D,
+    lower: THREE.Object3D,
+    end: THREE.Object3D,
+    target: THREE.Vector3,
+    hint: THREE.Vector3,
+    weight = 1
+) {
+    if (weight <= 0) return;
+    upper.getWorldPosition(a);
+    lower.getWorldPosition(b);
+    end.getWorldPosition(c);
+    end.getWorldQuaternion(endRotation);
+    const l1 = a.distanceTo(b),
+        l2 = b.distanceTo(c);
+    if (Math.min(l1, l2) < 1e-6) return;
+    // Blend the goal from where the end is now.
+    t.copy(c).lerp(target, clamp(weight, 0, 1));
+    dir.subVectors(t, a);
+    const length = dir.length();
+    if (length < 1e-6) return;
+    dir.divideScalar(length);
+    const d = clamp(length, Math.abs(l1 - l2) + 1e-5, l1 + l2 - 1e-5);
+    // Bend in the plane of the current elbow, or the hint when straight.
+    pole.subVectors(b, a);
+    pole.addScaledVector(dir, -pole.dot(dir));
+    const hintPlane = from.copy(hint).addScaledVector(dir, -hint.dot(dir));
+    if (hintPlane.lengthSq() > 1e-8) {
+        hintPlane.normalize();
+        if (pole.lengthSq() < (l1 + l2) * (l1 + l2) * 0.0025)
+            pole.copy(hintPlane);
+        else pole.normalize().lerp(hintPlane, 0.6);
+    }
+    if (pole.lengthSq() < 1e-8) return;
+    pole.normalize();
+    const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+    const bend = Math.sqrt(Math.max(0, l1 * l1 - along * along));
+    knee.copy(a).addScaledVector(dir, along).addScaledVector(pole, bend);
+    delta.setFromUnitVectors(
+        from.subVectors(b, a).normalize(),
+        to.subVectors(knee, a).normalize()
+    );
+    worldRotate(upper, delta);
+    lower.getWorldPosition(b);
+    end.getWorldPosition(c);
+    const goal = v().copy(a).addScaledVector(dir, d);
+    delta.setFromUnitVectors(
+        from.subVectors(c, b).normalize(),
+        to.subVectors(goal, b).normalize()
+    );
+    worldRotate(lower, delta);
+    setWorldRotation(end, endRotation);
+}
+
+interface Effector {
+    weight: number;
+    goal: number;
+    ease: number;
+    point: THREE.Vector3;
+    aim: Aim;
+}
+const effector = (): Effector => ({
+    weight: 0,
+    goal: 0,
+    ease: 0.25,
+    point: v(),
+    aim: null,
+});
+
+/**
+ * The upper body layer for one avatar. `bone` finds normalized humanoid
+ * bones (identity rest, facing +z in a T-pose). `root` is the avatar's
+ * root: its world rotation is the body's facing.
+ */
+export function createUpperBody(options: {
+    bone: Lookup;
+    root: THREE.Object3D;
+    /** A VRM 0 rig is turned half a turn; its local x and z flip. */
+    vrm0?: boolean;
+    /** The avatar's own eyes (three-vrm's `vrm.lookAt`), when it has them. */
+    eyes?: { target?: THREE.Object3D | null } | null;
+}) {
+    const { bone, root } = options;
+    const flip = options.vrm0 ? -1 : 1;
+    const head = bone("head"),
+        neck = bone("neck"),
+        chest = bone("upperChest") || bone("chest");
+    const arms = {} as Record<
+        Side,
+        {
+            upper: THREE.Object3D | null;
+            lower: THREE.Object3D | null;
+            hand: THREE.Object3D | null;
+            fingers: THREE.Object3D[][];
+            thumb: THREE.Object3D[];
+            grip: THREE.Object3D | null;
+            held: THREE.Object3D | null;
+            heldFrom: THREE.Object3D | null;
+            reach: Effector;
+            closure: number;
+            closureGoal: number;
+        }
+    >;
+    for (const side of ["left", "right"] as Side[]) {
+        const fingers = FINGERS.map((f) =>
+            PHALANGES.map((p) => bone(`${side}${f}${p}`)).filter(Boolean)
+        ) as THREE.Object3D[][];
+        const thumb = ["Metacarpal", "Proximal", "Distal"]
+            .map((p) => bone(`${side}Thumb${p}`))
+            .filter(Boolean) as THREE.Object3D[];
+        arms[side] = {
+            upper: bone(`${side}UpperArm`),
+            lower: bone(`${side}LowerArm`),
+            hand: bone(`${side}Hand`),
+            fingers,
+            thumb,
+            grip: null,
+            held: null,
+            heldFrom: null,
+            reach: effector(),
+            closure: 0,
+            closureGoal: 0,
+        };
+    }
+    const look = effector();
+    look.ease = 0.3;
+    let lookYaw = 0,
+        lookPitch = 0,
+        useEyes = true;
+    const eyeTarget = new THREE.Object3D();
+    eyeTarget.name = "look-target";
+
+    // Every bone this layer turns, with its pose before the layer.
+    const touched = new Set<THREE.Object3D>();
+    for (const node of [head, neck, chest]) if (node) touched.add(node);
+    for (const arm of Object.values(arms)) {
+        for (const node of [arm.upper, arm.lower, arm.hand])
+            if (node) touched.add(node);
+        for (const chain of arm.fingers) for (const n of chain) touched.add(n);
+        for (const n of arm.thumb) touched.add(n);
+    }
+    const saved = Array.from(touched, (node) => ({ node, rotation: q() }));
+    let applied = false;
+
+    const rootRotation = q(),
+        inverseRoot = q(),
+        headAt = v(),
+        local = v(),
+        axis = v(),
+        turn = q(),
+        hint = v();
+
+    const gripFrame = (side: Side, kind: "handle" | "palm") => {
+        const arm = arms[side];
+        if (!arm.hand) return null;
+        if (!arm.grip) {
+            arm.grip = new THREE.Object3D();
+            arm.grip.name = `${side}-grip`;
+            arm.hand.add(arm.grip);
+        }
+        // The palm's middle, from the hand's own proportions: most of the
+        // way to the knuckles, a little under.
+        const knuckle = bone(`${side}MiddleProximal`);
+        const s = side === "left" ? 1 : -1;
+        if (knuckle && knuckle.parent === arm.hand)
+            arm.grip.position
+                .copy(knuckle.position)
+                .multiplyScalar(0.75)
+                .add(
+                    local.set(
+                        0,
+                        -Math.abs(knuckle.position.x || 0.08) * 0.35,
+                        0
+                    )
+                );
+        else arm.grip.position.set(s * flip * 0.07, -0.025, 0);
+        // In a T-pose the fingers point out along x, the palm faces down
+        // and the thumb forward (+z). A handle runs along the thumb side.
+        arm.grip.quaternion.setFromEuler(
+            kind === "handle"
+                ? new THREE.Euler(Math.PI / 2, 0, 0)
+                : new THREE.Euler(Math.PI, 0, 0)
+        );
+        if (flip < 0)
+            arm.grip.quaternion.premultiply(
+                turn.setFromAxisAngle(axis.set(0, 1, 0), Math.PI)
+            );
+        return arm.grip;
+    };
+
+    const layer = {
+        /** Look at a point or an object (null: look where the clips look). */
+        lookAt(aim: Aim, opts: LookOptions = {}) {
+            look.aim = aim ?? null;
+            look.goal = aim ? clamp(opts.weight ?? 1, 0, 1) : 0;
+            useEyes = opts.eyes !== false;
+            if (aim) pointAt(aim, look.point);
+        },
+        /** A hand reaches for a point or an object (null: let go of the reach). */
+        reach(side: Side, aim: Aim, opts: ReachOptions = {}) {
+            const r = arms[side].reach;
+            r.aim = aim ?? null;
+            r.goal = aim ? clamp(opts.weight ?? 1, 0, 1) : 0;
+            r.ease = opts.ease ?? 0.25;
+            if (aim) pointAt(aim, r.point);
+        },
+        /**
+         * Put an object in a hand (null: let go; the object stays where it
+         * is in the world, in the parent it came from). The fingers close
+         * on it.
+         */
+        hold(
+            side: Side,
+            object: THREE.Object3D | null,
+            opts: HoldOptions = {}
+        ) {
+            const arm = arms[side];
+            if (arm.held && arm.held !== object) {
+                const was = arm.held;
+                (arm.heldFrom ?? root.parent ?? root).attach(was);
+                arm.held = arm.heldFrom = null;
+                arm.closureGoal = 0;
+            }
+            if (!object || arm.held === object) return;
+            const grip = gripFrame(side, opts.grip ?? "handle");
+            if (!grip) return;
+            arm.heldFrom = opts.home ?? object.parent;
+            arm.held = object;
+            grip.add(object);
+            object.position.copy(opts.offset ?? local.set(0, 0, 0));
+            if (opts.rotation) object.quaternion.setFromEuler(opts.rotation);
+            else object.quaternion.identity();
+            arm.closureGoal = opts.grip === "palm" ? 0.25 : 1;
+        },
+        /** Close (1) or open (0) a hand, holding nothing. */
+        grip(side: Side, amount: number) {
+            arms[side].closureGoal = clamp(amount, 0, 1);
+        },
+        held(side: Side) {
+            return arms[side].held;
+        },
+        /** What the layer is doing, for sending to other players. */
+        state(): UpperBodyState {
+            const pick = (e: Effector) => (e.goal > 0 ? e.point.clone() : null);
+            return {
+                look: pick(look),
+                reach: {
+                    left: pick(arms.left.reach),
+                    right: pick(arms.right.reach),
+                },
+                hold: { left: arms.left.held, right: arms.right.held },
+                grip: {
+                    left: arms.left.closureGoal,
+                    right: arms.right.closureGoal,
+                },
+            };
+        },
+        /** True when nothing is asked of the layer and it has eased out. */
+        get idle() {
+            return (
+                look.weight + look.goal < 1e-4 &&
+                Object.values(arms).every(
+                    (arm) =>
+                        arm.reach.weight + arm.reach.goal < 1e-4 &&
+                        arm.closure + arm.closureGoal < 1e-4
+                )
+            );
+        },
+        /** Before the clips are sampled: undo last frame's layer. */
+        restore() {
+            if (!applied) return;
+            for (const s of saved) s.node.quaternion.copy(s.rotation);
+            applied = false;
+        },
+        /** After the clips (and the legs), before the meshes follow the bones. */
+        update(seconds: number) {
+            const step = clamp(Number.isFinite(seconds) ? seconds : 0, 0, 0.1);
+            // Ease every effector toward its goal.
+            look.weight = toward(look.weight, look.goal, step / look.ease);
+            for (const arm of Object.values(arms)) {
+                const r = arm.reach;
+                r.weight = toward(r.weight, r.goal, step / r.ease);
+                arm.closure = approach(arm.closure, arm.closureGoal, 12, step);
+            }
+            if (layer.idle) {
+                if (options.eyes && options.eyes.target === eyeTarget)
+                    options.eyes.target = null;
+                return;
+            }
+            for (const s of saved) s.rotation.copy(s.node.quaternion);
+            applied = true;
+            root.updateWorldMatrix(true, true);
+            root.getWorldQuaternion(rootRotation);
+            inverseRoot.copy(rootRotation).invert();
+
+            // Head, neck and chest share the turn toward what it looks at.
+            if (look.aim) pointAt(look.aim, look.point);
+            let yaw = 0,
+                pitch = 0;
+            if (head && look.weight > 1e-4) {
+                head.getWorldPosition(headAt);
+                local
+                    .subVectors(look.point, headAt)
+                    .applyQuaternion(inverseRoot);
+                const flat = Math.hypot(local.x, local.z);
+                yaw = Math.atan2(local.x, local.z);
+                pitch = Math.atan2(-local.y, Math.max(1e-4, flat));
+                // Behind the shoulder: the head stops turning, it doesn't spin.
+                const behind = clamp((Math.abs(yaw) - 1.75) / 0.6, 0, 1);
+                yaw = clamp(yaw, -1.3, 1.3) * (1 - behind);
+                pitch = clamp(pitch, -0.6, 0.75) * (1 - behind);
+            }
+            lookYaw = approach(lookYaw, yaw * smooth(look.weight), 10, step);
+            lookPitch = approach(
+                lookPitch,
+                pitch * smooth(look.weight),
+                10,
+                step
+            );
+            const share = (
+                node: THREE.Object3D | null,
+                y: number,
+                p: number
+            ) => {
+                if (!node) return;
+                if (Math.abs(y) > 1e-5) {
+                    axis.set(0, 1, 0).applyQuaternion(rootRotation);
+                    worldRotate(node, turn.setFromAxisAngle(axis, y));
+                }
+                if (Math.abs(p) > 1e-5) {
+                    // Pitch about the axis across the face after the turn.
+                    axis.set(1, 0, 0)
+                        .applyQuaternion(
+                            turn.setFromAxisAngle(local.set(0, 1, 0), lookYaw)
+                        )
+                        .applyQuaternion(rootRotation);
+                    worldRotate(node, turn.setFromAxisAngle(axis, p));
+                }
+            };
+            share(chest, lookYaw * 0.2, lookPitch * 0.1);
+            share(neck, lookYaw * 0.35, lookPitch * 0.35);
+            share(head, lookYaw * 0.45, lookPitch * 0.55);
+            if (options.eyes) {
+                if (look.weight > 0.5 && useEyes && look.aim) {
+                    eyeTarget.position.copy(look.point);
+                    eyeTarget.updateMatrixWorld();
+                    options.eyes.target = eyeTarget;
+                } else if (options.eyes.target === eyeTarget)
+                    options.eyes.target = null;
+            }
+
+            // Arms reach; the elbow bends down and out.
+            for (const side of ["left", "right"] as Side[]) {
+                const arm = arms[side];
+                const r = arm.reach;
+                if (r.aim) pointAt(r.aim, r.point);
+                if (r.weight > 1e-4 && arm.upper && arm.lower && arm.hand) {
+                    hint.set(side === "left" ? 0.45 : -0.45, -1, -0.35)
+                        .applyQuaternion(rootRotation)
+                        .normalize();
+                    solveTwoBone(
+                        arm.upper,
+                        arm.lower,
+                        arm.hand,
+                        r.point,
+                        hint,
+                        smooth(r.weight)
+                    );
+                }
+                // Fingers curl toward the palm.
+                if (arm.closure > 1e-4) {
+                    const s = (side === "left" ? -1 : 1) * flip;
+                    const k = arm.closure;
+                    for (const chain of arm.fingers)
+                        chain.forEach((node, i) => {
+                            const angle = s * k * [1.25, 1.35, 0.9][i];
+                            node.quaternion.multiply(
+                                turn.setFromAxisAngle(axis.set(0, 0, 1), angle)
+                            );
+                        });
+                    arm.thumb.forEach((node, i) => {
+                        node.quaternion.multiply(
+                            turn.setFromAxisAngle(
+                                axis.set(0, 1, 0),
+                                -s * k * [0.35, 0.45, 0.4][i]
+                            )
+                        );
+                    });
+                }
+                // A held object keeps its own size, whatever the avatar's scale.
+                if (arm.grip && arm.held) {
+                    arm.grip.parent?.updateWorldMatrix(true, false);
+                    arm.grip.parent?.getWorldScale(local);
+                    arm.grip.scale.set(1 / local.x, 1 / local.y, 1 / local.z);
+                }
+            }
+        },
+        dispose() {
+            layer.restore();
+            for (const side of ["left", "right"] as Side[])
+                layer.hold(side, null);
+            if (options.eyes?.target === eyeTarget) options.eyes.target = null;
+            for (const arm of Object.values(arms))
+                arm.grip?.parent?.remove(arm.grip);
+        },
+    };
+    return layer;
+}
+
+export type UpperBody = ReturnType<typeof createUpperBody>;

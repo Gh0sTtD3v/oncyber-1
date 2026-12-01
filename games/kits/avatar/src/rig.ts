@@ -3,6 +3,16 @@ import { crouchPose } from "./arrival.ts";
 import { clipRate, clipWeights, type Motion } from "./motion.ts";
 import { drawProbe } from "./probe.js";
 import { createLobbyDriver, isLobbyMotion, type LobbyDriver } from "./lobby.ts";
+import {
+    createUpperBody,
+    type Aim,
+    type HoldOptions,
+    type LookOptions,
+    type ReachOptions,
+    type Side,
+    type UpperBody,
+} from "./ik.ts";
+import type { GroundProbe } from "../../../../frontend/features/lobby/proceduralRig.ts";
 
 /** What the kit needs from a loaded avatar; @pixiv/three-vrm's VRM fits, and so does a game's own reader. */
 export interface VrmLike {
@@ -154,6 +164,8 @@ interface Rig {
     sourceHeight: number;
     /** The lobby's own motion clock, once the lobby's clips are added. */
     lobby: LobbyDriver | null;
+    /** Head, hands and grip over the clips. */
+    upper: UpperBody | null;
 }
 
 export interface Avatar {
@@ -185,6 +197,27 @@ export interface Avatar {
     drive(seconds: number, crouch?: number): void;
     /** Put every bone back to its rest pose, e.g. before the game poses the rig itself. */
     rest(): void;
+    /**
+     * Where the ground is under the feet: `(x, z, top) => y | null` in
+     * world metres. With it, feet stand on steps and slopes and the hips
+     * lower to reach (a physics ray answers it: `groundFromPhysics`).
+     */
+    setGround(probe: GroundProbe | null): void;
+    /** Turn the head (and eyes) toward a point or object; null lets go. */
+    lookAt(aim: Aim, options?: LookOptions): void;
+    /** A hand reaches for a point or object; null lets go. */
+    reach(side: Side, aim: Aim, options?: ReachOptions): void;
+    /** Put an object in a hand, the fingers closed on it; null lets go. */
+    hold(
+        side: Side,
+        object: THREE.Object3D | null,
+        options?: HoldOptions
+    ): void;
+    /** Close (1) or open (0) a hand that holds nothing. */
+    grip(side: Side, amount: number): void;
+    held(side: Side): THREE.Object3D | null;
+    /** The upper body layer itself, once an avatar is attached. */
+    readonly upper: UpperBody | null;
     /** True when a mesh of this avatar was submitted to the renderer since the last call. */
     takeDrawn(): boolean;
     dispose(): void;
@@ -247,6 +280,7 @@ export function createAvatar(
                 mixer: r.mixer,
                 clips: data,
                 hipsScale: r.ref.height / sourceHipsHeight(data.IDLE),
+                ground,
             });
             r.lobby = driver;
             driver.prepare().catch((error) => {
@@ -309,9 +343,35 @@ export function createAvatar(
 
     // Takes the worn avatar off: out of the scene, its clips stopped, its
     // meshes freed. What plays next starts from its beginning.
+    // What the game asked of the upper body, kept so a body attached later
+    // (or in place of another) does the same.
+    const wish = {
+        look: null as null | [Aim, LookOptions | undefined],
+        reach: { left: null, right: null } as Record<
+            Side,
+            null | [Aim, ReachOptions | undefined]
+        >,
+        hold: { left: null, right: null } as Record<
+            Side,
+            null | [THREE.Object3D, HoldOptions | undefined]
+        >,
+        grip: { left: 0, right: 0 } as Record<Side, number>,
+    };
+    let ground: GroundProbe | null = null;
+    const replay = (upper: UpperBody) => {
+        if (wish.look) upper.lookAt(...wish.look);
+        for (const side of ["left", "right"] as Side[]) {
+            const reach = wish.reach[side],
+                hold = wish.hold[side];
+            if (reach) upper.reach(side, ...reach);
+            if (hold) upper.hold(side, ...hold);
+            else upper.grip(side, wish.grip[side]);
+        }
+    };
     const release = () => {
         if (!rig) return;
         rig.lobby?.dispose();
+        rig.upper?.dispose();
         rig.mixer.stopAllAction();
         root.remove(rig.holder);
         rig.holder.remove(rig.vrm.scene);
@@ -393,7 +453,15 @@ export function createAvatar(
                 clips: new Map(),
                 sourceHeight: 1,
                 lobby: null,
+                upper: null,
             };
+            rig.upper = createUpperBody({
+                bone: (name) => vrm.humanoid.getNormalizedBoneNode(name),
+                root,
+                vrm0: rig.vrm0,
+                eyes: (vrm as any).lookAt ?? null,
+            });
+            replay(rig.upper);
             for (const data of given) addTo(rig, data);
             if (standIn) {
                 root.remove(standIn);
@@ -467,6 +535,7 @@ export function createAvatar(
             if (air && !wasAir && r.clips.has("JUMP"))
                 r.clips.get("JUMP")!.action.time = 0.35;
             wasAir = air;
+            r.upper?.restore();
             r.lobby?.restore();
             if (lobby) {
                 lobby.sample(
@@ -492,6 +561,8 @@ export function createAvatar(
             lobby?.finish(seconds);
             if (!r.clips.size) r.bones.hips?.position.copy(r.hipsRest);
             if (crouch > 0) applyCrouch(r, crouch);
+            // Head, hands and grip over everything the clips did.
+            r.upper?.update(seconds);
             r.vrm.update(seconds);
         },
         rest() {
@@ -502,6 +573,57 @@ export function createAvatar(
         },
         takeDrawn() {
             return probe.take();
+        },
+        get upper() {
+            return rig?.upper ?? null;
+        },
+        setGround(probe) {
+            ground = typeof probe === "function" ? probe : null;
+            rig?.lobby?.setGround(ground);
+        },
+        lookAt(aim, opts) {
+            wish.look = aim ? [aim, opts] : null;
+            rig?.upper?.lookAt(aim, opts);
+        },
+        reach(side, aim, opts) {
+            wish.reach[side] = aim ? [aim, opts] : null;
+            rig?.upper?.reach(side, aim, opts);
+        },
+        hold(side, object, opts) {
+            const before = wish.hold[side];
+            if (before && before[0] !== object && !rig?.upper) {
+                // Held by the stand-in: back where it came from.
+                (before[1]?.home ?? root.parent ?? root).attach(before[0]);
+            }
+            if (!object) {
+                wish.hold[side] = null;
+                rig?.upper?.hold(side, null);
+                return;
+            }
+            const home =
+                before?.[0] === object
+                    ? before[1]?.home
+                    : opts?.home ?? object.parent;
+            const given = { ...opts, home };
+            wish.hold[side] = [object, given];
+            if (rig?.upper) rig.upper.hold(side, object, given);
+            else {
+                // The stand-in carries it at its side until the avatar loads.
+                root.add(object);
+                object.position.set(
+                    (side === "left" ? 0.3 : -0.3) * (height / 1.75),
+                    height * 0.5,
+                    0.1
+                );
+                object.quaternion.identity();
+            }
+        },
+        grip(side, amount) {
+            wish.grip[side] = amount;
+            rig?.upper?.grip(side, amount);
+        },
+        held(side) {
+            return rig?.upper?.held(side) ?? wish.hold[side]?.[0] ?? null;
         },
         dispose() {
             root.parent?.remove(root);

@@ -46,6 +46,23 @@ export {
     type LobbyMotion,
 } from "./lobby.ts";
 export { loadVRM } from "./vrm.ts";
+export {
+    createUpperBody,
+    solveTwoBone,
+    type Aim,
+    type HoldOptions,
+    type LookOptions,
+    type ReachOptions,
+    type Side,
+    type UpperBody,
+    type UpperBodyState,
+} from "./ik.ts";
+export {
+    groundFromHeight,
+    groundFromPhysics,
+    type GroundProbe,
+    type RayWorld,
+} from "./ground.ts";
 
 type Clips = Record<string, ClipData>;
 
