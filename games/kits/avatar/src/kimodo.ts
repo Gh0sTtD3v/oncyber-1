@@ -638,6 +638,8 @@ export interface KimodoReport {
     snap: number;
     /** Worst miss of a pinned hand or foot (metres). */
     pinMiss: number;
+    /** Metres the hips end from where they began, over the ground. */
+    travel: number;
     /** Seconds at which each beat was met, in order; null where it was not. */
     beats: Array<number | null>;
     /**
@@ -674,6 +676,14 @@ export function checkKimodo(
             pinMiss: number;
             /** A swing may not fall under this share of its speed. Default 0.55. */
             swing: number;
+            /**
+             * Seconds the move may run before its first beat. A move is
+             * one action: the walk up to it is the walker's, not the
+             * clip's. No limit unless given.
+             */
+            leadIn: number;
+            /** Metres the hips may travel over the ground. No limit unless given. */
+            travel: number;
         }>;
     } = {}
 ): KimodoReport {
@@ -691,6 +701,8 @@ export function checkKimodo(
         snap: 20,
         pinMiss: 0.06,
         swing: 0.55,
+        leadIn: undefined as number | undefined,
+        travel: undefined as number | undefined,
         ...options.limits,
     };
 
@@ -855,6 +867,26 @@ export function checkKimodo(
                 }), so it is not the move that was asked for.`
             );
     });
+    const hips = names.indexOf("Hips");
+    const travel = Math.hypot(
+        p(frames - 1, hips, 0) - p(0, hips, 0),
+        p(frames - 1, hips, 2) - p(0, hips, 2)
+    );
+    const first = beats.find((t) => t !== null) ?? null;
+    if (limits.leadIn !== undefined && first !== null && first > limits.leadIn)
+        problems.push(
+            `It takes ${first.toFixed(1)} s to get to "${
+                options.beats![0].label ?? options.beats![0].joint
+            }" (limit ${
+                limits.leadIn
+            } s): the move must start at the action, with no walk up to it.`
+        );
+    if (limits.travel !== undefined && travel > limits.travel)
+        problems.push(
+            `The body travels ${travel.toFixed(1)} m (limit ${
+                limits.travel
+            } m): a move stays in place, and the game walks the avatar.`
+        );
     const cm = (m: number) => `${(m * 100).toFixed(1)} cm`;
     if (footSlide > limits.footSlide)
         problems.push(
@@ -887,6 +919,7 @@ export function checkKimodo(
         underFloor,
         snap,
         pinMiss,
+        travel,
         beats,
         swings,
     };

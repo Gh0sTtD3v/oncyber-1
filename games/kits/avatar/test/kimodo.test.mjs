@@ -170,3 +170,18 @@ test("moments: the release is the hand at its fastest, with the velocity a ball 
     assert.ok(release.at[1] < 0.9, `height ${release.at[1]}`);
     assert.ok(release.velocity[2] > 1.5, `forward ${release.velocity[2]}`);
 });
+
+test("a move with a walk up to it, or one that travels, is refused when the game says so", () => {
+    const beats = [{ joint: "rightHand", ahead: 0.3, label: "reach forward" }];
+    const pick = checkKimodo(load("pick-up"), { beats });
+    assert.ok(pick.ok && pick.travel < 1.5, `travel ${pick.travel}`);
+    const late = checkKimodo(load("pick-up"), {
+        beats,
+        limits: { leadIn: pick.beats[0] / 2 },
+    });
+    assert.ok(!late.ok && /no walk up to it/.test(late.problems.join(" ")));
+    const leap = checkKimodo(load("run-leap"));
+    assert.ok(leap.travel > 1.5, `travel ${leap.travel}`);
+    const far = checkKimodo(load("run-leap"), { limits: { travel: 1.5 } });
+    assert.ok(/stays in place/.test(far.problems.join(" ")));
+});

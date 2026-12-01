@@ -88,7 +88,11 @@ test("a game gets the closest move at once and the one made for it when ready", 
         onMove: (move) => seen.push(move),
     });
     const first = await moves.need([
-        { name: "PICK", prompt: "pick up the bowling ball with two hands" },
+        {
+            name: "PICK",
+            prompt: "pick up the bowling ball with two hands",
+            travel: 10, // the stand-in "made" move is a running leap
+        },
     ]);
     // Borrowed from the library straight away, under the game's own name.
     assert.equal(first[0].name, "PICK");
@@ -213,4 +217,22 @@ test("paceMove plays each stretch at its own speed and moves the moments with it
             steps[i - 1] / steps[i] < 1.5 && steps[i] / steps[i - 1] < 1.5
         );
     assert.throws(() => paceMove(move, [{ to: "impact", speed: 2 }]), /impact/);
+});
+
+test("a made move that walks to the action is refused: moves stay in place by default", async () => {
+    const seen = [];
+    const moves = createMoves({
+        catalogue,
+        load: async (name) => file(name),
+        generate: async (request) => ({
+            id: "made-2",
+            prompt: request.prompt,
+            file: "run-leap.npz",
+            duration: 2,
+        }),
+        onMove: (move) => seen.push(move.id),
+    });
+    await moves.need([{ name: "BOWL", prompt: "bowl a ball underhand" }]);
+    await moves.settled();
+    assert.ok(!seen.includes("made-2"));
 });

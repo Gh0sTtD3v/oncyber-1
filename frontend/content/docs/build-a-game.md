@@ -269,6 +269,9 @@ const packet = kit.intent(); // look, hands, feet to other players; kit.applyInt
     words with `createMoves`, then play it with `motion.emote = name`. The
     library's closest move plays at once. `checkKimodo` and `kimodoClip`
     are the pieces underneath.
+-   A move is one action in place (the throw, not the walk up to it); the
+    walker brings the avatar there. A made move with a walk in it is
+    refused.
 -   A harder or softer shot is the same move at another pace: `paceMove`
     speeds or slows each stretch (wind-up, swing) and moves the release
     with it. Don't ask for a new move per strength.

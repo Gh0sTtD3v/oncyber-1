@@ -337,6 +337,12 @@ hold and the feet's ground probe work on top as they do on any clip.
     the hand is and its `velocity`. Let go of the ball at that time, with
     that velocity (turned to the avatar's heading, scaled to its height).
 
+-   A move is one action from a standing start: the throw, not the walk
+    to the line. The avatar's own walking gets it there and the move
+    blends in, so the same throw fits any lane. A made move whose first
+    beat comes after `leadIn` seconds (default 1) or whose body travels
+    more than `travel` metres (default 1.5) is refused; raise `travel`
+    only for a move meant to cover ground (a vault, a running leap).
 -   Play a move at the strength the game needs with `paceMove`, never by
     making it again: each stretch, up to a moment or a time, gets its own
     speed, and the speed eases between them.

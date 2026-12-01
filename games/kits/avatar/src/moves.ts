@@ -47,6 +47,15 @@ export interface MoveRequest {
      * "release"). Each comes back with its time and the hand's velocity.
      */
     moments?: KimodoMomentSpec[];
+    /**
+     * A move is one action from a standing start; the walk up to it is the
+     * walker's. A made move is refused when its first beat comes later than
+     * `leadIn` seconds (default 1) or the body travels more than `travel`
+     * metres (default 1.5). Raise `travel` for a move that is meant to
+     * cover ground (a vault, a running leap).
+     */
+    leadIn?: number;
+    travel?: number;
     /** The kind of game or setting: "bowling", "sports", "traversal". */
     tags?: string[];
 }
@@ -278,6 +287,12 @@ export function createMoves(options: MovesOptions): Moves {
             pins: exact ? request.pins : undefined,
             beats: fresh ? request.beats : undefined,
             swings: fresh ? request.swings : undefined,
+            limits: fresh
+                ? {
+                      leadIn: request.leadIn ?? 1,
+                      travel: request.travel ?? 1.5,
+                  }
+                : undefined,
         });
         if (!report.ok) {
             console.warn(`Move ${entry.id}: ${report.problems.join(" ")}`);
