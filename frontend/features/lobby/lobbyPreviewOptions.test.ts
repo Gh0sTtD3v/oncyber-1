@@ -5,6 +5,7 @@ import {
     readGaitFeel,
     readGrownHair,
     readLeanFolds,
+    readLooksOnce,
     readPacedGaits,
     readProceduralGait,
     readShoesForAll,
@@ -112,6 +113,10 @@ test("figure avatars are one crowd, in hair from files, at their own rule, unles
     expect(readLeanFolds()).toBe(true);
     history.replaceState(null, "", "/?folds=1");
     expect(readLeanFolds()).toBe(false);
+    // A figure's colours are read by each pixel unless asked.
+    expect(readLooksOnce()).toBe(false);
+    history.replaceState(null, "", "/?looks=vertex");
+    expect(readLooksOnce()).toBe(true);
     // Shaders are compiled ahead unless asked not to be.
     expect(readShadersLate()).toBe(false);
     history.replaceState(null, "", "/?shaders=late");

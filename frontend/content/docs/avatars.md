@@ -360,7 +360,8 @@ view)`): anything costing under a quarter of a pixel is left out, so a
     picture and the shaders written for it, and for a cast how long
     compiling them ahead of that picture took) and a frame of them
     undressed as crowds and as one cast, dressed with clothes whole and
-    cut down by size, and to within a pixel and a half.
+    cut down by size, that with colours read once a vertex, and to
+    within a pixel and a half.
 -   **From a picture to a character.** A style is fitted to a picture of
     the character with `tasks/avatar-figure`'s `compare` command. It
     draws the styled figure from fixed views and sets it beside the
@@ -439,6 +440,15 @@ on the lobby's renderer takes turns (`lobby/webgpu/compileInTurn.ts`), and a
 cast compiles together whatever was asked for while it waited.
 `?shaders=late` leaves the compiling to the first picture for a visit, to
 compare.
+
+A figure's colours are a row of a table, and every pixel of a body or of a
+head of hair reads its figure's cells of it. They can be read by each vertex
+instead and handed on to its pixels as they are (`looksOnce`): the same
+picture to the pixel, with the table read where there are fewer to read it.
+Which that is depends on the size a figure is drawn at (a small one has more
+vertices than pixels) and on the card, and in a software browser neither way
+was the quicker, so pixels go on reading it. `?looks=vertex` has vertices
+read it for a visit, and `bench -- --room` times a room both ways.
 
 Hair is worn from small prebuilt files (`figure/hairFiles.ts`), each a cut
 taken from another model by `npm run hair`: one mesh a file for everyone who

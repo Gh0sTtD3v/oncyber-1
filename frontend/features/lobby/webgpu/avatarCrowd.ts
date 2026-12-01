@@ -39,6 +39,7 @@ import {
     readFiguresApart,
     readGrownHair,
     readLeanFolds,
+    readLooksOnce,
     readShadersLate,
     readShoesForAll,
 } from "../lobbyPreviewOptions";
@@ -527,6 +528,7 @@ export class LobbyAvatarCrowd {
                         grownHair: readGrownHair(),
                         shoesForAll: readShoesForAll(),
                         leanFolds: readLeanFolds(),
+                        looksOnce: readLooksOnce(),
                     }
                 );
                 if (this.disposed || model.disposed) {

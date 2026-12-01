@@ -457,6 +457,45 @@ describe("a cast", () => {
         expect(reads.hair[1]).toBe(2);
     });
 
+    it("reads a figure's look once a vertex where asked to: the body's pixels and the hair's read no table", async () => {
+        const base = await made(PLAIN);
+        const stage = await made(STAGEHAND_STYLE);
+        const readsOf = (looksOnce: boolean) => {
+            const cast = createFigureCast(base.figure, {
+                capacity: 4,
+                poses: posesOf(base),
+                looksOnce,
+            });
+            const who = cast.add(characterOf(stage.figure));
+            cast.set(0, { character: who, look: STAGEHAND_STYLE });
+            cast.count = 1;
+            cast.update(0);
+            const reads: Record<string, number[]> = {};
+            const texts: Record<string, string> = {};
+            for (const mesh of cast.object.children as THREE.InstancedMesh[]) {
+                const { vertex, fragment, shared } = shadersOf(mesh);
+                // Still one shader for every size and character.
+                expect(shared).toBe(true);
+                const name = mesh.name
+                    .replace(/^figure-cast-/, "")
+                    .replace(/-.*/, "");
+                reads[name] = [fetches(vertex), fetches(fragment)];
+                texts[name] = fragment;
+            }
+            return { reads, texts, brows: cast.wearer.brows };
+        };
+        const [each, once] = [readsOf(false), readsOf(true)];
+        // What the pixels read, the vertices read in their place.
+        expect(once.reads.body).toEqual([each.reads.body[0] + 5, 0]);
+        expect(once.reads.hair).toEqual([each.reads.hair[0] + 2, 0]);
+        // Handed on as read, not blended between a triangle's corners.
+        expect(once.texts.body).toContain("@interpolate( flat, either )");
+        // The face and its ink read too many cells for it: as they were.
+        expect(once.reads.face).toEqual(each.reads.face);
+        expect(once.reads.ink).toEqual(each.reads.ink);
+        expect(once.texts.face).toBe(each.texts.face);
+    });
+
     it("says what it cannot hold", async () => {
         const base = await made(PLAIN);
         const poses = posesOf(base);

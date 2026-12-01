@@ -41,6 +41,7 @@ import {
     uniform,
     uniformArray,
     uv,
+    varying,
     vec2,
     vec3,
     vec4,
@@ -430,10 +431,22 @@ const stored = (given: Partial<FigureVertexData> = {}): FigureVertexData => ({
 /**
  * A look as values a shader reads: one row of a table of looks. Each cell
  * is fetched once wherever it is used, by its place in the table.
+ *
+ * `once` has each cell fetched for a vertex and handed on to its pixels
+ * as it is, not blended between corners (every vertex of a figure reads
+ * the same cell, so the pixels get the same numbers either way): a pixel
+ * then reads no table for it, and a vertex reads more. A cell is one more
+ * thing a vertex hands its pixels, of which a card allows only so many,
+ * so this is for the materials that read few.
  */
-function lookNodes(looks: FigureLooks, row: Node) {
+function lookNodes(looks: FigureLooks, row: Node, once = false) {
     const table = texture(looks.texture);
-    const cell = (column: Node | number): Node => tableCell(table, column, row);
+    const cell = (column: Node | number): Node => {
+        const read = tableCell(table, column, row);
+        return once
+            ? (varying(read) as Node).setInterpolation("flat", "either")
+            : read;
+    };
     const cells = LOOK_CELLS.map((_, column) => cell(column));
     const triple = (name: (typeof LOOK_CELLS)[number][0]): Node =>
         cells[LOOK_CELLS.findIndex((c) => c[0] === name)].xyz;
@@ -1376,6 +1389,15 @@ export interface FigureMaterialOptions {
     vertex?: Partial<
         Record<"body" | "face" | "ink", Partial<FigureVertexData>>
     >;
+    /**
+     * Have the body and the hair read their figure's look once a vertex
+     * and not once a pixel (see `lookNodes`): the same picture, with the
+     * table read where there are fewer to read it. Which that is depends
+     * on how large figures are drawn (a small one has more vertices than
+     * pixels), so not unless asked. The face and its ink read too many
+     * cells for it, and go on reading them for each pixel.
+     */
+    looksOnce?: boolean;
 }
 
 /** The materials a figure is drawn with: its three, and its hair's. */
@@ -1391,12 +1413,15 @@ export function createFigureMaterials(
         looks.set(0, style);
         ownLooks = true;
     }
-    const u: Uniforms = {
-        ...(options.shapes
-            ? shapeCells(options.shapes.table, options.shapes.row, frames)
-            : shapeUniforms(style, frames)),
-        ...lookNodes(looks, options.row ?? i32(0)),
-    };
+    const shape = options.shapes
+        ? shapeCells(options.shapes.table, options.shapes.row, frames)
+        : shapeUniforms(style, frames);
+    const row = options.row ?? i32(0);
+    const u: Uniforms = { ...shape, ...lookNodes(looks, row) };
+    /** What the body and the hair read it through. */
+    const few: Uniforms = options.looksOnce
+        ? { ...shape, ...lookNodes(looks, row, true) }
+        : u;
     const vertex = {
         body: stored(options.vertex?.body),
         face: stored(options.vertex?.face),
@@ -1404,7 +1429,7 @@ export function createFigureMaterials(
     };
     const body = new THREE.MeshBasicNodeMaterial();
     body.name = "figure-body";
-    body.colorNode = bodyColour(u, vertex.body);
+    body.colorNode = bodyColour(few, vertex.body);
     const face = new THREE.MeshBasicNodeMaterial();
     face.name = "figure-face";
     face.colorNode = faceColour(u, vertex.face);
@@ -1434,7 +1459,7 @@ export function createFigureMaterials(
     // Its hair, if it has any: drawn only where a figure wears a cut.
     const hair = new THREE.MeshBasicNodeMaterial();
     hair.name = "figure-hair";
-    hair.colorNode = hairColour(u);
+    hair.colorNode = hairColour(few);
     // Everything above is worked out from the resting figure and from
     // where the surface ends up, however it got there: by its own bones,
     // or posed by a crowd.

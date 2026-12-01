@@ -78,11 +78,13 @@
  * a look, a cut of hair and clothes of their own, as a lobby has them.
  * It times getting them there (the figure's file, `--characters 8`
  * characters made on the page and made by workers, with how long the
- * page stood still for either, and their clothes) and then five ways of
+ * page stood still for either, and their clothes) and then six ways of
  * drawing them: undressed, with hair grown on them, as a crowd for each
  * character and as one cast; dressed as the lobby has them, with hair
  * from the hair files, all whole, then with clothes and hair cut down by
- * size as the lobby draws, and that to within a pixel and a half. For each way it gives
+ * size as the lobby draws, that with each figure's colours read once a
+ * vertex and not once a pixel (the same picture: which is quicker is the
+ * card's to say), and as the lobby draws to within a pixel and a half. For each way it gives
  * the shaders written for its first picture and how long that took. A
  * cast's shaders are compiled in the background before that picture, as
  * the lobby compiles them before a visitor is added: `--shaders late`

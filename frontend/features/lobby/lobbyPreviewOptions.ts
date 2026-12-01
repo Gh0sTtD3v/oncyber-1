@@ -146,6 +146,16 @@ export const readGrownHair = () => readPreviewOption("cuts") === "grown";
 export const readShadersLate = () => readPreviewOption("shaders") === "late";
 
 /**
+ * Where a figure avatar's colours are read from their table, while the two
+ * are timed. For one visit:
+ *
+ *   ?looks=vertex   by each vertex of a body or a head of hair, and
+ *                   handed to its pixels; left out, by each pixel. The
+ *                   picture is the same (figure/shading.ts, `looksOnce`)
+ */
+export const readLooksOnce = () => readPreviewOption("looks") === "vertex";
+
+/**
  * How a sewn outfit's grey texture of folds lies on the card, while that
  * is judged. For one visit:
  *

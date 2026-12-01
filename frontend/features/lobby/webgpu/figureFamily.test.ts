@@ -473,6 +473,35 @@ describe("figure avatars drawn as a family", () => {
         expect(await dressed(true)).toBe(true);
     });
 
+    it("has its casts read a figure's colours once a vertex only where asked to", async () => {
+        const cells = async (looksOnce?: boolean) => {
+            const bare = await avatarOf(BARE);
+            const { body } = bare.figure.meshes;
+            const family = await createFigureFamily(
+                {
+                    root: bare.root,
+                    figure: bare.figure,
+                    bakeParts: [
+                        {
+                            geometry: body.geometry,
+                            boneCount: body.skeleton.bones.length,
+                        },
+                    ],
+                } as unknown as LobbyAvatar,
+                new THREE.Scene(),
+                Promise.resolve(bytes()),
+                { looksOnce }
+            );
+            // What hair worn from a file takes its colour from: a cell of
+            // the table as read, or as a vertex hands it on.
+            const read = family.newPage().cast.wearer.brows;
+            family.dispose();
+            return read.node?.isVaryingNode ?? read.isVaryingNode ?? false;
+        };
+        expect(await cells()).toBe(false);
+        expect(await cells(true)).toBe(true);
+    });
+
     it("has the card ready for a wearer before it is added, and holds what was made ready", async () => {
         const { family, bones } = await familyOf(false);
         family.addClip(clipOf(bones, 2, 0));

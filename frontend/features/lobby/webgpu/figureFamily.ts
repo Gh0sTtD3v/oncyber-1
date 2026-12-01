@@ -137,6 +137,11 @@ export async function createFigureFamily(
          * byte a pixel, not four: see `leanFolds` in figure/shading.ts.
          */
         leanFolds?: boolean;
+        /**
+         * Have bodies and hair read their figure's colours once a vertex
+         * and not once a pixel: see `FigureCastOptions.looksOnce`.
+         */
+        looksOnce?: boolean;
         /** For checking it: a maker in place of the family's own. */
         makerFor?: (figures: Figures) => FigureMaker;
     } = {}
@@ -320,6 +325,7 @@ export async function createFigureFamily(
                 capacity: FIGURE_PAGE_CAPACITY,
                 poses,
                 reveal: true,
+                looksOnce: !!options.looksOnce,
             });
             cast.object.name = "lobby-figure-family";
             cast.object.userData.lobbyCrowd = true;

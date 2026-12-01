@@ -129,6 +129,11 @@ interface Way {
     clothes?: "whole" | "levels";
     /** How much of a pixel a mesh may be off by. */
     pixels: number;
+    /**
+     * Whether bodies and hair read their figure's colours once a vertex
+     * and not once a pixel: the same picture (see `looksOnce` in cast.ts).
+     */
+    once?: boolean;
 }
 const WAYS: Way[] = [
     {
@@ -158,8 +163,16 @@ const WAYS: Way[] = [
         pixels: 0.25,
     },
     {
+        id: "once",
+        name: "the same, colours read once a vertex and not once a pixel",
+        by: "cast",
+        clothes: "levels",
+        pixels: 0.25,
+        once: true,
+    },
+    {
         id: "loose",
-        name: "the same, to within a pixel and a half",
+        name: "as the lobby draws, to within a pixel and a half",
         by: "cast",
         clothes: "levels",
         pixels: 1.5,
@@ -432,10 +445,11 @@ async function bench() {
                 ),
         });
     }
-    const castFor = async (clothes: Way["clothes"]) => {
+    const castFor = async (clothes: Way["clothes"], once = false) => {
         const cast = createFigureCast(bare.made.figure, {
             capacity: count,
             poses,
+            looksOnce: once,
         });
         const outfits = new Map<
             string,
@@ -499,14 +513,28 @@ async function bench() {
                 ),
         } satisfies Drawer;
     };
-    for (const clothes of [undefined, "whole", "levels"] as const)
-        if (ways.some((way) => way.by === "cast" && way.clothes === clothes)) {
+    for (const [clothes, once] of [
+        [undefined, false],
+        ["whole", false],
+        ["levels", false],
+        ["levels", true],
+    ] as const)
+        if (
+            ways.some(
+                (way) =>
+                    way.by === "cast" &&
+                    way.clothes === clothes &&
+                    !!way.once === once
+            )
+        ) {
             say(
                 clothes
-                    ? `Dressing a cast (clothes ${clothes})`
+                    ? `Dressing a cast (clothes ${clothes}${
+                          once ? ", colours once a vertex" : ""
+                      })`
                     : "Standing a cast"
             );
-            const made = await stoodStill(() => castFor(clothes));
+            const made = await stoodStill(() => castFor(clothes, once));
             if (clothes === "whole")
                 arriving.push([
                     `${outfitIds.length - 1} outfits and ${
@@ -515,7 +543,10 @@ async function bench() {
                     made.ms,
                     made.still,
                 ]);
-            drawers.set(`cast ${clothes ?? ""}`, made.made);
+            drawers.set(
+                `cast ${clothes ?? ""}${once ? " once" : ""}`,
+                made.made
+            );
         }
     for (const drawer of drawers.values()) {
         drawer.object.visible = false;
@@ -532,7 +563,9 @@ async function bench() {
           };
     const drawerOf = (way: Way) =>
         drawers.get(
-            way.by === "crowds" ? "crowds" : `cast ${way.clothes ?? ""}`
+            way.by === "crowds"
+                ? "crowds"
+                : `cast ${way.clothes ?? ""}${way.once ? " once" : ""}`
         );
     const taken = new Map(
         ways.map((way) => [
@@ -684,11 +717,12 @@ function reading(results: Results) {
                 : `, the page still for ${many(still)} ms at most`)
     );
     const of = (id: string) => results.ways.find((way) => way.id === id);
-    const [apart, together, dressed, levels] = [
+    const [apart, together, dressed, levels, once] = [
         of("apart"),
         of("together"),
         of("dressed"),
         of("levels"),
+        of("once"),
     ];
     if (apart?.frame && together?.frame)
         lines.push(
@@ -711,6 +745,14 @@ function reading(results: Results) {
             )} fewer triangles and ${ms(
                 dressed.frame - levels.frame
             )} ms less a frame.`
+        );
+    if (levels?.frame && once?.frame)
+        lines.push(
+            `Colours read once a vertex and not once a pixel (the same ` +
+                `picture): a frame of ${ms(once.frame)} ms against ${ms(
+                    levels.frame
+                )}. Where it is the shorter here, ?looks=vertex does the ` +
+                `same in the lobby for a visit.`
         );
     return lines;
 }

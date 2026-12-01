@@ -371,6 +371,12 @@ export interface FigureCastOptions {
      * `CastFigure.reveal`): it costs every pixel a test, so only if so.
      */
     reveal?: boolean;
+    /**
+     * Have bodies, and hair grown or worn, read their figure's look once
+     * a vertex and not once a pixel: the same picture (see
+     * `FigureMaterialOptions.looksOnce`). Not unless asked.
+     */
+    looksOnce?: boolean;
 }
 
 /** Numbers each figure hands the meshes: itself, its shape, its arrival, its face. */
@@ -625,9 +631,11 @@ export function createFigureCast(
             lookTable.dispose();
         },
     };
+    const looksOnce = !!options.looksOnce;
     const materials = createFigureMaterials(figure.style, figure.frames, {
         looks,
         row: self,
+        looksOnce,
         shapes: { table: frames, row: who },
         vertex: {
             body: { rest: varying(read.body[0].xyz) },
@@ -1818,11 +1826,21 @@ export function createFigureCast(
         wearer: {
             axes: tableCell(texture(frames), FRAME_AXES, who) as Node,
             /** Its brows' colour, as light: what hair worn from a file takes. */
-            brows: tableCell(
-                texture(lookTable),
-                LOOK_CELLS.findIndex(([colour]) => colour === "brow"),
-                self
-            ).xyz as Node,
+            brows: ((): Node => {
+                const read = tableCell(
+                    texture(lookTable),
+                    LOOK_CELLS.findIndex(([colour]) => colour === "brow"),
+                    self
+                );
+                return (
+                    looksOnce
+                        ? (varying(read) as Node).setInterpolation(
+                              "flat",
+                              "either"
+                          )
+                        : read
+                ).xyz;
+            })(),
         },
         /** The poses it was given, as they were given. */
         poses: given,
