@@ -25,6 +25,14 @@ import {
 import { createNameTag, type CanvasFactory, type NameTag } from "./tag.ts";
 import { loadVRM } from "./vrm.ts";
 import type { AvatarStyle } from "./style.ts";
+import {
+    emptyIntent,
+    encodeIntent,
+    readIntent,
+    sameIntent,
+    type AvatarIntent,
+    type P3,
+} from "./intent.ts";
 
 export * from "./arrival.ts";
 export * from "./facts.js";
@@ -72,6 +80,14 @@ export {
 } from "./traversal.ts";
 export { applyTraversal } from "./traverse.ts";
 export { applyStyle, type AvatarStyle } from "./style.ts";
+export {
+    INTENT_KIND,
+    emptyIntent,
+    encodeIntent,
+    readIntent,
+    sameIntent,
+    type AvatarIntent,
+} from "./intent.ts";
 export {
     groundFromHeight,
     groundFromPhysics,
@@ -152,6 +168,22 @@ export interface AvatarKit {
      * scale. `null` puts the avatars back as they are.
      */
     style(style: AvatarStyle | null): void;
+    /**
+     * The visitor's look, reach, hold, foot and crouch as a small packet for
+     * the game's `net` messages, or null when nothing changed since the
+     * last one (and a second hasn't passed). `idOf` names a held object.
+     */
+    intent(idOf?: (object: THREE.Object3D) => string): object | null;
+    /**
+     * Another player's packet from `intent()`: their avatar looks, reaches
+     * and holds the same, its IK run here. `objectFor` finds the object a
+     * held id names, for that player (their racket, their torch).
+     */
+    applyIntent(
+        playerId: string,
+        packet: unknown,
+        objectFor?: (id: string, playerId: string) => THREE.Object3D | null
+    ): boolean;
     /** Spread into the game's `inspect()`. */
     inspect(): AvatarFacts;
     dispose(): void;
@@ -189,6 +221,10 @@ export function createAvatarKit(options: AvatarKitOptions): AvatarKit {
     let wearing = 0,
         changes = 0;
     let look: AvatarStyle | null = null;
+    let sent: AvatarIntent | null = null,
+        sentAt = 0;
+    const now_ = now;
+    const remote = new WeakMap<Avatar, Record<string, THREE.Vector3 | null>>();
 
     let motion: Promise<Clips | null> | null = null,
         emotes: Promise<Clips | null> | null = null;
@@ -358,6 +394,76 @@ export function createAvatarKit(options: AvatarKitOptions): AvatarKit {
                 player.avatar.dispose();
                 others.delete(player.id);
             }
+        },
+        intent(idOf) {
+            const state = self.upper?.state();
+            const p = (v: THREE.Vector3 | null): P3 | null =>
+                v ? [v.x, v.y, v.z] : null;
+            const name = (o: THREE.Object3D | null) =>
+                o ? (idOf ? idOf(o) : o.userData?.netId ?? o.name ?? "") : "";
+            const now: AvatarIntent = state
+                ? {
+                      look: p(state.look),
+                      reach: {
+                          left: p(state.reach.left),
+                          right: p(state.reach.right),
+                      },
+                      foot: {
+                          left: p(state.foot.left),
+                          right: p(state.foot.right),
+                      },
+                      hold: {
+                          left: name(state.hold.left),
+                          right: name(state.hold.right),
+                      },
+                      grip: { ...state.grip },
+                      crouch: self.crouch || 0,
+                  }
+                : emptyIntent();
+            const t = now_();
+            if (sent && sameIntent(sent, now) && t - sentAt < 1) return null;
+            sent = now;
+            sentAt = t;
+            return encodeIntent(now);
+        },
+        applyIntent(playerId, packet, objectFor) {
+            const intent = readIntent(packet);
+            const player = others.get(playerId);
+            if (!intent || !player) return false;
+            const avatar = player.avatar;
+            let goals = remote.get(avatar);
+            if (!goals) remote.set(avatar, (goals = {}));
+            const aim = (
+                key: string,
+                at: P3 | null,
+                set: (v: THREE.Vector3 | null) => void
+            ) => {
+                if (!at) {
+                    if (goals![key]) set(null);
+                    goals![key] = null;
+                    return;
+                }
+                if (!goals![key]) {
+                    goals![key] = new THREE.Vector3();
+                    set(goals![key]);
+                }
+                goals![key]!.set(at[0], at[1], at[2]);
+            };
+            aim("look", intent.look, (v) => avatar.lookAt(v));
+            for (const side of ["left", "right"] as const) {
+                aim(`reach-${side}`, intent.reach[side], (v) =>
+                    avatar.reach(side, v)
+                );
+                aim(`foot-${side}`, intent.foot[side], (v) =>
+                    avatar.reachFoot(side, v)
+                );
+                const id = intent.hold[side];
+                const object = id && objectFor ? objectFor(id, playerId) : null;
+                if (avatar.held(side) !== object) avatar.hold(side, object);
+                if (!object) avatar.grip(side, intent.grip[side]);
+            }
+            avatar.crouch = intent.crouch;
+            return true;
         },
         style(next) {
             look = next ?? null;

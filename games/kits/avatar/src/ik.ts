@@ -48,6 +48,7 @@ export interface LookOptions {
 export interface UpperBodyState {
     look: THREE.Vector3 | null;
     reach: Record<Side, THREE.Vector3 | null>;
+    foot: Record<Side, THREE.Vector3 | null>;
     hold: Record<Side, THREE.Object3D | null>;
     /** Finger closure, 0 open to 1 a fist. */
     grip: Record<Side, number>;
@@ -397,6 +398,10 @@ export function createUpperBody(options: {
                 reach: {
                     left: pick(arms.left.reach),
                     right: pick(arms.right.reach),
+                },
+                foot: {
+                    left: pick(legs.left.reach),
+                    right: pick(legs.right.reach),
                 },
                 hold: { left: arms.left.held, right: arms.right.held },
                 grip: {

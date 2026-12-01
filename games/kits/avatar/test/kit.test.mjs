@@ -460,3 +460,35 @@ test("walkerMotion gives the lobby clock the walker's travel and steering", asyn
     assert.equal(still.stopping, true);
     assert.equal(still.turnIntent, 0);
 });
+
+test("kit: intent carries look, reach and hold to another player's avatar", async () => {
+    const a = kitFor();
+    const b = kitFor();
+    assert.equal(await a.kit.loadSelf(), true);
+    b.kit.setPeers([{ id: "a", vrm: "/a.vrm", x: 0, y: 0, z: 0, h: 0, a: 0 }]);
+    for (let i = 0; i < 5; i++) {
+        await idle();
+        b.frame();
+    }
+    const racket = new THREE.Object3D();
+    racket.userData.netId = "racket";
+    a.kit.self.hold("right", racket);
+    a.kit.self.lookAt(new THREE.Vector3(2, 1.6, 2));
+    a.frame();
+    const packet = a.kit.intent();
+    assert.ok(packet, "first packet");
+    assert.equal(a.kit.intent(), null, "nothing new");
+    // Through JSON, as the room would carry it.
+    const theirs = new THREE.Object3D();
+    const applied = b.kit.applyIntent(
+        "a",
+        JSON.parse(JSON.stringify(packet)),
+        (id) => (id === "racket" ? theirs : null)
+    );
+    assert.equal(applied, true);
+    const other = b.kit.others.get("a").avatar;
+    assert.equal(other.held("right"), theirs);
+    assert.deepEqual(other.looking.toArray(), [2, 1.6, 2]);
+    assert.equal(b.kit.applyIntent("nobody", packet), false);
+    assert.equal(b.kit.applyIntent("a", { k: "other" }), false);
+});
