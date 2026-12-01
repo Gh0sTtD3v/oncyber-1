@@ -9,6 +9,17 @@ export {
     type StyledFigure,
 } from "./createFigure";
 export {
+    CHARACTER_CELLS,
+    characterOf,
+    createFigureCast,
+    type CastFigure,
+    type CharacterHair,
+    type FigureCast,
+    type FigureCastOptions,
+    type FigureCharacter,
+    type HairLevelData,
+} from "./cast";
+export {
     DETAIL_PIXELS,
     createFigureCrowd,
     createFigurePoses,

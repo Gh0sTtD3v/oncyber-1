@@ -228,6 +228,196 @@ export function tableCell(table: Node, column: Node | number, row: Node): Node {
 }
 
 /**
+ * Where a character's measurements sit in a row of a table of them, for
+ * crowds whose figures are not all one character: the cell each starts
+ * at. A cell holds four numbers; what holds three has a single number
+ * beside it (`FRAME_BESIDE`).
+ */
+export const FRAME = {
+    cheek: 0,
+    nose: 1,
+    noseShade: 2,
+    noseReach: 3,
+    headFrom: 4,
+    headTo: 5,
+    browCount: 6,
+    browSize: 7,
+    centres: 8,
+    across: 11,
+    ups: 14,
+    earCentre: 17,
+    earLong: 19,
+    earShort: 21,
+    earOut: 23,
+    browKnots: 25,
+    rims: 25 + 2 * BROW_KNOTS,
+} as const;
+/** The single numbers, by the cell whose fourth place each takes. */
+const FRAME_BESIDE = {
+    noseDepth: FRAME.cheek,
+    eyeSpan: FRAME.nose,
+    mouthSpan: FRAME.noseShade,
+    earShade: FRAME.noseReach,
+    headScale: FRAME.headFrom,
+} as const;
+/** Cells in a row of measurements. */
+export const FRAME_CELLS = FRAME.rims + 3 * (RIM_POINTS + 1);
+
+/**
+ * A character's measurements as a row of such a table: the numbers
+ * `shapeUniforms` would hand a shader, each where `FRAME` says. What is
+ * the same for every character of a figure (which way it faces, which
+ * side is its left, where its hips are) is not in it.
+ */
+export function shapeRowOf(style: FigureStyle, frames: FigureFrames) {
+    const row = new Float32Array(FRAME_CELLS * 4);
+    const put = (cell: number, values: readonly number[]) =>
+        row.set(values, cell * 4);
+    const openings = [frames.eyes.left, frames.eyes.right, frames.mouth];
+    const brows = [frames.brows.left, frames.brows.right];
+    const ears = [frames.ears?.left, frames.ears?.right];
+    put(FRAME.cheek, [...frames.cheek, frames.noseShade.depth]);
+    put(FRAME.nose, [...frames.nose, frames.eyeWidth]);
+    put(FRAME.noseShade, [...frames.noseShade.centre, frames.mouthWidth]);
+    put(FRAME.noseReach, [
+        ...frames.noseShade.reach,
+        frames.ears ? Math.min(1, (style.shape.ears?.cup ?? 0) / 0.3) * 0.5 : 0,
+    ]);
+    put(FRAME.headFrom, [
+        ...(frames.head?.from ?? [0, 0, 0]),
+        frames.head?.scale ?? 1,
+    ]);
+    put(FRAME.headTo, frames.head?.to ?? [0, 0, 0]);
+    put(FRAME.browCount, [
+        Math.min(BROW_KNOTS, brows[0].knots.length),
+        Math.min(BROW_KNOTS, brows[1].knots.length),
+    ]);
+    put(FRAME.browSize, [
+        brows[0].length,
+        brows[0].height,
+        brows[1].length,
+        brows[1].height,
+    ]);
+    openings.forEach((opening, i) => {
+        put(FRAME.centres + i, opening.centre);
+        put(FRAME.across + i, opening.across);
+        put(FRAME.ups + i, opening.up);
+        [...opening.rim, opening.rim[0]].forEach((point, k) =>
+            put(FRAME.rims + i * (RIM_POINTS + 1) + k, [point[0], point[1]])
+        );
+    });
+    ears.forEach((ear, i) => {
+        // With no ears shaped, somewhere nothing is.
+        put(FRAME.earCentre + i, ear ? ear.centre : [0, -9, 0]);
+        put(FRAME.earLong + i, ear ? ear.long : [0, 0, 0]);
+        put(FRAME.earShort + i, ear ? ear.short : [0, 0, 0]);
+        put(FRAME.earOut + i, ear ? ear.out : [0, 0, 0]);
+    });
+    brows.forEach((brow, i) => {
+        for (let k = 0; k < BROW_KNOTS; k++) {
+            const knot = brow.knots[Math.min(k, brow.knots.length - 1)];
+            put(FRAME.browKnots + i * BROW_KNOTS + k, [
+                knot.along,
+                knot.up,
+                knot.width / 2,
+            ]);
+        }
+    });
+    return row;
+}
+
+/**
+ * A character's measurements as values a shader reads from a row of a
+ * table of them: what `shapeUniforms` gives, for a crowd whose figures
+ * each say which row is theirs. `same` is what every character of the
+ * figure shares.
+ */
+function shapeCells(
+    table: THREE.Texture,
+    row: Node,
+    same: Pick<FigureFrames, "forwardZ" | "leftSign" | "hipsZ">
+): ReturnType<typeof shapeUniforms> {
+    const from = texture(table);
+    const cell = (column: Node | number): Node => tableCell(from, column, row);
+    const cells = new Map<number, Node>();
+    const at = (column: number): Node => {
+        if (!cells.has(column)) cells.set(column, cell(column));
+        return cells.get(column);
+    };
+    const each = (first: number, part: "xy" | "xyz") => ({
+        element: (index: Node | number): Node =>
+            cell(
+                typeof index === "number"
+                    ? first + index
+                    : int(first).add(index)
+            )[part],
+    });
+    const nodes = {
+        cheek: at(FRAME.cheek).xyz,
+        nose: at(FRAME.nose).xyz,
+        noseShade: at(FRAME.noseShade).xyz,
+        noseReach: at(FRAME.noseReach).xyz,
+        noseDepth: at(FRAME_BESIDE.noseDepth).w,
+        headFrom: at(FRAME.headFrom).xyz,
+        headTo: at(FRAME.headTo).xyz,
+        headScale: at(FRAME_BESIDE.headScale).w,
+        // A head that did not move is from nowhere to nowhere, as large
+        // as it was: the same place comes out, to the last digit.
+        headMoved: true,
+        leftSign: uniform(same.leftSign),
+        forwardZ: uniform(same.forwardZ),
+        centres: each(FRAME.centres, "xyz"),
+        across: each(FRAME.across, "xyz"),
+        ups: each(FRAME.ups, "xyz"),
+        rims: each(FRAME.rims, "xy"),
+        eyeSpan: at(FRAME_BESIDE.eyeSpan).w,
+        irisGlow: uniform(new THREE.Vector2(0.55 * same.forwardZ, -0.83)),
+        earCentre: each(FRAME.earCentre, "xyz"),
+        earLong: each(FRAME.earLong, "xyz"),
+        earShort: each(FRAME.earShort, "xyz"),
+        earOut: each(FRAME.earOut, "xyz"),
+        earShade: at(FRAME_BESIDE.earShade).w,
+        browKnots: each(FRAME.browKnots, "xyz"),
+        browCount: at(FRAME.browCount).xy,
+        browSize: at(FRAME.browSize),
+        mouthSpan: at(FRAME_BESIDE.mouthSpan).w,
+        hipsZ: uniform(same.hipsZ),
+    };
+    return nodes as unknown as ReturnType<typeof shapeUniforms>;
+}
+
+/**
+ * Where a mesh's shaders find what is kept for each of its vertices: on
+ * the mesh itself, unless whoever draws it keeps it somewhere else (a
+ * crowd of many characters keeps each character's in a table).
+ */
+export interface FigureVertexData {
+    /** Where the vertex rests, and which way the surface faces there. */
+    rest: Node;
+    normal: Node;
+    /** What was worked out for it when the figure was built. */
+    bake: Node;
+    /** Which part of the figure it is, as `partId` numbers them. */
+    part: Node;
+    /** Where it is on an ink piece's own flat sheet. */
+    uv: Node;
+    /** How far it travels to shut the eyes, and to open the mouth. */
+    blink: Node;
+    talk: Node;
+}
+
+/** What is kept on the mesh itself. */
+const stored = (given: Partial<FigureVertexData> = {}): FigureVertexData => ({
+    rest: given.rest ?? positionGeometry,
+    normal: given.normal ?? normalGeometry,
+    bake: given.bake ?? attribute("bake", "vec4"),
+    part: given.part ?? attribute("part", "vec4").x.mul(255),
+    uv: given.uv ?? uv(),
+    blink: given.blink ?? attribute(FACE_MOTION.blink, "vec3"),
+    talk: given.talk ?? attribute(FACE_MOTION.talk, "vec3"),
+});
+
+/**
  * A look as values a shader reads: one row of a table of looks. Each cell
  * is fetched once wherever it is used, by its place in the table.
  */
@@ -290,10 +480,11 @@ type Uniforms = ReturnType<typeof shapeUniforms> & ReturnType<typeof lookNodes>;
  * drawn on a face is worked out there, wherever the head is drawn and
  * whatever its size.
  */
-const resting = (u: { headMoved: boolean } & Record<string, Node>): Node =>
-    u.headMoved
-        ? u.headFrom.add(positionGeometry.sub(u.headTo).div(u.headScale))
-        : positionGeometry;
+const resting = (
+    u: { headMoved: boolean } & Record<string, Node>,
+    rest: Node = positionGeometry
+): Node =>
+    u.headMoved ? u.headFrom.add(rest.sub(u.headTo).div(u.headScale)) : rest;
 
 /** What the lighting needs to know about a pixel at a resting place. */
 const surface = (p: Node = positionGeometry) => {
@@ -548,11 +739,10 @@ const alongEdge = (widths: Node, t: Node) =>
     );
 
 /** The face: skin with its drawn features, eye whites, the mouth. */
-function faceColour(u: Uniforms) {
+function faceColour(u: Uniforms, v: FigureVertexData) {
     return Fn(() => {
-        const p = resting(u);
-        const bake = attribute("bake", "vec4");
-        const part = attribute("part", "vec4").x.mul(255);
+        const p = resting(u, v.rest);
+        const { bake, part } = v;
         const s = surface(p);
         const colour = vec3(0).toVar();
         // Which eye the point is nearer: 0 the left, 1 the right.
@@ -604,13 +794,7 @@ function faceColour(u: Uniforms) {
                         )
                     )
                 )
-                .mul(
-                    smoothstep(
-                        0,
-                        0.5,
-                        dot(normalGeometry, u.earOut.element(which))
-                    )
-                )
+                .mul(smoothstep(0, 0.5, dot(v.normal, u.earOut.element(which))))
                 .mul(smoothstep(0.03, 0.02, length(fromEar)));
             albedo.assign(
                 mix(
@@ -781,11 +965,11 @@ function faceColour(u: Uniforms) {
 }
 
 /** The body: skin, and underwear between the waist and the hem. */
-function bodyColour(u: Uniforms) {
+function bodyColour(u: Uniforms, v: FigureVertexData) {
     return Fn(() => {
-        const p = positionGeometry;
-        const bake = attribute("bake", "vec4");
-        const s = surface();
+        const p = v.rest;
+        const { bake } = v;
+        const s = surface(p);
         const round = bake.z.sub(0.5).mul(2);
         const albedo = vec3(u.tone).toVar();
         albedo.assign(
@@ -838,11 +1022,11 @@ function bodyColour(u: Uniforms) {
 }
 
 /** The face's ink: irises and brows, with soft edges, over what is behind. */
-function inkColour(u: Uniforms) {
+function inkColour(u: Uniforms, v: FigureVertexData) {
     return Fn(() => {
-        const p = resting(u);
-        const part = attribute("part", "vec4").x.mul(255);
-        const at = uv();
+        const p = resting(u, v.rest);
+        const { part } = v;
+        const at = v.uv;
         const pixel = length(fwidth(p)).mul(0.7).toVar();
         const out = vec4(0).toVar();
         // The piece's own frame as the viewer sees it: the directions its
@@ -1168,6 +1352,20 @@ export interface FigureMaterialOptions {
      * value each instance has.
      */
     row?: Node;
+    /**
+     * Where the character's measurements come from, for figures that are
+     * not all one character: a table of rows as `shapeRowOf` makes them,
+     * and which row a figure is drawn with. Left out, they are the
+     * style's on these frames, the same for everything drawn.
+     */
+    shapes?: { table: THREE.Texture; row: Node };
+    /**
+     * Where each mesh's shaders find what is kept for its vertices, for
+     * whatever is not kept on the mesh itself.
+     */
+    vertex?: Partial<
+        Record<"body" | "face" | "ink", Partial<FigureVertexData>>
+    >;
 }
 
 /** The materials a figure is drawn with: its three, and its hair's. */
@@ -1184,18 +1382,25 @@ export function createFigureMaterials(
         ownLooks = true;
     }
     const u: Uniforms = {
-        ...shapeUniforms(style, frames),
+        ...(options.shapes
+            ? shapeCells(options.shapes.table, options.shapes.row, frames)
+            : shapeUniforms(style, frames)),
         ...lookNodes(looks, options.row ?? int(0)),
+    };
+    const vertex = {
+        body: stored(options.vertex?.body),
+        face: stored(options.vertex?.face),
+        ink: stored(options.vertex?.ink),
     };
     const body = new THREE.MeshBasicNodeMaterial();
     body.name = "figure-body";
-    body.colorNode = bodyColour(u);
+    body.colorNode = bodyColour(u, vertex.body);
     const face = new THREE.MeshBasicNodeMaterial();
     face.name = "figure-face";
-    face.colorNode = faceColour(u);
+    face.colorNode = faceColour(u, vertex.face);
     const ink = new THREE.MeshBasicNodeMaterial();
     ink.name = "figure-ink";
-    ink.colorNode = inkColour(u);
+    ink.colorNode = inkColour(u, vertex.ink);
     ink.transparent = true;
     ink.depthWrite = false;
     // Its pieces face either way; they do not overlap themselves, so one
@@ -1207,7 +1412,7 @@ export function createFigureMaterials(
     // the same place on screen) it is never cut off by the face it is
     // on: the brows by more, as they have furthest to travel; the irises
     // not at all, as they belong behind the lids.
-    const part = attribute("part", "vec4").x.mul(255);
+    const { part } = vertex.ink;
     const nearer = select(
         abs(part.sub(partId("brow"))).lessThan(0.5),
         f32(0.008),
@@ -1230,6 +1435,8 @@ export function createFigureMaterials(
         ink,
         hair,
         looks,
+        /** Where each mesh's shaders find what is kept for its vertices. */
+        vertex,
         dispose() {
             body.dispose();
             face.dispose();
@@ -1269,13 +1476,12 @@ export const FACE_MOTION = { blink: "faceBlink", talk: "faceTalk" } as const;
  */
 export function moveFace(
     material: THREE.NodeMaterial,
-    face: { blink: Node; talk: Node }
+    face: { blink: Node; talk: Node },
+    kept: Pick<FigureVertexData, "blink" | "talk"> = stored()
 ) {
     beforePosition(material, "figure-face-motion", () => {
         positionLocal.addAssign(
-            attribute(FACE_MOTION.blink, "vec3")
-                .mul(face.blink)
-                .add(attribute(FACE_MOTION.talk, "vec3").mul(face.talk))
+            kept.blink.mul(face.blink).add(kept.talk.mul(face.talk))
         );
     });
 }

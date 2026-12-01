@@ -280,6 +280,27 @@ style and an outfit. The parts it is made from are shared.
     `tasks/avatar-figure`'s `compare` draws them (`--form basic`,
     `--crowd 60`, and `--as-crowd` to check a crowd of one against the
     figure alone).
+-   **Many characters as one.** Every character made from a figure has
+    the figure's own triangles, at every size: what makes it that
+    character is where its vertices are, what is kept beside them, and
+    a few dozen measurements its face is drawn by. `createFigureCast`
+    (`figure/cast.ts`) keeps those in tables, a row a character
+    (`characterOf` takes them off a styled figure, as plain numbers),
+    and draws every figure of every character from one set of meshes:
+    three draws for each size on screen and one more for each head of
+    hair worn at that size, however many characters stand in it and
+    however unlike they are. A vertex looks its own place up by its
+    number and its figure's character; the face's shaders read the
+    character's measurements from a row where a figure alone is handed
+    them. Poses are the figure's own, one table for every character:
+    a character built to other proportions has its bones elsewhere,
+    and each of its figures' poses is put right for that when the
+    figure is posed, once for the whole figure. Characters of one
+    shape share a row whatever their hair, and hair that came out the
+    same (the same cut on the same head) is one mesh. Seven unlike
+    characters come out pixel for pixel as seven crowds draw them, in
+    34 draws where the crowds take 88, with four shaders written where
+    the crowds have sixty.
 -   **Detail by size on screen.** A figure is about 11,350 triangles,
     all of which show when it fills the screen. Smaller, most of them are
     under a pixel. The figure's file says for every vertex what a view
