@@ -5,10 +5,14 @@ import { createHash } from "crypto";
 import * as THREE from "three";
 import { decodeCC0LocomotionPack, CC0AnimationClip } from "./cc0LocomotionPack";
 import { loadDefaultMotion, loadCC0MotionPreview } from "./optionalMotionPack";
+import { UNPACED_GAITS, leftLanding } from "./pacedGaits";
 import {
+    CLASSIC_GAIT_FEEL,
     createLobbyLocomotion,
     LobbyClipMetadata,
+    lobbyGaitFeel,
     sanitizeLobbyAnimation,
+    tuneLobbyGait,
 } from "./locomotion";
 import {
     authorLobbyTransitions,
@@ -109,7 +113,7 @@ async function library(cc0 = false) {
     return { raw, clips, metadata, root, bone };
 }
 
-test("the shipped locomotion pack contains the original advanced clips with authored hands in under 170 KB", async () => {
+test("the shipped locomotion pack contains the original advanced clips with authored hands in under 185 KB", async () => {
     let bytes = 0;
     for (const pack of manifest.packs) {
         const data = fs.readFileSync(path.join(directory, pack.file));
@@ -126,8 +130,8 @@ test("the shipped locomotion pack contains the original advanced clips with auth
             ).toBe(true);
         }
     }
-    expect(bytes).toBeLessThan(170000);
-    const { raw } = await library();
+    expect(bytes).toBeLessThan(185000);
+    const raw = await loadDefaultMotion(fetchAsset, UNPACED_GAITS);
     expect(Object.keys(raw)).toHaveLength(19);
     expect(raw.RUN.duration).toBeCloseTo(0.533333);
     expect(raw.SPRINT.duration).toBeCloseTo(0.4);
@@ -781,16 +785,11 @@ test.each([30, 60, 120])(
                                 (n) => n.startsWith("CUT_") && n.includes("90")
                             )
                         ).toBe(true);
-                        if (
-                            ![...seen].some(
-                                (n) => n.startsWith("CUT_") && n.includes("180")
-                            )
-                        )
-                            throw new Error(
-                                `Missing cut180 cc0=${cc0}, seen=${[
-                                    ...seen,
-                                ].join(",")}`
-                            );
+                        // A reversal under the controller is seldom cut:
+                        // it stops and spins the body before a foot could
+                        // be planted, and the run is held through the turn
+                        // (see "keeps jogging through the turn"). Cuts of
+                        // 180 are neither required nor ruled out here.
                     } else expect(seen.size).toBe(0);
                 }
         }
@@ -918,10 +917,10 @@ test("leaving a moving turn restores the continuous gait blend without a weight 
     const { metadata } = await library(),
         c = createLobbyLocomotion(metadata);
     for (let f = 0; f < 120; f++)
-        c.update(1 / 60, { speed: 2.8, grounded: true, turnRate: 0.9 });
+        c.update(1 / 60, { speed: 3.4, grounded: true, turnRate: 0.9 });
     let previous: Record<string, number> = { TURN_RUN_L: 1 };
     for (let f = 0; f < 120; f++) {
-        const p = c.update(1 / 60, { speed: 2.8, grounded: true, turnRate: 0 });
+        const p = c.update(1 / 60, { speed: 3.4, grounded: true, turnRate: 0 });
         const weights = { [p.primary.name]: 1 - p.blend };
         weights[p.secondary.name] = (weights[p.secondary.name] || 0) + p.blend;
         for (const name of new Set([
@@ -1365,4 +1364,279 @@ test("a first jump after stepping off a ledge plays takeoff rather than remainin
         verticalVelocity: 8,
     });
     expect(takeoff.secondary.name).toBe("JUMP_WALKING");
+});
+
+/** Seconds one gait cycle takes once a pace has settled, by the dominant clip's clock. */
+function settledCycle(
+    metadata: Record<string, LobbyClipMetadata>,
+    speed: number
+) {
+    const c = createLobbyLocomotion(metadata, 0);
+    const motion = {
+        speed,
+        stopping: false,
+        grounded: true,
+        procedural: true,
+        quality: "full" as const,
+        warping: true,
+    };
+    let pose;
+    for (let f = 0; f < 120; f++) pose = c.update(1 / 60, motion);
+    const dominant = () => (pose.blend < 0.5 ? pose.primary : pose.secondary);
+    const name = dominant().name;
+    const phase = () => dominant().time / metadata[name].duration;
+    let turned = 0;
+    for (let f = 0; f < 60; f++) {
+        const before = phase();
+        pose = c.update(1 / 60, motion);
+        turned += (phase() - before + 1) % 1;
+    }
+    return { name, cycle: 1 / turned, stride: pose.strideScale };
+}
+
+/** A body driven forward, then the other way at `flip` seconds, as the scene feeds the gait. */
+function* reversed(
+    metadata: Record<string, LobbyClipMetadata>,
+    key: (t: number) => number,
+    seconds: number,
+    running = false
+) {
+    const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+    const c = createLobbyLocomotion(metadata, 0.1);
+    const body = state();
+    for (let f = 0; f < seconds * 60; f++) {
+        const t = f / 60;
+        const forward = key(t);
+        const before = body.rotation;
+        step(
+            body,
+            input({
+                strafe: 0,
+                forward,
+                yaw: 0,
+                running,
+                jump: false,
+                animation: -1,
+            })
+        );
+        const speed = Math.hypot(body.vx, body.vz);
+        const pose = c.update(1 / 60, {
+            speed,
+            stopping: false,
+            restConfirmed: false,
+            grounded: true,
+            height: 0,
+            verticalVelocity: 0,
+            jumpCount: 0,
+            turnRate: wrap(body.rotation - before) * 60,
+            headingError:
+                speed > 0.1 ? wrap(Math.atan2(-body.vx, -body.vz) - before) : 0,
+            turnIntent: wrap(Math.atan2(0, -forward) - body.rotation),
+            procedural: true,
+            quality: "full",
+            warping: true,
+        });
+        // A leaning turn is its gait at the same step, leant.
+        const gait = (
+            pose.blend < 0.5 ? pose.primary.name : pose.secondary.name
+        ).replace(/^TURN_(\w+)_[LR]$/, "$1");
+        yield { t, speed, pose, gait };
+    }
+}
+
+describe("the gaits the controller's two paces are given", () => {
+    const tuned = { ...lobbyGaitFeel() };
+    afterEach(() => tuneLobbyGait(tuned));
+
+    test("the ordinary pace is a jog made for it, and a sprint a run made for it", async () => {
+        const { metadata } = await library();
+        const pack = await loadDefaultMotion(fetchAsset, UNPACED_GAITS);
+        // Each is played within a tenth of the cadence it was made at,
+        // where the pack's run was slowed to 0.8 and its sprint took five
+        // steps a second.
+        const jog = settledCycle(metadata, 3.2);
+        expect(jog.name).toBe("RUN");
+        expect(jog.cycle / metadata.RUN.duration).toBeGreaterThan(0.9);
+        expect(jog.cycle / metadata.RUN.duration).toBeLessThan(1.1);
+        expect(jog.stride).toBeGreaterThan(0.82);
+        expect(metadata.RUN.duration).toBeGreaterThan(pack.RUN.duration * 1.2);
+        const sprint = settledCycle(metadata, 5.4);
+        expect(sprint.name).toBe("SPRINT");
+        expect(sprint.cycle / metadata.SPRINT.duration).toBeGreaterThan(0.9);
+        expect(sprint.cycle / metadata.SPRINT.duration).toBeLessThan(1.1);
+        // About four steps a second.
+        expect(sprint.cycle).toBeGreaterThan(0.46);
+        expect(sprint.cycle).toBeLessThan(0.56);
+        expect(pack.SPRINT.duration).toBeCloseTo(0.4);
+    });
+
+    test("the jog is a recorded one, and every gait comes down on the walk's footfall", async () => {
+        const paced = await loadDefaultMotion(fetchAsset);
+        const pack = await loadDefaultMotion(fetchAsset, UNPACED_GAITS);
+        // The jog is not a clip of its own downstream: it is the RUN.
+        expect(paced.JOG).toBeUndefined();
+        expect(pack.JOG).toBeUndefined();
+        const lift = (clip: CC0AnimationClip, foot = "LeftFoot") => {
+            const pose = normalizedReferencePose(clip);
+            let low = Infinity,
+                high = -Infinity;
+            for (let i = 0; i < 32; i++) {
+                const y = pose(i / 32)(foot).y;
+                low = Math.min(low, y);
+                high = Math.max(high, y);
+            }
+            return high - low;
+        };
+        // A run's heels, well clear of a walk's, and alike left and right
+        // (the walk and run mixed out of step lifted one foot and not the
+        // other).
+        expect(lift(paced.RUN)).toBeGreaterThan(lift(pack.WALK) * 1.5);
+        expect(lift(paced.RUN) / lift(paced.RUN, "RightFoot")).toBeGreaterThan(
+            0.8
+        );
+        expect(lift(paced.RUN) / lift(paced.RUN, "RightFoot")).toBeLessThan(
+            1.25
+        );
+        // The loop still closes.
+        const pose = normalizedReferencePose(paced.RUN);
+        expect(
+            pose(0)("LeftFoot").distanceTo(pose(1)("LeftFoot"))
+        ).toBeLessThan(0.02);
+        // In step: the left foot of each comes down where the walk's does.
+        const apart = (a: number, b: number) =>
+            Math.min((a - b + 1) % 1, (b - a + 1) % 1);
+        const walk = leftLanding(paced.WALK);
+        expect(apart(leftLanding(paced.RUN), walk)).toBeLessThan(0.04);
+        expect(apart(leftLanding(paced.SPRINT), walk)).toBeLessThan(0.04);
+        // As the pack has them, its run starts on the other foot.
+        expect(apart(leftLanding(pack.RUN), walk)).toBeGreaterThan(0.3);
+    });
+
+    test("a body driven the other way keeps jogging through the turn", async () => {
+        const { metadata } = await library();
+        const through = (feel?: typeof CLASSIC_GAIT_FEEL) => {
+            if (feel) tuneLobbyGait(feel);
+            const gaits = new Set<string>();
+            let stepped = 0,
+                last: number | undefined;
+            for (const { t, pose, gait } of reversed(
+                metadata,
+                (t) => (t < 1.5 ? -1 : 1),
+                2.2
+            )) {
+                if (t < 1.5) continue;
+                if (t < 2) gaits.add(gait);
+                const dominant =
+                    pose.blend < 0.5 ? pose.primary : pose.secondary;
+                const phase = dominant.time / metadata[dominant.name].duration;
+                if (last !== undefined && t < 1.9)
+                    stepped += (phase - last + 1) % 1;
+                last = phase;
+            }
+            return { gaits: [...gaits], stepped };
+        };
+        const now = through();
+        // Never the walk, the idle or a planted cut: the run it was in.
+        expect(now.gaits).toEqual(["RUN"]);
+        // Half a cycle or more in the 0.4 s after the keys change.
+        expect(now.stepped).toBeGreaterThan(0.45);
+        // As it was: the gait followed the body's momentary stop.
+        expect(through(CLASSIC_GAIT_FEEL).gaits).toContain("WALK");
+    });
+
+    test("the first step from rest is under way within a sixth of a second", async () => {
+        const { metadata } = await library();
+        const stepping = (feel?: typeof CLASSIC_GAIT_FEEL) => {
+            if (feel) tuneLobbyGait(feel);
+            const c = createLobbyLocomotion(metadata, 0);
+            const body = state();
+            const rest = { speed: 0, stopping: true, grounded: true };
+            for (let f = 0; f < 30; f++) c.update(1 / 60, rest);
+            for (let f = 1; f <= 60; f++) {
+                step(
+                    body,
+                    input({
+                        strafe: 0,
+                        forward: -1,
+                        yaw: 0,
+                        running: false,
+                        jump: false,
+                        animation: -1,
+                    })
+                );
+                const p = c.update(1 / 60, {
+                    speed: Math.hypot(body.vx, body.vz),
+                    stopping: false,
+                    grounded: true,
+                    procedural: true,
+                    quality: "full",
+                    warping: true,
+                });
+                // Out of the start and into a gait of its own.
+                if (
+                    [p.primary, p.secondary].every((s) =>
+                        /^(WALK|RUN)$/.test(s.name)
+                    )
+                )
+                    return f / 60;
+            }
+            return Infinity;
+        };
+        expect(stepping()).toBeLessThan(0.18);
+        // As authored, the start alone lasts 0.28 s.
+        expect(stepping(CLASSIC_GAIT_FEEL)).toBeGreaterThan(0.25);
+    });
+
+    test.each([0.12, 0.2, 0.3, 0.45])(
+        "hammering forward and back every %s s never flicks to idle or to a clip for a frame",
+        async (period) => {
+            const { metadata } = await library();
+            for (const running of [false, true]) {
+                // How long each gait has been in the pose, and the most
+                // of the pose it has been: one that comes to more than
+                // half and is gone again within three frames is a flick
+                // (two gaits trading places about an even mix are not).
+                const shown = new Map<string, { age: number; peak: number }>();
+                for (const { t, pose } of reversed(
+                    metadata,
+                    (t) =>
+                        t < 1 ? -1 : Math.floor((t - 1) / period) % 2 ? -1 : 1,
+                    5,
+                    running
+                )) {
+                    if (t < 0.5) continue;
+                    const weights = new Map<string, number>();
+                    for (const [sample, weight] of [
+                        [pose.primary, 1 - pose.blend],
+                        [pose.secondary, pose.blend],
+                    ] as const) {
+                        // Driven the whole time: never the idle, never a
+                        // fresh start.
+                        expect(sample.name).not.toMatch(/^(IDLE|START|STOP)/);
+                        // A leaning turn is its gait at the same step, leant.
+                        const gait = sample.name.replace(
+                            /^TURN_(\w+)_[LR]$/,
+                            "$1"
+                        );
+                        weights.set(gait, (weights.get(gait) || 0) + weight);
+                    }
+                    for (const [gait, seen] of shown)
+                        if (!(weights.get(gait) > 0)) {
+                            if (t > 1.2 && seen.peak > 0.5)
+                                expect(
+                                    `${gait} for ${seen.age} frames`
+                                ).not.toMatch(/ for [12] frames$/);
+                            shown.delete(gait);
+                        }
+                    for (const [gait, weight] of weights) {
+                        if (weight <= 0) continue;
+                        const seen = shown.get(gait) || { age: 0, peak: 0 };
+                        seen.age++;
+                        seen.peak = Math.max(seen.peak, weight);
+                        shown.set(gait, seen);
+                    }
+                }
+            }
+        }
+    );
 });

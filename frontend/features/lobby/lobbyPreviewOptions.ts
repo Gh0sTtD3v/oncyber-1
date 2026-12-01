@@ -1,3 +1,6 @@
+import { CLASSIC_GAIT_FEEL, type LobbyGaitFeel } from "./locomotion";
+import { PACED_GAITS, UNPACED_GAITS, type PacedGaits } from "./pacedGaits";
+
 /**
  * How travelling to a space looks, while Rayan compares the options. One URL
  * switch, read from the page or from the parent lobby when a space runs in
@@ -42,4 +45,71 @@ export function readRevealStyle(): "tiles" | "sweep" {
     if (reveal === "sweep") return "sweep";
     if (reveal === "tiles" || reveal === "cubes") return "tiles";
     return readTravelStyle() === "sweep" ? "sweep" : "tiles";
+}
+
+/**
+ * How avatars move, while it is being tuned. For one visit:
+ *
+ *   ?gait=procedural   walk, jog and run made in code, not recorded
+ *   ?pace=walk         the keys walk (there is no walk key: a walk is a
+ *                      stick held part way) and Shift is the ordinary jog
+ *   ?motion=classic    as it was: the pack's own run and sprint, and a
+ *                      gait that follows a reversal's momentary stop
+ *   ?jogPose=0.8       how much of the recorded jog the ordinary pace is,
+ *                      the rest being the walk
+ *   ?jog=0             the walk and the pack's run mixed, not the jog
+ *   ?sync=0            gaits left on the feet they start on, as they were
+ *   ?runPose=0.65      with no jog: how much of the pack's run the
+ *                      ordinary pace is, the rest being the walk
+ *   ?sprintPose=0.3    how much of the pack's sprint a sprint is, the rest
+ *                      being the run
+ *   ?turnSteps=1       gait cycles per full turn of the body (0 to 3)
+ *   ?holdGait=1.2      seconds a run's pace is held through a reversal
+ *   ?startRate=1.8     how fast the first step from rest is played
+ */
+const numbers = <T extends object>(base: Partial<T>, keys: (keyof T)[]) => {
+    const out: Partial<T> = { ...base };
+    for (const key of keys) {
+        const text = readPreviewOption(String(key));
+        const value = text === null || text === "" ? NaN : Number(text);
+        if (Number.isFinite(value))
+            (out as Record<keyof T, number>)[key] = value;
+    }
+    return out;
+};
+const classic = () => readPreviewOption("motion") === "classic";
+
+/** Null when the link asks for nothing. */
+export function readGaitFeel(): Partial<LobbyGaitFeel> | null {
+    const feel = numbers<LobbyGaitFeel>(classic() ? CLASSIC_GAIT_FEEL : {}, [
+        "turnSteps",
+        "holdGait",
+    ]);
+    return Object.keys(feel).length ? feel : null;
+}
+
+/** `?gait=procedural`: walk, run and sprint made in code, to compare. */
+export const readProceduralGait = () =>
+    readPreviewOption("gait") === "procedural";
+
+/** `?pace=walk`: the keyboard walks, so the walk can be seen without a stick. */
+export const readWalkingVisit = () => readPreviewOption("pace") === "walk";
+
+/** The gaits the paces are given, as the link has them. */
+export function readPacedGaits(): PacedGaits {
+    const base = classic() ? UNPACED_GAITS : PACED_GAITS;
+    const gaits = numbers<PacedGaits>(base, [
+        "runPose",
+        "sprintPose",
+        "jogPose",
+    ]) as PacedGaits;
+    const asked = (name: string) => readPreviewOption(name);
+    return {
+        ...gaits,
+        runPose: Math.min(1, Math.max(0, gaits.runPose)),
+        sprintPose: Math.min(1, Math.max(0, gaits.sprintPose)),
+        ...(asked("sync") === "0" ? { sync: false } : {}),
+        // Asking for a share of the pack's run asks for the mix, not the jog.
+        ...(asked("jog") === "0" || asked("runPose") ? { jog: false } : {}),
+    };
 }

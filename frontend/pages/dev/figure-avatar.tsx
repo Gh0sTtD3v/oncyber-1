@@ -14,6 +14,8 @@ import {
     loadFigure,
     standFigure,
     variedLook,
+    wearHair,
+    wearClothes,
     type FigureCrowd,
     type FigurePoses,
 } from "@features/procedural-avatar/figure";
@@ -29,17 +31,20 @@ const CALM = ["stand", "easy", "look"];
  * Query: `style` (`stagehand`, the default, or `plain` for the bare
  * figure), `cut` (a cut for its hair in place of its style's, by its id
  * in `HAIR_CUTS`: `crop`, `bob`, `tail`, ...; `none` for no hair), `hair`
- * (the hair's colour, six hex digits: `?cut=curls&hair=7a4a2a`),
- * `muscle` and `fat` (each from 0 to 1, in place of what the
- * style's build gives: `?muscle=0.6&fat=0.2`), `form=basic` (the form a
- * world draws: it blinks and opens its mouth, and has no other
- * expression), `expression` (one to hold, such as `happy` or `aa`; the
- * basic form has `aa` only), `stance` (`stand`, `wave`, ...), `crowd` (a
- * number: that many of the character drawn as one, each a little
+ * (hair worn from a file instead: a name from `figure/hairFiles.ts`),
+ * `hairColour` (the hair's colour, six hex digits:
+ * `?cut=curls&hairColour=7a4a2a`; worn hair takes the style's brow colour
+ * unless it is given), `outfit` (clothes to wear: see
+ * figure/wearClothes.ts), `muscle` and `fat` (each from 0 to 1, in place
+ * of what the style's build gives: `?muscle=0.6&fat=0.2`), `form=basic`
+ * (the form a world draws: it blinks and opens its mouth, and has no
+ * other expression), `expression` (one to hold, such as `happy` or `aa`;
+ * the basic form has `aa` only), `stance` (`stand`, `wave`, ...), `crowd`
+ * (a number: that many of the character drawn as one, each a little
  * different, and each with as much of its mesh as its size on screen can
  * show: `pixels` says to within how much of a pixel, a quarter unless
  * given, 0 for every figure whole), `yaw` (degrees, stops the turntable),
- * `zoom=face`, `renderer=webgl`.
+ * `zoom` (`face`, `chest`, `legs` or `feet`), `renderer=webgl`.
  */
 export default function FigureAvatarFixture() {
     const ref = useRef<HTMLDivElement>(null);
@@ -61,8 +66,8 @@ export default function FigureAvatarFixture() {
         const cut = text("cut");
         const worn =
             cut === "none" ? undefined : HAIR_CUTS[cut] ?? chosen.shape.hair;
-        const colour = /^[0-9a-f]{6}$/i.test(text("hair"))
-            ? `#${text("hair")}`
+        const colour = /^[0-9a-f]{6}$/i.test(text("hairColour"))
+            ? `#${text("hairColour")}`
             : undefined;
         const style: typeof chosen = {
             ...chosen,
@@ -100,15 +105,28 @@ export default function FigureAvatarFixture() {
         host.append(renderer.domElement);
         const scene = new THREE.Scene();
         scene.background = new THREE.Color("#f5edf0");
+        // The figure lights itself; worn hair takes the scene's light, as in
+        // the lobby.
+        const key = new THREE.DirectionalLight("#ffffff", 1.6);
+        key.position.set(1, 2, 3);
+        scene.add(new THREE.HemisphereLight("#ffffff", "#8a7f86", 1.4), key);
         const camera = new THREE.PerspectiveCamera(16, 1, 0.05, 200);
-        const face = text("zoom") === "face";
+        // Close views: the face, the chest (collar, tie, headphones) or
+        // the feet (shoes).
+        const zoom = (
+            {
+                face: [1.56, 1.5],
+                chest: [1.3, 2.2],
+                feet: [0.12, 1.8],
+            } as Record<string, number[]>
+        )[text("zoom")];
         // A crowd stands in rows, each row between the heads in front.
         const across = Math.ceil(Math.sqrt(many * 1.5));
         const deep = Math.ceil(many / Math.max(1, across));
         const target = many
             ? new THREE.Vector3(0, 0.8, (-(deep - 1) * 0.95) / 2)
-            : new THREE.Vector3(0, face ? 1.56 : 0.88, 0);
-        const distance = many ? 4 + across * 1.9 : face ? 1.5 : 6.6;
+            : new THREE.Vector3(0, zoom ? zoom[0] : 0.88, 0);
+        const distance = many ? 4 + across * 1.9 : zoom ? zoom[1] : 6.6;
         const fit = () => {
             const width = Math.max(1, host.clientWidth);
             const height = Math.max(1, host.clientHeight);
@@ -170,6 +188,14 @@ export default function FigureAvatarFixture() {
                     const stance = STANCES[text("stance")];
                     if (stance) standFigure(vrm, stance, facing);
                     scene.add(vrm.scene);
+                    if (text("outfit"))
+                        void wearClothes(figure, text("outfit"));
+                    if (text("hair"))
+                        void wearHair(
+                            figure,
+                            text("hair"),
+                            colour ?? style.brows.colour
+                        );
                 }
                 state.__figureAvatar = {
                     status: "ready",

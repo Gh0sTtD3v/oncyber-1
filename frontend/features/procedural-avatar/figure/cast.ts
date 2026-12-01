@@ -2,7 +2,8 @@ import * as THREE from "three/webgpu";
 import {
     attribute,
     dot,
-    int,
+    // As i32: the browser build leaves a bare `int` unbound.
+    int as i32,
     ivec2,
     normalLocal,
     positionLocal,
@@ -423,11 +424,11 @@ export function createFigureCast(
     const instance = attribute("figureInstance", "vec4");
     const faceOf = attribute("figureFace", "vec2");
     const seconds = uniform(0);
-    const self = int(instance.x.add(0.5));
-    const who = int(instance.y.add(0.5));
+    const self = i32(instance.x.add(0.5));
+    const who = i32(instance.y.add(0.5));
     /** A cell of this vertex's, of this figure's character. */
     const kept = (key: MeshKey, cell: number): Node => {
-        const at = int(vertexIndex).mul(CHARACTER_CELLS[key]).add(cell);
+        const at = i32(vertexIndex).mul(CHARACTER_CELLS[key]).add(cell);
         // (The installed types do not know a layered table's layer.)
         const table: Node = texture(vertices[key]);
         const read = table
@@ -488,7 +489,7 @@ export function createFigureCast(
     const triple = vec3 as unknown as (...parts: Node[]) => Node;
     const rowsOf = (used: number): Node[] => {
         const cell = (index: Node, k: number): Node =>
-            tableCell(own, int(index).mul(3).add(k), self);
+            tableCell(own, i32(index).mul(3).add(k), self);
         const rows = [0, 1, 2].map((k) =>
             cell(indices.x, k).mul(weights.x).toVar()
         );

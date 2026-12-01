@@ -1,3 +1,7 @@
+import {
+    RUN_SPEED,
+    SPRINT_SPEED,
+} from "../../../multiplayer/protocol/movement";
 import { createIdleVariation } from "./idleVariants";
 import { createMovingTurns } from "./movingTurns";
 import { createAirMotion } from "./airMotion";
@@ -32,6 +36,12 @@ export interface LobbyMotionInput {
     quality?: "full" | "crowd";
     /** Set only by the live skeletal adapter, never by GPU instances. */
     warping?: boolean;
+    /**
+     * The pace the gait is keeping, where that is not the body's speed (a
+     * run held through a reversal). Set by the gait clock for the turns it
+     * hands the pose to; not an input.
+     */
+    gaitSpeed?: number;
 }
 
 export type LobbyGait = string;
@@ -74,6 +84,53 @@ export const LOBBY_LOCOMOTION_DURATIONS = {
 
 // Speeds are visual calibration anchors, not changes to controller/network speed.
 export const LOBBY_GAIT_SPEEDS = { WALK: 1.6, RUN: 4.5 };
+
+/**
+ * How the gait takes a quick reversal. The controller stops a body that
+ * is driven the other way within a few frames, spins it round in a fifth
+ * of a second and takes half a second to bring it back to pace.
+ */
+export interface LobbyGaitFeel {
+    /**
+     * Gait cycles taken per full turn of the body while it moves, so the
+     * feet step round a turn and do not glide through it.
+     */
+    turnSteps: number;
+    /**
+     * Seconds the gait takes to lose a run's pace (pose and cadence)
+     * while the body is driven through a reversal; 0 to follow the body's
+     * speed at once, as everywhere else.
+     */
+    holdGait: number;
+    /**
+     * How fast the first step from rest is played. The controller has the
+     * body at a walk's pace within a fifth of a second; a first step
+     * taken at its authored 0.28 s leaves it sliding until then.
+     */
+    startRate: number;
+}
+/** As it was: `?motion=classic`. */
+export const CLASSIC_GAIT_FEEL: LobbyGaitFeel = {
+    turnSteps: 0,
+    holdGait: 0,
+    startRate: 1,
+};
+const gaitFeel: LobbyGaitFeel = {
+    turnSteps: 1,
+    holdGait: 1.2,
+    startRate: 1.8,
+};
+/** The feel every avatar's gait is made with, and a way to try another. */
+export const lobbyGaitFeel = (): Readonly<LobbyGaitFeel> => gaitFeel;
+export function tuneLobbyGait(changes: Partial<LobbyGaitFeel>) {
+    for (const key of Object.keys(gaitFeel) as (keyof LobbyGaitFeel)[]) {
+        const value = changes[key];
+        if (Number.isFinite(value)) gaitFeel[key] = value;
+    }
+    gaitFeel.turnSteps = clamp(gaitFeel.turnSteps, 0, 3);
+    gaitFeel.holdGait = clamp(gaitFeel.holdGait, 0, 4);
+    gaitFeel.startRate = clamp(gaitFeel.startRate, 0.5, 4);
+}
 const clamp = (value: number, min: number, max: number) =>
     Math.min(max, Math.max(min, value));
 const finite = (value: number, fallback = 0) =>
@@ -92,7 +149,10 @@ export function createLobbyLocomotion(
         blend: 0,
     };
     const idleVariation = createIdleVariation(clips, phase);
-    const transitions = createMotionTransitions(clips);
+    const transitions = createMotionTransitions(
+        clips,
+        () => gaitFeel.startRate
+    );
     const authoredAir = createAirMotion(clips);
     const turns = createMovingTurns(clips, turnReady);
     let gaitPhase = ((finite(phase) % 1) + 1) % 1;
@@ -125,6 +185,8 @@ export function createLobbyLocomotion(
     let moveWeight = 0;
     let movingAmplitude = 1;
     let stoppingFrom: LobbyGait = "WALK";
+    let reversing = 0;
+    const held: LobbyMotionInput = { speed: 0, grounded: true };
     const duration = (name: LobbyGait) =>
         Math.max(
             0.001,
@@ -172,6 +234,10 @@ export function createLobbyLocomotion(
             const pivot =
                 input.quality !== "crowd" &&
                 input.procedural !== false &&
+                // Turning on the spot, that is; a body driven through a
+                // reversal is nearly still for a frame or two as well, and
+                // would flick to this half-idle pose and back.
+                input.stopping !== false &&
                 input.grounded
                     ? clamp(
                           (Math.abs(finite(input.turnRate)) - 0.25) * 0.18,
@@ -183,15 +249,40 @@ export function createLobbyLocomotion(
             const targetSpeed = Math.max(actualSpeed, pivot);
             // Braking must follow physical velocity immediately; smoothing it a
             // second time after the controller keeps the feet/body out of sync.
+            // Driven through a reversal the body all but stops for a
+            // tenth of a second, spins round and sets off again. A gait
+            // that followed that would stand the figure upright, turn it
+            // like a turntable and shuffle it off at a walk: so for that
+            // moment the gait keeps most of the pace it had, pose and
+            // cadence both, and the feet slide a little under the spin.
+            const opposed =
+                input.stopping !== true &&
+                input.grounded &&
+                (Math.abs(finite(input.turnIntent)) > 1.6 ||
+                    Math.abs(finite(input.turnRate)) > 6);
+            reversing = opposed ? 1 : Math.max(0, reversing - step / 0.5);
             if (step > 0) {
                 speed =
                     targetSpeed < speed
-                        ? targetSpeed
+                        ? reversing > 0 && gaitFeel.holdGait > 0
+                            ? Math.max(
+                                  targetSpeed,
+                                  speed - (RUN_SPEED / gaitFeel.holdGait) * step
+                              )
+                            : targetSpeed
                         : speed +
                           (targetSpeed - speed) * (1 - Math.exp(-18 * step));
             }
+            // What the gait is paced by: the body's speed, or what is held.
+            const paced =
+                reversing > 0 && gaitFeel.holdGait > 0
+                    ? Math.max(actualSpeed, speed)
+                    : actualSpeed;
             const wasMoving = moving;
-            moving = targetSpeed > 0.04;
+            // Reversing passes through zero for a frame; while the input
+            // still drives, that is not a stop, and must not fade to idle.
+            moving =
+                targetSpeed > 0.04 || (wasMoving && input.stopping === false);
             if (moving) movingAmplitude = pivot > actualSpeed ? 0.4 : 1;
             if (wasMoving && !moving) {
                 stoppingFrom = "WALK";
@@ -203,9 +294,9 @@ export function createLobbyLocomotion(
                 ? Math.min(1, moveWeight + step / 0.08)
                 : Math.max(0, moveWeight - step / 0.1);
             idleTime += step;
-            const runAnchor = clips.SPRINT ? 3.2 : LOBBY_GAIT_SPEEDS.RUN;
+            const runAnchor = clips.SPRINT ? RUN_SPEED : LOBBY_GAIT_SPEEDS.RUN;
             const sprintMix = clips.SPRINT
-                ? clamp((speed - runAnchor) / (5.4 - runAnchor), 0, 1)
+                ? clamp((speed - runAnchor) / (SPRINT_SPEED - runAnchor), 0, 1)
                 : 0;
             const lowGait = sprintMix > 0 ? "RUN" : "WALK";
             const highGait = sprintMix > 0 ? "SPRINT" : "RUN";
@@ -217,7 +308,7 @@ export function createLobbyLocomotion(
             );
             const walkSpeed = clips.WALK?.speed || LOBBY_GAIT_SPEEDS.WALK;
             const runSpeed = clips.RUN?.speed || runAnchor;
-            const sprintSpeed = clips.SPRINT?.speed || 5.4;
+            const sprintSpeed = clips.SPRINT?.speed || SPRINT_SPEED;
             const gaitMix = sprintMix > 0 ? sprintMix : runMix;
             const naturalSpeed =
                 sprintMix > 0
@@ -232,8 +323,8 @@ export function createLobbyLocomotion(
                 input.quality !== "crowd" &&
                 input.procedural !== false &&
                 input.grounded &&
-                actualSpeed > 0.04
-                    ? clamp(actualSpeed / naturalSpeed, 0.82, 1.15)
+                paced > 0.04
+                    ? clamp(paced / naturalSpeed, 0.82, 1.15)
                     : 1;
             if (input.quality === "crowd") {
                 const midpoint = (LOBBY_GAIT_SPEEDS.WALK + runAnchor) / 2;
@@ -283,16 +374,34 @@ export function createLobbyLocomotion(
             // proportion to speed would shrink foot travel quadratically. Only
             // brief start/stop fades reduce the gait amplitude; compensate start
             // cadence for that weight, then freeze the phase at physical rest.
+            // A body that swings round takes steps to do it, however
+            // little ground it covers meanwhile: without them a quick
+            // reversal turns a figure whose legs have all but stopped.
+            const turning =
+                input.quality !== "crowd" &&
+                input.procedural !== false &&
+                input.grounded
+                    ? Math.min(
+                          2.2,
+                          (Math.abs(finite(input.turnRate)) / (2 * Math.PI)) *
+                              gaitFeel.turnSteps
+                      )
+                    : 0;
             if (moving)
                 gaitPhase =
                     (gaitPhase +
                         step *
                             Math.min(
                                 2.8,
-                                targetSpeed /
-                                    (stride *
-                                        (input.warping ? pose.strideScale : 1) *
-                                        Math.max(0.1, activeWeight))
+                                Math.max(
+                                    turning,
+                                    Math.max(targetSpeed, paced) /
+                                        (stride *
+                                            (input.warping
+                                                ? pose.strideScale
+                                                : 1) *
+                                            Math.max(0.1, activeWeight))
+                                )
                             )) %
                     1;
 
@@ -354,6 +463,13 @@ export function createLobbyLocomotion(
                 );
             }
 
+            // A turn leans the gait the figure is in, which through a
+            // reversal is the pace being held, not the momentary speed.
+            const turnInput = paced > actualSpeed ? held : input;
+            if (paced > actualSpeed) {
+                Object.assign(held, input);
+                held.gaitSpeed = paced;
+            }
             if (clips.JUMP_IDLE) {
                 if (authoredAir(step, input, pose)) {
                     turns.update(
@@ -383,7 +499,12 @@ export function createLobbyLocomotion(
                     pose.primary.time = time(pose.primary.name);
                     pose.secondary.time = time(pose.secondary.name);
                 }
-                const turnPhase = turns.update(step, input, pose, gaitPhase);
+                const turnPhase = turns.update(
+                    step,
+                    turnInput,
+                    pose,
+                    gaitPhase
+                );
                 if (turnPhase !== undefined) gaitPhase = turnPhase;
                 return idleVariation(step, input, pose);
             }
@@ -450,7 +571,12 @@ export function createLobbyLocomotion(
                     pose.primary.time = time(pose.primary.name);
                     pose.secondary.time = time(pose.secondary.name);
                 }
-                const turnPhase = turns.update(step, input, pose, gaitPhase);
+                const turnPhase = turns.update(
+                    step,
+                    turnInput,
+                    pose,
+                    gaitPhase
+                );
                 if (turnPhase !== undefined) gaitPhase = turnPhase;
             } else {
                 turns.update(

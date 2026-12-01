@@ -1,3 +1,4 @@
+import { RUN_SPEED } from "../../../multiplayer/protocol/movement";
 import type * as THREE from "three";
 import type { LobbyClipMetadata } from "./locomotion";
 
@@ -247,8 +248,9 @@ export async function authorMovingTurns(
                             : 0.42
                         : source.duration;
                 const phaseSpan = cut
-                    ? (3.2 * duration) /
-                      ((metadata[source.name]?.speed || 3.2) * source.duration)
+                    ? (RUN_SPEED * duration) /
+                      ((metadata[source.name]?.speed || RUN_SPEED) *
+                          source.duration)
                     : 1;
                 const frames = Math.ceil(duration * 30) + 1;
                 const times = Array.from(

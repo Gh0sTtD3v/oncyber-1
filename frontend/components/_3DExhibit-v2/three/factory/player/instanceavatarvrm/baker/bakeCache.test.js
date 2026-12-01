@@ -22,6 +22,20 @@ import {
  */
 const BAKE_INPUT_FINGERPRINTS = {
     1: "b7299ea824e0c27ca96a169affcb2a807f3e97fc051b0bfb3c85283fb2d2025d",
+    // The gait clock's retuned paces (features/lobby/locomotion.ts).
+    2: "e4fb909eb4177223d9aaee974c356982686a24fb8318363b2439917fb8930fde",
+    // The run and sprint refitted to the paces (features/lobby/pacedGaits.ts).
+    3: "7db65715be41c8a68a793ba1ecc428e2e9009a567eeef0affbf562c4aab8477f",
+    // The made gaits' arms and foot path (features/lobby/proceduralGait.ts).
+    4: "ca60dec1b3cff201388d58a73993329184454856a27aa15d6d2e124788e9b4a1",
+    // The made gaits' hanging foot and the walk's torso (same file).
+    5: "747b3ae404ede9d4ebd5f2fa84d4db88fe67648594d4d76e6710b284ec34db21",
+    // The recorded jog, and every gait begun on the walk's footfall
+    // (features/lobby/pacedGaits.ts, optionalMotionPack.ts).
+    6: "22e90c64169041ecb46f49ce3e103208bb1fe726317dc5f848b8e15865276cb3",
+    // The ordinary pace raised to 4 m/s and the jog taken whole
+    // (multiplayer/protocol/movement.js, features/lobby/pacedGaits.ts).
+    7: "51d8a7b8868df37243636db040167839fcecdf341b43dcf107c8f2641425c191",
 };
 // Cache plumbing and the clip codec do not change what a bake contains (the
 // codec is pinned to the JSON by clipCodec.test.js).

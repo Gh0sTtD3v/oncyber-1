@@ -1,3 +1,6 @@
+import { PACED_GAITS, paceGaits, type PacedGaits } from "./pacedGaits";
+import { proceduralGaits } from "./proceduralGait";
+
 /** CC0 is an explicit development audition; the default is the original set. */
 export function useCC0MotionPreview() {
     return (
@@ -34,15 +37,27 @@ export async function loadCC0MotionPreview(
 
 /** Animation-only packs decode once and share the existing retarget/bake caches. */
 export async function loadDefaultMotion(
-    fetchAsset: (url: string) => Promise<ArrayBuffer>
+    fetchAsset: (url: string) => Promise<ArrayBuffer>,
+    gaits: PacedGaits = PACED_GAITS,
+    /** Walk, run and sprint made in code in place of the pack's. */
+    procedural = false
 ) {
-    const [{ decodeCC0LocomotionPack }, core, air] = await Promise.all([
+    const [{ decodeCC0LocomotionPack }, core, air, jog] = await Promise.all([
         import("./cc0LocomotionPack"),
         fetchAsset("/lobby/locomotion/core.0e2fa3a1be67.lcp"),
         fetchAsset("/lobby/locomotion/air.2dccf421740f.lcp"),
+        fetchAsset("/lobby/locomotion/jog.cc6cb39779cd.lcp"),
     ]);
-    return {
+    const pack = {
         ...decodeCC0LocomotionPack(core).clips,
         ...decodeCC0LocomotionPack(air).clips,
+        ...decodeCC0LocomotionPack(jog).clips,
     };
+    if (procedural) {
+        const { JOG: unused, ...rest } = pack;
+        return proceduralGaits(rest);
+    }
+    // Its gaits are begun on one footfall and fitted to the paces the
+    // controller moves at: the jog for the ordinary one.
+    return paceGaits(pack, gaits);
 }

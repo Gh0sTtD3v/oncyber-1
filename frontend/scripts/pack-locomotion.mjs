@@ -20,9 +20,11 @@ const option = (name, fallback) => {
     return i < 0 ? fallback : args[i + 1];
 };
 const input = option("--input");
-if (!input)
-    throw new Error("Supply --input containing the source JSON files.");
-const output = option("--output", path.join(here, "../public/lobby/locomotion"));
+if (!input) throw new Error("Supply --input containing the source JSON files.");
+const output = option(
+    "--output",
+    path.join(here, "../public/lobby/locomotion")
+);
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const round = (n, places = 6) => Number(n.toFixed(places));
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -198,6 +200,18 @@ for (const spec of provenance.clips) {
     if (spec.name === "IDLE") relaxedIdle = raw;
     appendClip(raw, spec);
 }
+// Oncyber's own run, the jog for the ordinary pace, in a pack of its own
+// (the same pinned file the walk's body comes from).
+const jogSource = provenance.derivation.jog;
+const jogBytes = await readFile(path.resolve(here, "../..", jogSource.path));
+if (sha256(jogBytes) !== jogSource.sha256)
+    throw new Error("Oncyber run source changed");
+appendClip(styleLocomotion(JSON.parse(jogBytes)[jogSource.clip], "JOG"), {
+    name: "JOG",
+    source: "Oncyber run (native-avatar-motion.json)",
+    group: "jog",
+    loop: true,
+});
 const idleSource = provenance.derivation.idleVariants;
 const cc0Bytes = await readFile(
     path.resolve(here, "../..", idleSource.cc0.path)
@@ -218,7 +232,7 @@ appendClip(readPackedIdle(cc0Bytes), {
 });
 await mkdir(output, { recursive: true });
 const packMetadata = [];
-for (const group of ["core", "air"]) {
+for (const group of ["core", "air", "jog"]) {
     const blocks = [],
         descriptors = [];
     let offset = 0,

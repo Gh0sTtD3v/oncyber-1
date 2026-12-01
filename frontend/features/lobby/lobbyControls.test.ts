@@ -2,6 +2,7 @@ import {
     createLobbyJumpInput,
     lobbyKeyCode,
     readLobbyKeyboard,
+    readLobbyPace,
 } from "./lobbyControls";
 import { LobbyInputPrediction } from "./LobbyInputPrediction";
 
@@ -45,6 +46,34 @@ test("turning alone stays in place, opposing arrows cancel, and WASD retains str
         turn: 0,
     });
     expect(readLobbyKeyboard(new Set(["ArrowDown"]), 0.1).forward).toBe(1);
+});
+
+test("on a walking visit the keys walk and Shift is the ordinary jog", () => {
+    const keys = new Set(["KeyW", "KeyD"]);
+    expect(readLobbyPace(keys, false)).toEqual({ press: 1, running: false });
+    const walk = readLobbyPace(keys, true);
+    expect(walk).toEqual({ press: 0.4, running: false });
+    expect(readLobbyKeyboard(keys, 0.1, walk.press)).toEqual({
+        strafe: 0.4,
+        forward: -0.4,
+        turn: 0,
+    });
+    // Pressed that hard, the shared movement rules settle at a walk.
+    const prediction = new LobbyInputPrediction();
+    let moved: { vx: number; vz: number };
+    for (let frame = 0; frame < 120; frame++)
+        moved = prediction.advance(1 / 60, {
+            strafe: 0,
+            forward: -0.4,
+            yaw: 0,
+            running: false,
+            jump: false,
+            animation: -1,
+        });
+    expect(Math.hypot(moved.vx, moved.vz)).toBeCloseTo(1.6, 1);
+    keys.add("ShiftLeft");
+    expect(readLobbyPace(keys, true)).toEqual({ press: 1, running: false });
+    expect(readLobbyPace(keys, false)).toEqual({ press: 1, running: true });
 });
 
 test.each([30, 60, 144])(

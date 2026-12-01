@@ -1,0 +1,292 @@
+{
+    "street": {
+        "name": "Street",
+        "arms": 60,
+        "triangles": 12000,
+        "layers": [
+            {
+                "name": "joggers",
+                "kind": "bottom",
+                "fabric": "plain",
+                "design": {
+                    "meta.upper": null,
+                    "pants.width": 1.3,
+                    "pants.length": 0.85,
+                    "pants.cuff.type": "CuffBand",
+                    "pants.cuff.cuff_len": 0.08
+                },
+                "colours": [
+                    ["cuff|^wb_", "#2a2d3a"],
+                    ["", "#3b4054"]
+                ]
+            },
+            {
+                "name": "hoodie",
+                "kind": "top",
+                "body": "nohead",
+                "fabric": "knit",
+                "ribbed": true,
+                "design": {
+                    "meta.bottom": null,
+                    "meta.wb": null,
+                    "collar.component.style": "Hood2Panels",
+                    "collar.f_collar": "CircleNeckHalf",
+                    "collar.fc_depth": 0.4,
+                    "collar.width": 0.2,
+                    "shirt.width": 1.3,
+                    "shirt.length": 2.0,
+                    "sleeve.length": 1.0,
+                    "sleeve.connecting_width": 0.3,
+                    "sleeve.end_width": 0.6,
+                    "sleeve.cuff.type": "CuffBand",
+                    "sleeve.cuff.cuff_len": 0.1
+                },
+                "sim": {
+                    "max_sim_time": 1500,
+                    "fall_back": 60,
+                    "fall_back_frames": 200
+                },
+                "colours": [
+                    ["cuff", "#d9a13a"],
+                    ["", "#f0b84a"]
+                ],
+                "hemAt": -0.045
+            }
+        ]
+    },
+    "night": {
+        "name": "Night",
+        "arms": 60,
+        "triangles": 12000,
+        "layers": [
+            {
+                "name": "joggers",
+                "kind": "bottom",
+                "fabric": "plain",
+                "design": {
+                    "meta.upper": null,
+                    "pants.width": 1.3,
+                    "pants.length": 0.85,
+                    "pants.cuff.type": "CuffBand",
+                    "pants.cuff.cuff_len": 0.08
+                },
+                "colours": [
+                    ["cuff|^wb_", "#1d1f24"],
+                    ["", "#2a2c33"]
+                ]
+            },
+            {
+                "name": "hoodie",
+                "kind": "top",
+                "body": "nohead",
+                "fabric": "knit",
+                "ribbed": true,
+                "design": {
+                    "meta.bottom": null,
+                    "meta.wb": null,
+                    "collar.component.style": "Hood2Panels",
+                    "collar.f_collar": "CircleNeckHalf",
+                    "collar.fc_depth": 0.4,
+                    "collar.width": 0.2,
+                    "shirt.width": 1.3,
+                    "shirt.length": 2.0,
+                    "sleeve.length": 1.0,
+                    "sleeve.connecting_width": 0.3,
+                    "sleeve.end_width": 0.6,
+                    "sleeve.cuff.type": "CuffBand",
+                    "sleeve.cuff.cuff_len": 0.1
+                },
+                "sim": {
+                    "max_sim_time": 1500,
+                    "fall_back": 60,
+                    "fall_back_frames": 200
+                },
+                "colours": [
+                    ["cuff", "#17181d"],
+                    ["", "#212329"]
+                ],
+                "hemAt": -0.045
+            }
+        ],
+        "drapes": "street"
+    },
+    "summer": {
+        "name": "Summer",
+        "arms": 60,
+        "triangles": 10000,
+        "layers": [
+            {
+                "name": "shorts",
+                "kind": "bottom",
+                "fabric": "twill",
+                "design": {
+                    "meta.upper": null,
+                    "pants.width": 1.4,
+                    "pants.length": 0.42,
+                    "pants.cuff.type": null
+                },
+                "colours": [
+                    ["^wb_", "#28324a"],
+                    ["", "#34415e"]
+                ]
+            },
+            {
+                "name": "tee",
+                "kind": "top",
+                "fabric": "plain",
+                "design": {
+                    "meta.bottom": null,
+                    "meta.wb": null,
+                    "collar.component.style": null,
+                    "collar.f_collar": "CircleNeckHalf",
+                    "collar.fc_depth": 0.3,
+                    "collar.width": 0.0,
+                    "shirt.width": 1.3,
+                    "shirt.length": 1.95,
+                    "sleeve.length": 0.35,
+                    "sleeve.connecting_width": 0.4,
+                    "sleeve.end_width": 1.0,
+                    "sleeve.cuff.type": null
+                },
+                "colours": [["", "#f4f1ea"]]
+            }
+        ]
+    },
+    "dojo": {
+        "name": "Dojo",
+        "arms": 60,
+        "triangles": 12000,
+        "layers": [
+            {
+                "name": "hakama",
+                "kind": "bottom",
+                "fabric": "plain",
+                "design": {
+                    "meta.upper": null,
+                    "pants.width": 1.5,
+                    "pants.flare": 1.2,
+                    "pants.length": 0.88,
+                    "pants.cuff.type": null,
+                    "waistband.width": 0.5
+                },
+                "colours": [
+                    ["^wb_", "#15161c"],
+                    ["", "#22242e"]
+                ]
+            },
+            {
+                "name": "gi",
+                "kind": "top",
+                "fabric": "plain",
+                "design": {
+                    "meta.bottom": null,
+                    "meta.wb": null,
+                    "collar.component.style": null,
+                    "collar.component.depth": 3,
+                    "collar.f_collar": "VNeckHalf",
+                    "collar.fc_depth": 1.0,
+                    "collar.width": 0.1,
+                    "shirt.width": 1.25,
+                    "shirt.length": 1.7,
+                    "sleeve.length": 0.7,
+                    "sleeve.connecting_width": 0.5,
+                    "sleeve.end_width": 1.6,
+                    "sleeve.cuff.type": null
+                },
+                "colours": [["", "#f2efe6"]]
+            }
+        ]
+    },
+    "academy": {
+        "name": "Academy",
+        "arms": 60,
+        "triangles": 12000,
+        "layers": [
+            {
+                "name": "trousers",
+                "kind": "bottom",
+                "fabric": "twill",
+                "design": {
+                    "meta.upper": null,
+                    "pants.width": 1.15,
+                    "pants.length": 0.82,
+                    "pants.cuff.type": null
+                },
+                "colours": [["", "#1d2030"]]
+            },
+            {
+                "name": "jacket",
+                "kind": "top",
+                "fabric": "twill",
+                "design": {
+                    "meta.bottom": null,
+                    "meta.wb": null,
+                    "collar.component.style": "Turtle",
+                    "collar.component.depth": 4,
+                    "collar.f_collar": "CircleNeckHalf",
+                    "collar.fc_depth": 0.3,
+                    "collar.width": 0.0,
+                    "shirt.width": 1.15,
+                    "shirt.length": 1.45,
+                    "sleeve.length": 1.0,
+                    "sleeve.connecting_width": 0.15,
+                    "sleeve.end_width": 0.55,
+                    "sleeve.cuff.type": "CuffBand",
+                    "sleeve.cuff.cuff_len": 0.08
+                },
+                "colours": [
+                    ["collar|cuff", "#c9a44a"],
+                    ["", "#1d2030"]
+                ]
+            }
+        ]
+    },
+    "skater": {
+        "name": "Skater",
+        "arms": 60,
+        "triangles": 12000,
+        "layers": [
+            {
+                "name": "skirt",
+                "kind": "bottom",
+                "fabric": "plain",
+                "design": {
+                    "meta.upper": null,
+                    "meta.bottom": "SkirtCircle",
+                    "flare-skirt.length": 0.3,
+                    "flare-skirt.suns": 0.9
+                },
+                "colours": [
+                    ["^wb_", "#3a1f2b"],
+                    ["", "#b2344f"]
+                ]
+            },
+            {
+                "name": "sweater",
+                "kind": "top",
+                "fabric": "knit",
+                "ribbed": true,
+                "design": {
+                    "meta.bottom": null,
+                    "meta.wb": null,
+                    "collar.component.style": null,
+                    "collar.component.depth": 5,
+                    "collar.f_collar": "CircleNeckHalf",
+                    "collar.fc_depth": 0.3,
+                    "collar.width": 0.0,
+                    "shirt.width": 1.3,
+                    "shirt.length": 1.5,
+                    "sleeve.length": 1.05,
+                    "sleeve.connecting_width": 0.3,
+                    "sleeve.end_width": 0.7,
+                    "sleeve.cuff.type": "CuffBand",
+                    "sleeve.cuff.cuff_len": 0.12
+                },
+                "colours": [
+                    ["cuff", "#e3dcc8"],
+                    ["", "#f3eee0"]
+                ]
+            }
+        ]
+    }
+}

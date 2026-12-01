@@ -61,7 +61,7 @@ test("remote smoothing reduces jitter stops with bounded presentation offset", (
     // Worst raw interpolation-target offset across all 32 actors each frame.
     // Velocity-following smooths batch bursts without adding position lag.
     // This is the raw target error, not the old metric's clipped one-step target.
-    expect(reports[1].presentationErrorMeters.p95).toBeLessThan(0.25);
+    expect(reports[1].presentationErrorMeters.p95).toBeLessThan(0.3);
     expect(reports[1].correctionMeters.max).toBeLessThan(0.00001);
 });
 

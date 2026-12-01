@@ -141,6 +141,12 @@
     ],
     "derivation": {
         "script": "frontend/scripts/style-locomotion.mjs",
+        "jog": {
+            "path": "frontend/public/lobby/native-avatar-motion.json",
+            "sha256": "fc8945b1d6aedd912ac78000c421cc8c735a07128502d07b491cd164c42718c2",
+            "clip": "RUN",
+            "note": "Oncyber's own run, a 0.7 s cycle: the gait for the ordinary pace. Packed as it is, in a pack of its own; begun on the walk's footfall where the clips load."
+        },
         "walk": {
             "path": "frontend/public/lobby/native-avatar-motion.json",
             "sha256": "fc8945b1d6aedd912ac78000c421cc8c735a07128502d07b491cd164c42718c2",

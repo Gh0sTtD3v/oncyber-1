@@ -1,3 +1,4 @@
+import { RUN_SPEED } from "../../../multiplayer/protocol/movement";
 import type {
     LobbyClipMetadata,
     LobbyLocomotionPose,
@@ -40,6 +41,7 @@ export function createMovingTurns(
     let armed = true,
         pending = 0,
         pendingAge = 0,
+        pendingSpeed = 0,
         pendingSide = 1,
         pendingAngle = 90;
     let interrupted = "",
@@ -156,13 +158,16 @@ export function createMovingTurns(
             else if (Math.abs(rate) < 0.2) side = 0;
             // Discrete gait choice uses hysteresis only while owning the turn.
             // Ordinary straight movement keeps its continuous gait blend.
-            const run = clips.SPRINT ? 3.2 : 4.5;
+            const run = clips.SPRINT ? RUN_SPEED : 4.5;
+            // By the pace the gait keeps, which a reversal holds above
+            // the body's momentary speed.
+            const pace = Math.max(speed, finite(input.gaitSpeed));
             if (
                 clips.SPRINT &&
-                speed > (run + 5.4) / 2 + (gait === "SPRINT" ? -0.25 : 0.2)
+                pace > (run + 5.4) / 2 + (gait === "SPRINT" ? -0.25 : 0.2)
             )
                 gait = "SPRINT";
-            else if (speed > (1.6 + run) / 2 + (gait !== "WALK" ? -0.2 : 0.2))
+            else if (pace > (1.6 + run) / 2 + (gait !== "WALK" ? -0.2 : 0.2))
                 gait = "RUN";
             else gait = "WALK";
             if (
@@ -175,6 +180,7 @@ export function createMovingTurns(
             ) {
                 pending = 0.4;
                 pendingAge = 0;
+                pendingSpeed = approachSpeed;
                 pendingSide = Math.sign(intent);
                 pendingAngle = Math.abs(intent) > 2.35 ? 180 : 90;
                 armed = false;
@@ -205,7 +211,15 @@ export function createMovingTurns(
                         best = name;
                     }
                 }
-                if (best) {
+                // A cut plants a foot and swings a running body round. The
+                // controller stops a reversed body within frames and spins
+                // it where it stands: by the time a cut could begin there
+                // is no run left to cut, and it would play its planted
+                // pose slowly over a body already sliding the other way.
+                // So a cut needs most of the pace the turn was met at, not
+                // just some pace: two frames into a reversal's stop there
+                // is still some, on whichever step the phase happens to be.
+                if (best && speed > Math.max(1.6, pendingSpeed * 0.8)) {
                     cut = best;
                     cutTime = cutAge = cancel = 0;
                     cutFrom = mode === "free" ? base : weight >= 0.5 ? b : a;
@@ -219,7 +233,7 @@ export function createMovingTurns(
                 cutAge += dt;
                 cutTime = Math.min(
                     clip.duration,
-                    cutTime + dt * clamp(speed / 3.2, 0.5, 1.6)
+                    cutTime + dt * clamp(speed / RUN_SPEED, 0.5, 1.6)
                 );
                 if (
                     !enabled ||

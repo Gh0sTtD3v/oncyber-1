@@ -81,5 +81,6 @@ test("native defaults use the same retargeted lobby clips and keep derived stops
     expect(native.metadata.JUMP_RUNNING.loop).toBe(false);
     expect(native.metadata.WALK.contacts).toBeDefined();
     expect(await prepareNativeLobbyClips(vrm)).toBe(native);
-    expect(global.fetch).toHaveBeenCalledTimes(2);
+    // The core pack, the air pack and the jog's.
+    expect(global.fetch).toHaveBeenCalledTimes(3);
 }, 15000);

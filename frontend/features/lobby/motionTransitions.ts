@@ -32,13 +32,17 @@ export function distanceMatchTime(
 
 /** Event transitions share the same two-sample budget as the crowd gait blend. */
 export function createMotionTransitions(
-    clips: Record<string, LobbyClipMetadata>
+    clips: Record<string, LobbyClipMetadata>,
+    /** How fast a start's first step is played (1 is as authored). */
+    startRate = () => 1
 ) {
     let previousSpeed: number | undefined,
         braking = 0,
         coasting = 0,
         stopAttempted = false,
-        cooldown = 0;
+        cooldown = 0,
+        // Long enough at rest when it begins that the first step is a start.
+        resting = 1;
     let name = "",
         time = 0,
         age = 0,
@@ -116,10 +120,14 @@ export function createMotionTransitions(
             previousSpeed === undefined || dt <= 0
                 ? 0
                 : (speed - previousSpeed) / dt;
+        // A start is from rest. A reversal also passes through zero, for
+        // a frame or two: that is a turn, not a fresh first step.
         const starting =
             previousSpeed !== undefined &&
             previousSpeed <= 0.04 &&
-            speed > 0.04;
+            speed > 0.04 &&
+            resting >= 0.05;
+        resting = speed <= 0.04 ? resting + dt : 0;
         previousSpeed = speed;
         cooldown = Math.max(0, cooldown - dt);
         braking = acceleration < -2 ? braking + dt : 0;
@@ -244,7 +252,8 @@ export function createMotionTransitions(
                 (clip.duration * angle) /
                     (name.endsWith("180") ? Math.PI : Math.PI / 2)
             );
-        } else time += dt;
+        } else if (name.startsWith("START")) time += dt * startRate();
+        else time += dt;
         // A stalled measurement cannot strand an avatar in a transition forever.
         if (age > (pivot ? 1.4 : 0.7))
             // Finish a stalled stop at normal playback speed; never jump from

@@ -275,8 +275,7 @@ style and an outfit. The parts it is made from are shared.
     each time it is shown, and a vertex then reads three cells a bone,
     which is less for the card and more for the page. The basic form's materials
     are also ones the lobby's own crowd takes
-    (`lobby/webgpu/crowdMaterial.ts`); the lobby does not offer figures
-    yet. `/dev/figure-avatar` shows both (`form=basic`, `crowd=60`), and
+    (`lobby/webgpu/crowdMaterial.ts`). `/dev/figure-avatar` shows both (`form=basic`, `crowd=60`), and
     `tasks/avatar-figure`'s `compare` draws them (`--form basic`,
     `--crowd 60`, and `--as-crowd` to check a crowd of one against the
     figure alone).
@@ -364,6 +363,30 @@ view)`): anything costing under a quarter of a pixel is left out, so a
     offered in the picker yet. `/dev/raymarched-avatar` shows either when
     running locally: `mode=mesh` (default, with `coarse`) or `mode=trace`
     (with `scale`), plus `naked=1`, `zoom=face` and `yaw`.
+
+The lobby offers a figure as the avatar "Figure" (the Stagehand: shirt and
+tie, wide trousers, headphones round the neck), built in its basic form so
+the lobby can draw many as a crowd. Its URL names a variation of its look,
+its hair and its outfit, `/avatars/procedural/figure?look=7&hair=bob`
+(`figureAvatarUrl` in `catalogue.ts`), so everyone who sees it builds the same
+one. Hair and outfits are small prebuilt files (`figure/hairFiles.ts`,
+`figure/outfitFiles.ts`) made by `tasks/avatar-figure`: `npm run hair` takes a
+cut from another model; `npm run clothes` cuts every garment of an outfit to
+the figure's own body (a distance field of its skin, blurred the way cloth
+lies over it), binds it to the body's bones and merges the outfit into one
+mesh, listing the body triangles it covers so the wearer leaves them out.
+An outfit can also take garments from a VRoid model (`donor` in
+`outfits.ts`), made the way VRoid makes them: a thin shell over the body
+with its folds, seams and buttons painted into a texture. They are moved
+onto our figure bone by bone, then settled at the distance they stood from
+their own body; a `tailor` step trims, lengthens, widens and repaints them
+(the Stagehand's long white sleeves and cropped navy trousers come from
+Sakurada's short-sleeved shirt and trousers). Garments built here, such as
+the tie and badge, are coloured in the mesh. The figure as drawn wears
+Sakurada's hair; its variations take the others.
+To see many at once when running locally, open the lobby with
+`?crowd=40`: a staged crowd, seen by you only, wearing a dozen variations.
+`?wear=figure` wears it for that visit without saving it.
 
 Saved as your avatar, a generated character is used in the lobby. Gallery
 spaces don't build them yet and show the default avatar there.

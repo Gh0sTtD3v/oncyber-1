@@ -76,6 +76,7 @@ export function createProceduralRig(
         delta = q(),
         world = q(),
         parent = q(),
+        held = q(),
         footRotation = q();
     const legs = ["left", "right"].flatMap((side) => {
         const upper = bone(`${side}UpperLeg`);
@@ -114,6 +115,7 @@ export function createProceduralRig(
                 anchor: v(),
                 target: v(),
                 orientation: q(),
+                authored: q(),
                 animated: v(),
                 previous: v(),
                 weight: 0,
@@ -182,13 +184,26 @@ export function createProceduralRig(
         );
         worldRotate(node, delta);
     }
+    /** Which way a foot faces on the floor, from its sideways axis (that
+     * stays level however far the foot is pitched). */
+    function heading(rotation: THREE.Quaternion) {
+        direction.set(1, 0, 0).applyQuaternion(rotation);
+        return Math.atan2(-direction.z, direction.x);
+    }
     function solve(leg: (typeof legs)[number]) {
         leg.upper.getWorldPosition(hip);
         leg.lower.getWorldPosition(knee);
         leg.ankle.getWorldPosition(foot);
-        leg.ankle
-            .getWorldQuaternion(footRotation)
-            .slerp(leg.orientation, leg.weight);
+        // A planted foot keeps the way it faced when it came down, while
+        // the hips turn over it; its pitch and roll stay the clip's. Held
+        // whole, a foot that lands on its heel with its toes up never
+        // comes down flat, and never rolls onto its toes.
+        const facing = heading(leg.orientation) - heading(leg.authored);
+        held.setFromAxisAngle(
+            axis.set(0, 1, 0),
+            Math.atan2(Math.sin(facing), Math.cos(facing))
+        ).multiply(leg.authored);
+        leg.ankle.getWorldQuaternion(footRotation).slerp(held, leg.weight);
         const upperLength = hip.distanceTo(knee);
         const lowerLength = knee.distanceTo(foot);
         if (Math.min(upperLength, lowerLength) < 1e-5) return;
@@ -335,6 +350,7 @@ export function createProceduralRig(
                         : motion.speed < 6.5) &&
                     turning <= 3.5;
                 leg.ankle.getWorldQuaternion(footRotation);
+                leg.authored.copy(footRotation);
                 const leaving =
                     !eligible ||
                     (confidence !== undefined && confidence < 0.25) ||
@@ -398,6 +414,9 @@ export function createProceduralRig(
                         .copy(hip)
                         .add(from.applyQuaternion(rootRotation));
                 }
+                // Planted where it came down, at the height the clip has it:
+                // the ankle still rises as the heel lifts.
+                leg.anchor.y = Math.max(floor, leg.animated.y);
                 leg.target.lerp(leg.anchor, leg.weight);
                 leg.previous.copy(leg.animated);
                 leg.initialized = true;

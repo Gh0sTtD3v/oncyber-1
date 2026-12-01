@@ -1,4 +1,5 @@
 import { LOBBY_STOP_CLIPS } from "./motionNames";
+import { REFERENCE_LEG } from "./cc0LocomotionPack";
 import { LOBBY_IDLE_CLIPS } from "./idleVariants";
 import type * as THREE from "three";
 import type { LobbyClipMetadata } from "./locomotion";
@@ -274,7 +275,16 @@ export async function calibrateLobbyContacts(
                 left: contacts[0],
                 right: contacts[1],
             };
-            if (["WALK", "RUN", "SPRINT"].includes(clip.name)) {
+            // A gait that says what pace it is made for is believed: for
+            // this figure's legs, that pace is as much longer or shorter
+            // as they are. Measuring it from the feet misreads fast gaits,
+            // whose heels are off the ground for most of a short stance.
+            const declared = (clip as { userData?: { pace?: number } }).userData
+                ?.pace;
+            if (declared > 0)
+                metadata[clip.name].speed =
+                    (declared * (lengths[0] + lengths[1])) / 2 / REFERENCE_LEG;
+            else if (["WALK", "RUN", "SPRINT"].includes(clip.name)) {
                 const speeds: number[] = [];
                 positions.forEach((samples, side) => {
                     for (let i = 1; i < count - 1; i++)

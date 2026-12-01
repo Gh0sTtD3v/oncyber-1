@@ -1,5 +1,14 @@
 /** @jest-environment jsdom */
-import { readTransportStyle, readRevealStyle } from "./lobbyPreviewOptions";
+import {
+    readGaitFeel,
+    readPacedGaits,
+    readProceduralGait,
+    readWalkingVisit,
+    readTransportStyle,
+    readRevealStyle,
+} from "./lobbyPreviewOptions";
+import { PACED_GAITS, UNPACED_GAITS } from "./pacedGaits";
+import { CLASSIC_GAIT_FEEL } from "./locomotion";
 beforeEach(() => sessionStorage.clear());
 test("portal transport and sweep reveal can be selected independently", () => {
     history.replaceState(null, "", "/?travel=portal&reveal=sweep");
@@ -29,4 +38,45 @@ test("default remains cube reveals in and out even after trying a portal", () =>
     expect(readRevealStyle()).toBe("tiles");
     history.replaceState(null, "", "/");
     expect(readTransportStyle()).toBe("standard");
+});
+
+test("a link can ask for the classic motion, or for single numbers of it", () => {
+    history.replaceState(null, "", "/?lobby=1");
+    expect(readGaitFeel()).toBeNull();
+    expect(readPacedGaits()).toEqual(PACED_GAITS);
+    history.replaceState(null, "", "/?motion=classic");
+    expect(readGaitFeel()).toEqual(CLASSIC_GAIT_FEEL);
+    expect(readPacedGaits()).toEqual(UNPACED_GAITS);
+    history.replaceState(null, "", "/?holdGait=2&turnSteps=x&runPose=0.8");
+    expect(readGaitFeel()).toEqual({ holdGait: 2 });
+    // Asking for a share of the pack's run asks for that mix, not the jog.
+    expect(readPacedGaits()).toEqual({
+        ...PACED_GAITS,
+        runPose: 0.8,
+        jog: false,
+    });
+    history.replaceState(null, "", "/?motion=classic&sprintPose=7");
+    expect(readPacedGaits()).toEqual(UNPACED_GAITS);
+    history.replaceState(null, "", "/?jogPose=1&sync=0");
+    expect(readPacedGaits()).toEqual({
+        ...PACED_GAITS,
+        jogPose: 1,
+        sync: false,
+    });
+    history.replaceState(null, "", "/?jog=0");
+    expect(readPacedGaits()).toEqual({ ...PACED_GAITS, jog: false });
+});
+
+test("a link can ask for the gaits made in code", () => {
+    history.replaceState(null, "", "/?lobby=1");
+    expect(readProceduralGait()).toBe(false);
+    history.replaceState(null, "", "/?gait=procedural");
+    expect(readProceduralGait()).toBe(true);
+});
+
+test("a link can make the keyboard walk", () => {
+    history.replaceState(null, "", "/?lobby=1");
+    expect(readWalkingVisit()).toBe(false);
+    history.replaceState(null, "", "/?pace=walk");
+    expect(readWalkingVisit()).toBe(true);
 });

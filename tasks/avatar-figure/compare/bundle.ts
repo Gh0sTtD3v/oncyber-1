@@ -35,6 +35,11 @@ export async function bundlePage(entry: string, outfile: string) {
                 three,
                 "examples/jsm/loaders/GLTFLoader.js"
             ),
+            // Outfits are packed with meshopt: the reader's own unpacker.
+            "three/examples/jsm/libs/meshopt_decoder.module.js": path.join(
+                three,
+                "examples/jsm/libs/meshopt_decoder.module.js"
+            ),
             three: path.join(three, "build/three.webgpu.js"),
         },
     });

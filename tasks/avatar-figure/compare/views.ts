@@ -63,8 +63,23 @@ export const VIEWS: Record<string, [number, number]> = {
     profile: [528, 912],
     body: [1200, 1040],
     "body-back": [1200, 1040],
+    // What it wears, closer: the whole figure turned, from the side, and
+    // the trunk and the legs from the front and back.
+    "body-turned": [640, 1040],
     "body-side": [640, 1040],
+    trunk: [900, 900],
+    "trunk-back": [900, 900],
+    legs: [700, 900],
 };
 
 /** The views drawn only when asked for by name. */
 export const ASKED_VIEWS = ["ear", "ear-front", "ear-back", "nape"];
+
+/** Views drawn only when asked for by name (or with an outfit on). */
+export const CLOTHES_VIEWS = [
+    "body-turned",
+    "body-side",
+    "trunk",
+    "trunk-back",
+    "legs",
+];
