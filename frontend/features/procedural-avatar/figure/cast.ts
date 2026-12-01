@@ -543,6 +543,9 @@ export function createFigureCast(
             (grown.image.data as Float32Array).set(
                 vertices[key].image.data as Float32Array
             );
+            // A table told which layers are new sends the card those
+            // alone, the first time too: so tell it of all it took over.
+            for (let at = 0; at < layers; at++) grown.addLayerUpdate(at);
             vertices[key].dispose();
             vertices[key] = grown;
             reads[key].value = grown;
@@ -1590,7 +1593,12 @@ export function createFigureCast(
                 mesh.visible = filled.count > 0;
             }
             if (!filled.count) return;
+            // Only what was filled goes to the card, not room for all.
+            filled.matrices.clearUpdateRanges();
+            filled.matrices.addUpdateRange(0, filled.count * 16);
             filled.matrices.needsUpdate = true;
+            filled.instances.clearUpdateRanges();
+            filled.instances.addUpdateRange(0, filled.count * INSTANCE_SIZE);
             filled.instances.needsUpdate = true;
             drawn.triangles += filled.count * triangles;
             drawn.draws += meshes.length;

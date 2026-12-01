@@ -324,6 +324,16 @@ async function bench() {
         Math.max(1, Math.round(high * SCREEN)),
         false
     );
+    // Asked to, it draws into a picture kept off the page: all that a
+    // browser with no card can do through WebGPU (see ./page.ts).
+    if (params.get("to") === "target" && backend.device)
+        renderer.setRenderTarget(
+            new THREE.RenderTarget(
+                Math.max(1, Math.round(wide * SCREEN)),
+                Math.max(1, Math.round(high * SCREEN)),
+                { samples: samples > 1 ? samples : 0 }
+            )
+        );
 
     const place = new THREE.Object3D();
     const stands = Array.from({ length: count }, (_, i) => {

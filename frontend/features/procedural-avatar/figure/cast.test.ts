@@ -929,6 +929,32 @@ describe("a cast in a room", () => {
         expect([own.getZ(1), own.getW(1)]).toEqual([1e5, 0]);
     });
 
+    it("sends the card only the figures it drew, not room for all it can hold", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 200,
+            poses: posesOf(base),
+        });
+        const who = cast.add(characterOf(base.figure));
+        for (let i = 0; i < 3; i++)
+            cast.set(i, { character: who, look: PLAIN_STYLE, pose: 0 });
+        cast.count = 3;
+        cast.update(0);
+        const { geometry, instanceMatrix } = cast.meshes.body;
+        const own = (
+            geometry.getAttribute(
+                "figureInstance"
+            ) as THREE.InterleavedBufferAttribute
+        ).data;
+        expect(instanceMatrix.updateRanges).toEqual([
+            { start: 0, count: 3 * 16 },
+        ]);
+        expect(own.updateRanges).toEqual([{ start: 0, count: 3 * own.stride }]);
+        // The same again next time, not more each time.
+        cast.update(1);
+        expect(instanceMatrix.updateRanges).toHaveLength(1);
+    });
+
     it("keeps its tables of vertices only as deep as its shapes need", async () => {
         const base = await made(PLAIN);
         const cast = createFigureCast(base.figure, {
@@ -957,8 +983,14 @@ describe("a cast in a room", () => {
                 })
             );
         expect(cast.shapes).toBe(6);
-        for (const key of ["body", "face", "ink"] as const)
+        for (const key of ["body", "face", "ink"] as const) {
             expect(cast.tables.vertices[key].image.depth).toBe(8);
+            // The card is to be sent every layer in use, those the new
+            // table took over from the old among them.
+            expect([...cast.tables.vertices[key].layerUpdates].sort()).toEqual([
+                0, 1, 2, 3, 4, 5,
+            ]);
+        }
         // What was there is there still, and the meshes read the new.
         expect(
             Array.from(
