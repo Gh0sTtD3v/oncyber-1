@@ -188,8 +188,9 @@ const ButtonWrapper = styled.div`
 
 const Dropdown = styled.div`
     position: absolute;
-    bottom: 13px;
-    right: 13px;
+    /* Above the round help button that opens it, not under it. */
+    bottom: 44px;
+    right: 0;
 
     display: flex;
     width: 224px;
