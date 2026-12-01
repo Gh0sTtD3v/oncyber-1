@@ -24,6 +24,14 @@ import {
 
 type Vec3 = [number, number, number];
 
+/** A mark for a preview's load report (features/worlds/loadReport). */
+function mark(name: string) {
+    if (process.env.NEXT_PUBLIC_LOAD_STAGES !== "1") return;
+    try {
+        performance.mark(name);
+    } catch {}
+}
+
 /** Six views of this many pixels a side: light, not a picture. */
 export const ROOM_LIGHT_SIZE = 128;
 /** Taken again when the things are this far from the last place. */
@@ -136,12 +144,14 @@ export function createRoomLight({
             taking = fromPicture()
                 .catch((error) => {
                     console.warn("World scripts: the room's 360", error);
+                    mark("world:room light 360 failed");
                     return false;
                 })
                 .then((done) => (done ? undefined : drawn(at)))
-                .catch((error) =>
-                    console.warn("World scripts: room light", error)
-                )
+                .catch((error) => {
+                    console.warn("World scripts: room light", error);
+                    mark("world:room light failed");
+                })
                 .finally(() => (taking = null));
         },
         dispose() {

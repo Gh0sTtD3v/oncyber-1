@@ -97,7 +97,15 @@ export function createEngineSink(
     const lit = !/[?&]roomlight=0\b/.test(globalThis.location?.search ?? "");
     roomLight.onReady(() => {
         if (lit) looks.setEnvironment(roomLight.environment);
-        console.info(`World scripts: room light from ${roomLight.source}`);
+        const note = `world:room light from ${roomLight.source}${
+            lit ? "" : " (off)"
+        }`;
+        console.info(note);
+        // For a preview's load report (features/worlds/loadReport).
+        if (process.env.NEXT_PUBLIC_LOAD_STAGES === "1")
+            try {
+                performance.mark(note);
+            } catch {}
     });
     const physics = createScriptPhysics({
         holder: () => group,
