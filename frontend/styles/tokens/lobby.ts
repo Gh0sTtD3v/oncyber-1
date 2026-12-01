@@ -65,7 +65,8 @@ export const lobbyTokens = {
         photoFill: "#3a3530",
         /** Text height in world metres, before the screen clamp below. */
         fontMetres: 0.081,
-        minPx: 11,
+        /** Far tags keep shrinking to here, so distance reads. */
+        minPx: 9,
         maxPx: 17,
         photoEm: 1.55,
         gapEm: 0.42,
