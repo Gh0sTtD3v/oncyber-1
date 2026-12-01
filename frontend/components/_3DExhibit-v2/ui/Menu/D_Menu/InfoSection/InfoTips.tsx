@@ -3,6 +3,8 @@ import InfoIcon from "@ui/icons/Info";
 import { useCyberTranslation } from "@components/context/I18nContext";
 import { motion } from "framer-motion";
 import React, { useState, useEffect } from "react";
+import { gameCard, gameKey } from "@styles/brand/game";
+import { gameTokens } from "@styles/tokens";
 
 const AnimatedKey = ({ name }) => (
     <motion.div
@@ -82,21 +84,21 @@ export default function InfoTips({
                         <TipsWrapper active={keys?.Space}>
                             <span className="label">{t`JUMP_WITH_THE`}</span>
                             <div className="shotcut-wrapper">
-                                <span className="key">SPACEBAR</span>
+                                <span className="key">Space</span>
                             </div>
                         </TipsWrapper>
 
                         <TipsWrapper active={keys?.Shift}>
                             <span className="label">{t`RUN_WITH`}</span>
                             <div className="shotcut-wrapper">
-                                <span className="key">shift</span>
+                                <span className="key">Shift</span>
                             </div>
                         </TipsWrapper>
 
                         <TipsWrapper>
                             <span className="label">{t`SEE_ALL_CONTROLS`}</span>
                             <div className="shotcut-wrapper">
-                                <span className="key">h</span>
+                                <span className="key">H</span>
                             </div>
                         </TipsWrapper>
                     </Dropdown>
@@ -190,20 +192,14 @@ const Dropdown = styled.div`
     right: 13px;
 
     display: flex;
-    width: 256px;
+    width: 224px;
     height: auto;
-    padding: 16px 24px;
+    padding: 12px 14px;
     flex-direction: column;
     z-index: 1;
-    gap: 8px;
+    gap: 6px;
 
-    border-radius: 16px;
-    background: rgba(0, 0, 0, 0.4);
-    box-shadow: 0px 8px 6px 0px rgba(0, 0, 0, 0.05),
-        0px 1px 1px 0px rgba(255, 255, 255, 0.25) inset,
-        0px -1px 1px 0px rgba(255, 255, 255, 0.25) inset;
-
-    backdrop-filter: blur(50px);
+    ${gameCard}
 `;
 
 const TipsWrapper = styled.div<{ active?: boolean }>`
@@ -219,14 +215,11 @@ const TipsWrapper = styled.div<{ active?: boolean }>`
         `}
 
     & > .label {
-        color: #fff;
         text-align: left;
-        font-size: 12px;
-        font-style: normal;
-        font-weight: 400;
-        line-height: 28px;
+        font-size: ${gameTokens.font.size.line}px;
+        font-weight: ${gameTokens.font.weight.line};
+        line-height: 24px;
         width: 100%;
-        letter-spacing: -0.12px;
     }
 
     & > .shotcut-wrapper {
@@ -237,21 +230,7 @@ const TipsWrapper = styled.div<{ active?: boolean }>`
         gap: 4px;
 
         & > .key {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 5px;
-            min-width: 24px;
-            min-height: 24px;
-            border-radius: 6px;
-            border: 1px solid #fff;
-            color: #fff;
-            text-align: center;
-            font-size: 12px;
-            font-weight: 400;
-            line-height: 100%;
-            letter-spacing: -0.36px;
-            text-transform: uppercase;
+            ${gameKey}
         }
     }
 `;
