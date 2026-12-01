@@ -497,6 +497,14 @@ dressed figure's pixels (more the smaller it is drawn) come out a level or
 two of colour different, of 256: not seen, but not the same, so it is not
 done unless asked.
 
+The outfits and the hair files in the repository were each made for the
+figure as it was then (an outfit's file notes which figure, `figure` in its
+`extras`, and for all but the shoes that is not today's). Made again from the
+same models now, the painted outfit and the default hair come out a few
+triangles different. So they are kept as they lie and packed where they lie,
+not made again; making one again changes how its wearers look, and the test
+that pins each hair file's numbers (`figure/packed.test.ts`) says so.
+
 A figure drawn small can wear its clothes as paint (`figure/clothPaint.ts`):
 its body's own surface in the cloth's colours, each vertex the colour of the
 cloth nearest it, with no mesh for the clothes and no skin left out.
