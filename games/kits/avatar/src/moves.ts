@@ -14,6 +14,7 @@ import {
     checkKimodo,
     kimodoClip,
     readNpz,
+    type KimodoBeat,
     type KimodoContacts,
     type KimodoPin,
 } from "./kimodo.ts";
@@ -28,6 +29,13 @@ export interface MoveRequest {
     duration?: number;
     /** Where hands and feet must be, and when (the move's own space). */
     pins?: KimodoPin[];
+    /**
+     * What makes it this move and not another: where a hand or foot must
+     * pass, in order ("right hand behind the hips", then "low and ahead").
+     * Words alone are often not followed; a made move that misses a beat
+     * is refused.
+     */
+    beats?: KimodoBeat[];
     /** The kind of game or setting: "bowling", "sports", "traversal". */
     tags?: string[];
 }
@@ -245,7 +253,8 @@ export function createMoves(options: MovesOptions): Moves {
         entry: MoveEntry,
         request: MoveRequest,
         score: number,
-        exact: boolean
+        exact: boolean,
+        fresh = false
     ): Promise<LoadedMove | null> {
         let bytes = files.get(entry.file);
         if (!bytes) files.set(entry.file, (bytes = options.load(entry.file)));
@@ -254,6 +263,7 @@ export function createMoves(options: MovesOptions): Moves {
         // pins is checked against them here, and refused if it misses.
         const report = checkKimodo(npz, {
             pins: exact ? request.pins : undefined,
+            beats: fresh ? request.beats : undefined,
         });
         if (!report.ok) {
             console.warn(`Move ${entry.id}: ${report.problems.join(" ")}`);
@@ -299,6 +309,7 @@ export function createMoves(options: MovesOptions): Moves {
                                         entry,
                                         request,
                                         1,
+                                        true,
                                         true
                                     );
                                     if (!made) return;

@@ -83,6 +83,7 @@ export {
     checkKimodo,
     kimodoClip,
     readNpz,
+    type KimodoBeat,
     type KimodoClip,
     type KimodoPin,
     type KimodoReport,

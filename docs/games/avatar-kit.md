@@ -315,6 +315,12 @@ hold and the feet's ground probe work on top as they do on any clip.
     same name. Write the prompt as a mocap label would: who moves what,
     in which order. Give `pins` where a hand or foot must be.
 
+-   Words alone are often not followed (asked to "bowl", the model
+    walks). Say what makes it the move with `beats`, in order:
+    `{ joint: "rightHand", behind: 0.2, label: "backswing" }`, then
+    `{ joint: "rightHand", ahead: 0.2, below: 0.5, label: "release" }`. A
+    made move that misses a beat is refused, and the report names it.
+
 -   Try one in the lab: `?clip=run-leap` (the fixtures in
     `games/kits/avatar/test/fixtures/kimodo/`), or `?clip=<url of an .npz>`.
 

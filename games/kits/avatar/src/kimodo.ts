@@ -503,6 +503,27 @@ export interface KimodoPin {
     at: [number, number, number];
 }
 
+/**
+ * Something the move must do to be the move that was asked for: a hand or
+ * foot in some place relative to the body, at some point in a stretch of
+ * the motion. A bowl is "right hand behind the hips, then low and ahead".
+ * Beats are met in order.
+ */
+export interface KimodoBeat {
+    joint: KimodoPin["joint"];
+    /** The stretch to look in, as a share of the motion (0 start .. 1 end). Default all of it. */
+    from?: number;
+    to?: number;
+    /** Metres ahead of the hips, at least (negative: behind, at most). */
+    ahead?: number;
+    behind?: number;
+    /** Metres over the floor: at most / at least. */
+    below?: number;
+    above?: number;
+    /** What it is, for the report: "backswing". */
+    label?: string;
+}
+
 export interface KimodoReport {
     ok: boolean;
     /** What failed, in words a person or a model can act on. */
@@ -515,6 +536,8 @@ export interface KimodoReport {
     snap: number;
     /** Worst miss of a pinned hand or foot (metres). */
     pinMiss: number;
+    /** Seconds at which each beat was met, in order; null where it was not. */
+    beats: Array<number | null>;
 }
 
 const PIN_JOINTS = {
@@ -535,6 +558,7 @@ export function checkKimodo(
     options: {
         fps?: number;
         pins?: KimodoPin[];
+        beats?: KimodoBeat[];
         limits?: Partial<{
             footSlide: number;
             underFloor: number;
@@ -628,7 +652,56 @@ export function checkKimodo(
         );
     }
 
+    // Is it the move that was asked for? Each beat after the last one met.
+    const beats: Array<number | null> = [];
+    const rot = npz.global_rot_mats;
+    let after = 0;
+    for (const beat of options.beats ?? []) {
+        const j = names.indexOf(PIN_JOINTS[beat.joint]);
+        const first = Math.max(
+            after,
+            Math.floor((beat.from ?? 0) * (frames - 1))
+        );
+        const last = Math.ceil((beat.to ?? 1) * (frames - 1));
+        let met: number | null = null;
+        for (let f = first; f <= last && met === null; f++) {
+            // The way the hips face, flat: their z axis.
+            let fx = 0,
+                fz = 1;
+            if (rot) {
+                const o = f * joints * 9;
+                fx = (rot.data as Float32Array)[o + 2];
+                fz = (rot.data as Float32Array)[o + 8];
+                const l = Math.hypot(fx, fz) || 1;
+                fx /= l;
+                fz /= l;
+            }
+            const ahead =
+                (p(f, j, 0) - p(f, 0, 0)) * fx + (p(f, j, 2) - p(f, 0, 2)) * fz;
+            const y = p(f, j, 1);
+            if (
+                (beat.ahead === undefined || ahead >= beat.ahead) &&
+                (beat.behind === undefined || -ahead >= beat.behind) &&
+                (beat.below === undefined || y <= beat.below) &&
+                (beat.above === undefined || y >= beat.above)
+            )
+                met = f;
+        }
+        beats.push(met === null ? null : met / fps);
+        if (met !== null) after = met + 1;
+    }
+
     const problems: string[] = [];
+    (options.beats ?? []).forEach((beat, i) => {
+        if (beats[i] === null)
+            problems.push(
+                `It never does "${beat.label ?? beat.joint}" (beat ${
+                    i + 1
+                } of ${
+                    options.beats!.length
+                }), so it is not the move that was asked for.`
+            );
+    });
     const cm = (m: number) => `${(m * 100).toFixed(1)} cm`;
     if (footSlide > limits.footSlide)
         problems.push(
@@ -661,5 +734,6 @@ export function checkKimodo(
         underFloor,
         snap,
         pinMiss,
+        beats,
     };
 }

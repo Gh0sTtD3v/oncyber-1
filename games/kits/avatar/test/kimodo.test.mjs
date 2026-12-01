@@ -97,3 +97,21 @@ test("a pinned hand is measured against where the game asked for it", () => {
     });
     assert.ok(!off.ok && /misses its place by 20.0 cm/.test(off.problems[0]));
 });
+
+test("beats say whether it is the move that was asked for", () => {
+    // Picking up: both hands go ahead of the hips; nobody's hand goes overhead.
+    const reach = [{ joint: "rightHand", ahead: 0.3, label: "reach forward" }];
+    const up = [{ joint: "rightHand", above: 1.9, label: "hand overhead" }];
+    const pick = checkKimodo(load("pick-up"), { beats: reach });
+    assert.ok(pick.ok && pick.beats[0] > 0);
+    const wrong = checkKimodo(load("pick-up"), { beats: up });
+    assert.ok(
+        !wrong.ok && /never does "hand overhead"/.test(wrong.problems[0])
+    );
+    // In order: reaching forward first and overhead after is not met by
+    // a reach alone, and a reach that must come after the end never does.
+    const late = checkKimodo(load("pick-up"), {
+        beats: [reach[0], { ...reach[0], from: 0.999, ahead: 2 }],
+    });
+    assert.deepEqual([late.beats[0] !== null, late.beats[1]], [true, null]);
+});
