@@ -522,11 +522,20 @@ test("the AWE route uses the published provider world without claiming its root 
     };
     (publicFetch as jest.Mock).mockResolvedValueOnce({
         status: 200,
-        body: Buffer.from(JSON.stringify({ title: "Gallery 42" })),
+        body: Buffer.from(
+            `<html><head><title>x</title><meta property="og:title" content="Gallery &amp; 42"/></head></html>`
+        ),
     });
     const result = await aweRoute(context);
     expect(result.props?.lobbyWorld).toBe(true);
-    expect(result.props?.title).toBe("Gallery 42");
+    expect(result.props?.title).toBe("Gallery & 42");
+    expect((publicFetch as jest.Mock).mock.calls.at(-1)[0]).toBe(
+        "https://awe.box/play/Gallery_42"
+    );
+    // A second visit within a few minutes does not ask the player again.
+    const asked = (publicFetch as jest.Mock).mock.calls.length;
+    expect((await aweRoute(context)).props?.title).toBe("Gallery & 42");
+    expect((publicFetch as jest.Mock).mock.calls.length).toBe(asked);
     await render(result.props.runtime);
     loadFrame();
     expect(frame.src).toBe("https://awe.box/play/Gallery_42?embed=oncyber");
