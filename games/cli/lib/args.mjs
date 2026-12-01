@@ -15,6 +15,22 @@ export const COMMANDS = {
         max: 0,
         flags: { video: false, headed: false, thumbnail: false },
     },
+    playtest: {
+        usage: "playtest [--ai] [--cloud] [--record] [--update-references]",
+        max: 0,
+        flags: {
+            ai: false,
+            cloud: false,
+            record: false,
+            "update-references": false,
+            headed: false,
+            yes: false,
+            profiles: true,
+            explore: true,
+            seconds: true,
+            seed: true,
+        },
+    },
     login: { usage: "login", max: 0, flags: {} },
     logout: { usage: "logout", max: 0, flags: {} },
     publish: {
@@ -96,6 +112,10 @@ export const HELP = `oncyber: build a game for Oncyber
   oncyber dev                        in a game folder: the game alone, on a local port
   oncyber build                      build the game to ./dist
   oncyber check [--video]            the checks a published game is held to
+  oncyber playtest                   play the build on a phone and a desktop screen and
+                                     flag flicker, unreadable text, controls out of
+                                     reach, freezes and slow frames (--record a play
+                                     script, --ai AI review, --cloud our cloud; credits)
   oncyber login                      sign in with the browser; saves a token
   oncyber publish                    build, check, upload; prints the game's link
   oncyber games                      what this account has published

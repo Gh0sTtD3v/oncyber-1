@@ -72,39 +72,48 @@ PW_CHANNEL=chrome uses an installed Chrome instead of the downloaded Chromium.`;
  * code: 0 passed, 1 failed.
  */
 export function runCheck(project, flags = []) {
+    return runTool(project, "games.mjs", ["check", project.id, ...flags]);
+}
+
+/**
+ * Run the play tester (scripts/games/playtest.mjs, the same one
+ * `pnpm games:playtest` runs) on the game where it is.
+ */
+export function runPlaytest(project, flags = []) {
+    return runTool(project, "playtest.mjs", flags);
+}
+
+/** One of the SDK's game tools, on the game where it is. */
+function runTool(project, tool, args) {
     const modules = findPlaywright(project);
-    return run(
-        process.execPath,
-        [sdk("scripts/games/games.mjs"), "check", project.id, ...flags],
-        {
-            cwd: project.dir,
-            shell: false,
-            env: {
-                ...process.env,
-                ONCYBER_GAME_DIR: project.dir,
-                ONCYBER_GAME_OUT: project.out,
-                // The SDK's TypeScript source loads from an installed
-                // package (register.mjs), in the check tool and in the
-                // Node processes its stages start.
-                NODE_OPTIONS: [
-                    process.env.NODE_OPTIONS,
-                    `--import=${
-                        pathToFileURL(join(PACKAGE, "lib/register.mjs")).href
-                    }`,
-                ]
-                    .filter(Boolean)
-                    .join(" "),
-                // The check's stages require("playwright") from the package.
-                ...(modules
-                    ? {
-                          NODE_PATH: [modules, process.env.NODE_PATH]
-                              .filter(Boolean)
-                              .join(delimiter),
-                      }
-                    : {}),
-            },
-        }
-    );
+    return run(process.execPath, [sdk("scripts/games", tool), ...args], {
+        cwd: project.dir,
+        shell: false,
+        env: {
+            ...process.env,
+            ONCYBER_GAME_DIR: project.dir,
+            ONCYBER_GAME_OUT: project.out,
+            // The SDK's TypeScript source loads from an installed
+            // package (register.mjs), in the check tool and in the
+            // Node processes its stages start.
+            NODE_OPTIONS: [
+                process.env.NODE_OPTIONS,
+                `--import=${
+                    pathToFileURL(join(PACKAGE, "lib/register.mjs")).href
+                }`,
+            ]
+                .filter(Boolean)
+                .join(" "),
+            // The check's stages require("playwright") from the package.
+            ...(modules
+                ? {
+                      NODE_PATH: [modules, process.env.NODE_PATH]
+                          .filter(Boolean)
+                          .join(delimiter),
+                  }
+                : {}),
+        },
+    });
 }
 
 /** True when require("playwright") will work in the check tool. */
