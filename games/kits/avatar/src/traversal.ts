@@ -234,13 +234,17 @@ function norm(a: Vec): Vec | null {
     return l > 1e-9 ? v(a.x / l, a.y / l, a.z / l) : null;
 }
 
+/** Where the stairs' ramp is sampled, in spans behind and ahead. */
+const RAMP = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1];
 export function createTraversal(options: TraversalOptions) {
     const height = options.height ?? 1.75;
     const stepHeight = options.stepHeight ?? 0.42;
     const radius = options.radius ?? 0.28;
     const k = height / 1.75;
     // Feet to fingertips with the arms straight up.
-    const armsUp = 2.05 * k;
+    const armsUp = 2.0 * k;
+    // How far from the wall the body hangs: room for the knees.
+    const hangOff = 0.36 * k;
 
     const ray = (o: Vec, d: Vec, length: number): Vec | null => {
         let from = o;
@@ -292,7 +296,9 @@ export function createTraversal(options: TraversalOptions) {
     let target: Vec | null = null;
     let crossing = 0.5,
         shimmyPhase = 0,
-        drawY = NaN;
+        drawY = NaN,
+        // How fast the body has been moving lately (the hips' rate up stairs).
+        pace = 0;
     const lastFeet = { x: 0, z: 0 },
         way = { x: 0, z: 0 };
     const output: TraversalOutput = {
@@ -334,7 +340,7 @@ export function createTraversal(options: TraversalOptions) {
         };
     };
     const hangFeet = (l: Ledge, edgeAt: Vec) =>
-        add(v(edgeAt.x, l.edge.y - armsUp + 0.04, edgeAt.z), l.normal, 0.3 * k);
+        add(v(edgeAt.x, l.edge.y - armsUp + 0.04, edgeAt.z), l.normal, hangOff);
 
     function startVault(l: Ledge, at: Vec, speed: number) {
         ledge = l;
@@ -606,7 +612,7 @@ export function createTraversal(options: TraversalOptions) {
                             dir * 0.3
                         ),
                         l.normal,
-                        -(0.3 * k + 0.12)
+                        -(hangOff + 0.12)
                     );
                     const top = groundAt(probe.x, probe.z, probe.y, 0.5);
                     const wallThere = ray(
@@ -616,7 +622,7 @@ export function createTraversal(options: TraversalOptions) {
                             dir * 0.3
                         ),
                         v(-l.normal.x, 0, -l.normal.z),
-                        0.3 * k + 0.4
+                        hangOff + 0.4
                     );
                     if (
                         top !== null &&
@@ -641,12 +647,12 @@ export function createTraversal(options: TraversalOptions) {
                 const wallFoot = (s: number) =>
                     add(
                         add(
-                            v(hangAt.x, hangAt.y + 0.42 * k, hangAt.z),
+                            v(hangAt.x, hangAt.y + 0.2 * k, hangAt.z),
                             l.along,
                             s * 0.13 * k
                         ),
                         l.normal,
-                        -0.24 * k
+                        -0.22 * k
                     );
                 output.feet.left = wallFoot(1);
                 output.feet.right = wallFoot(-1);
@@ -690,14 +696,14 @@ export function createTraversal(options: TraversalOptions) {
                 }
                 if (t < 0.4) {
                     output.feet.left = add(
-                        add(output.position, v(0, 0.45 * k, 0)),
+                        add(output.position, v(0, 0.35 * k, 0)),
                         l.normal,
-                        -0.26 * k
+                        -0.22 * k
                     );
                     output.feet.right = add(
-                        add(output.position, v(0, 0.3 * k, 0)),
+                        add(output.position, v(0, 0.2 * k, 0)),
                         l.normal,
-                        -0.26 * k
+                        -0.22 * k
                     );
                 } else {
                     // Then under the body, never hanging below it: the body
@@ -760,7 +766,7 @@ export function createTraversal(options: TraversalOptions) {
                 const dx = way.x * span,
                     dz = way.z * span;
                 let sum = 0;
-                for (const s of [-1, -0.5, 0, 0.5, 1]) {
+                for (const s of RAMP) {
                     const g = groundAt(
                         feet.x + dx * s,
                         feet.z + dz * s,
@@ -772,9 +778,12 @@ export function createTraversal(options: TraversalOptions) {
                             ? base
                             : clamp(g, base - stepHeight, base + stepHeight);
                 }
-                goal = sum / 5 + input.lift;
+                goal = sum / RAMP.length + input.lift;
             }
-            drawY += (goal - drawY) * Math.min(1, 10 * dt);
+            // Faster when moving faster: at a fixed rate a runner's hips
+            // trail the stairs by a whole step and the feet land inside it.
+            pace += (speed - pace) * Math.min(1, 6 * dt);
+            drawY += (goal - drawY) * Math.min(1, (10 + 12 * pace) * dt);
             drawY = clamp(drawY, feet.y - 0.3, feet.y + 0.3);
             output.position = v(feet.x, drawY, feet.z);
         } else drawY = output.position.y;

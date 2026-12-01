@@ -296,6 +296,20 @@ test("stop-and-go up stairs: always walking, the body rises without jolts", () =
     assert.ok(jolt < 60, `jolt ${jolt}`);
 });
 
+test("running up stairs, the body keeps up with the steps instead of trailing a step behind", () => {
+    let behind = 0;
+    run(STAIRS, {
+        frames: 200,
+        input: () => ({ forward: -1, running: true }),
+        setup: (i, o) => {
+            if (o.mode === "walk")
+                behind = Math.max(behind, o.base - o.position.y);
+        },
+    });
+    // A step is 0.17 m: trailing by one puts the feet inside the tread.
+    assert.ok(behind < 0.12, `the body trails the steps by ${behind} m`);
+});
+
 test("wandering on and off the stairs without jumping never leaps or hangs", () => {
     // Random walks over the lab's stairs: off the sides, back toward them
     // while falling (where Rayan found the body hanging in the floor).
