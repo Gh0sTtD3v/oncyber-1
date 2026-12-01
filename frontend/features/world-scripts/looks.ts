@@ -46,6 +46,7 @@ import {
     mx_fractal_noise_float,
     mx_noise_float,
     normalLocal,
+    normalWorld,
     positionLocal,
     saturate,
     sin,
@@ -315,6 +316,9 @@ function buildExpr(expr: ShaderExpr, spec: LookSpec): Node {
     }
 }
 
+/** How much light a face turned to the floor keeps, against one facing up. */
+export const SHADE_BELOW = 0.7;
+
 export function createLookMaterial(spec: LookSpec): NodeMaterial {
     const p = positionLocal;
     let colour = spec.perVertex
@@ -362,6 +366,13 @@ export function createLookMaterial(spec: LookSpec): NodeMaterial {
                 metalness: 0.02,
             });
     }
+    // Light from above, a little shade from below: most rooms are baked,
+    // with no lights in the scene, and without it a crate's faces were one
+    // colour. Flat and toon looks keep their own.
+    if (material instanceof MeshStandardNodeMaterial && spec.look !== "glow")
+        colour = colour.mul(
+            mix(SHADE_BELOW, 1, normalWorld.y.mul(0.5).add(0.5))
+        );
     material.colorNode = colour;
     let seeThrough = spec.opacity < 1;
     if (shader?.glow != null && "emissiveNode" in material)
@@ -408,7 +419,22 @@ export function createLookCache() {
         string,
         { material: NodeMaterial; users: number }
     >();
+    // The room's own light (engine/roomLight), once it has been taken.
+    let environment: any = null;
+    const light = (material: NodeMaterial) => {
+        // A flat look takes no light at all.
+        if (!environment || material instanceof MeshBasicNodeMaterial)
+            return material;
+        (material as any).envNode = environment;
+        material.needsUpdate = true;
+        return material;
+    };
     return {
+        /** Every surface, now and from now on, lit by the room. */
+        setEnvironment(node: unknown) {
+            environment = node;
+            entries.forEach((entry) => light(entry.material));
+        },
         take(spec: LookSpec) {
             const key = lookKey(spec);
             let entry = entries.get(key);
@@ -419,7 +445,7 @@ export function createLookCache() {
                 return this.takePlain(spec);
             }
             if (!entry) {
-                entry = { material: createLookMaterial(spec), users: 0 };
+                entry = { material: light(createLookMaterial(spec)), users: 0 };
                 entries.set(key, entry);
             }
             entry.users++;
@@ -429,7 +455,7 @@ export function createLookCache() {
             const key = "plain|" + spec.look;
             let entry = entries.get(key);
             if (!entry) {
-                entry = { material: createLookMaterial(spec), users: 0 };
+                entry = { material: light(createLookMaterial(spec)), users: 0 };
                 entries.set(key, entry);
             }
             entry.users++;

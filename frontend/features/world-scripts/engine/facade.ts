@@ -70,6 +70,33 @@ export function removeFromScene(object: Object3D) {
     (Scene as any).remove(object);
 }
 
+/** The scene itself, for drawing it from somewhere else (./roomLight). */
+export function worldScene(): Object3D | null {
+    return (Scene as any) ?? null;
+}
+
+/**
+ * The room's own 360 picture (taken at its arrival point for portals and
+ * previews), where the space has one. A safe web address or null.
+ */
+export function roomPanorama(): string | null {
+    const exhibit = (CURRENT_SPACE as any)?.exhibit;
+    const url = exhibit?.info?.cHeroImg360 ?? exhibit?.cHeroImg360;
+    return typeof url === "string" && /^https:\/\//.test(url) ? url : null;
+}
+
+/** A 360 picture as light a material can take (the engine's PMREM). */
+export async function panoramaLight(url: string): Promise<unknown> {
+    const { default: Loader } = await import("@3/three/loader");
+    return (Loader as any).loadCubeMapfrom360(url);
+}
+
+/** The engine's renderer, once it may draw. */
+export async function worldRenderer(): Promise<unknown> {
+    const { rendererReady } = await import("@3/three/renderer");
+    return rendererReady;
+}
+
 /** The world's sky and fog colours, where it has them. */
 export function sceneColors(): { sky?: string; fog?: string } {
     const hex = (color: any) =>

@@ -33,6 +33,16 @@ const field = (name: string) => new RegExp(`this\\.${name}\\s*=[^=]`);
 // [what the facade does with it, the engine file, what must be in it]
 const CONTRACT: Array<[string, string, RegExp[]]> = [
     [
+        "panoramaLight: the loader turns a 360 picture into a PMREM",
+        "loader.js",
+        [method("loadCubeMapfrom360"), /export default new Loader\(\)/],
+    ],
+    [
+        "worldRenderer: the renderer says when it may draw",
+        "renderer.js",
+        [/export const rendererReady\s*=/],
+    ],
+    [
         "worldHasScene: the scene leaves itself on the page as window.scene",
         "scene.js",
         [/window\.scene\s*=\s*this/],
