@@ -15,6 +15,7 @@ import {
 import { createAvatar, DEFAULT_LOBBY_AVATAR_URL } from "./avatarAdapter";
 import { createStencilPortal } from "./stencilPortal";
 import { LobbyAvatarCrowd } from "./avatarCrowd";
+import { compileInTurn } from "./compileInTurn";
 import { LOBBY_ENVIRONMENT } from "../lobbyEnvironment";
 import { createNameTags } from "./nameTags";
 import { LOBBY_FLOOR_DISSOLVE } from "../lobbyFloorDissolve";
@@ -182,11 +183,14 @@ export function createWebGPUBackend(forceWebGL = false): LobbySceneBackend {
         // 64 KiB limit. Some WebGL2 devices only allow 16 KiB. This capacity
         // selects r180's instanced vertex-buffer path while drawing only arrivals.
         shadowCapacity: 1024,
+        // The crowd compiles ahead on this renderer too (avatarCrowd.ts),
+        // and the engine compiles one call at a time.
         compile: (
             renderer: THREE.WebGPURenderer,
             scene: THREE.Scene,
             camera: THREE.PerspectiveCamera
-        ) => renderer.compileAsync(scene, camera),
+        ) =>
+            compileInTurn(renderer, () => renderer.compileAsync(scene, camera)),
         render(
             renderer: THREE.WebGPURenderer,
             scene: THREE.Scene,

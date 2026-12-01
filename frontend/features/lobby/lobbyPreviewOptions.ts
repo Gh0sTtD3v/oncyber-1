@@ -136,6 +136,16 @@ export const readFiguresApart = () => readPreviewOption("figures") === "apart";
 export const readGrownHair = () => readPreviewOption("cuts") === "grown";
 
 /**
+ * When the card compiles what figure avatars are drawn with, while the two
+ * are timed. For one visit:
+ *
+ *   ?shaders=late   when one is first drawn, the picture waiting on it;
+ *                   left out, in the background before an avatar is
+ *                   added (see webgpu/figureFamily.ts)
+ */
+export const readShadersLate = () => readPreviewOption("shaders") === "late";
+
+/**
  * Shoes for figure avatars whose clothes have nothing on the feet, while
  * that is judged. For one visit:
  *

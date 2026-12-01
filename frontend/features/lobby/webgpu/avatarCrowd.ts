@@ -38,8 +38,11 @@ import {
     readFigureDetail,
     readFiguresApart,
     readGrownHair,
+    readShadersLate,
     readShoesForAll,
 } from "../lobbyPreviewOptions";
+import type { CastStage } from "@features/procedural-avatar/figure/cast";
+import { compileInTurn } from "./compileInTurn";
 import { createFarMesh, drawFar, type FarMesh } from "./crowdDetail";
 import {
     FIGURE_PAGE_CAPACITY,
@@ -310,6 +313,18 @@ export class LobbyAvatarCrowd {
     private figuresTogether = !readFiguresApart();
     /** How much of a pixel a figure's mesh may be off by: its own rule, unless told. */
     private figureDetail = readFigureDetail();
+    /**
+     * Has the card compile what a cast is drawn with, as the scene draws
+     * it, in the background and in its turn (compileInTurn.ts): what a
+     * figure avatar is drawn with is compiled so before it is added,
+     * unless told not to.
+     */
+    private compile?: (
+        stage: CastStage,
+        camera: THREE.Camera
+    ) => Promise<unknown>;
+    /** The view figures were last drawn for: what compiling ahead is for. */
+    private camera?: THREE.Camera;
     private stand = new THREE.Matrix4();
     private between = { rows: [0, 0, 0, 0], weights: [0, 0, 0, 0] };
     readonly stats = {
@@ -355,6 +370,17 @@ export class LobbyAvatarCrowd {
             this.maxTextureSize >= ATLAS_WIDTH;
         this.coordinateSystem =
             renderer.coordinateSystem ?? THREE.WebGPUCoordinateSystem;
+        if (
+            this.enabled &&
+            !readShadersLate() &&
+            typeof renderer.compileAsync === "function"
+        )
+            this.compile = (stage, camera) =>
+                compileInTurn(renderer, () =>
+                    stage((object) =>
+                        renderer.compileAsync(object, camera, this.scene)
+                    )
+                );
     }
 
     private async createLiveAvatar(url: string, options: Options) {
@@ -398,12 +424,19 @@ export class LobbyAvatarCrowd {
                 .catch(() => undefined);
         };
         let model: Model;
+        /** Gives back what was held while the card was made ready. */
+        let rehearsed: (() => void) | undefined;
         try {
             model = await entry.promise;
             if (this.disposed || options.signal?.aborted) throw cancelled();
             let worn: Worn | undefined;
             if (figure) {
                 worn = { wearer: await model.family.wear(figure), url };
+                if (this.disposed || model.disposed || options.signal?.aborted)
+                    throw cancelled();
+                // Its first picture is not to wait on the card: what it
+                // is drawn with is compiled before it is added.
+                rehearsed = await this.rehearse(model, worn.wearer);
                 if (this.disposed || model.disposed || options.signal?.aborted)
                     throw cancelled();
             }
@@ -427,6 +460,28 @@ export class LobbyAvatarCrowd {
             }
             // Morphs, spring bones and nonstandard materials keep native behavior.
             return this.createLiveAvatar(url, options);
+        } finally {
+            rehearsed?.();
+        }
+    }
+
+    /**
+     * Have the card compile, in the background, what a figure avatar is
+     * drawn with on the page it will join (with no wearer, what every
+     * figure avatar is drawn with), and wait for it: see
+     * `FigurePage.ready`. Whatever comes of it, the avatar can be added
+     * after: what is not compiled by then is compiled when first drawn.
+     */
+    private async rehearse(model: Model, wearer?: FigureWearer) {
+        const { compile, camera } = this;
+        if (!compile || !camera || model.disposed) return undefined;
+        try {
+            return await this.pageWithRoom(model).figures.ready(
+                (stage) => compile(stage, camera),
+                wearer
+            );
+        } catch {
+            return undefined;
         }
     }
 
@@ -476,6 +531,10 @@ export class LobbyAvatarCrowd {
                     model.family.dispose();
                     throw cancelled();
                 }
+                // What every figure avatar is drawn with is compiled
+                // while the clips are baked and the first characters
+                // made: nothing waits on it here.
+                void this.rehearse(model);
             }
             // Fewer triangles for the far off: optional, so a failure here
             // only means everyone is drawn whole.
@@ -879,15 +938,21 @@ export class LobbyAvatarCrowd {
         page.portraitLoads.delete(portrait.slot);
     }
 
+    /** The page a model's next instance joins: one with room, or a new one. */
+    private pageWithRoom(model: Model) {
+        const room = model.family ? FIGURE_PAGE_CAPACITY : CAPACITY;
+        return (
+            model.pages.find((candidate) => candidate.instances.size < room) ||
+            this.newPage(model)
+        );
+    }
+
     private addInstance(
         model: Model,
         options: Options,
         worn?: Worn
     ): LobbyAvatar {
-        const room = model.family ? FIGURE_PAGE_CAPACITY : CAPACITY;
-        const page =
-            model.pages.find((candidate) => candidate.instances.size < room) ||
-            this.newPage(model);
+        const page = this.pageWithRoom(model);
         // A figure avatar joins its page's cast before anything else is
         // kept of it: that can fail, and then nothing is.
         const figure = worn && {
@@ -1128,6 +1193,7 @@ export class LobbyAvatarCrowd {
             this.stats.transformUploads =
             this.stats.animationUploads =
                 0;
+        this.camera = camera;
         this.projection.multiplyMatrices(
             camera.projectionMatrix,
             camera.matrixWorldInverse

@@ -12,6 +12,12 @@
  * characters made on the page and made by workers (with how long the
  * page stood still for either), their clothes, and the first picture of
  * each way of drawing. Drawing is timed as the other page times it.
+ *
+ * A cast's shaders are compiled before its first picture, in the
+ * background, as the lobby has them compiled before a visitor is added:
+ * how long that took and how long the page stood still for it are given
+ * beside the picture's own time. `shaders=late` in the address leaves
+ * them to the first picture, as they were.
  */
 import * as THREE from "three/webgpu";
 import {
@@ -31,7 +37,10 @@ import {
     variedLook,
     type FigureStyle,
 } from "../../../frontend/features/procedural-avatar/figure/index.ts";
-import type { CastOutfit } from "../../../frontend/features/procedural-avatar/figure/cast.ts";
+import type {
+    CastOutfit,
+    CastStage,
+} from "../../../frontend/features/procedural-avatar/figure/cast.ts";
 import { castHairOf } from "../../../frontend/features/procedural-avatar/figure/castHair.ts";
 import {
     loadCastOutfit,
@@ -41,6 +50,7 @@ import { HAIR_FILES } from "../../../frontend/features/procedural-avatar/figure/
 import { OUTFIT_FILES } from "../../../frontend/features/procedural-avatar/figure/outfitFiles.ts";
 import { hairFile } from "../../../frontend/features/procedural-avatar/figure/wearHair.ts";
 import { avatarLighting } from "../../../frontend/features/lobby/webgpu/avatarLighting.ts";
+import { compileInTurn } from "../../../frontend/features/lobby/webgpu/compileInTurn.ts";
 import { vec4 } from "three/tsl";
 import { MeshoptSimplifier } from "meshoptimizer";
 
@@ -370,7 +380,15 @@ async function bench() {
         object: THREE.Object3D;
         update(time: number, pixels: number): void;
         drawn(): { figures: number; triangles: number; draws: number };
+        /** Have the card compile what it is drawn with before it is drawn. */
+        ready?(): Promise<unknown>;
     }
+    /** Compiled as the scene draws it, in the background, in its turn. */
+    const compile = (stage: CastStage) =>
+        compileInTurn(renderer, () =>
+            stage((object) => renderer.compileAsync(object, camera, scene))
+        );
+    const late = params.get("shaders") === "late";
     const drawers = new Map<string, Drawer>();
     const boneNames = bare.made.figure.meshes.body.skeleton.bones.map(
         (bone: THREE.Bone) => bone.name
@@ -455,6 +473,7 @@ async function bench() {
                 );
             }
         }
+        const characters1 = new Set<number>();
         stands.forEach((stand, i) => {
             const character = clothes
                 ? cast.add(
@@ -463,6 +482,7 @@ async function bench() {
                       [hairs.get(stand.hair)]
                   )
                 : cast.add(byWorkers.made[stand.kind]);
+            characters1.add(character);
             cast.set(i, { ...stand.own, character, look: stand.look });
         });
         cast.count = count;
@@ -471,6 +491,12 @@ async function bench() {
             update: (time: number, pixels: number) =>
                 cast.update(time, view(pixels)),
             drawn: () => ({ ...cast.drawn }),
+            ready: () =>
+                Promise.all(
+                    [...characters1].map((character) =>
+                        cast.rehearse(compile, character)
+                    )
+                ),
         } satisfies Drawer;
     };
     for (const clothes of [undefined, "whole", "levels"] as const)
@@ -513,6 +539,8 @@ async function bench() {
             way.id,
             {
                 first: null as number | null,
+                /** Its shaders compiled ahead: how long, the page still how long. */
+                ahead: null as { ms: number; still: number } | null,
                 shaders: 0,
                 update: [] as number[],
                 frame: [] as number[],
@@ -527,12 +555,17 @@ async function bench() {
         for (const other of drawers.values())
             other.object.visible = other === drawer;
         if (into.first === null) {
-            // Its first picture: its shaders written and made ready.
+            // Its first picture: its shaders written and made ready, at
+            // that picture or in the background before it.
             let written = 0;
             const debug = renderer.debug as {
                 onNodeBuilderCreated?: (() => void) | null;
             };
             debug.onNodeBuilderCreated = () => written++;
+            if (drawer.ready && !late) {
+                const readied = await stoodStill(() => drawer.ready());
+                into.ahead = { ms: readied.ms, still: readied.still };
+            }
             const start = performance.now();
             drawer.update(clock, way.pixels);
             renderer.render(scene, camera);
@@ -589,6 +622,7 @@ async function bench() {
                 name: way.name,
                 ...into.drawn,
                 first: into.first,
+                ahead: into.ahead,
                 shaders: into.shaders,
                 page: under(into.update, 0.5),
                 frame: under(into.frame, 0.5),
@@ -609,10 +643,12 @@ const heading = (results: Results) =>
     `${results.wide} x ${results.high}, ${results.samples} ` +
     `sample${results.samples === 1 ? "" : "s"} a pixel.`;
 const COLUMNS =
-    "Shaders: how many were written for its first picture. First: that " +
-    "picture, milliseconds, with the card done. Page: the page's own work " +
-    "for a frame. Frame: a whole frame until the card has drawn it, the " +
-    "middle one and the slowest in ten.";
+    "Shaders: how many were written for its first picture, or ahead of " +
+    "it. Ahead: for a cast, how long its shaders took to compile in the " +
+    "background before that picture, and the longest the page stood " +
+    "still meanwhile. First: that picture, milliseconds, with the card " +
+    "done. Page: the page's own work for a frame. Frame: a whole frame " +
+    "until the card has drawn it, the middle one and the slowest in ten.";
 const tableOf = (results: Results) => [
     [
         "Way",
@@ -620,6 +656,7 @@ const tableOf = (results: Results) => [
         "Triangles",
         "Draws",
         "Shaders",
+        "Ahead",
         "First",
         "Page",
         "Frame",
@@ -631,6 +668,7 @@ const tableOf = (results: Results) => [
         many(way.triangles),
         many(way.draws),
         many(way.shaders),
+        way.ahead ? `${ms(way.ahead.ms)} (${ms(way.ahead.still)})` : "",
         ms(way.first),
         ms(way.page),
         ms(way.frame),

@@ -10,6 +10,7 @@ import {
     readWalkingVisit,
     readTransportStyle,
     readRevealStyle,
+    readShadersLate,
 } from "./lobbyPreviewOptions";
 import { PACED_GAITS, UNPACED_GAITS } from "./pacedGaits";
 import { CLASSIC_GAIT_FEEL } from "./locomotion";
@@ -104,5 +105,9 @@ test("figure avatars are one crowd, in hair from files, at their own rule, unles
     expect(readShoesForAll()).toBe(false);
     history.replaceState(null, "", "/?shoes=all");
     expect(readShoesForAll()).toBe(true);
+    // Shaders are compiled ahead unless asked not to be.
+    expect(readShadersLate()).toBe(false);
+    history.replaceState(null, "", "/?shaders=late");
+    expect(readShadersLate()).toBe(true);
     history.replaceState(null, "", "/");
 });

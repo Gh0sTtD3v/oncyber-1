@@ -97,8 +97,9 @@ function makeFamily() {
         })),
         newPage: jest.fn(() => {
             const held = new Set<number>();
-            const page = {
+            const page: any = {
                 cast: {
+                    object: new THREE.Group(),
                     drawn: { figures: 0, draws: 7, triangles: 0 },
                     levels: [
                         { level: 0, figures: 1 },
@@ -129,6 +130,13 @@ function makeFamily() {
                     return held.size;
                 },
                 dispose: jest.fn(),
+                /** Gives back what `ready` held. */
+                release: jest.fn(),
+                ready: jest.fn(async (compile: any, wearer?: unknown) => {
+                    // As a cast sets the stage: its object, to compile.
+                    await compile((run: any) => run(page.cast.object));
+                    return wearer ? page.release : () => undefined;
+                }),
             };
             pages.push(page);
             return page;
@@ -358,4 +366,104 @@ test("one figure avatar that cannot be made does not undo the family", async () 
     expect(family.pages).toHaveLength(1);
     expect(family.pages[0].size).toBe(2);
     first.dispose();
+});
+
+describe("what a figure avatar is drawn with", () => {
+    const compiling = () => {
+        const compileAsync = jest.fn(async () => undefined);
+        return {
+            compileAsync,
+            crowd: new LobbyAvatarCrowd(scene, {
+                ...renderer,
+                compileAsync,
+            } as any),
+        };
+    };
+
+    test("is compiled in the background before the avatar is added", async () => {
+        const ahead = compiling();
+        // The view it will be drawn for is known from the first frame.
+        ahead.crowd.flush(camera, 720);
+        const visitor = await ahead.crowd.create(`${FIGURE}?outfit=street`);
+        const [page] = family.pages;
+        // What every figure is drawn with, as soon as there is a family;
+        // then what this one wears, before it joins its page.
+        expect(page.ready).toHaveBeenCalledTimes(2);
+        expect(page.ready.mock.calls[0][1]).toBeUndefined();
+        expect(page.ready.mock.calls[1][1]).toMatchObject({
+            spec: expect.objectContaining({ outfit: "street" }),
+        });
+        // As the scene draws it: its lights, its view.
+        expect(ahead.compileAsync).toHaveBeenCalledTimes(2);
+        expect(ahead.compileAsync).toHaveBeenCalledWith(
+            page.cast.object,
+            camera,
+            scene
+        );
+        expect(page.ready.mock.invocationCallOrder[1]).toBeLessThan(
+            page.add.mock.invocationCallOrder[0]
+        );
+        // What was held meanwhile is given back once it is in.
+        expect(page.release).toHaveBeenCalledTimes(1);
+        expect(page.add.mock.invocationCallOrder[0]).toBeLessThan(
+            page.release.mock.invocationCallOrder[0]
+        );
+        expect(family.newPage).toHaveBeenCalledTimes(1);
+        visitor.dispose();
+        ahead.crowd.dispose();
+    });
+
+    test("holds no one up where it cannot be: no view yet, or a card that fails", async () => {
+        const ahead = compiling();
+        // No frame has been drawn: there is no view to compile for.
+        const early = await ahead.crowd.create(FIGURE);
+        expect(ahead.compileAsync).not.toHaveBeenCalled();
+        expect(family.pages[0].size).toBe(1);
+        ahead.crowd.flush(camera, 720);
+        family.pages[0].ready.mockRejectedValueOnce(new Error("lost"));
+        const next = await ahead.crowd.create(`${FIGURE}?look=2`);
+        expect(family.pages[0].size).toBe(2);
+        early.dispose();
+        next.dispose();
+        ahead.crowd.dispose();
+    });
+
+    test("gives back what it held for an avatar that is no longer wanted", async () => {
+        const ahead = compiling();
+        ahead.crowd.flush(camera, 720);
+        const first = await ahead.crowd.create(FIGURE);
+        const [page] = family.pages;
+        page.release.mockClear();
+        const gone = new AbortController();
+        let finish: () => void = () => undefined;
+        ahead.compileAsync.mockImplementationOnce(
+            () =>
+                new Promise<undefined>(
+                    (done) => (finish = () => done(undefined))
+                )
+        );
+        const wanted = ahead.crowd.create(`${FIGURE}?look=3`, {
+            signal: gone.signal,
+        });
+        await settle();
+        gone.abort();
+        finish();
+        await expect(wanted).rejects.toThrow();
+        expect(page.release).toHaveBeenCalledTimes(1);
+        expect(page.size).toBe(1);
+        first.dispose();
+        ahead.crowd.dispose();
+    });
+
+    test("is left to its first picture when a visit asks for that", async () => {
+        window.history.replaceState(null, "", "/?shaders=late");
+        const late = compiling();
+        late.crowd.flush(camera, 720);
+        const visitor = await late.crowd.create(FIGURE);
+        expect(late.compileAsync).not.toHaveBeenCalled();
+        expect(family.pages[0].ready).not.toHaveBeenCalled();
+        expect(family.pages[0].size).toBe(1);
+        visitor.dispose();
+        late.crowd.dispose();
+    });
 });

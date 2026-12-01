@@ -3,6 +3,7 @@ import { vec4 } from "three/tsl";
 import type { figureAvatarOf } from "@features/procedural-avatar/catalogue";
 import type {
     CastOutfit,
+    CastStage,
     FigureCast,
     FigureCharacter,
 } from "@features/procedural-avatar/figure/cast";
@@ -36,6 +37,10 @@ import { avatarLighting } from "./avatarLighting";
  * all who wear it, in each wearer's own colour, lit as the lobby lights
  * avatars. Asked to (`grownHair`), it is grown on each character's own
  * head instead, from the cut its hair's name stands for.
+ *
+ * What a wearer is drawn with can be compiled by the card before it is
+ * added (`FigurePage.ready`), in the background, so that the picture
+ * does not stop for it when the wearer first shows.
  */
 
 type Spec = NonNullable<ReturnType<typeof figureAvatarOf>>;
@@ -70,9 +75,24 @@ export interface FigureWearer {
     lift: number;
 }
 
+/**
+ * Has the card compile what a cast is drawn with, once it has set the
+ * stage it is given: see `FigureCast.rehearse`.
+ */
+export type FigureCompile = (stage: CastStage) => PromiseLike<unknown>;
+
 /** A page of the family: a cast, and who is in it. */
 export interface FigurePage {
     cast: FigureCast;
+    /**
+     * Have the card ready to draw a wearer before it is added, so that
+     * its first picture does not wait on shaders being compiled (see
+     * `FigureCast.rehearse`); with no wearer, what every figure is drawn
+     * with. Resolves when it is ready, or could not be made so, with what
+     * gives back the hold it took on what the wearer wears: call that
+     * once the wearer has been added, or will not be.
+     */
+    ready(compile: FigureCompile, wearer?: FigureWearer): Promise<() => void>;
     /** Take a visitor in: which figure of the cast it is. */
     add(wearer: FigureWearer): number;
     remove(index: number): void;
@@ -304,57 +324,79 @@ export async function createFigureFamily(
             const hairs = new Map<string, CastOutfit>();
             /** Which character each figure is, to give it back. */
             const playing = new Map<number, number>();
+            const dressed = (
+                worn: FigureWearer["outfit"]
+            ): CastOutfit | null => {
+                if (!worn) return null;
+                let made = outfits.get(worn.entry.id);
+                if (!made) {
+                    made = castOutfitOf(
+                        worn.entry,
+                        worn.file,
+                        names,
+                        cast.wearer,
+                        cutter
+                    );
+                    outfits.set(worn.entry.id, made);
+                }
+                return made;
+            };
+            /** A wearer as this cast takes one in: its character's number. */
+            const taken = (wearer: FigureWearer) => {
+                const outfit = dressed(wearer.outfit);
+                const also: CastOutfit[] = [];
+                const shoes = dressed(wearer.shoes);
+                if (shoes) also.push(shoes);
+                if (wearer.hair) {
+                    let hair = hairs.get(wearer.hair.id);
+                    if (!hair) {
+                        // As a figure that wears it by itself is lit in
+                        // the lobby (wearHair.ts, avatarMaterials.ts).
+                        const material = new THREE.MeshLambertNodeMaterial();
+                        material.name = "FigureHair";
+                        material.vertexColors = true;
+                        material.colorNode = vec4(cast.wearer.brows, 1);
+                        material.lightsNode = avatarLighting(Math.PI);
+                        hair = castHairOf(
+                            wearer.hair.id,
+                            wearer.hair.geometry,
+                            head,
+                            material,
+                            cutter
+                        );
+                        hairs.set(wearer.hair.id, hair);
+                    }
+                    also.push(hair);
+                }
+                return cast.add(wearer.character, outfit, also);
+            };
             const page: FigurePage = {
                 cast,
+                async ready(compile, wearer) {
+                    if (!wearer) {
+                        await cast.rehearse(compile).catch(() => undefined);
+                        return () => undefined;
+                    }
+                    // Held as a character of the cast meanwhile, so that
+                    // what was compiled for it is still there when it is
+                    // added.
+                    const character = taken(wearer);
+                    let held = true;
+                    await cast
+                        .rehearse(compile, character)
+                        // Compiled when it is first drawn, then.
+                        .catch(() => undefined);
+                    return () => {
+                        if (held && pages.has(page)) cast.remove(character);
+                        held = false;
+                    };
+                },
                 add(wearer) {
                     let index = 0;
                     while (playing.has(index)) index++;
                     if (index >= FIGURE_PAGE_CAPACITY)
                         throw new RangeError("This page is full");
-                    const dressed = (
-                        worn: FigureWearer["outfit"]
-                    ): CastOutfit | null => {
-                        if (!worn) return null;
-                        let made = outfits.get(worn.entry.id);
-                        if (!made) {
-                            made = castOutfitOf(
-                                worn.entry,
-                                worn.file,
-                                names,
-                                cast.wearer,
-                                cutter
-                            );
-                            outfits.set(worn.entry.id, made);
-                        }
-                        return made;
-                    };
-                    const outfit = dressed(wearer.outfit);
-                    const also: CastOutfit[] = [];
-                    const shoes = dressed(wearer.shoes);
-                    if (shoes) also.push(shoes);
-                    if (wearer.hair) {
-                        let hair = hairs.get(wearer.hair.id);
-                        if (!hair) {
-                            // As a figure that wears it by itself is lit
-                            // in the lobby (wearHair.ts, avatarMaterials.ts).
-                            const material =
-                                new THREE.MeshLambertNodeMaterial();
-                            material.name = "FigureHair";
-                            material.vertexColors = true;
-                            material.colorNode = vec4(cast.wearer.brows, 1);
-                            material.lightsNode = avatarLighting(Math.PI);
-                            hair = castHairOf(
-                                wearer.hair.id,
-                                wearer.hair.geometry,
-                                head,
-                                material,
-                                cutter
-                            );
-                            hairs.set(wearer.hair.id, hair);
-                        }
-                        also.push(hair);
-                    }
-                    const character = cast.add(wearer.character, outfit, also);
+                    const character = taken(wearer);
                     playing.set(index, character);
                     cast.set(index, {
                         character,

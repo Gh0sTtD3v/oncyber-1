@@ -12,6 +12,7 @@ import {
     styleWearing,
     type FigureStyle,
 } from "@features/procedural-avatar/figure";
+import type { CastStage } from "@features/procedural-avatar/figure/cast";
 import type { LobbyAvatar, LobbyBakedClip } from "./avatarAdapter";
 import { FIGURE_PAGE_CAPACITY, createFigureFamily } from "./figureFamily";
 
@@ -420,5 +421,80 @@ describe("figure avatars drawn as a family", () => {
         family.dispose();
         expect(scene.children).not.toContain(page.cast.object);
         expect(() => family.newPage()).toThrow(/gone/);
+    });
+
+    it("has the card ready for a wearer before it is added, and holds what was made ready", async () => {
+        const { family, bones } = await familyOf(false);
+        family.addClip(clipOf(bones, 2, 0));
+        const page = family.newPage();
+        /** What was showing each time the card was asked to compile. */
+        const asked: string[][] = [];
+        const compile = jest.fn(async (stage: CastStage) =>
+            stage((object) => {
+                expect(object).toBe(page.cast.object);
+                asked.push(
+                    object.children
+                        .filter((child) => child.visible)
+                        .map((child) => child.name)
+                        .sort()
+                );
+            })
+        );
+        // What every figure is drawn with, before anyone has come.
+        (await page.ready(compile))();
+        expect(asked).toEqual([
+            ["figure-cast-body", "figure-cast-face", "figure-cast-ink"],
+        ]);
+        expect(page.cast.characters).toBe(0);
+        const wearer = await family.wear({
+            id: "figure",
+            style: "stagehand",
+            look: 0,
+            hair: "bob",
+            outfit: "street",
+            shoes: null,
+        });
+        // Then what this one wears; held as a character meanwhile.
+        const held = await page.ready(compile, wearer);
+        expect(asked[1]).toEqual([
+            "figure-cast-worn-hair:bob",
+            "figure-cast-worn-street",
+        ]);
+        expect(page.cast.characters).toBe(1);
+        expect(page.size).toBe(0);
+        const index = page.add(wearer);
+        held();
+        // Given back once, however often it is called.
+        held();
+        expect(page.cast.characters).toBe(1);
+        // The next who wears the same waits on nothing new.
+        (await page.ready(compile, wearer))();
+        expect(compile).toHaveBeenCalledTimes(2);
+        page.remove(index);
+        expect(page.cast.characters).toBe(0);
+        // One who never comes is given back too.
+        (await page.ready(compile, wearer))();
+        expect(page.cast.characters).toBe(0);
+        // A card that cannot compile ahead holds no one up.
+        const failing = jest.fn(async () => {
+            throw new Error("lost");
+        });
+        const other = await family.wear({
+            id: "figure",
+            style: "stagehand",
+            look: 0,
+            hair: "short",
+            outfit: null,
+            shoes: null,
+        });
+        const still = await page.ready(failing, other);
+        expect(failing).toHaveBeenCalledTimes(1);
+        expect(page.add(other)).toBe(0);
+        still();
+        expect(page.cast.characters).toBe(1);
+        // A page that has gone gives nothing back.
+        const late = await page.ready(compile, wearer);
+        page.dispose();
+        expect(() => late()).not.toThrow();
     });
 });

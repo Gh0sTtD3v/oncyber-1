@@ -315,6 +315,13 @@ export interface CastPoses {
     version: number;
 }
 
+/**
+ * Sets the stage for compiling what a cast is drawn with: see
+ * `rehearse`. It runs `run` with the cast's object, and gives back what
+ * `run` gives.
+ */
+export type CastStage = <T>(run: (object: THREE.Object3D) => T) => T;
+
 /** What one figure of a cast has of its own. Left out, it stays. */
 export interface CastFigure {
     /** Which character it is: the number `add` gave. */
@@ -1394,6 +1401,50 @@ export function createFigureCast(
     tierOf(0);
     bodyAt(tiers.get(0), "");
 
+    // --- Compiling ahead. The first time anything is drawn the card must
+    // have compiled what it is drawn with, and drawing waits on that.
+    // Asked to beforehand, the engine has it done in the background.
+    /** What has been made ready, or is being: by what it is drawn with. */
+    const rehearsed = new Map<string, Promise<void>>();
+    /** What is to be made ready by the next compiling, when it begins. */
+    const waiting = new Set<string>();
+    let coming: Promise<void> | null = null;
+    /** The mesh that stands for what is drawn so, whole; none if it has gone. */
+    const standsFor = (key: string): THREE.InstancedMesh | undefined => {
+        const tier = tierOf(0);
+        // Bare or under clothes, a body is drawn alike.
+        if (key === "body") return bodyAt(tier, "").mesh;
+        if (key === "face" || key === "ink") return tier.meshes[key];
+        // So is every head of hair grown on a character.
+        if (key === "hair") {
+            const [any] = hairs.keys();
+            return any === undefined ? undefined : hairAt(tier, any).mesh;
+        }
+        const worn = key.slice("worn-".length);
+        return outfits.has(worn) ? outfitAt(tier, worn).mesh : undefined;
+    };
+    /**
+     * Set the stage for a compiling: while `run` runs, nothing of the
+     * cast shows but the meshes that stand for what is waiting, each
+     * with no figure in it.
+     */
+    const stage: CastStage = (run) => {
+        const all = object.children as THREE.InstancedMesh[];
+        const asked = new Set(
+            [...waiting].map(standsFor).filter((mesh) => mesh !== undefined)
+        );
+        // Whatever is asked for from now on is the next compiling's.
+        waiting.clear();
+        coming = null;
+        for (const mesh of all) mesh.visible = asked.has(mesh);
+        try {
+            return run(object);
+        } finally {
+            // As `update` leaves them: showing where anyone is.
+            for (const mesh of all) mesh.visible = mesh.count > 0;
+        }
+    };
+
     // --- The figures.
     const records = new Float32Array(capacity * RECORD_SIZE);
     const identity = new THREE.Matrix4();
@@ -1992,6 +2043,11 @@ export function createFigureCast(
                     for (const geometry of worn.made.values())
                         geometry.dispose();
                     hairs.delete(hair.key);
+                    // No hair is left for the card to keep ready.
+                    if (!hairs.size) {
+                        rehearsed.delete("hair");
+                        waiting.delete("hair");
+                    }
                 }
             }
             for (const key of [held.outfit, ...held.also]) {
@@ -2004,6 +2060,8 @@ export function createFigureCast(
                 // Off the card; it goes back if it is worn again.
                 worn.carriers.dispose();
                 outfits.delete(key);
+                rehearsed.delete(`worn-${key}`);
+                waiting.delete(`worn-${key}`);
             }
             const under = held.under && unders.get(held.under);
             if (under && --under.uses === 0) {
@@ -2120,6 +2178,65 @@ export function createFigureCast(
         /** Each figure's pose as it is drawn from: a row, three cells a bone. */
         get posed() {
             return posedAs;
+        },
+        /**
+         * Have the card ready for a character before a figure of it is
+         * first drawn, so that drawing it does not wait on shaders being
+         * compiled: the meshes such a figure is drawn with, whole, or
+         * with no character the three every figure has.
+         *
+         * `compile` has the engine compile them (its `compileAsync`),
+         * and what it returns is waited on. It is given the stage to set
+         * for that: a function to call, when the engine is free to
+         * begin, with what begins it. While that runs nothing of the
+         * cast shows but the meshes to compile, no figure in any, and it
+         * is handed the cast's object. (The engine compiles one call at
+         * a time, so a caller may have to wait its turn before it sets
+         * the stage; whatever else has been asked for by then is
+         * compiled with it.) What has been made ready is not made ready
+         * again while it is in use.
+         */
+        async rehearse(
+            compile: (stage: CastStage) => PromiseLike<unknown>,
+            number?: number
+        ): Promise<void> {
+            const needed = ["body", "face", "ink"];
+            if (number !== undefined) {
+                const held = cast[number];
+                if (!held)
+                    throw new RangeError(`There is no character ${number}`);
+                if (held.character.hair) needed.push("hair");
+                for (const key of [held.outfit, ...held.also])
+                    if (key) needed.push(`worn-${key}`);
+            }
+            const fresh = needed.filter((key) => !rehearsed.has(key));
+            if (fresh.length) {
+                if (!coming) {
+                    const made: Promise<void> = Promise.resolve()
+                        .then(() => compile(stage))
+                        .then(() => {
+                            // A compiling that never set the stage
+                            // compiled nothing of this.
+                            if (coming === made)
+                                throw new Error("Nothing was compiled");
+                        });
+                    coming = made;
+                    // Not ready after all: whoever asks next tries again.
+                    made.catch(() => {
+                        for (const [key, by] of rehearsed)
+                            if (by === made) rehearsed.delete(key);
+                        if (coming === made) {
+                            waiting.clear();
+                            coming = null;
+                        }
+                    });
+                }
+                for (const key of fresh) {
+                    waiting.add(key);
+                    rehearsed.set(key, coming);
+                }
+            }
+            await Promise.all(needed.map((key) => rehearsed.get(key)));
         },
         /**
          * Show what has been set, at a time in seconds (what the figures

@@ -83,7 +83,10 @@
  * character and as one cast; dressed as the lobby has them, with hair
  * from the hair files, all whole, then with clothes and hair cut down by
  * size as the lobby draws, and that to within a pixel and a half. For each way it gives
- * the shaders written for its first picture and how long that took.
+ * the shaders written for its first picture and how long that took. A
+ * cast's shaders are compiled in the background before that picture, as
+ * the lobby compiles them before a visitor is added: `--shaders late`
+ * leaves them to the picture, to compare.
  * `--figures`, `--within`, `--frames`, `--rounds`, `--ways`, `--samples`
  * and `--renderer` are as above.
  *
@@ -117,6 +120,7 @@ const { values } = parseArgs({
         card: { type: "string" },
         room: { type: "boolean", default: false },
         characters: { type: "string" },
+        shaders: { type: "string" },
         samples: { type: "string", default: "4,1" },
         renderer: { type: "string", default: "webgpu" },
         size: { type: "string", default: "1920x1080" },
@@ -306,6 +310,7 @@ const queryOf = (renderer: string, samples: string) => {
         "ways",
         "card",
         "characters",
+        "shaders",
     ] as const)
         if (values[name] !== undefined) query.set(name, values[name]);
     // A browser with no card cannot show WebGPU on a page.

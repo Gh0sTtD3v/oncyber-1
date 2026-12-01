@@ -9,6 +9,7 @@ import {
     characterOf,
     createFigureCast,
     type CastOutfit,
+    type CastStage,
 } from "./cast";
 import { styleFigure, type StyledFigure } from "./createFigure";
 import { createFigureCrowd, createFigurePoses } from "./crowd";
@@ -782,6 +783,183 @@ describe("a cast, dressed", () => {
         cast.set(0, { character: again, look: PLAIN_STYLE, pose: 0 });
         cast.update(0);
         expect(cast.drawn).toMatchObject({ figures: 2, draws: 5 });
+    });
+
+    /** Let what was promised come about. */
+    const settle = async () => {
+        for (let i = 0; i < 8; i++) await Promise.resolve();
+    };
+    /**
+     * An engine that compiles what it finds showing when the stage is
+     * set for it, and is done when told: `asked` is what was showing
+     * each time.
+     */
+    const engine = (cast: ReturnType<typeof createFigureCast>) => {
+        const asked: string[][] = [];
+        const finishing: (() => void)[] = [];
+        const run = (object: THREE.Object3D) => {
+            expect(object).toBe(cast.object);
+            asked.push(
+                object.children
+                    .filter((child) => child.visible)
+                    .map((child) => child.name)
+                    .sort()
+            );
+            return new Promise<void>((done) => finishing.push(done));
+        };
+        return {
+            asked,
+            run,
+            compile: jest.fn((stage: CastStage) => stage(run)),
+            finish: () => finishing.shift()?.(),
+        };
+    };
+
+    it("has what a character is drawn with compiled before any is drawn, once", async () => {
+        const base = await made(CROP);
+        const cast = createFigureCast(base.figure, {
+            capacity: 2,
+            poses: posesOf(base),
+        });
+        const { asked, compile, finish } = engine(cast);
+        // What every figure has: before there is anyone.
+        let ready = false;
+        const first = cast.rehearse(compile).then(() => (ready = true));
+        await settle();
+        expect(asked).toEqual([
+            ["figure-cast-body", "figure-cast-face", "figure-cast-ink"],
+        ]);
+        // Nothing of it is drawn meanwhile: no one is there.
+        expect(cast.object.children.some((child) => child.visible)).toBe(false);
+        expect(ready).toBe(false);
+        finish();
+        await first;
+        expect(ready).toBe(true);
+        // A character with hair grown on it, in clothes: what is new.
+        const character = characterOf(base.figure);
+        const outfit = bandFor(base.figure);
+        const dressed = cast.add(character, outfit);
+        const second = cast.rehearse(compile, dressed);
+        // Asked again meanwhile, it waits on the same.
+        const again = cast.rehearse(compile, dressed);
+        await settle();
+        expect(compile).toHaveBeenCalledTimes(2);
+        expect(asked[1]).toHaveLength(2);
+        expect(asked[1][0]).toMatch(/^figure-cast-hair-/);
+        expect(asked[1][1]).toBe("figure-cast-worn-band");
+        finish();
+        await Promise.all([second, again]);
+        await cast.rehearse(compile, dressed);
+        expect(compile).toHaveBeenCalledTimes(2);
+        // Figures that are there go on showing while more is compiled.
+        cast.set(0, { character: dressed, look: CROP, pose: 0 });
+        cast.count = 1;
+        cast.update(0);
+        const wig = { ...bandFor(base.figure, "wig"), hides: [], shrink: [] };
+        const wigged = cast.add(character, outfit, [wig]);
+        const third = cast.rehearse(compile, wigged);
+        await settle();
+        expect(asked[2]).toEqual(["figure-cast-worn-wig"]);
+        expect(meshOf(cast, "figure-cast-worn-band").visible).toBe(true);
+        expect(meshOf(cast, "figure-cast-worn-wig").visible).toBe(false);
+        finish();
+        await third;
+        // What no one wears any more is made ready again when it is worn.
+        cast.remove(wigged);
+        const back = cast.add(character, outfit, [wig]);
+        const fourth = cast.rehearse(compile, back);
+        await settle();
+        expect(asked[3]).toEqual(["figure-cast-worn-wig"]);
+        finish();
+        await fourth;
+        await expect(cast.rehearse(compile, 99)).rejects.toThrow(
+            /no character 99/
+        );
+    });
+
+    it("compiles together whatever is asked for while the engine is busy", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 4,
+            poses: posesOf(base),
+        });
+        const { asked, run, finish } = engine(cast);
+        // An engine that takes one call at a time: the stage is set when
+        // its turn comes.
+        const turns: (() => void)[] = [];
+        const compile = jest.fn(
+            (stage: CastStage) =>
+                new Promise<void>((done) => turns.push(() => done(stage(run))))
+        );
+        const character = characterOf(base.figure);
+        const band = cast.add(character, bandFor(base.figure));
+        const sash = cast.add(character, bandFor(base.figure, "sash"));
+        const cape = cast.add(character, bandFor(base.figure, "cape"));
+        const all = [
+            cast.rehearse(compile),
+            cast.rehearse(compile, band),
+            cast.rehearse(compile, sash),
+        ];
+        await settle();
+        // One compiling for the three of them, not yet begun.
+        expect(compile).toHaveBeenCalledTimes(1);
+        expect(asked).toEqual([]);
+        // What goes before its turn comes is not compiled.
+        cast.remove(sash);
+        turns.shift()();
+        expect(asked).toEqual([
+            [
+                "figure-cast-body",
+                "figure-cast-face",
+                "figure-cast-ink",
+                "figure-cast-worn-band",
+            ],
+        ]);
+        // What is asked for from then on is the next compiling's.
+        const later = cast.rehearse(compile, cape);
+        await settle();
+        expect(compile).toHaveBeenCalledTimes(2);
+        finish();
+        await Promise.all(all);
+        turns.shift()();
+        expect(asked[1]).toEqual(["figure-cast-worn-cape"]);
+        finish();
+        await later;
+    });
+
+    it("tries again to compile what could not be compiled", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 1,
+            poses: posesOf(base),
+        });
+        const nothingShows = () =>
+            expect(cast.object.children.some((child) => child.visible)).toBe(
+                false
+            );
+        const failing = jest.fn((stage: CastStage) =>
+            stage(() => Promise.reject(new Error("lost")))
+        );
+        await expect(cast.rehearse(failing)).rejects.toThrow("lost");
+        // And it is left as it was: nothing showing that draws no one.
+        nothingShows();
+        const thrown = jest.fn((stage: CastStage) =>
+            stage(() => {
+                throw new Error("gone");
+            })
+        );
+        await expect(cast.rehearse(thrown)).rejects.toThrow("gone");
+        nothingShows();
+        // One that never set the stage compiled nothing.
+        const idle = jest.fn(() => Promise.resolve());
+        await expect(cast.rehearse(idle)).rejects.toThrow(/Nothing/);
+        const working = jest.fn((stage: CastStage) =>
+            stage(() => Promise.resolve())
+        );
+        await cast.rehearse(working);
+        expect(working).toHaveBeenCalledTimes(1);
+        await cast.rehearse(working);
+        expect(working).toHaveBeenCalledTimes(1);
     });
 });
 

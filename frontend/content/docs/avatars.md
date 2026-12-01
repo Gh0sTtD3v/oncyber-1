@@ -357,7 +357,8 @@ view)`): anything costing under a quarter of a pixel is left out, so a
     and clothes of their own: how long it takes to get them there (the
     file, the characters made on the page and by workers and how long
     the page stood still for either, their clothes, each way's first
-    picture and the shaders written for it) and a frame of them
+    picture and the shaders written for it, and for a cast how long
+    compiling them ahead of that picture took) and a frame of them
     undressed as crowds and as one cast, dressed with clothes whole and
     cut down by size, and to within a pixel and a half.
 -   **From a picture to a character.** A style is fitted to a picture of
@@ -426,6 +427,18 @@ pixel and a half.
 `?figures=apart` draws them the old way for a visit, to compare, and
 `?detail=1.5` draws the family with that many pixels of leave (a quarter,
 left out).
+
+The first time anything is drawn, the card has to have compiled the shaders
+it is drawn with, and the picture waits on that. The family has it done
+before: what every figure avatar is drawn with is compiled in the background
+as soon as there is a family, and what a visitor wears before that visitor
+is added (`FigureCast.rehearse`), so a visitor comes in a moment later and
+the picture does not stop for it. The picture is the same to the pixel. The
+engine compiles ahead one call at a time, so everything that compiles ahead
+on the lobby's renderer takes turns (`lobby/webgpu/compileInTurn.ts`), and a
+cast compiles together whatever was asked for while it waited.
+`?shaders=late` leaves the compiling to the first picture for a visit, to
+compare.
 
 Hair is worn from small prebuilt files (`figure/hairFiles.ts`), each a cut
 taken from another model by `npm run hair`: one mesh a file for everyone who
