@@ -229,3 +229,14 @@ test("an idle's sway doesn't flip a still foot between two treads", () => {
     }
     expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(0.02);
 });
+
+test("a foot planted mid-walk with its toe on the next step comes down onto its tread", () => {
+    const r = rig((_x, z) => (z > 0.15 ? 0.17 : 0));
+    for (let i = 0; i < 30; i++) {
+        r.controller.restore();
+        r.controller.update(1 / 60, { ...still, speed: 0.5 });
+    }
+    r.settle(120);
+    for (const side of ["left", "right"])
+        expect(at(r.bones[`${side}Foot`]).y).toBeCloseTo(0.1, 2);
+});

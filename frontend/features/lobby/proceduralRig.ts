@@ -751,10 +751,12 @@ export function createProceduralRig(
                 }
                 if (settleWeight > 0) {
                     legs.forEach((leg, i) => {
-                        // The ground the foot has now, before settling.
-                        const length = lengthOf(leg);
-                        const now = groundAt(leg, 0, length);
-                        wantedY[i] = now === null ? 0 : heights[i] - now;
+                        // On its tread as high as the clip holds the foot
+                        // over its own ground: set outright, so a foot
+                        // planted mid-stride (its toe over the next step)
+                        // can't stay up where it was planted.
+                        const clip = leg.animated.y - (origin.y + leg.lift);
+                        wantedY[i] = heights[i] + clip - leg.target.y;
                     });
                 }
                 legs.forEach((leg, i) => {
@@ -785,13 +787,19 @@ export function createProceduralRig(
             // The hips lower so the lower foot can reach its ground.
             let drop = 0,
                 longest = 0;
+            // On stairs a little margin, so a straight leg still reaches
+            // the lower step after the lean; on level ground the clip's own.
+            const uneven =
+                legs.length === 2 &&
+                Math.abs(legs[0].target.y - legs[1].target.y) > 0.05 * unit;
             if (ground && hips) {
                 for (const leg of legs) {
                     leg.upper.getWorldPosition(hip);
                     leg.lower.getWorldPosition(knee);
                     leg.ankle.getWorldPosition(foot);
                     const reach =
-                        (hip.distanceTo(knee) + knee.distanceTo(foot)) * 0.97;
+                        (hip.distanceTo(knee) + knee.distanceTo(foot)) *
+                        (uneven ? 0.97 : 0.985);
                     longest = Math.max(longest, reach);
                     const dx = leg.target.x - hip.x,
                         dz = leg.target.z - hip.z;
