@@ -274,6 +274,10 @@ export function createTraversal(options: TraversalOptions) {
         duration = 0,
         heading = 0,
         pushing = 0;
+    // In the air from a jump, not from walking off an edge: only a jump
+    // reaches for ledges on its own. Stepping off the side of a stair
+    // shouldn't grab the stair.
+    let jumped = false;
     let ledge: Ledge | null = null;
     let from = v(),
         to = v(),
@@ -284,6 +288,8 @@ export function createTraversal(options: TraversalOptions) {
     let crossing = 0.5,
         shimmyPhase = 0,
         drawY = NaN;
+    const lastFeet = { x: 0, z: 0 },
+        way = { x: 0, z: 0 };
     const output: TraversalOutput = {
         mode,
         position: v(),
@@ -351,14 +357,28 @@ export function createTraversal(options: TraversalOptions) {
         to = add(v(g.centre.x, l.edge.y, g.centre.z), l.normal, -0.45 * k);
         begin("mantle", 0.55 + l.height * 0.35);
     }
+    /**
+     * Leap up to hang from a ledge. False when there is no hanging from it:
+     * hanging would put the feet in the ground under it.
+     */
     function startLeap(l: Ledge, at: Vec, y: number) {
+        const g = grips(l, at);
+        const hang = hangFeet(l, g.centre);
+        const floor = groundAt(hang.x, hang.z, l.edge.y - 0.1, 30);
+        if (floor !== null && hang.y < floor + 0.03) return false;
         ledge = l;
         heading = headingOf(v(-l.normal.x, 0, -l.normal.z));
         from = v(at.x, y, at.z);
-        const g = grips(l, at);
-        hangAt = hangFeet(l, g.centre);
+        hangAt = hang;
         to = hangAt;
         begin("leap", clamp(0.25 + Math.abs(hangAt.y - y) * 0.12, 0.2, 0.45));
+        return true;
+    }
+    /** Hang from a ledge, or climb straight onto one too low to hang from. */
+    function climbOnto(l: Ledge, at: Vec, y: number) {
+        if (startLeap(l, at, y)) return;
+        if (l.height <= armsUp - 0.2 * k && l.room > 0.9 * k)
+            startMantle(l, v(at.x, y, at.z));
     }
 
     // The heart of it: one frame of transitions.
@@ -386,6 +406,7 @@ export function createTraversal(options: TraversalOptions) {
             if (mode === "walk") {
                 if (under === null || under < base - stepHeight) {
                     mode = "air"; // walked off an edge
+                    jumped = false;
                     output.release = {
                         x: feet.x,
                         z: feet.z,
@@ -396,13 +417,18 @@ export function createTraversal(options: TraversalOptions) {
                     };
                     base = under ?? base - 30;
                 } else base = under;
-                if (input.lift > 0.01 || input.vy > 0.01) mode = "air";
+                if (input.lift > 0.01 || input.vy > 0.01) {
+                    mode = "air";
+                    jumped = input.vy > 0.01;
+                }
             } else {
                 // In the air: land on what comes up under the feet, fall
                 // past edges.
+                if (input.jump) jumped = true;
                 if (under !== null && input.vy <= 0 && feet.y <= under + 0.02) {
                     base = under;
                     mode = "walk";
+                    jumped = false;
                     output.release = {
                         x: feet.x,
                         z: feet.z,
@@ -424,13 +450,13 @@ export function createTraversal(options: TraversalOptions) {
                     };
                 }
                 // Catch a ledge on the way: hands at its edge.
-                if (input.vy < 2.5 && towards) {
+                if (jumped && input.vy < 2.5 && towards) {
                     const l = findLedge(ray, feet, towards, {
                         min: armsUp - 0.55 * k,
                         max: armsUp + 0.25 * k,
                         reach: radius + 0.35,
                     });
-                    if (l) startLeap(l, feet, feet.y);
+                    if (l) climbOnto(l, feet, feet.y);
                 }
             }
             // Something to get over, straight ahead.
@@ -451,16 +477,20 @@ export function createTraversal(options: TraversalOptions) {
                     : Infinity;
                 // Pushed against it for a moment, jumped at it, or flying
                 // into it: over it goes.
+                // Head on, not brushing past it (the side of a stair).
+                const square =
+                    !!l &&
+                    -(towards.x * l.normal.x + towards.z * l.normal.z) > 0.8;
                 pushing =
-                    l && mode === "walk" && near < radius + 0.2
+                    l && square && mode === "walk" && near < radius + 0.2
                         ? pushing + dt
                         : 0;
                 const low = !!l && l.height <= 1.25 * k && l.room > 0.9 * k;
                 if (
                     l &&
                     (input.jump ||
-                        pushing > 0.3 ||
-                        (mode === "air" && near < radius + 0.3))
+                        pushing > 0.35 ||
+                        (mode === "air" && jumped && near < radius + 0.3))
                 ) {
                     pushing = 0;
                     if (low && (mode === "walk" || l.height <= 0.95 * k)) {
@@ -471,7 +501,7 @@ export function createTraversal(options: TraversalOptions) {
                         (mode === "walk" && input.jump && !low) ||
                         (mode === "air" && l.height > 0.95 * k)
                     )
-                        startLeap(l, feet, feet.y);
+                        climbOnto(l, feet, feet.y);
                 }
             } else pushing = 0;
         }
@@ -687,10 +717,45 @@ export function createTraversal(options: TraversalOptions) {
         // feet's IK has the step already, so the hips glide up after them.
         if (mode === "walk" && !output.driving && !acted) {
             if (!Number.isFinite(drawY)) drawY = feet.y;
-            drawY += (feet.y - drawY) * Math.min(1, 18 * dt);
+            // On stairs, the ground a little behind and ahead averages into
+            // a ramp, so the hips rise steadily instead of a jolt a step.
+            // How the feet really moved: pushing into a wall goes nowhere.
+            const mx = feet.x - lastFeet.x,
+                mz = feet.z - lastFeet.z;
+            const moved = Math.hypot(mx, mz);
+            const speed = dt > 0 ? moved / dt : 0;
+            if (speed > 0.2 && moved < 0.5) {
+                way.x = mx / moved;
+                way.z = mz / moved;
+            }
+            // Standing still keeps the last way it went: the feet stay on
+            // their two steps, and the hips between them.
+            let goal = feet.y;
+            if (way.x || way.z) {
+                const span = 0.3 * k;
+                const dx = way.x * span,
+                    dz = way.z * span;
+                let sum = 0;
+                for (const s of [-1, -0.5, 0, 0.5, 1]) {
+                    const g = groundAt(
+                        feet.x + dx * s,
+                        feet.z + dz * s,
+                        base + stepHeight + 0.05,
+                        stepHeight * 2 + 0.1
+                    );
+                    sum +=
+                        g === null
+                            ? base
+                            : clamp(g, base - stepHeight, base + stepHeight);
+                }
+                goal = sum / 5 + input.lift;
+            }
+            drawY += (goal - drawY) * Math.min(1, 10 * dt);
             drawY = clamp(drawY, feet.y - 0.3, feet.y + 0.3);
             output.position = v(feet.x, drawY, feet.z);
         } else drawY = output.position.y;
+        lastFeet.x = feet.x;
+        lastFeet.z = feet.z;
         output.mode = mode;
         output.base = base;
         return output;
@@ -717,6 +782,7 @@ export function createTraversal(options: TraversalOptions) {
             vz: vel.z + kick.z,
         };
         mode = lift > 0.02 || falling ? "air" : "walk";
+        jumped = false;
         ledge = null;
         // The walker is somewhere new: walls count from here.
         lastReal = { x: at.x, z: at.z };

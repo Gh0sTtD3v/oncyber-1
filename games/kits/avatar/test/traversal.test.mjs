@@ -255,3 +255,70 @@ test("jumpTo arcs over a gap onto a higher platform", () => {
     assert.equal(out.mode, "walk");
     assert.ok(Math.abs(out.base - 1.5) < 1e-6, `base ${out.base}`);
 });
+
+// The IK lab's stairs: eight 0.17 m steps up to a landing, 2.4 m wide.
+const box = (s, c) => [
+    c[0] - s[0] / 2,
+    c[1] - s[1] / 2,
+    c[2] - s[2] / 2,
+    c[0] + s[0] / 2,
+    c[1] + s[1] / 2,
+    c[2] + s[2] / 2,
+];
+const STAIRS = [];
+for (let i = 0; i < 8; i++)
+    STAIRS.push(
+        box(
+            [2.4, 0.17 * (i + 1), 0.32],
+            [0, (0.17 * (i + 1)) / 2, -2 - i * 0.32]
+        )
+    );
+STAIRS.push(box([2.4, 1.36, 2.4], [0, 0.68, -2 - 8 * 0.32 - 1.04 + 0.16]));
+
+test("stop-and-go up stairs: always walking, the body rises without jolts", () => {
+    const ys = [];
+    const { modes } = run(STAIRS, {
+        frames: 400,
+        input: (i) => ({ forward: Math.floor(i / 20) % 2 ? 0 : -1 }),
+        setup: (i, o) => {
+            if (o.position.z < -1.8 && o.position.z > -4.4)
+                ys.push(o.position.y);
+        },
+    });
+    assert.deepEqual([...modes], ["walk"]);
+    let jolt = 0;
+    for (let i = 2; i < ys.length; i++)
+        jolt = Math.max(
+            jolt,
+            Math.abs(ys[i] - 2 * ys[i - 1] + ys[i - 2]) * 3600
+        );
+    // A step taken in one frame would be about 600 m/s².
+    assert.ok(jolt < 60, `jolt ${jolt}`);
+});
+
+test("wandering on and off the stairs without jumping never leaps or hangs", () => {
+    // Random walks over the lab's stairs: off the sides, back toward them
+    // while falling (where Rayan found the body hanging in the floor).
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let walk = 0; walk < 400; walk++) {
+        let given = {};
+        const { modes, out } = run(STAIRS, {
+            start: [(random() - 0.5) * 4, 1 + random() * 2],
+            frames: 600,
+            input: (i) => {
+                if (i % 30 === 0)
+                    given = {
+                        strafe: Math.round(random() * 2 - 1),
+                        forward: random() < 0.8 ? -1 : 0,
+                        yaw: (given.yaw ?? 0) + (random() - 0.5) * 0.8,
+                        running: random() < 0.4,
+                    };
+                return given;
+            },
+        });
+        for (const m of ["leap", "hang"])
+            assert.ok(!modes.has(m), `walk ${walk}: ${[...modes].join()}`);
+        assert.ok(out.position.y >= out.base - 0.31, `y ${out.position.y}`);
+    }
+});
