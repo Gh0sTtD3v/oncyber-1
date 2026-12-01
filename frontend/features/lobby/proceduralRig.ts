@@ -144,6 +144,9 @@ export function createProceduralRig(
                 lift: 0,
                 normal: v().set(0, 1, 0),
                 tilt: q(),
+                /** Standing still: how far the foot moved to sit on one tread. */
+                settle: 0,
+                settleY: 0,
             },
         ];
     });
@@ -169,6 +172,7 @@ export function createProceduralRig(
      * stairs that puts the lead foot on the next step.
      */
     const stance = { lead: -1, weight: 0 };
+    let settleWeight = 0;
     const facing = v(),
         edge = v();
     let applied = false;
@@ -194,6 +198,8 @@ export function createProceduralRig(
         hipsDrop = 0;
         stance.lead = -1;
         stance.weight = 0;
+        settleWeight = 0;
+        for (const leg of legs) leg.settle = leg.settleY = 0;
     }
     function worldRotate(node: THREE.Object3D, rotation: THREE.Quaternion) {
         node.getWorldQuaternion(world);
@@ -383,10 +389,31 @@ export function createProceduralRig(
                         leg.animated.z + side.z,
                         top
                     );
+                    // Halfway along: a slope is halfway up there, a step's
+                    // riser is all or nothing, and a sole never tilts to a step.
+                    const middle =
+                        typeof heel === "number" && typeof toe === "number"
+                            ? ground(
+                                  leg.animated.x + ahead.x * 0.5,
+                                  leg.animated.z + ahead.z * 0.5,
+                                  top
+                              )
+                            : null;
+                    const even =
+                        typeof middle === "number" &&
+                        Math.abs(
+                            middle - ((heel as number) + (toe as number)) / 2
+                        ) <
+                            Math.max(
+                                0.01,
+                                Math.abs((toe as number) - (heel as number)) *
+                                    0.25
+                            );
                     if (
                         typeof heel === "number" &&
                         typeof toe === "number" &&
                         typeof across === "number" &&
+                        even &&
                         Math.abs(toe - heel) < length * 0.25 &&
                         Math.abs(across - heel) < length * 0.25
                     ) {
@@ -573,6 +600,140 @@ export function createProceduralRig(
                         leg.target.copy(edge);
                     });
                 }
+                // Standing still, a foot sits on one tread, never across a
+                // riser with its heel in the air, and the feet stand on
+                // steps next to each other, not two apart.
+                const sit = idle ? Math.min(1, settleWeight + step / 0.25) : 0;
+                settleWeight = idle
+                    ? sit
+                    : Math.max(0, settleWeight - step / 0.12);
+                const wanted = [0, 0],
+                    wantedY = [0, 0],
+                    heights = [0, 0];
+                const lengthOf = (leg: (typeof legs)[number]) => {
+                    leg.upper.getWorldPosition(hip);
+                    leg.lower.getWorldPosition(knee);
+                    return hip.distanceTo(knee) + knee.distanceTo(leg.animated);
+                };
+                const groundAt = (
+                    leg: (typeof legs)[number],
+                    along: number,
+                    length: number
+                ) => {
+                    edge.copy(leg.target).addScaledVector(facing, along);
+                    const y = ground(
+                        edge.x,
+                        edge.z,
+                        Math.max(origin.y, leg.target.y) + length
+                    );
+                    return typeof y === "number" &&
+                        Number.isFinite(y) &&
+                        Math.abs(y - origin.y) < length * 0.6
+                        ? y
+                        : null;
+                };
+                if (settleWeight > 0) {
+                    // A foot at `start` along the way it faces, moved off
+                    // any riser it stands across: onto the step when mostly
+                    // over it, else back until the toe clears it.
+                    const seat = (
+                        leg: (typeof legs)[number],
+                        start: number,
+                        length: number
+                    ) => {
+                        const heel = groundAt(leg, start, length);
+                        const toeReach = length * 0.25;
+                        const toe = groundAt(leg, start + toeReach, length);
+                        if (
+                            heel === null ||
+                            toe === null ||
+                            toe - heel <= 0.05 * length
+                        )
+                            return start;
+                        let e = toeReach;
+                        for (
+                            let d = 0.02 * length;
+                            d < toeReach;
+                            d += 0.02 * length
+                        ) {
+                            const g = groundAt(leg, start + d, length);
+                            if (g !== null && g - heel > 0.05 * length) {
+                                e = d;
+                                break;
+                            }
+                        }
+                        return e < toeReach * 0.5
+                            ? start + e + 0.03 * unit
+                            : start - (toeReach - e) - 0.02 * unit;
+                    };
+                    legs.forEach((leg, i) => {
+                        const length = lengthOf(leg);
+                        wanted[i] = seat(leg, 0, length);
+                        heights[i] =
+                            groundAt(leg, wanted[i], length) ??
+                            groundAt(leg, 0, length) ??
+                            0;
+                    });
+                    // Two steps apart: the back foot comes up (or down) a step.
+                    const back =
+                        legs[0].target.dot(facing) < legs[1].target.dot(facing)
+                            ? 0
+                            : 1;
+                    const front = 1 - back;
+                    const length = lengthOf(legs[back]);
+                    if (
+                        Math.abs(heights[front] - heights[back]) >
+                        0.3 * length
+                    ) {
+                        for (
+                            let d = 0.04 * length;
+                            d <= 0.5 * length;
+                            d += 0.04 * length
+                        ) {
+                            const g = groundAt(
+                                legs[back],
+                                wanted[back] + d,
+                                length
+                            );
+                            if (
+                                g !== null &&
+                                Math.abs(g - heights[front]) <= 0.3 * length &&
+                                Math.abs(g - heights[back]) > 0.05 * length
+                            ) {
+                                // Past the edge by a heel's length, off any riser.
+                                wanted[back] = seat(
+                                    legs[back],
+                                    wanted[back] + d + 0.06 * length,
+                                    length
+                                );
+                                heights[back] =
+                                    groundAt(
+                                        legs[back],
+                                        wanted[back],
+                                        length
+                                    ) ?? g;
+                                break;
+                            }
+                        }
+                    }
+                    legs.forEach((leg, i) => {
+                        // The ground the foot has now, before settling.
+                        const length = lengthOf(leg);
+                        const now = groundAt(leg, 0, length);
+                        wantedY[i] = now === null ? 0 : heights[i] - now;
+                    });
+                }
+                legs.forEach((leg, i) => {
+                    const rate = Math.min(1, 10 * step);
+                    leg.settle +=
+                        (wanted[i] * settleWeight - leg.settle) * rate;
+                    leg.settleY +=
+                        (wantedY[i] * settleWeight - leg.settleY) * rate;
+                    if (Math.abs(leg.settle) + Math.abs(leg.settleY) > 1e-5) {
+                        leg.target.addScaledVector(facing, leg.settle);
+                        leg.target.y += leg.settleY;
+                    }
+                });
             }
             // The hips lower so the lower foot can reach its ground.
             let drop = 0,

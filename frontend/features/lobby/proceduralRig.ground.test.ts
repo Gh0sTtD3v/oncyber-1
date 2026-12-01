@@ -177,3 +177,38 @@ test("on flat ground, standing still keeps both feet where the clip has them", (
         at(probed.bones.leftFoot).distanceTo(at(flat.bones.leftFoot))
     ).toBeLessThan(0.002);
 });
+
+test("standing still across a riser, the foot moves to sit on one tread", () => {
+    // Even feet at z = 0 (toes reach about 0.2 m ahead).
+    for (const [riser, onto] of [
+        [0.15, false],
+        [0.04, true],
+    ] as const) {
+        const r = rig((_x, z) => (z > riser ? 0.17 : 0));
+        r.settle(90);
+        for (const side of ["left", "right"]) {
+            const foot = at(r.bones[`${side}Foot`]);
+            if (onto) {
+                expect(foot.z).toBeGreaterThan(riser);
+                expect(foot.y).toBeCloseTo(0.27, 2);
+            } else {
+                expect(foot.z).toBeLessThan(riser - 0.18);
+                expect(foot.y).toBeCloseTo(0.1, 2);
+            }
+        }
+    }
+});
+
+test("standing still, the feet stand on steps next to each other, not two apart", () => {
+    // Steps 0.17 m high and 0.25 m deep, rising toward +z.
+    const r = rig((_x, z) => (z > 0.1 ? 0.34 : z > -0.15 ? 0.17 : 0));
+    r.bones.leftUpperLeg.position.z = 0.2;
+    r.bones.rightUpperLeg.position.z = -0.2;
+    r.root.position.y = 0.17;
+    r.root.updateMatrixWorld(true);
+    r.settle(120);
+    const left = at(r.bones.leftFoot),
+        right = at(r.bones.rightFoot);
+    expect(left.y).toBeCloseTo(0.44, 2);
+    expect(right.y).toBeCloseTo(0.27, 2);
+});
