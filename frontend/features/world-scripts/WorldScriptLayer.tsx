@@ -33,6 +33,7 @@ import {
 } from "./store";
 import { useScriptAccess } from "./useScriptAccess";
 import { followSafeArea } from "./safeArea";
+import { hudPieces } from "./hudText";
 
 const AiSidebar = dynamic(() => import("./AiSidebar"), { ssr: false });
 
@@ -194,16 +195,24 @@ function Layer({ experience }: { experience: LayerExperience }) {
                     return (
                         <Corner key={corner} data-corner={corner}>
                             {lines.map(([key, line]) => (
-                                <HudLine key={key}>{line.text}</HudLine>
+                                <HudLine key={key}>
+                                    <HudText text={line.text} />
+                                </HudLine>
                             ))}
                         </Corner>
                     );
                 })}
-                {shown.banner && <Banner>{shown.banner.text}</Banner>}
+                {shown.banner && (
+                    <Banner key={shown.banner.text}>
+                        <HudText text={shown.banner.text} />
+                    </Banner>
+                )}
                 {shown.toasts.length > 0 && (
                     <Toasts>
                         {shown.toasts.map((toast) => (
-                            <Toast key={toast.id}>{toast.text}</Toast>
+                            <Toast key={toast.id}>
+                                <HudText text={toast.text} />
+                            </Toast>
                         ))}
                     </Toasts>
                 )}
@@ -212,15 +221,43 @@ function Layer({ experience }: { experience: LayerExperience }) {
     );
 }
 
+/*
+ * The game interface: small soft-glass pills in play, white key glyphs,
+ * one bold banner for big moments. Plus Jakarta Sans ("Oncyber Game Sans").
+ */
+const GAME_FONT = `"Oncyber Game Sans", ${baseTokens.font.sans}`;
+
 const Overlay = styled.div`
     position: fixed;
     inset: 0;
     pointer-events: none;
     z-index: 900;
-    font-family: ${baseTokens.font.sans};
-    color: ${lobbyTokens.color.ink};
-    text-shadow: ${lobbyTokens.glass.textShadow};
+    font-family: ${GAME_FONT};
+    color: #ffffff;
+    -webkit-font-smoothing: antialiased;
+    @media (prefers-reduced-motion: reduce) {
+        & * {
+            animation: none !important;
+        }
+    }
 `;
+
+/** A line's words, with each [Key] drawn as a key glyph. */
+function HudText({ text }: { text: string }) {
+    return (
+        <>
+            {hudPieces(text).map((piece, i) =>
+                piece.kind === "key" ? (
+                    <Key key={i} data-wide={piece.key.length > 1 || undefined}>
+                        {piece.key}
+                    </Key>
+                ) : (
+                    <span key={i}>{piece.text}</span>
+                )
+            )}
+        </>
+    );
+}
 
 /*
  * Each corner sits just inside the space the site's interface leaves
@@ -271,33 +308,92 @@ const Corner = styled.div`
 `;
 
 const HudLine = styled.div`
-    padding: 6px 12px;
-    border-radius: ${baseTokens.radius.control}px;
-    background: ${lobbyTokens.glass.tint};
-    border: 1px solid ${baseTokens.color.line.subtle};
-    font-size: ${baseTokens.font.size.body}px;
-    font-weight: ${baseTokens.font.weight.medium};
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 2px;
+    padding: 7px 12px;
+    border-radius: 12px;
+    background: rgba(40, 36, 32, 0.36);
+    backdrop-filter: blur(16px) saturate(1.5);
+    -webkit-backdrop-filter: blur(16px) saturate(1.5);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 14px rgba(0, 0, 0, 0.14);
+    font-size: 13px;
+    font-weight: 650;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
     white-space: pre-wrap;
+    animation: hud-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+    @keyframes hud-in {
+        from {
+            opacity: 0;
+            transform: translateY(4px) scale(0.97);
+        }
+    }
+`;
+
+/* A key, as the visitor sees it on a pad or keyboard: a white disc. */
+const Key = styled.span`
+    display: inline-grid;
+    place-items: center;
+    min-width: 20px;
+    height: 20px;
+    margin: 0 3px;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #1b1b1a;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+    text-shadow: none;
+    vertical-align: middle;
+    &[data-wide] {
+        padding: 0 7px;
+    }
+    &:first-child {
+        margin-left: -3px;
+    }
 `;
 
 const Banner = styled.div`
     position: absolute;
-    top: 38%;
+    top: 36%;
     left: 50%;
     transform: translate(-50%, -50%);
     max-width: calc(100vw - 32px);
-    font-size: clamp(32px, 7vw, 72px);
-    font-weight: ${baseTokens.font.weight.bold};
-    letter-spacing: -0.02em;
+    display: flex;
+    align-items: center;
+    gap: 0.15em;
+    font-size: clamp(34px, 5.6vw, 60px);
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    line-height: 1.05;
     text-align: center;
-    text-shadow: ${lobbyTokens.speech.textShadow};
+    white-space: nowrap;
+    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.32), 0 1px 2px rgba(0, 0, 0, 0.25);
+    animation: banner-in 420ms cubic-bezier(0.2, 0.9, 0.25, 1.2) both;
+    ${Key} {
+        min-width: 0.9em;
+        height: 0.9em;
+        border-radius: 0.45em;
+        font-size: 0.55em;
+        margin: 0 0.15em;
+    }
+    @keyframes banner-in {
+        from {
+            opacity: 0;
+            transform: translate(-50%, -40%) scale(0.92);
+        }
+    }
 `;
 
 const Toasts = styled.div`
     position: absolute;
     top: 50%;
     left: 50%;
-    transform: translate(-50%, 40px);
+    transform: translate(-50%, 48px);
     display: flex;
     flex-direction: column;
     align-items: center;

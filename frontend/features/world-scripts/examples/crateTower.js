@@ -88,7 +88,7 @@ input.onKeyDown((e) => {
 });
 
 ui.hud("goal", "Knock the tower down", "top");
-ui.hud("keys", "E  throw a ball   ·   R  build it again", "bottom");
+ui.hud("keys", "[E] Throw     [R] Rebuild", "bottom");
 world.onUpdate(() => {
     const down = crates.filter(knocked).length;
     ui.hud(
@@ -96,7 +96,7 @@ world.onUpdate(() => {
         down +
             " / " +
             crates.length +
-            " crates down  ·  " +
+            " crates   ·   " +
             game.thrown +
             " balls",
         "top-left"
