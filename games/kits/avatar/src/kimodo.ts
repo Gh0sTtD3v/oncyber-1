@@ -588,6 +588,75 @@ export function fitMove(
     };
 }
 
+/**
+ * Take the shake out of a made motion. Each frame is pulled toward the
+ * line between its neighbours (a quarter, a half, a quarter), which
+ * removes what flips from frame to frame and leaves the motion itself:
+ * a swing keeps its speed to within a few percent. Joints and rotations
+ * are smoothed together, so the clip made from the result still matches
+ * its joints. Returns a new motion; the one given is untouched.
+ */
+export function smoothKimodo(
+    npz: Record<string, NpyArray>,
+    passes = 1
+): Record<string, NpyArray> {
+    const out: Record<string, NpyArray> = { ...npz };
+    const blur = (array: NpyArray, width: number) => {
+        const frames = array.shape[0];
+        let data = Float32Array.from(array.data as ArrayLike<number>);
+        for (let pass = 0; pass < passes; pass++) {
+            const next = Float32Array.from(data);
+            for (let f = 1; f < frames - 1; f++)
+                for (let i = 0; i < width; i++)
+                    next[f * width + i] =
+                        data[(f - 1) * width + i] * 0.25 +
+                        data[f * width + i] * 0.5 +
+                        data[(f + 1) * width + i] * 0.25;
+            data = next;
+        }
+        return data;
+    };
+    const pos = npz.posed_joints;
+    if (pos && pos.shape[0] >= 3)
+        out.posed_joints = {
+            ...pos,
+            data: blur(pos, pos.shape[1] * 3),
+        } as NpyArray;
+    const rot = npz.global_rot_mats;
+    if (rot && rot.shape[0] >= 3) {
+        const data = blur(rot, rot.shape[1] * 9);
+        // An average of rotations is not quite one: square it up again.
+        for (let o = 0; o < data.length; o += 9) {
+            // Columns: x = (0,3,6), y = (1,4,7), z = x cross y.
+            let l = Math.hypot(data[o], data[o + 3], data[o + 6]) || 1;
+            const x = [data[o] / l, data[o + 3] / l, data[o + 6] / l];
+            const d =
+                x[0] * data[o + 1] + x[1] * data[o + 4] + x[2] * data[o + 7];
+            const y = [
+                data[o + 1] - d * x[0],
+                data[o + 4] - d * x[1],
+                data[o + 7] - d * x[2],
+            ];
+            l = Math.hypot(...y) || 1;
+            y[0] /= l;
+            y[1] /= l;
+            y[2] /= l;
+            const z = [
+                x[1] * y[2] - x[2] * y[1],
+                x[2] * y[0] - x[0] * y[2],
+                x[0] * y[1] - x[1] * y[0],
+            ];
+            for (let r = 0; r < 3; r++) {
+                data[o + r * 3] = x[r];
+                data[o + r * 3 + 1] = y[r];
+                data[o + r * 3 + 2] = z[r];
+            }
+        }
+        out.global_rot_mats = { ...rot, data } as NpyArray;
+    }
+    return out;
+}
+
 function mulQ(a: number[], b: number[]) {
     const [ax, ay, az, aw] = a,
         [bx, by, bz, bw] = b;
@@ -770,6 +839,11 @@ export interface KimodoReport {
     underFloor: number;
     /** Largest jump of any joint between frames, as a speed (m/s). */
     snap: number;
+    /**
+     * How far the shakiest of hips, head, hands and feet jumps back and
+     * forth between frames (metres, 0 for a smooth motion).
+     */
+    shake: number;
     /** Worst miss of a pinned hand or foot (metres). */
     pinMiss: number;
     /** Metres the hips end from where they began, over the ground. */
@@ -807,6 +881,8 @@ export function checkKimodo(
             footSlide: number;
             underFloor: number;
             snap: number;
+            /** Back-and-forth between frames, metres. Default 0.003. */
+            shake: number;
             pinMiss: number;
             /** A swing may not fall under this share of its speed. Default 0.55. */
             swing: number;
@@ -833,6 +909,7 @@ export function checkKimodo(
         footSlide: 0.25,
         underFloor: 0.04,
         snap: 20,
+        shake: 0.003,
         pinMiss: 0.06,
         swing: 0.55,
         leadIn: undefined as number | undefined,
@@ -855,6 +932,33 @@ export function checkKimodo(
                     ) * fps
                 );
         }
+
+    // Shake: a joint that goes back and forth from one frame to the next.
+    // A smooth path bends the same way on neighbouring frames; a shaking
+    // one bends one way, then the other. Measured as how far each frame
+    // sits off the line between its neighbours, counted only where that
+    // flips, on the joints the eye follows.
+    let shake = 0;
+    for (const name of [
+        "Hips",
+        "Head",
+        "LeftHand",
+        "RightHand",
+        "LeftFoot",
+        "RightFoot",
+    ]) {
+        const j = names.indexOf(name);
+        if (j < 0 || frames < 5) continue;
+        const off = (f: number, c: number) =>
+            p(f, j, c) - (p(f - 1, j, c) + p(f + 1, j, c)) / 2;
+        let sum = 0;
+        for (let f = 1; f < frames - 2; f++) {
+            let dot = 0;
+            for (let c = 0; c < 3; c++) dot += off(f, c) * off(f + 1, c);
+            sum += Math.max(0, -dot);
+        }
+        shake = Math.max(shake, Math.sqrt(sum / (frames - 3)));
+    }
 
     // A planted heel or toe should hold still on the ground plane.
     let footSlide = 0;
@@ -1034,6 +1138,14 @@ export function checkKimodo(
                 limits.underFloor
             )}).`
         );
+    if (shake > limits.shake)
+        problems.push(
+            `It shakes: a hand, foot, head or the hips jumps ${cm(
+                shake
+            )} back and forth between frames (limit ${cm(
+                limits.shake
+            )}). Smooth it (smoothKimodo) or make it again with weaker guidance.`
+        );
     if (snap > limits.snap)
         problems.push(
             `A joint snaps at ${snap.toFixed(1)} m/s between frames (limit ${
@@ -1052,6 +1164,7 @@ export function checkKimodo(
         footSlide,
         underFloor,
         snap,
+        shake,
         pinMiss,
         travel,
         beats,

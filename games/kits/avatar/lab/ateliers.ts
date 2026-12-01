@@ -23,6 +23,7 @@ import {
     lobbyMotionSource,
     paceMove,
     readNpz,
+    smoothKimodo,
     walkTraversal,
     walkerMotion,
     type KimodoMoment,
@@ -274,6 +275,8 @@ interface Made {
     move: Pick<LoadedMove, "clip" | "contacts" | "moments">;
     travel: [number, number, number];
     problems: string[];
+    /** Back-and-forth between frames, metres. */
+    shake: number;
     standIn: boolean;
 }
 async function readMade(
@@ -301,6 +304,7 @@ async function readMade(
         move: { clip: made.clip, contacts: made.contacts, moments },
         travel: made.travel,
         problems: checkKimodo(npz).problems,
+        shake: checkKimodo(npz).shake,
         standIn,
     };
 }
@@ -994,7 +998,7 @@ shotAtelier({
         bot.carried = { x, z, heading: 0 };
         bot.emote = name;
         const label = sign(
-            `${m.id}${
+            `${m.id} · shake ${(m.shake * 1000).toFixed(1)} mm${
                 m.problems.length
                     ? ` · ${m.problems.length} to fix`
                     : " · passes"
@@ -1019,16 +1023,27 @@ shotAtelier({
                 value: 1,
                 unit: "×",
             },
+            { key: "smooth", label: "Smoothed", toggle: true, value: false },
         ],
         changed() {
-            for (const p of players)
+            for (const p of players) {
+                // Smoothed or as made, to compare a shaky clip with its fix.
+                const move = value(atelier, "smooth")
+                    ? {
+                          ...p.m.move,
+                          clip: kimodoClip(smoothKimodo(p.m.npz), {
+                              name: p.name,
+                          }).clip,
+                      }
+                    : p.m.move;
                 p.bot.avatar.addClips({
                     [p.name]: paceMove(
-                        p.m.move,
+                        move,
                         [{ speed: value(atelier, "speed") }],
                         { name: p.name }
                     ).clip,
                 });
+            }
         },
         status: () =>
             `${made.length} generated, ${standIns.length} from the kit's tests` +

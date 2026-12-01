@@ -337,6 +337,11 @@ hold and the feet's ground probe work on top as they do on any clip.
     the hand is and its `velocity`. Let go of the ball at that time, with
     that velocity (turned to the avatar's heading, scaled to its height).
 
+-   A made motion can shake: hands or the whole body jumping back and
+    forth between frames, most often when it was generated under strong
+    constraints. `checkKimodo` measures it (`shake`, refused over 3 mm)
+    and `smoothKimodo(npz)` takes it out while keeping a swing's speed.
+    Never ship a clip that shakes; smooth it or make it again.
 -   A move is one action from a standing start: the throw, not the walk
     to the line. The avatar's own walking gets it there and the move
     blends in, so the same throw fits any lane. A made move whose first

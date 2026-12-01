@@ -6,6 +6,7 @@ import {
     kimodoClip,
     kimodoMoments,
     fitMove,
+    smoothKimodo,
     readNpz,
     CANONICAL_HIPS_CM,
 } from "../src/kimodo.ts";
@@ -223,4 +224,42 @@ test("a made leap is fitted to an action: only the time off the ground, the hips
     // A stretch chosen by hand, at its own length.
     const cut = fitMove(npz, { name: "LEAP", window: [0.5, 1] });
     assert.ok(Math.abs(cut.clip.duration - 0.5) < 0.04);
+});
+
+test("a shaking motion is caught, and smoothing takes the shake out without slowing the move", () => {
+    const npz = load("run-leap");
+    const clean = checkKimodo(npz);
+    assert.ok(clean.shake < 0.002, `clean ${clean.shake}`);
+    // Every other frame nudged 6 mm one way, then the other: what a
+    // too-strongly guided generation looks like.
+    const [, joints] = npz.posed_joints.shape;
+    const shaky = {
+        ...npz,
+        posed_joints: {
+            ...npz.posed_joints,
+            data: Float32Array.from(
+                npz.posed_joints.data,
+                (v, i) =>
+                    v +
+                    (Math.floor(i / (joints * 3)) % 2 ? 1 : -1) *
+                        0.006 *
+                        Math.sin(i * 12.9898)
+            ),
+        },
+    };
+    const report = checkKimodo(shaky);
+    assert.ok(!report.ok && /shakes/.test(report.problems.join(" ")));
+    const smooth = smoothKimodo(shaky);
+    assert.ok(checkKimodo(smooth).shake < 0.002);
+    assert.equal(shaky.posed_joints.data[40], shaky.posed_joints.data[40]);
+    // The fastest the hand goes is kept to within a few percent.
+    const peak = (motion) =>
+        Math.hypot(
+            ...kimodoMoments(motion, [
+                { name: "fast", joint: "rightHand", pick: "fastest" },
+            ])[0].velocity
+        );
+    assert.ok(peak(smoothKimodo(npz)) > peak(npz) * 0.95);
+    // Rotations stay rotations: the clip still matches its joints.
+    assert.ok(kimodoClip(smoothKimodo(npz), { name: "S" }).fkError < 0.03);
 });

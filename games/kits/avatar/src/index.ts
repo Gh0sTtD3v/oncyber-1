@@ -84,6 +84,7 @@ export {
     kimodoClip,
     kimodoMoments,
     fitMove,
+    smoothKimodo,
     type FittedMove,
     readNpz,
     type KimodoBeat,
