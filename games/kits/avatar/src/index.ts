@@ -58,6 +58,19 @@ export {
     type UpperBodyState,
 } from "./ik.ts";
 export {
+    createTraversal,
+    findLedge,
+    walkTraversal,
+    type Ledge,
+    type Traversal,
+    type TraversalInput,
+    type TraversalMode,
+    type TraversalOptions,
+    type TraversalOutput,
+    type WalkerLike,
+} from "./traversal.ts";
+export { applyTraversal } from "./traverse.ts";
+export {
     groundFromHeight,
     groundFromPhysics,
     type GroundProbe,

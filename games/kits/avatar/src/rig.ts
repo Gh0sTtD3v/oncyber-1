@@ -203,8 +203,14 @@ export interface Avatar {
      * lower to reach (a physics ray answers it: `groundFromPhysics`).
      */
     setGround(probe: GroundProbe | null): void;
+    /** What the head is turned toward now (as given to `lookAt`), or null. */
+    readonly looking: Aim;
     /** Turn the head (and eyes) toward a point or object; null lets go. */
     lookAt(aim: Aim, options?: LookOptions): void;
+    /** A foot goes to a point (a wall, a rung); null lets go. */
+    reachFoot(side: Side, aim: Aim, options?: ReachOptions): void;
+    /** Tuck the body: 0 standing .. 1 crouched. Added to the arrival's crouch. */
+    crouch: number;
     /** A hand reaches for a point or object; null lets go. */
     reach(side: Side, aim: Aim, options?: ReachOptions): void;
     /** Put an object in a hand, the fingers closed on it; null lets go. */
@@ -351,6 +357,10 @@ export function createAvatar(
             Side,
             null | [Aim, ReachOptions | undefined]
         >,
+        foot: { left: null, right: null } as Record<
+            Side,
+            null | [Aim, ReachOptions | undefined]
+        >,
         hold: { left: null, right: null } as Record<
             Side,
             null | [THREE.Object3D, HoldOptions | undefined]
@@ -364,6 +374,8 @@ export function createAvatar(
             const reach = wish.reach[side],
                 hold = wish.hold[side];
             if (reach) upper.reach(side, ...reach);
+            const foot = wish.foot[side];
+            if (foot) upper.reachFoot(side, ...foot);
             if (hold) upper.hold(side, ...hold);
             else upper.grip(side, wish.grip[side]);
         }
@@ -480,8 +492,12 @@ export function createAvatar(
                 ? rig.clips.has(name)
                 : given.some((data) => name in data);
         },
-        drive(seconds, crouch = 0) {
+        drive(seconds, given = 0) {
             const motion = avatar.motion;
+            const crouch = Math.min(
+                1,
+                Math.max(given, 0) + Math.max(0, avatar.crouch || 0)
+            );
             if (!rig) {
                 // The stand-in bobs when it moves and sinks when it crouches.
                 if (!standIn) return;
@@ -584,6 +600,14 @@ export function createAvatar(
         lookAt(aim, opts) {
             wish.look = aim ? [aim, opts] : null;
             rig?.upper?.lookAt(aim, opts);
+        },
+        crouch: 0,
+        get looking() {
+            return wish.look?.[0] ?? null;
+        },
+        reachFoot(side, aim, opts) {
+            wish.foot[side] = aim ? [aim, opts] : null;
+            rig?.upper?.reachFoot(side, aim, opts);
         },
         reach(side, aim, opts) {
             wish.reach[side] = aim ? [aim, opts] : null;

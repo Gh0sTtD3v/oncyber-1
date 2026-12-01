@@ -245,6 +245,22 @@ export function createUpperBody(options: {
             closureGoal: 0,
         };
     }
+    const legs = {} as Record<
+        Side,
+        {
+            upper: THREE.Object3D | null;
+            lower: THREE.Object3D | null;
+            foot: THREE.Object3D | null;
+            reach: Effector;
+        }
+    >;
+    for (const side of ["left", "right"] as Side[])
+        legs[side] = {
+            upper: bone(`${side}UpperLeg`),
+            lower: bone(`${side}LowerLeg`),
+            foot: bone(`${side}Foot`),
+            reach: effector(),
+        };
     const look = effector();
     look.ease = 0.3;
     let lookYaw = 0,
@@ -256,6 +272,9 @@ export function createUpperBody(options: {
     // Every bone this layer turns, with its pose before the layer.
     const touched = new Set<THREE.Object3D>();
     for (const node of [head, neck, chest]) if (node) touched.add(node);
+    for (const leg of Object.values(legs))
+        for (const node of [leg.upper, leg.lower, leg.foot])
+            if (node) touched.add(node);
     for (const arm of Object.values(arms)) {
         for (const node of [arm.upper, arm.lower, arm.hand])
             if (node) touched.add(node);
@@ -318,6 +337,14 @@ export function createUpperBody(options: {
             look.goal = aim ? clamp(opts.weight ?? 1, 0, 1) : 0;
             useEyes = opts.eyes !== false;
             if (aim) pointAt(aim, look.point);
+        },
+        /** A foot goes to a point (a wall, a rung, a pedal); null lets go. */
+        reachFoot(side: Side, aim: Aim, opts: ReachOptions = {}) {
+            const r = legs[side].reach;
+            r.aim = aim ?? null;
+            r.goal = aim ? clamp(opts.weight ?? 1, 0, 1) : 0;
+            r.ease = opts.ease ?? 0.25;
+            if (aim) pointAt(aim, r.point);
         },
         /** A hand reaches for a point or an object (null: let go of the reach). */
         reach(side: Side, aim: Aim, opts: ReachOptions = {}) {
@@ -386,6 +413,9 @@ export function createUpperBody(options: {
                     (arm) =>
                         arm.reach.weight + arm.reach.goal < 1e-4 &&
                         arm.closure + arm.closureGoal < 1e-4
+                ) &&
+                Object.values(legs).every(
+                    (leg) => leg.reach.weight + leg.reach.goal < 1e-4
                 )
             );
         },
@@ -405,6 +435,12 @@ export function createUpperBody(options: {
                 r.weight = toward(r.weight, r.goal, step / r.ease);
                 arm.closure = approach(arm.closure, arm.closureGoal, 12, step);
             }
+            for (const leg of Object.values(legs))
+                leg.reach.weight = toward(
+                    leg.reach.weight,
+                    leg.reach.goal,
+                    step / leg.reach.ease
+                );
             if (layer.idle) {
                 if (options.eyes && options.eyes.target === eyeTarget)
                     options.eyes.target = null;
@@ -470,6 +506,26 @@ export function createUpperBody(options: {
                     options.eyes.target = eyeTarget;
                 } else if (options.eyes.target === eyeTarget)
                     options.eyes.target = null;
+            }
+
+            // Feet go where they are sent; knees bend forward.
+            for (const side of ["left", "right"] as Side[]) {
+                const leg = legs[side];
+                const r = leg.reach;
+                if (r.aim) pointAt(r.aim, r.point);
+                if (r.weight > 1e-4 && leg.upper && leg.lower && leg.foot) {
+                    hint.set(side === "left" ? 0.15 : -0.15, 0, 1)
+                        .applyQuaternion(rootRotation)
+                        .normalize();
+                    solveTwoBone(
+                        leg.upper,
+                        leg.lower,
+                        leg.foot,
+                        r.point,
+                        hint,
+                        smooth(r.weight)
+                    );
+                }
             }
 
             // Arms reach; the elbow bends down and out.
