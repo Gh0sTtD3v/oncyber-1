@@ -278,6 +278,8 @@ export interface FrameBox {
 
 export interface GalleryFrameLayout {
     boxes: FrameBox[];
+    /** Soft shadows on the wall around the frame and the label card. */
+    shadows: WallShadow[];
     /** The label's front face, for its text; null when there is no label. */
     label: {
         x: number;
@@ -410,7 +412,121 @@ export function galleryFrameLayout({
         label = { x, y, z: zBack + thick, w, h, floor };
     }
 
-    return { boxes, label, outer };
+    // The light is above: the frame's shadow falls a little low on the wall.
+    const reach = zFront - zBack;
+    const frameSpread = Math.max(0.02, reach * 1.4 + ref * 0.012);
+    const shadows: WallShadow[] = [
+        {
+            x: 0,
+            y: -frameSpread * 0.35,
+            z: zBack,
+            w: outer.w,
+            h: outer.h,
+            spread: frameSpread,
+            strength: 0.42,
+        },
+    ];
+    if (label) {
+        // A thin card standing off the wall: a tight, faint shadow. Its height
+        // is settled later by its lines, so the label batch sizes it.
+        shadows.push({
+            x: label.x,
+            y: label.y,
+            z: zBack,
+            w: label.w,
+            h: label.h,
+            spread: label.w * 0.035,
+            strength: 0.3,
+            label: true,
+        });
+    }
+
+    return { boxes, shadows, label, outer };
+}
+
+/**
+ * A soft shadow on the wall: dark (`strength`) under a `w` × `h` rectangle
+ * and fading to nothing `spread` beyond it. Centred at x, y on the wall
+ * plane z, in the artwork's axes.
+ */
+export interface WallShadow {
+    x: number;
+    y: number;
+    z: number;
+    w: number;
+    h: number;
+    spread: number;
+    strength: number;
+    /** Follows the label card's final height. */
+    label?: boolean;
+}
+
+/**
+ * The shadow as triangles of [x, y, opacity] corners: the inner rectangle
+ * at full strength, then a band on each side and a fan at each corner that
+ * fade to zero, so the GPU blends it smoothly between vertices.
+ */
+export function wallShadowTriangles(shadow: WallShadow): number[][][] {
+    const { x, y, w, h, spread: s, strength: a } = shadow;
+    const x0 = x - w / 2,
+        x1 = x + w / 2,
+        y0 = y - h / 2,
+        y1 = y + h / 2;
+    const quad = (p: number[][]) => [
+        [p[0], p[1], p[2]],
+        [p[0], p[2], p[3]],
+    ];
+    return [
+        // inside
+        ...quad([
+            [x0, y0, a],
+            [x1, y0, a],
+            [x1, y1, a],
+            [x0, y1, a],
+        ]),
+        // bands
+        ...quad([
+            [x0, y1, a],
+            [x1, y1, a],
+            [x1, y1 + s, 0],
+            [x0, y1 + s, 0],
+        ]),
+        ...quad([
+            [x0, y0 - s, 0],
+            [x1, y0 - s, 0],
+            [x1, y0, a],
+            [x0, y0, a],
+        ]),
+        ...quad([
+            [x0 - s, y0, 0],
+            [x0, y0, a],
+            [x0, y1, a],
+            [x0 - s, y1, 0],
+        ]),
+        ...quad([
+            [x1, y0, a],
+            [x1 + s, y0, 0],
+            [x1 + s, y1, 0],
+            [x1, y1, a],
+        ]),
+        // corners: the inner point is dark, the three outer ones clear
+        ...[
+            [x0, y0, -1, -1],
+            [x1, y0, 1, -1],
+            [x1, y1, 1, 1],
+            [x0, y1, -1, 1],
+        ].flatMap(([cx, cy, dx, dy]) => {
+            const corner = [
+                [cx, cy, a],
+                [cx + dx * s, cy, 0],
+                [cx + dx * s, cy + dy * s, 0],
+                [cx, cy + dy * s, 0],
+            ];
+            // Every triangle faces the room (counter-clockwise), or the
+            // renderer culls it and the corner shows a hole.
+            return quad(dx * dy > 0 ? corner : corner.reverse());
+        }),
+    ];
 }
 
 /** Width of a wall label in world units (a metre-scale room): ~ a printed card. */

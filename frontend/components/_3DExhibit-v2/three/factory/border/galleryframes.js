@@ -206,10 +206,16 @@ export class GalleryFrames {
             wrapper.visible = entry.visible
         }
 
-        if(layout.label && labelText && this.parent) {
+        if(this.parent) {
+            // Cards, their lettering and the soft wall shadows share a batch.
             this.labels ??= new GalleryLabelBatch(this.parent, (geometry, material) =>
                 new PipeLineMesh(geometry, material, { visibleOnOcclusion: false })
             )
+
+            this.labels.setShadows(artwork, layout.shadows)
+        }
+
+        if(layout.label && labelText && this.labels) {
 
             this.labels.set(artwork, layout.label, labelText, frame.labelRounded)
         }
@@ -230,6 +236,8 @@ export class GalleryFrames {
         for(const wrapper of entry.wrappers) this.mesh?.remove(wrapper)
 
         this.labels?.remove(artwork)
+
+        this.labels?.removeShadows(artwork)
 
         this.entries.delete(artwork)
     }

@@ -83,7 +83,9 @@ export default function GalleryLabelsFixture() {
         );
         const wall = new THREE.Mesh(
             new THREE.PlaneGeometry(14, 5),
-            new THREE.MeshStandardNodeMaterial({ color: "#4a4744" })
+            new THREE.MeshStandardNodeMaterial({
+                color: typeof q.wall === "string" ? "#" + q.wall : "#4a4744",
+            })
         );
         wall.position.set(0, 2.5, 0);
         scene.add(wall);
@@ -129,6 +131,7 @@ export default function GalleryLabelsFixture() {
             picture.position.z = depth / 2 + 0.001;
             art.add(picture);
             art.updateMatrixWorld();
+            labels.setShadows(art, layout.shadows);
             const text = galleryLabelText(work.data, work.credit);
             if (text && layout.label)
                 labels.set(art, layout.label, text, false);
