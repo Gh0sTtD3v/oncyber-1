@@ -317,6 +317,19 @@ const HudLine = styled.div`
     background: ${gameTokens.glass.tint};
     backdrop-filter: ${gameTokens.glass.blur};
     -webkit-backdrop-filter: ${gameTokens.glass.blur};
+    /* Blur samples the live canvas every frame. Where frames are scarce
+       (touch devices, or the engine lowered its resolution: leanUi.ts),
+       a denser flat tint reads the same and costs nothing. */
+    @media (pointer: coarse) {
+        background: ${gameTokens.glass.solidTint};
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+    :root[data-lean-ui] & {
+        background: ${gameTokens.glass.solidTint};
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
     box-shadow: ${gameTokens.glass.edge}, ${gameTokens.glass.shadow};
     font-size: ${gameTokens.font.size.line}px;
     font-weight: ${gameTokens.font.weight.line};

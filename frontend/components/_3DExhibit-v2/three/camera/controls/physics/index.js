@@ -117,6 +117,8 @@ export class Physics {
 
         const { cameraPos } = getUserInitialPositions(this.roomParameters)
 
+        const savedY = cameraPos.y
+
         if (this.placeOnFloor(cameraPos)) {
 
             this.collisions.reset(cameraPos)
@@ -124,6 +126,13 @@ export class Physics {
             if (this.shouldUseFirsPerson()) {
 
                 this.playerState.position.y = cameraPos.y
+            }
+            else {
+
+                // The avatar starts where the saved spawn put it. Move it by
+                // as much as the spawn moved, so it arrives standing on the
+                // floor instead of falling the rest of the way onto it.
+                this.playerState.position.y += cameraPos.y - savedY
             }
         }
     }
