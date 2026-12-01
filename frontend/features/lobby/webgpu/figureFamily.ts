@@ -1,4 +1,5 @@
 import * as THREE from "three/webgpu";
+import { vec4 } from "three/tsl";
 import type { figureAvatarOf } from "@features/procedural-avatar/catalogue";
 import type {
     CastOutfit,
@@ -12,6 +13,7 @@ import type { OutfitFile } from "@features/procedural-avatar/figure/outfitFiles"
 import type { FigureStyle } from "@features/procedural-avatar/figure/style";
 import type { LoadedOutfit } from "@features/procedural-avatar/figure/wearClothes";
 import type { LobbyAvatar, LobbyBakedClip } from "./avatarAdapter";
+import { avatarLighting } from "./avatarLighting";
 
 /**
  * Figure avatars drawn as one.
@@ -27,8 +29,13 @@ import type { LobbyAvatar, LobbyBakedClip } from "./avatarAdapter";
  * baked, once. Each visitor's character is made off the page's thread
  * (and kept between visits: see figure/maker.ts) and joins a cast, where
  * it is a row of the tables every figure is drawn from (figure/cast.ts):
- * three draws for each size on screen, and one more for each cut of hair
- * and each outfit worn at that size, whoever is there.
+ * three draws for each size on screen, and one more for each head of
+ * hair and each outfit worn at that size, whoever is there.
+ *
+ * Hair is worn from the hair files, as it has been: one mesh a file for
+ * all who wear it, in each wearer's own colour, lit as the lobby lights
+ * avatars. Asked to (`grownHair`), it is grown on each character's own
+ * head instead, from the cut its hair's name stands for.
  */
 
 type Spec = NonNullable<ReturnType<typeof figureAvatarOf>>;
@@ -45,6 +52,8 @@ export interface FigureWearer {
     character: FigureCharacter;
     look: FigureStyle;
     outfit: { entry: OutfitFile; file: LoadedOutfit } | null;
+    /** The hair it wears from a file, if its hair is not grown on it. */
+    hair: { id: string; geometry: THREE.BufferGeometry } | null;
     /** 0 to 1: what sets its blinks apart from the others'. */
     seed: number;
     /**
@@ -90,8 +99,12 @@ export async function createFigureFamily(
     source: LobbyAvatar,
     scene: THREE.Scene,
     file: Promise<ArrayBuffer>,
-    /** For checking it: a maker in place of the family's own. */
-    makerFor?: (figures: Figures) => FigureMaker
+    options: {
+        /** Grow each character's hair on its own head: see above. */
+        grownHair?: boolean;
+        /** For checking it: a maker in place of the family's own. */
+        makerFor?: (figures: Figures) => FigureMaker;
+    } = {}
 ): Promise<FigureFamily> {
     const figure = source.figure as StyledFigure | undefined;
     const part = figure
@@ -101,15 +114,24 @@ export async function createFigureFamily(
         : -1;
     if (!figure || part < 0)
         throw new Error("Figure avatars need the figure they are made from");
-    const [figures, { OUTFIT_FILES }, { outfitFile }, { castOutfitOf }] =
-        await Promise.all([
-            import("@features/procedural-avatar/figure"),
-            import("@features/procedural-avatar/figure/outfitFiles"),
-            import("@features/procedural-avatar/figure/wearClothes"),
-            import("@features/procedural-avatar/figure/castOutfit"),
-        ]);
-    const maker = makerFor
-        ? makerFor(figures)
+    const [
+        figures,
+        { OUTFIT_FILES },
+        { outfitFile },
+        { castOutfitOf },
+        { hairFile },
+        { castHairOf },
+    ] = await Promise.all([
+        import("@features/procedural-avatar/figure"),
+        import("@features/procedural-avatar/figure/outfitFiles"),
+        import("@features/procedural-avatar/figure/wearClothes"),
+        import("@features/procedural-avatar/figure/castOutfit"),
+        import("@features/procedural-avatar/figure/wearHair"),
+        import("@features/procedural-avatar/figure/castHair"),
+    ]);
+    const grownHair = !!options.grownHair;
+    const maker = options.makerFor
+        ? options.makerFor(figures)
         : figures.createFigureMaker(file);
     // Clothes are drawn with fewer triangles the smaller their wearer is
     // on screen, as avatars from files are drawn far off, though by the
@@ -124,6 +146,7 @@ export async function createFigureFamily(
     const { skeleton } = figure.meshes.body;
     const bones = skeleton.bones.length;
     const names = skeleton.bones.map((bone) => bone.name);
+    const head = names.findIndex((name) => /_C_Head$/.test(name));
 
     // Every clip's frames, one after another: a frame is every bone's
     // matrix, from where the resting figure's vertices are to where the
@@ -143,7 +166,11 @@ export async function createFigureFamily(
         .copy(source.root.matrixWorld)
         .invert()
         .multiply(figure.meshes.body.matrixWorld).elements;
-    const measure = (character: FigureCharacter, outfit: LoadedOutfit) => {
+    const measure = (
+        character: FigureCharacter,
+        outfit: LoadedOutfit | null,
+        worn: THREE.BufferGeometry | null
+    ) => {
         let low = Infinity;
         let high = -Infinity;
         const take = (x: number, y: number, z: number) => {
@@ -159,10 +186,12 @@ export async function createFigureFamily(
         run(character.face, figures.CHARACTER_CELLS.face * 4);
         run(character.ink, figures.CHARACTER_CELLS.ink * 4);
         if (character.hair) run(character.hair.level(0).position, 3);
-        const cloth = outfit?.geometry.getAttribute("position");
-        if (cloth)
-            for (let v = 0; v < cloth.count; v++)
-                take(cloth.getX(v), cloth.getY(v), cloth.getZ(v));
+        for (const geometry of [outfit?.geometry, worn]) {
+            const places = geometry?.getAttribute("position");
+            if (places)
+                for (let v = 0; v < places.count; v++)
+                    take(places.getX(v), places.getY(v), places.getZ(v));
+        }
         const tall = high - low;
         if (!(tall > 0)) throw new Error("This figure has no height");
         return { scale: HEIGHT / tall, lift: -low };
@@ -204,10 +233,12 @@ export async function createFigureFamily(
                 const base =
                     figures.FIGURE_STYLES[spec.style] ||
                     figures.STAGEHAND_STYLE;
-                // Its hair is grown on its own head, in the cut named.
+                // Its hair is worn from a file, on a head with none of
+                // its own; or grown on its own head, in the cut named.
+                const filed = !grownHair && head >= 0 ? spec.hair : null;
                 const look = figures.styleWearing(
                     spec.look ? figures.variedLook(base, spec.look) : base,
-                    spec.hair
+                    grownHair ? spec.hair : null
                 );
                 const entry = spec.outfit
                     ? OUTFIT_FILES[spec.outfit]
@@ -215,12 +246,14 @@ export async function createFigureFamily(
                 wearer = Promise.all([
                     maker.make(look),
                     entry ? outfitFile(entry.file) : null,
-                ]).then(([character, worn]) => ({
+                    filed ? hairFile(filed) : null,
+                ]).then(([character, worn, hair]) => ({
                     character,
                     look,
                     outfit: entry && worn ? { entry, file: worn } : null,
+                    hair: filed && hair ? { id: filed, geometry: hair } : null,
                     seed: (spec.look * 0.618) % 1,
-                    ...measure(character, worn),
+                    ...measure(character, worn, hair),
                 }));
                 wearers.set(key, wearer);
                 wearer.catch(() => wearers.delete(key));
@@ -237,8 +270,9 @@ export async function createFigureFamily(
             cast.object.name = "lobby-figure-family";
             cast.object.userData.lobbyCrowd = true;
             scene.add(cast.object);
-            /** An outfit is made for one cast. */
+            /** An outfit is made for one cast, and so is a head of hair. */
             const outfits = new Map<string, CastOutfit>();
+            const hairs = new Map<string, CastOutfit>();
             /** Which character each figure is, to give it back. */
             const playing = new Map<number, number>();
             const page: FigurePage = {
@@ -263,7 +297,30 @@ export async function createFigureFamily(
                             outfits.set(entry.id, outfit);
                         }
                     }
-                    const character = cast.add(wearer.character, outfit);
+                    const also: CastOutfit[] = [];
+                    if (wearer.hair) {
+                        let hair = hairs.get(wearer.hair.id);
+                        if (!hair) {
+                            // As a figure that wears it by itself is lit
+                            // in the lobby (wearHair.ts, avatarMaterials.ts).
+                            const material =
+                                new THREE.MeshLambertNodeMaterial();
+                            material.name = "FigureHair";
+                            material.vertexColors = true;
+                            material.colorNode = vec4(cast.wearer.brows, 1);
+                            material.lightsNode = avatarLighting(Math.PI);
+                            hair = castHairOf(
+                                wearer.hair.id,
+                                wearer.hair.geometry,
+                                head,
+                                material,
+                                cutter
+                            );
+                            hairs.set(wearer.hair.id, hair);
+                        }
+                        also.push(hair);
+                    }
+                    const character = cast.add(wearer.character, outfit, also);
                     playing.set(index, character);
                     cast.set(index, {
                         character,
@@ -294,11 +351,15 @@ export async function createFigureFamily(
                 dispose() {
                     if (!pages.delete(page)) return;
                     cast.dispose();
-                    for (const outfit of outfits.values()) {
-                        outfit.geometry.dispose();
-                        outfit.material.dispose();
+                    for (const worn of [
+                        ...outfits.values(),
+                        ...hairs.values(),
+                    ]) {
+                        worn.geometry.dispose();
+                        worn.material.dispose();
                     }
                     outfits.clear();
+                    hairs.clear();
                     playing.clear();
                 },
             };

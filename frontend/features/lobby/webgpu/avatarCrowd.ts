@@ -34,7 +34,11 @@ import {
 } from "./avatarAdapter";
 import { createLobbyLocomotion } from "../locomotion";
 import { LOBBY_GUEST_PORTRAIT } from "../lobbyIdentity";
-import { readFigureDetail, readFiguresApart } from "../lobbyPreviewOptions";
+import {
+    readFigureDetail,
+    readFiguresApart,
+    readGrownHair,
+} from "../lobbyPreviewOptions";
 import { createFarMesh, drawFar, type FarMesh } from "./crowdDetail";
 import {
     FIGURE_PAGE_CAPACITY,
@@ -461,7 +465,8 @@ export class LobbyAvatarCrowd {
                     this.scene,
                     import("@features/procedural-avatar/figure/load").then(
                         ({ FIGURE_URLS }) => avatarBytes(FIGURE_URLS.male)
-                    )
+                    ),
+                    { grownHair: readGrownHair() }
                 );
                 if (this.disposed || model.disposed) {
                     model.family.dispose();

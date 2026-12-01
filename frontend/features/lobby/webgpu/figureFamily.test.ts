@@ -15,6 +15,47 @@ import {
 import type { LobbyAvatar, LobbyBakedClip } from "./avatarAdapter";
 import { FIGURE_PAGE_CAPACITY, createFigureFamily } from "./figureFamily";
 
+// A hair file is fetched; here it is a strip of four vertices a head's
+// height above the ground, reaching `mockHairTop`.
+let mockHairTop = 1.9;
+jest.mock("@features/procedural-avatar/figure/wearHair", () => ({
+    hairFile: jest.fn(async () => {
+        const THREE = require("three/webgpu");
+        const geometry = new THREE.BufferGeometry();
+        const at = [
+            -0.1,
+            1.5,
+            0,
+            0.1,
+            1.5,
+            0,
+            -0.1,
+            mockHairTop,
+            0,
+            0.1,
+            mockHairTop,
+            0,
+        ];
+        geometry.setAttribute(
+            "position",
+            new THREE.Float32BufferAttribute(at, 3)
+        );
+        geometry.setAttribute(
+            "normal",
+            new THREE.Float32BufferAttribute(
+                at.map((_, i) => (i % 3 === 2 ? 1 : 0)),
+                3
+            )
+        );
+        geometry.setAttribute(
+            "color",
+            new THREE.Float32BufferAttribute(new Float32Array(12).fill(1), 3)
+        );
+        geometry.setIndex([0, 1, 2, 2, 1, 3]);
+        return geometry;
+    }),
+}));
+
 const FILE = path.join(__dirname, "../../../public/models/figure_male.vrm");
 const bytes = () => {
     const file = readFileSync(FILE);
@@ -53,7 +94,7 @@ const BARE: FigureStyle = {
     shape: { ...PLAIN_STYLE.shape, hair: undefined },
 };
 
-async function familyOf() {
+async function familyOf(grownHair = true) {
     const bare = await avatarOf(BARE);
     const { body } = bare.figure.meshes;
     const source = {
@@ -68,7 +109,8 @@ async function familyOf() {
     const family = await createFigureFamily(
         source,
         scene,
-        Promise.resolve(bytes())
+        Promise.resolve(bytes()),
+        { grownHair }
     );
     return { bare, source, scene, family, bones: body.skeleton.bones.length };
 }
@@ -133,7 +175,7 @@ describe("figure avatars drawn as a family", () => {
         family.dispose();
     });
 
-    it("measures each character as an avatar from a file is measured", async () => {
+    it("measures each character with hair grown on it as an avatar from a file is measured", async () => {
         const { bare, family } = await familyOf();
         for (const [style, hair] of [
             ["stagehand", "sakurada"],
@@ -160,7 +202,7 @@ describe("figure avatars drawn as a family", () => {
         family.dispose();
     });
 
-    it("makes one character for every variation of a style, each with its own look", async () => {
+    it("makes one character for every variation of a style with a cut grown on it, each with its own look", async () => {
         const { family } = await familyOf();
         const spec = {
             id: "figure",
@@ -180,6 +222,58 @@ describe("figure avatars drawn as a family", () => {
         expect(varied.seed).not.toBe(first.seed);
         // The cut the default hair stands for is the style's own.
         expect(first.look.shape.hair).toBe(STAGEHAND_STYLE.shape.hair);
+        family.dispose();
+    });
+
+    it("wears hair from a file unless told to grow it: one bald character a style, one mesh a file", async () => {
+        const { bare, family, scene, bones } = await familyOf(false);
+        family.addClip(clipOf(bones, 2, 0));
+        const spec = { id: "figure", style: "stagehand", outfit: null };
+        mockHairTop = 1.9;
+        const [first, varied, bobbed, bald] = await Promise.all([
+            family.wear({ ...spec, look: 0, hair: "sakurada" }),
+            family.wear({ ...spec, look: 9, hair: "sakurada" }),
+            family.wear({ ...spec, look: 0, hair: "bob" }),
+            family.wear({ ...spec, look: 0, hair: null }),
+        ]);
+        // No hair is grown: every one of them is the one bald character.
+        for (const wearer of [first, varied, bobbed, bald]) {
+            expect(wearer.character).toBe(first.character);
+            expect(wearer.character.hair).toBeNull();
+            expect(wearer.look.shape.hair).toBeUndefined();
+        }
+        expect(first.hair.id).toBe("sakurada");
+        expect(bobbed.hair.id).toBe("bob");
+        expect(bald.hair).toBeNull();
+        // It is measured hair and all: taller under the file's hair, so
+        // made smaller to be the height avatars are.
+        const alone = await avatarOf(styleWearing(STAGEHAND_STYLE, null));
+        expect(bald.scale).toBeCloseTo(1.8 / alone.tall, 6);
+        expect(first.scale).toBeLessThan(bald.scale);
+        expect(first.lift).toBeCloseTo(bare.low - alone.low, 6);
+        // In a cast: the hair is something worn beside the clothes, one
+        // mesh for all who wear that file, in each wearer's own colour.
+        const page = family.newPage();
+        [first, varied, bobbed, bald].forEach((wearer) => page.add(wearer));
+        expect(page.cast.characters).toBe(3);
+        expect(page.cast.shapes).toBe(1);
+        page.cast.update(0);
+        const worn = scene
+            .getObjectByName("lobby-figure-family")
+            .children.filter((child) => child.name.includes("worn-hair:"));
+        expect(worn.map((mesh) => mesh.name).sort()).toEqual([
+            "figure-cast-worn-hair:bob",
+            "figure-cast-worn-hair:sakurada",
+        ]);
+        const sakurada = worn.find((mesh) =>
+            mesh.name.endsWith("sakurada")
+        ) as THREE.InstancedMesh;
+        expect(sakurada.count).toBe(2);
+        const material = sakurada.material as THREE.MeshLambertNodeMaterial;
+        expect(material.vertexColors).toBe(true);
+        expect(material.lightsNode).toBeTruthy();
+        // Face and ink, one body, and the two heads of hair.
+        expect(page.cast.drawn.draws).toBe(5);
         family.dispose();
     });
 

@@ -317,7 +317,11 @@ style and an outfit. The parts it is made from are shared.
     a table by the vertex's number, so one shader draws an outfit at
     every size. Dressed figures come out as the same figures dressed
     and skinned one by one do (14 pixels of 86,480 differ, by rounding),
-    in 12 draws where those take 43. Cloth can be cut down by size too
+    in 12 draws where those take 43. A character can wear more beside
+    its outfit that covers none of its skin, each one mesh for all its
+    wearers (`cast.add(character, outfit, [hair])`): hair from a file,
+    which takes its wearer's brow colour (`cast.wearer.brows`). Cloth can
+    be cut down by size too
     (`levels`), which is off unless asked for: it keeps to the figure's
     rule for where the surface is, but folds show by how they catch the
     light, and they soften. A figure stands between up to four poses
@@ -407,24 +411,31 @@ avatars from files, each kind as a crowd of its own. One bare figure is read
 and its clips baked once; each visitor's character is made off the page's own
 thread and kept between visits (`figure/maker.ts`), and joins a cast as a row
 of its tables. On the machine it was measured on, thirty visitors each with a
-look of their own are there in under two seconds where reading, styling and
-baking each took twenty-one, and are drawn in 42 draws where that took 150;
-their poses take 3 MB where each kind's own took 10. The picture is the same: with poses kept as exactly either
-way, 6 pixels of 68,000 differ, by two levels of colour at most (a crowd of
-its own keeps poses at half precision, which moves an arm by a millimetre or
-so). Clothes are drawn with fewer triangles the smaller their wearer is on
-screen, by the figure's quarter-pixel rule, where a crowd of its own drew
-everything at a quarter of its triangles once that cost under a pixel and a
-half. `?figures=apart` draws them the old way for a visit, to compare, and
+look of their own are there in a second and a half where reading, styling and
+baking each took twenty-one, and are drawn in 40 draws where that took 150;
+their poses take 3 MB where each kind's own took 10. The picture is the same:
+with poses kept as exactly either way, 13 pixels of 68,000 differ, by one
+level of colour (a crowd of its own keeps poses at half precision, which
+moves an arm by a millimetre or so). Clothes and hair are drawn with fewer
+triangles the smaller their wearer is on screen, by the figure's
+quarter-pixel rule, where a crowd of its own drew everything at a quarter of
+its triangles once that cost under a pixel and a half: for those thirty,
+278,000 triangles where that drew 198,000, and 84,000 if given the same
+pixel and a half.
+`?figures=apart` draws them the old way for a visit, to compare, and
 `?detail=1.5` draws the family with that many pixels of leave (a quarter,
 left out).
 
-Hair is grown on each character's own head (see above). The hair names a URL
-can carry are those of the hair files (`figure/hairFiles.ts`), and each stands
-for a cut (`HAIR_FILE_CUTS`): the default for the style's own, `bob` for the
-bob, `short` for the crop. The files themselves, each a cut taken from another
-model by `npm run hair`, can still be worn by a figure alone (`wearHair`,
-`/dev/figure-avatar?hair=bob`). Outfits are small prebuilt files
+Hair is worn from small prebuilt files (`figure/hairFiles.ts`), each a cut
+taken from another model by `npm run hair`: one mesh a file for everyone who
+wears it, in the wearer's own brow colour, carried by the head's bone. In the
+family it is something a character wears beside its outfit
+(`figure/castHair.ts`), so a room's hair is a draw a file at each size, and no
+character has to have hair grown on it to arrive. `?cuts=grown` grows hair on
+each character's own head for a visit instead (see above), in the cut each
+file's name stands for (`HAIR_FILE_CUTS`: the default for the style's own,
+`bob` for the bob, `short` for the crop): the two look different, so which the
+lobby wears is a choice to make by eye. Outfits are small prebuilt files
 (`figure/outfitFiles.ts`) made by `tasks/avatar-figure`:
 `npm run clothes` cuts every garment of an outfit to
 the figure's own body (a distance field of its skin, blurred the way cloth
@@ -438,7 +449,7 @@ their own body; a `tailor` step trims, lengthens, widens and repaints them
 (the Stagehand's long white sleeves and cropped navy trousers come from
 Sakurada's short-sleeved shirt and trousers). Garments built here, such as
 the tie and badge, are coloured in the mesh. The figure as drawn wears
-its style's own cut; its variations take the others.
+Sakurada's hair; its variations take the others.
 To see many at once when running locally, open the lobby with
 `?crowd=40`: a staged crowd, seen by you only, wearing a dozen variations.
 `?wear=figure` wears it for that visit without saving it.

@@ -126,6 +126,16 @@ export function readPacedGaits(): PacedGaits {
 export const readFiguresApart = () => readPreviewOption("figures") === "apart";
 
 /**
+ * Where figure avatars' hair comes from, while the two are compared. For
+ * one visit:
+ *
+ *   ?cuts=grown   hair grown on each character's own head from the cut
+ *                 its hair's name stands for (figure/wornCut.ts); left
+ *                 out, hair is worn from the hair files, as it has been
+ */
+export const readGrownHair = () => readPreviewOption("cuts") === "grown";
+
+/**
  * How much of a pixel a figure avatar's mesh may be off by where it is
  * drawn small, while that is judged. For one visit:
  *

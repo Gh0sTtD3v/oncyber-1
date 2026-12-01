@@ -6,7 +6,8 @@ import type { StyledFigure } from "./createFigure";
 /** Each cut's mesh, fetched once per page and copied for each wearer. */
 const loaded = new Map<string, Promise<THREE.BufferGeometry>>();
 
-function hairGeometry(id: string) {
+/** A hair file's mesh, as it is in the file: copy it to change it. */
+export function hairFile(id: string) {
     let pending = loaded.get(id);
     if (!pending) {
         pending = new GLTFLoader().loadAsync(hairUrl(id)).then((gltf) => {
@@ -40,7 +41,7 @@ export async function wearHair(
     const skeleton = body.skeleton;
     const head = skeleton.bones.findIndex((bone) => /_C_Head$/.test(bone.name));
     if (head < 0) throw new Error("The figure has no head bone");
-    const geometry = (await hairGeometry(id)).clone();
+    const geometry = (await hairFile(id)).clone();
     const count = geometry.getAttribute("position").count;
     geometry.setAttribute(
         "skinIndex",

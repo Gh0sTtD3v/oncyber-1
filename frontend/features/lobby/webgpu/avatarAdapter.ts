@@ -27,7 +27,11 @@ import {
     LOBBY_TRANSITIONS,
 } from "../advancedMotion";
 import { createMotionInertia } from "../motionInertia";
-import { readPacedGaits, readProceduralGait } from "../lobbyPreviewOptions";
+import {
+    readGrownHair,
+    readPacedGaits,
+    readProceduralGait,
+} from "../lobbyPreviewOptions";
 import { createProceduralRig } from "../proceduralRig";
 import {
     PROCEDURAL_AVATARS,
@@ -454,10 +458,13 @@ async function buildFigureAvatar(
     const base = spec
         ? figures.FIGURE_STYLES[spec.style] || figures.STAGEHAND_STYLE
         : figures.PLAIN_STYLE;
-    // Its hair is grown on its own head, in the cut its URL names.
+    // Its hair is worn from a file, on a head with none of its own,
+    // unless hair is to be grown on it: then in the cut its URL's hair
+    // stands for.
+    const grown = !!spec && readGrownHair();
     const style = figures.styleWearing(
         spec?.look ? figures.variedLook(base, spec.look) : base,
-        spec ? spec.hair : null
+        grown ? spec.hair : null
     );
     vrm.scene.updateMatrixWorld(true);
     const figure = figures.styleFigure(
@@ -466,11 +473,14 @@ async function buildFigureAvatar(
         { form: "basic" }
     );
     vrm.figure = figure;
-    // The clothes ride the body's bones, one draw, so a crowd still bakes
-    // them.
-    const clothes = spec
-        ? await figures.wearClothes(figure, spec.outfit)
-        : null;
+    // Hair rides the head bone and the clothes the body's bones, one draw
+    // each, so a crowd still bakes them.
+    const [, clothes] = await Promise.all([
+        spec && !grown
+            ? figures.wearHair(figure, spec.hair, style.brows.colour)
+            : null,
+        spec ? figures.wearClothes(figure, spec.outfit) : null,
+    ]);
     // Sewn clothes swing on springs of their own (see wearClothes.ts).
     const sway = clothes?.userData.sway as
         | { update(delta: number): void }

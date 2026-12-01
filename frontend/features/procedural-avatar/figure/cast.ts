@@ -778,12 +778,25 @@ export function createFigureCast(
         character: FigureCharacter;
         shape: number;
         outfit: string;
+        /** What else it wears, over nothing of its skin: each a key. */
+        also: string[];
+        /** What it is known by: see `fullKey`. */
+        full: string;
         uses: number;
     }
     const cast: (Cast | null)[] = [];
     const numbered = new Map<string, number>();
-    const fullKey = (character: FigureCharacter, outfit?: CastOutfit) =>
-        `${character.key}/${character.hair?.key ?? ""}/${outfit?.key ?? ""}`;
+    const fullKey = (
+        character: FigureCharacter,
+        outfit: CastOutfit | undefined,
+        also: readonly CastOutfit[]
+    ) =>
+        [
+            character.key,
+            character.hair?.key ?? "",
+            outfit?.key ?? "",
+            ...also.map((worn) => worn.key),
+        ].join("/");
 
     // How far each bone carries anything, over every character, head of
     // hair and outfit there has been (see crowd.ts): the most any does,
@@ -1523,6 +1536,7 @@ export function createFigureCast(
             if (one.character.hair)
                 fill(hairAt(tier, one.character.hair.key).filled, i);
             if (one.outfit) fill(outfitAt(tier, one.outfit).filled, i);
+            for (const key of one.also) fill(outfitAt(tier, key).filled, i);
         }
         drawn.figures = shown;
         drawn.triangles = 0;
@@ -1699,11 +1713,19 @@ export function createFigureCast(
         /** Where it keeps each of a mesh's vertices, by the figure's own. */
         placeOf: (key: "body" | "face" | "ink") => meshOf[key].to,
         /**
-         * What an outfit's material may read of the figure that wears it:
-         * what sewn cloth's weave is wrapped round (see
-         * `createClothMaterial`).
+         * What the material of something worn may read of the figure
+         * that wears it: what sewn cloth's weave is wrapped round (see
+         * `createClothMaterial`), and its brows' colour.
          */
-        wearer: { axes: tableCell(texture(frames), FRAME_AXES, who) as Node },
+        wearer: {
+            axes: tableCell(texture(frames), FRAME_AXES, who) as Node,
+            /** Its brows' colour, as light: what hair worn from a file takes. */
+            brows: tableCell(
+                texture(lookTable),
+                LOOK_CELLS.findIndex(([colour]) => colour === "brow"),
+                self
+            ).xyz as Node,
+        },
         /** The poses it was given, as they were given. */
         poses: given,
         capacity,
@@ -1742,13 +1764,19 @@ export function createFigureCast(
         },
         /**
          * Take a character in, dressed in an outfit if one is given, and
-         * say which number it is here. One that is already in (the same
-         * shape, hair and outfit, whatever it was made from) keeps its
-         * number. Each `add` wants a `remove` when whoever asked no
-         * longer needs it.
+         * say which number it is here. `also` is what else it wears that
+         * covers none of its skin (hair that is not grown on it but worn
+         * from a file, say): each one mesh for all who wear it, as an
+         * outfit is. One that is already in (the same shape, hair and
+         * clothes, whatever it was made from) keeps its number. Each
+         * `add` wants a `remove` when whoever asked no longer needs it.
          */
-        add(character: FigureCharacter, outfit?: CastOutfit | null) {
-            const full = fullKey(character, outfit ?? undefined);
+        add(
+            character: FigureCharacter,
+            outfit?: CastOutfit | null,
+            also: readonly CastOutfit[] = []
+        ) {
+            const full = fullKey(character, outfit ?? undefined, also);
             const known = numbered.get(full);
             if (known !== undefined) {
                 cast[known].uses++;
@@ -1852,12 +1880,15 @@ export function createFigureCast(
                 hairGeometry(hair, 0);
             }
             if (outfit) dress(outfit).uses++;
+            for (const worn of also) dress(worn).uses++;
             let number = cast.indexOf(null);
             if (number < 0) number = cast.length;
             cast[number] = {
                 character,
                 shape: layer,
                 outfit: outfit?.key ?? "",
+                also: also.map((worn) => worn.key),
+                full,
                 uses: 1,
             };
             numbered.set(full, number);
@@ -1887,31 +1918,25 @@ export function createFigureCast(
                     hairs.delete(hair.key);
                 }
             }
-            if (held.outfit) {
-                const worn = outfits.get(held.outfit);
-                if (--worn.uses === 0) {
-                    for (const tier of tiers.values()) {
-                        gone(tier.worn.get(held.outfit));
-                        tier.worn.delete(held.outfit);
-                        gone(tier.bodies.get(held.outfit));
-                        tier.bodies.delete(held.outfit);
-                    }
-                    // Off the card; it goes back if the outfit is worn
-                    // again.
-                    worn.carriers.dispose();
-                    outfits.delete(held.outfit);
+            for (const key of [held.outfit, ...held.also]) {
+                const worn = key && outfits.get(key);
+                if (!worn || --worn.uses > 0) continue;
+                for (const tier of tiers.values()) {
+                    gone(tier.worn.get(key));
+                    tier.worn.delete(key);
+                    gone(tier.bodies.get(key));
+                    tier.bodies.delete(key);
                 }
+                // Off the card; it goes back if it is worn again.
+                worn.carriers.dispose();
+                outfits.delete(key);
             }
             const shape = shapes[held.shape];
             if (--shape.uses === 0) {
                 shapeOf.delete(shape.key);
                 shapes[held.shape] = null;
             }
-            numbered.delete(
-                `${held.character.key}/${held.character.hair?.key ?? ""}/${
-                    held.outfit
-                }`
-            );
+            numbered.delete(held.full);
             cast[number] = null;
             for (let i = 0; i < capacity; i++)
                 if (playing[i] === number) playing[i] = -1;

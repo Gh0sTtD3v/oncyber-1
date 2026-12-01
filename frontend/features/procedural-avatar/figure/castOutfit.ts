@@ -45,46 +45,21 @@ const whenIdle: WhenIdle = (work) => {
 };
 
 /**
- * Make an outfit for a cast from its file as read. `bones` are the names
- * of the figure's bones, in its skeleton's order; `wearer` is what the
- * cast says of each wearer (`cast.wearer`). Without a cutter it is drawn
- * whole at every size.
+ * A mesh's triangles at each level of detail (see levels.ts), over the
+ * same vertices: `level(n)` gives the same list each time it is asked.
+ * Without a cutter that is the whole mesh at every level.
  *
  * With one, a level is cut the first time it is asked for, when the page
  * next has a moment (`later`), one level at a time: cutting takes a few
- * milliseconds a level, which a frame being drawn cannot spare. Until
- * a level is cut, the finest one below it that has been stands for it.
+ * milliseconds a level, which a frame being drawn cannot spare. Until a
+ * level is cut, the finest one below it that has been stands for it. A
+ * level that saves too little on the one finer is not kept.
  */
-export function castOutfitOf(
-    outfit: OutfitFile,
-    file: LoadedOutfit,
-    bones: string[],
-    wearer: FigureCast["wearer"],
+export function cutByLevel(
+    geometry: THREE.BufferGeometry,
     cutter?: TriangleCutter,
     later: WhenIdle = whenIdle
-): CastOutfit {
-    const geometry = file.geometry.clone();
-    // The file counts joints in the figure's own order; map by name in
-    // case the order ever differs.
-    const remap = file.bones.map((name) => Math.max(0, bones.indexOf(name)));
-    const joints = geometry.getAttribute("skinIndex");
-    if (remap.some((to, from) => to !== from)) {
-        const out = new Uint16Array(joints.count * 4);
-        for (let v = 0; v < joints.count; v++)
-            for (let k = 0; k < 4; k++)
-                out[v * 4 + k] = remap[joints.getComponent(v, k)] ?? 0;
-        geometry.setAttribute("skinIndex", new THREE.BufferAttribute(out, 4));
-    }
-    const sewn = geometry.hasAttribute("_cloth");
-    // What a sewn garment's weave is wrapped round is each wearer's own.
-    const material = createClothMaterial(
-        outfit.stripes,
-        file.map,
-        sewn,
-        wearer.axes
-    );
-    if (file.sheet) material.side = THREE.DoubleSide;
-
+) {
     const whole = geometry.index;
     /** Each level's triangles, once cut. */
     const lists = new Map<number, THREE.BufferAttribute>([[0, whole]]);
@@ -160,6 +135,46 @@ export function castOutfitOf(
             if (lists.has(below)) return lists.get(below);
         return whole;
     };
+    return level;
+}
+
+/**
+ * Make an outfit for a cast from its file as read. `bones` are the names
+ * of the figure's bones, in its skeleton's order; `wearer` is what the
+ * cast says of each wearer (`cast.wearer`). Without a cutter it is drawn
+ * whole at every size: see `cutByLevel`.
+ */
+export function castOutfitOf(
+    outfit: OutfitFile,
+    file: LoadedOutfit,
+    bones: string[],
+    wearer: Pick<FigureCast["wearer"], "axes">,
+    cutter?: TriangleCutter,
+    later: WhenIdle = whenIdle
+): CastOutfit {
+    const geometry = file.geometry.clone();
+    // The file counts joints in the figure's own order; map by name in
+    // case the order ever differs.
+    const remap = file.bones.map((name) => Math.max(0, bones.indexOf(name)));
+    const joints = geometry.getAttribute("skinIndex");
+    if (remap.some((to, from) => to !== from)) {
+        const out = new Uint16Array(joints.count * 4);
+        for (let v = 0; v < joints.count; v++)
+            for (let k = 0; k < 4; k++)
+                out[v * 4 + k] = remap[joints.getComponent(v, k)] ?? 0;
+        geometry.setAttribute("skinIndex", new THREE.BufferAttribute(out, 4));
+    }
+    const sewn = geometry.hasAttribute("_cloth");
+    // What a sewn garment's weave is wrapped round is each wearer's own.
+    const material = createClothMaterial(
+        outfit.stripes,
+        file.map,
+        sewn,
+        wearer.axes
+    );
+    if (file.sheet) material.side = THREE.DoubleSide;
+
+    const level = cutByLevel(geometry, cutter, later);
     return {
         key: outfit.id,
         geometry,
@@ -187,7 +202,7 @@ export interface CastOutfitOptions {
  */
 export async function loadCastOutfit(
     bones: string[],
-    wearer: FigureCast["wearer"],
+    wearer: Pick<FigureCast["wearer"], "axes">,
     id: string | null,
     options: CastOutfitOptions = {}
 ): Promise<CastOutfit | null> {

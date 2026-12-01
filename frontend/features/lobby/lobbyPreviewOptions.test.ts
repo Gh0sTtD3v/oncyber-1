@@ -1,6 +1,9 @@
 /** @jest-environment jsdom */
 import {
+    readFigureDetail,
+    readFiguresApart,
     readGaitFeel,
+    readGrownHair,
     readPacedGaits,
     readProceduralGait,
     readWalkingVisit,
@@ -79,4 +82,22 @@ test("a link can make the keyboard walk", () => {
     expect(readWalkingVisit()).toBe(false);
     history.replaceState(null, "", "/?pace=walk");
     expect(readWalkingVisit()).toBe(true);
+});
+
+test("figure avatars are one crowd, in hair from files, at their own rule, unless a visit asks", () => {
+    history.replaceState(null, "", "/");
+    expect(readFiguresApart()).toBe(false);
+    expect(readGrownHair()).toBe(false);
+    expect(readFigureDetail()).toBeUndefined();
+    history.replaceState(null, "", "/?figures=apart&cuts=grown&detail=1.5");
+    expect(readFiguresApart()).toBe(true);
+    expect(readGrownHair()).toBe(true);
+    expect(readFigureDetail()).toBe(1.5);
+    // Whole meshes can be asked for; nonsense is not taken.
+    history.replaceState(null, "", "/?detail=0");
+    expect(readFigureDetail()).toBe(0);
+    history.replaceState(null, "", "/?detail=lots&cuts=1");
+    expect(readFigureDetail()).toBeUndefined();
+    expect(readGrownHair()).toBe(false);
+    history.replaceState(null, "", "/");
 });

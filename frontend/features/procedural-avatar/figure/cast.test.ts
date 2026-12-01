@@ -674,6 +674,46 @@ describe("a cast, dressed", () => {
         expect(fetches(vertex)).toBe(2 + 2 * 3);
     });
 
+    it("wears what covers no skin beside an outfit: hair from a file, say", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 3,
+            poses: posesOf(base),
+        });
+        const character = characterOf(base.figure);
+        const outfit = bandFor(base.figure);
+        const wig = { ...bandFor(base.figure, "wig"), hides: [], shrink: [] };
+        const plain = cast.add(character, outfit);
+        const wigged = cast.add(character, outfit, [wig]);
+        const bare = cast.add(character, null, [wig]);
+        expect(new Set([plain, wigged, bare]).size).toBe(3);
+        // The same things worn are the same character here.
+        expect(cast.add(character, outfit, [wig])).toBe(wigged);
+        cast.remove(wigged);
+        [plain, wigged, bare].forEach((who, i) =>
+            cast.set(i, { character: who, look: PLAIN_STYLE, pose: 0 })
+        );
+        cast.count = 3;
+        cast.update(0);
+        // Face, ink; a body under the outfit and a bare one; the outfit
+        // and the wig.
+        expect(cast.drawn.draws).toBe(6);
+        expect(meshOf(cast, "figure-cast-worn-band").count).toBe(2);
+        expect(meshOf(cast, "figure-cast-worn-wig").count).toBe(2);
+        expect(meshOf(cast, "figure-cast-body-band").count).toBe(2);
+        expect(meshOf(cast, "figure-cast-body").count).toBe(1);
+        // What covers no skin leaves the body whole and its shape its own.
+        expect(meshOf(cast, "figure-cast-body-wig")).toBeUndefined();
+        expect(cast.shapes).toBe(2);
+        // It can read its wearer's brow colour, as hair from a file does.
+        expect(cast.wearer.brows).toBeTruthy();
+        cast.remove(wigged);
+        cast.remove(bare);
+        cast.update(0);
+        expect(meshOf(cast, "figure-cast-worn-wig")).toBeUndefined();
+        expect(cast.drawn.draws).toBe(4);
+    });
+
     it("gives an outfit back when no one wears it", async () => {
         const base = await made(PLAIN);
         const cast = createFigureCast(base.figure, {
