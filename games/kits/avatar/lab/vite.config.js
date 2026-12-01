@@ -30,6 +30,20 @@ export default defineConfig({
         ],
         dedupe: ["three", "@pixiv/three-vrm"],
     },
+    plugins: [
+        {
+            // The figure avatar asks for its files where the site serves
+            // them (/models/...); here the models folder is the root.
+            name: "models-prefix",
+            configureServer(server) {
+                server.middlewares.use((req, _res, next) => {
+                    if (req.url?.startsWith("/models/"))
+                        req.url = req.url.slice("/models".length);
+                    next();
+                });
+            },
+        },
+    ],
     server: {
         host: "127.0.0.1",
         port: 14800,

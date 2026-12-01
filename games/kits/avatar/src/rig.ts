@@ -149,6 +149,8 @@ function standInBody(height: number, color: number) {
 interface Clip {
     action: THREE.AnimationAction;
     weight: number;
+    /** The data it was made from: the same name with other data replaces it. */
+    source?: ClipData;
 }
 interface Rig {
     vrm: VrmLike;
@@ -163,6 +165,7 @@ interface Rig {
     mixer: THREE.AnimationMixer;
     clips: Map<string, Clip>;
     sourceHeight: number;
+    sourceKnown: boolean;
     /** The lobby's own motion clock, once the lobby's clips are added. */
     lobby: LobbyDriver | null;
     /** Head, hands and grip over the clips. */
@@ -271,8 +274,23 @@ export function createAvatar(
         lobbyShare = 0;
 
     const addTo = (r: Rig, data: Record<string, ClipData>) => {
-        if (data.IDLE && r.clips.size === 0)
-            r.sourceHeight = sourceHipsHeight(data.IDLE);
+        // The first idle says how tall the clips' skeleton is. Clips that
+        // came before it (a made move added ahead of the motion set) were
+        // sized without knowing, so they are made again.
+        const early: Record<string, ClipData> = {};
+        if (data.IDLE && !r.sourceKnown) {
+            r.sourceKnown = true;
+            const height = sourceHipsHeight(data.IDLE);
+            if (height !== r.sourceHeight)
+                for (const [name, clip] of r.clips) {
+                    if (!clip.source) continue;
+                    clip.action.stop();
+                    r.mixer.uncacheAction(clip.action.getClip());
+                    r.clips.delete(name);
+                    early[name] = clip.source;
+                }
+            r.sourceHeight = height;
+        }
         // The lobby's set drives the body with the lobby's own clock. Its
         // clips also join the basic blend below, which plays until the clock
         // has prepared this rig.
@@ -298,15 +316,28 @@ export function createAvatar(
                 driver.dispose();
             });
         }
-        for (const [name, clip] of Object.entries(data)) {
-            if (!clip?.tracks || r.clips.has(name)) continue;
+        for (const [name, clip] of [
+            ...Object.entries(data),
+            ...Object.entries(early),
+        ]) {
+            if (!clip?.tracks) continue;
+            // The same name again with other data replaces the clip (a
+            // move made for the game takes over from the borrowed one, a
+            // shot is played at another pace) and keeps its weight.
+            const had = r.clips.get(name);
+            if (had && had.source === clip) continue;
+            if (had) {
+                had.action.stop();
+                r.mixer.uncacheAction(had.action.getClip());
+            }
             const action = r.mixer.clipAction(
                 retargetClip(clip, r.vrm, r.ref, r.sourceHeight)
             );
             action.play();
-            const weight = name === "IDLE" && r.clips.size === 0 ? 1 : 0;
+            const weight =
+                had?.weight ?? (name === "IDLE" && r.clips.size === 0 ? 1 : 0);
             action.setEffectiveWeight(weight);
-            r.clips.set(name, { action, weight });
+            r.clips.set(name, { action, weight, source: clip });
         }
     };
 
@@ -481,6 +512,7 @@ export function createAvatar(
                 mixer: new THREE.AnimationMixer(vrm.proxyRoot ?? vrm.scene),
                 clips: new Map(),
                 sourceHeight: 1,
+                sourceKnown: false,
                 lobby: null,
                 upper: null,
             };
@@ -491,7 +523,10 @@ export function createAvatar(
                 eyes: (vrm as any).lookAt ?? null,
             });
             replay(rig.upper);
-            for (const data of given) addTo(rig, data);
+            // The set with the idle first: it says how tall the clips'
+            // skeleton is, whatever order the game gave them in.
+            for (const data of given) if (data.IDLE) addTo(rig, data);
+            for (const data of given) if (!data.IDLE) addTo(rig, data);
             if (standIn) {
                 root.remove(standIn);
                 disposeMeshes(standIn);

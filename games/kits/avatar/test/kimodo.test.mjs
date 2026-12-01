@@ -185,3 +185,11 @@ test("a move with a walk up to it, or one that travels, is refused when the game
     const far = checkKimodo(load("run-leap"), { limits: { travel: 1.5 } });
     assert.ok(/stays in place/.test(far.problems.join(" ")));
 });
+
+test("moments find the top of a backswing: the hand furthest behind the hips", () => {
+    const [back, front] = kimodoMoments(load("pick-up"), [
+        { name: "back", joint: "rightHand", pick: "rearmost" },
+        { name: "front", joint: "rightHand", pick: "foremost" },
+    ]);
+    assert.ok(front.at[2] > back.at[2] + 0.2, `${front.at} / ${back.at}`);
+});

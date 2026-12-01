@@ -542,7 +542,7 @@ export interface KimodoMomentSpec {
     name: string;
     joint: KimodoPin["joint"];
     /** Which frame of the stretch it is. */
-    pick: "fastest" | "lowest" | "highest";
+    pick: "fastest" | "lowest" | "highest" | "rearmost" | "foremost";
     /** The stretch to look in, as a share of the motion. Default all of it. */
     from?: number;
     to?: number;
@@ -587,10 +587,28 @@ export function kimodoMoments(
             ((p(f + 1, j, c) - p(f - 1, j, c)) * fps) / 2;
         let best = first,
             score = -Infinity;
+        // How far ahead of the hips the joint is, along the hips' facing.
+        const ahead = (f: number) => {
+            let ax = 0,
+                az = 1;
+            if (rot) {
+                const o = f * joints * 9;
+                const l = Math.hypot(rot[o + 2], rot[o + 8]) || 1;
+                ax = rot[o + 2] / l;
+                az = rot[o + 8] / l;
+            }
+            return (
+                (p(f, j, 0) - p(f, 0, 0)) * ax + (p(f, j, 2) - p(f, 0, 2)) * az
+            );
+        };
         for (let f = first; f <= last; f++) {
             const value =
                 spec.pick === "fastest"
                     ? Math.hypot(v(f, 0), v(f, 1), v(f, 2))
+                    : spec.pick === "rearmost"
+                    ? -ahead(f)
+                    : spec.pick === "foremost"
+                    ? ahead(f)
                     : spec.pick === "lowest"
                     ? -p(f, j, 1)
                     : p(f, j, 1);

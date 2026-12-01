@@ -492,3 +492,48 @@ test("kit: intent carries look, reach and hold to another player's avatar", asyn
     assert.equal(b.kit.applyIntent("nobody", packet), false);
     assert.equal(b.kit.applyIntent("a", { k: "other" }), false);
 });
+
+test("a move added before the motion set is sized like the rest, and the same name again replaces it", async () => {
+    const avatar = createAvatar({ height: 1.75 });
+    // A made move first (hips in the lobby's centimetres), the body next,
+    // the lobby's clips last: the order a game gets them in.
+    const still = (name, lean) => ({
+        name,
+        duration: 1,
+        tracks: [
+            {
+                name: "mixamorigHips.position",
+                times: [0, 1],
+                values: [0, 96.7448, 0, 0, 96.7448, 0],
+            },
+            {
+                name: "mixamorigSpine.quaternion",
+                times: [0, 1],
+                values: [lean, 0, 0, Math.sqrt(1 - lean * lean)].concat([
+                    lean,
+                    0,
+                    0,
+                    Math.sqrt(1 - lean * lean),
+                ]),
+            },
+        ],
+    });
+    avatar.addClips({ BOWL: still("BOWL", 0.2) });
+    avatar.attach(await loadVRM(bytes()));
+    avatar.addClips(locomotion);
+    avatar.motion = { emote: "BOWL" };
+    settle(avatar);
+    assert.equal(avatar.playing, "BOWL");
+    const hips = hipsY(avatar);
+    assert.ok(hips > 0.6 && hips < 1.2, `hips at hip height (${hips})`);
+    const spine = avatar.vrm.humanoid.getNormalizedBoneNode("spine");
+    const before = spine.quaternion.angleTo(new THREE.Quaternion());
+    avatar.addClips({ BOWL: still("BOWL", 0.5) });
+    settle(avatar);
+    assert.equal(avatar.playing, "BOWL");
+    assert.ok(
+        spine.quaternion.angleTo(new THREE.Quaternion()) > before + 0.3,
+        "the new clip plays under the old name"
+    );
+    avatar.dispose();
+});
