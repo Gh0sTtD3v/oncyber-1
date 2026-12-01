@@ -290,11 +290,11 @@ const Corner = styled.div`
     }
     &[data-corner="top-left"] {
         top: var(--hud-top);
-        left: calc(var(--oncyber-safe-left, 0px) + 16px);
+        left: calc(var(--oncyber-safe-left, 0px) + ${gameTokens.edge}px);
     }
     &[data-corner="top-right"] {
         top: var(--hud-top);
-        right: calc(var(--oncyber-safe-right, 0px) + 16px);
+        right: calc(var(--oncyber-safe-right, 0px) + ${gameTokens.edge}px);
         align-items: flex-end;
         text-align: right;
     }

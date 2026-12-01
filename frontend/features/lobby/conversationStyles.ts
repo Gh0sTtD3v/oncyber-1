@@ -103,7 +103,7 @@ export const conversationStyles = css`
         position: relative;
         isolation: isolate;
         min-height: 0;
-        padding-bottom: 8px;
+        padding-bottom: 4px;
         display: flex;
         flex-direction: column;
         transform-origin: bottom left;
@@ -235,9 +235,11 @@ export const conversationStyles = css`
     }
 
     /* Messages. */
+    /* Lines start where the composer's glyph does (1px border, 4px
+       padding, the switcher's 7px), so the left edge reads as one. */
     .chat-log {
         overflow-y: auto;
-        padding: 8px 6px;
+        padding: 8px 8px;
         margin: 0;
         max-height: calc(50vh - 56px);
         background: transparent;
@@ -251,7 +253,7 @@ export const conversationStyles = css`
     .chat-feed {
         overflow: hidden;
         cursor: pointer;
-        padding-bottom: 2px;
+        padding-bottom: 0;
     }
     .chat-message {
         display: flex;
