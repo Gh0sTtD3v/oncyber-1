@@ -363,6 +363,10 @@ test("climbing up from a hang and onto a crate, the feet never go into the box",
                 // The knees and chest sit up to a quarter metre ahead of the feet.
                 const over = o.position.z < -2.5 + 0.25 && o.position.z > -7.98;
                 if (o.position.y < top - 0.02 && over) inside++;
+                // And the feet the IK is given.
+                for (const f of [o.feet.left, o.feet.right])
+                    if (f && f.y < top - 0.02 && f.z < -2.52 && f.z > -7.98)
+                        inside++;
             },
         });
         assert.ok(modes.has(hang ? "climb" : "mantle"), [...modes].join());

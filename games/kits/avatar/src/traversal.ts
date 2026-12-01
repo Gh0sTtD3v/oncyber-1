@@ -691,6 +691,14 @@ export function createTraversal(options: TraversalOptions) {
                         l.normal,
                         -0.26 * k
                     );
+                } else {
+                    // Then under the body, never hanging below it: the body
+                    // is over the top only once it has risen past it, so
+                    // feet here stay out of the wall.
+                    const under = (s: number) =>
+                        add(output.position, l.along, s * 0.1 * k);
+                    output.feet.left = under(1);
+                    output.feet.right = under(-1);
                 }
                 output.crouch =
                     Math.sin(Math.PI * clamp(0.25 + t * 0.85, 0, 1)) * 0.9;
