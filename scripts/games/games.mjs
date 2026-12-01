@@ -34,7 +34,7 @@ import { checkDeparture } from "./departure-check.mjs";
 import { partyCheck } from "./party-check.mjs";
 import { resultsHarness, resultsPlan, resultsStage } from "./results-stage.mjs";
 import { checkDevices, devicesHarness } from "./devices.mjs";
-import { checkLoading, loadingHarness } from "./loading-check.mjs";
+import { checkLoading, loadingHarness, scanOwnLoading } from "./loading-check.mjs";
 import { locomotionStage } from "./locomotion-check.mjs";
 import { scanUiKit } from "./ui-kit-check.mjs";
 import { soundHarness, soundStage } from "./sound-check.mjs";
@@ -275,6 +275,8 @@ async function check() {
         }
         // Chat and voice: the page's, carried from the lobby (docs/games/voice-chat.md).
         scan.findings.push(...scanOwnVoice(out));
+        // One loading experience, the page's (docs/games/loading-and-pausing.md).
+        scan.findings.push(...scanOwnLoading(out, manifest));
         social = await checkSocial({ id, out, browser, network });
         // Keys and focus (docs/games/keys-focus.md): source scan, then typing in the page's chat during play.
         keys = await runKeysCheck({ browser, origin: `http://127.0.0.1:${server.address().port}`, id, manifest, source });

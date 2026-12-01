@@ -132,7 +132,7 @@ describe("the SDK and the host agree", () => {
     });
 
     test("the SDK can send every request the host knows, and no other", async () => {
-        const calls = ["ready", "openMenu", "requestWalletAddress"];
+        const calls = ["ready", "loading", "openMenu", "requestWalletAddress"];
         const answers = calls.map((call) => world.sdk[call]());
         const methods = world.sent.map(({ data }) => data.method);
         expect([...methods].sort()).toEqual(
@@ -211,6 +211,7 @@ describe("the SDK and the host agree", () => {
     test("the API worlds already call is unchanged", () => {
         expect(Object.keys(world.sdk)).toEqual([
             "ready",
+            "loading",
             "openMenu",
             "requestWalletAddress",
             "onResume",

@@ -13,6 +13,17 @@ of it (`scripts/games/loading-check.mjs`).
 1. **Report progress while you prepare.** Call `progress(value, label)`
    with 0..1 at each step of loading. The page shows it until your first
    frame. Never leave the visitor on a bar that does not move.
+
+    **Do not make a loading experience of your own.** No loading screen,
+    splash, spinner, progress bar, tunnel or "Loading…" text inside the
+    game, in the document or drawn on the canvas. Every world on Oncyber
+    opens the same way, under the page's stars with the progress you
+    report; a second loader inside the frame is a flash of something else
+    between the two. The one exception: the person you are building for
+    asked for one in so many words. Then say why in `game.json`
+    (`"loading": { "ownScreen": "<their reason, in a sentence>" }`) and
+    still report progress and the first frame.
+
 2. **Send `first-frame` once a real frame is on the canvas, then `ready`.**
    The page shows the game only after it. Draw the frame first, send
    second: not when loading ends, not from a timer.
@@ -189,15 +200,16 @@ The tab's visibility is not a message: the game's own document gets
 After the game's own check, on the live game the scenario played in (and
 before the departure stage ends that visit), at 1280 x 720:
 
-| Finding                                                            | The rule it enforces                                                                                   |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `FIRST_FRAME_MISSING`, `READY_BEFORE_FIRST_FRAME`                  | Rule 2                                                                                                 |
-| `FIRST_FRAME_SLOW`                                                 | First frame within the budget: 5000 ms, or `loading.firstFrameBudgetMs` in `game.json`                 |
-| `PROGRESS_MISSING`, `PROGRESS_WENT_DOWN`                           | Rule 1                                                                                                 |
-| `RESIZE_BLANK_FRAME`, `RESIZE_NOT_REDRAWN`, `RESIZE_NOT_ANNOUNCED` | Rule 3, at 900 x 620, 520 x 700 and back: the canvas is read in the resize event and on the next frame |
-| `PAUSE_IGNORED`, `PAUSE_STATE_MOVED`, `RESUME_STUCK`               | Rule 4, solo: a page menu, then a hidden tab, each held for a second                                   |
-| `MATCH_PAUSED`, `MATCH_STOPPED`, `MATCH_NO_CATCH_UP`               | Rule 4, multiplayer                                                                                    |
-| `PAUSING_MISSING`, `PAUSE_NOT_PLAYING`                             | The game has no pausing, or sits idle under `?check`                                                   |
+| Finding                                                            | The rule it enforces                                                                                                                                               |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `FIRST_FRAME_MISSING`, `READY_BEFORE_FIRST_FRAME`                  | Rule 2                                                                                                                                                             |
+| `FIRST_FRAME_SLOW`                                                 | First frame within the budget: 5000 ms, or `loading.firstFrameBudgetMs` in `game.json`                                                                             |
+| `PROGRESS_MISSING`, `PROGRESS_WENT_DOWN`                           | Rule 1                                                                                                                                                             |
+| `LOADING_OWN_SCREEN`                                               | Rule 1: the build has a loading screen of its own (a progress element, or something named or worded as a loader) and `game.json` has no `loading.ownScreen` reason |
+| `RESIZE_BLANK_FRAME`, `RESIZE_NOT_REDRAWN`, `RESIZE_NOT_ANNOUNCED` | Rule 3, at 900 x 620, 520 x 700 and back: the canvas is read in the resize event and on the next frame                                                             |
+| `PAUSE_IGNORED`, `PAUSE_STATE_MOVED`, `RESUME_STUCK`               | Rule 4, solo: a page menu, then a hidden tab, each held for a second                                                                                               |
+| `MATCH_PAUSED`, `MATCH_STOPPED`, `MATCH_NO_CATCH_UP`               | Rule 4, multiplayer                                                                                                                                                |
+| `PAUSING_MISSING`, `PAUSE_NOT_PLAYING`                             | The game has no pausing, or sits idle under `?check`                                                                                                               |
 
 The times and results are written to `check.json` under `loading`. Games on
 the lifecycle must pass; a plain game that uses none of the helpers is

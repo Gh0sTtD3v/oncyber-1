@@ -12,6 +12,61 @@
 // The game side is games/runtime/src/loading.ts and pausing.ts, which leave
 // read-only reports on `__oncyberGame` inside the frame.
 
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+/**
+ * A loading screen of the game's own, as it shows in a build: a progress
+ * element, or something named or worded as a loader. The page already
+ * shows one loading experience for every game (its stars, with the
+ * progress the game reports), so a second one inside the frame is a flash
+ * of something else between the two.
+ */
+const OWN_LOADING = [
+    /<progress\b/i,
+    /role\s*[=:]\s*["'`]progressbar["'`]/i,
+    /\b(?:id|class|className)\s*[=:]\s*["'`][^"'`<>]{0,60}\b(?:loader|loading|splash|preloader|spinner)\b/i,
+    />\s*Loading\s*(?:\.{3}|…)?\s*</i,
+];
+
+/** What in `text` looks like a loading screen of the game's own, or null. */
+export function ownLoadingIn(text) {
+    for (const pattern of OWN_LOADING) {
+        const match = text.match(pattern);
+        if (match) return match[0].replace(/\s+/g, " ").slice(0, 80);
+    }
+    return null;
+}
+
+/**
+ * Files in the build that draw their own loading screen. A game whose
+ * person asked for one says so in game.json: `loading.ownScreen` is the
+ * reason, in a sentence.
+ */
+export function scanOwnLoading(out, manifest = {}) {
+    const findings = [];
+    const asked = manifest.loading?.ownScreen;
+    if (typeof asked === "string" && asked.trim().length >= 12) return findings;
+    const walk = (dir) => {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+            const path = join(dir, entry.name);
+            if (entry.isDirectory()) walk(path);
+            else if (/\.(m?js|html|css)$/.test(entry.name)) {
+                const found = ownLoadingIn(readFileSync(path, "utf8"));
+                if (found)
+                    findings.push({
+                        code: "LOADING_OWN_SCREEN",
+                        message: `${path.slice(
+                            out.length + 1
+                        )} has a loading screen of its own (${found}): report progress and let the page show it (docs/games/loading-and-pausing.md). If the game's person asked for one, say why in game.json "loading.ownScreen"`,
+                    });
+            }
+        }
+    };
+    walk(out);
+    return findings;
+}
+
 /** Default budget from the frame's start to its first frame, on loopback. */
 export const FIRST_FRAME_BUDGET_MS = 5000;
 

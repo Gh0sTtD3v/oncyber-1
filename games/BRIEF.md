@@ -80,7 +80,8 @@ TODO
 <!-- All sound goes through the SDK's one output (connectGameAudio); the
      page owns volume and mute. One pause path (sessionPausing): say what
      suspends alone (a hidden tab, the page's menu, typing) and that a match
-     between people never does. docs/games/sound.md,
+     between people never does. No loading screen of the game's own:
+     report progress and the page shows it. docs/games/sound.md,
      docs/games/loading-and-pausing.md. -->
 
 TODO

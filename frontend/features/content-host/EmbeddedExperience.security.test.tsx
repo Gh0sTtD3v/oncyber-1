@@ -26,7 +26,19 @@ jest.mock("@components/context/UserContext", () => ({
 }));
 jest.mock("next/router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock("@utils/spaceEntrance", () => ({ finishSpaceEntrance: jest.fn() }));
+jest.mock("@utils/starfield/startStarfield", () => ({
+    startStarfield: () => ({
+        drawing: Promise.resolve(),
+        stop: async () => ({
+            thread: "main",
+            frames: 0,
+            worstGap: 0,
+            hitches: 0,
+        }),
+    }),
+}));
 jest.mock("@utils/lobbyDestinationBridge", () => ({
+    isLobbyDestination: () => false,
     failLobbyDestination: jest.fn(),
     isLobbyDestinationPreparing: () => false,
     lobbyDestinationPrepared: jest.fn(),
@@ -365,7 +377,12 @@ test("opaque embeds register immediate reveal after load and engine-neutral read
     expect(focus).toHaveBeenCalledTimes(1);
     expect(frame.style.maskImage).toBe("");
     expect(frame.style.opacity).toBe("");
-    expect(container.querySelector("canvas, svg mask")).toBeNull();
+    // No reveal effect on the frame; the host's loading stars are its own.
+    expect(
+        container.querySelector(
+            "canvas:not([data-world-cover] canvas), svg mask"
+        )
+    ).toBeNull();
 });
 
 test("an opaque document cannot advertise a renderer reveal through its ready message", () => {
@@ -571,4 +588,22 @@ test("only a player on another site gets an origin of its own", () => {
             host
         )
     ).toBe(contentSecurity.CONTENT_SANDBOX);
+});
+
+test("a world that says it is loading is waited for under the host's stars, past the silent player's grace", async () => {
+    (lobbyDestinationPrepared as jest.Mock).mockClear();
+    await render({ kind: "awe-app", url: "https://awe.box/play/speaks" });
+    loadFrame();
+    expect(container.querySelector("[data-world-cover]")).not.toBeNull();
+    request("loading");
+    act(() => jest.advanceTimersByTime(PLAYER_READY_GRACE_MS * 3));
+    expect(lobbyDestinationPrepared).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Loading world");
+    request("ready");
+    expect(lobbyDestinationPrepared).toHaveBeenCalledTimes(1);
+    expect(
+        container
+            .querySelector("[data-world-cover]")
+            ?.getAttribute("data-world-cover") ?? "leaving"
+    ).toBe("leaving");
 });

@@ -20,6 +20,7 @@ import {
     registerLobbyDestinationEntry,
 } from "@utils/lobbyDestinationBridge";
 import ExperienceShell, { ExperiencePanel } from "./ExperienceShell";
+import { WorldStars } from "@features/worlds/WorldStars";
 import {
     CONTENT_SANDBOX,
     sandboxFor,
@@ -79,7 +80,7 @@ function ContentDocument({
     const frame = useRef<HTMLIFrameElement>(null);
     const generation = useRef(0);
     const playerGrace = useRef<number | undefined>(undefined);
-    const saidReady = useRef(false);
+    const spoke = useRef(false);
     useEffect(() => () => window.clearTimeout(playerGrace.current), []);
     const gate = useRef<ContentMessageGate>(null);
     const session = useRef("");
@@ -314,11 +315,20 @@ function ContentDocument({
             }
             if (request.method === CONTENT_PROTOCOL.methods.ready) {
                 event.ports?.forEach((port) => port.close());
-                saidReady.current = true;
+                spoke.current = true;
                 setLoaded(true);
                 setError("");
                 finishSpaceEntrance();
                 lobbyDestinationPrepared();
+                reply(request, {});
+                return;
+            }
+            if (request.method === CONTENT_PROTOCOL.methods.loading) {
+                // The world speaks: its own ready is waited for, under the
+                // host's stars, instead of the silent player's grace.
+                event.ports?.forEach((port) => port.close());
+                spoke.current = true;
+                window.clearTimeout(playerGrace.current);
                 reply(request, {});
                 return;
             }
@@ -393,7 +403,7 @@ function ContentDocument({
         session.current = createContentSession();
         gate.current = new ContentMessageGate(session.current);
         const waitForMessage = runtime?.readyOn === "message";
-        saidReady.current = false;
+        spoke.current = false;
         setLoaded(!waitForMessage);
         frame.current?.contentWindow?.postMessage(
             createContentInit(session.current, runtime?.capabilities),
@@ -406,8 +416,7 @@ function ContentDocument({
             const loadedAt = generation.current;
             window.clearTimeout(playerGrace.current);
             playerGrace.current = window.setTimeout(() => {
-                if (generation.current !== loadedAt || saidReady.current)
-                    return;
+                if (generation.current !== loadedAt || spoke.current) return;
                 setLoaded(true);
                 finishSpaceEntrance();
                 lobbyDestinationPrepared();
@@ -502,6 +511,14 @@ function ContentDocument({
                             )
                         }
                         {...({ credentialless: "" } as any)}
+                    />
+                )}
+                {/* One loading screen for every world: the host's stars,
+                    until the world is shown. */}
+                {runtime && (
+                    <WorldStars
+                        phase={loaded || error ? "ready" : "loading"}
+                        gated={false}
                     />
                 )}
             </Stage>

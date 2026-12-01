@@ -128,6 +128,8 @@ preview deployment or a local server.
 ```html
 <script src="/oncyber-content.js"></script>
 <script>
+    // First thing: Oncyber keeps its loading screen up until ready().
+    window.oncyberContent?.loading().catch(console.error);
     // After the first rendered frame:
     window.oncyberContent?.ready().catch(console.error);
     // From a game control; Oncyber displays its separate review:
@@ -148,10 +150,19 @@ preview deployment or a local server.
 
 | Call                     | What it does                                                                                 |
 | ------------------------ | -------------------------------------------------------------------------------------------- |
+| `loading()`              | Says the world is preparing and will call `ready()`. Oncyber keeps its stars up until then.  |
 | `ready()`                | Says the world has drawn its first frame. Resolves once Oncyber has noted it.                |
 | `openMenu()`             | Shows Oncyber's world menu: Resume, Content permissions, Back to exploring. Pause first.     |
 | `requestWalletAddress()` | Asks the visitor to share a public address. Resolves `{ address, chain }`, or rejects.       |
 | `onResume(listener)`     | Calls `listener` each time the visitor closes the world menu with Resume. Returns a remover. |
+
+**Do not make a loading experience of your own.** Oncyber shows one loading
+screen for every world, its stars, from the moment the frame is asked for
+until the world is shown: call `loading()` first thing and `ready()` once a
+real frame is drawn, and draw no loading screen, splash, spinner or progress
+bar inside the world, unless the person you are building for asked for one
+in so many words. A world that never calls either is shown when its
+document has loaded (a published player world, 4 seconds after that).
 
 `onResume` is new: a world that never calls it behaves as before, and a copy of
 the script from before it existed keeps working with Oncyber unchanged. The
