@@ -18,7 +18,9 @@ import { needsShaping } from "@features/name-tags/layout";
 import {
     LABEL_CORNER,
     LABEL_DEPTH,
+    wallShadowTriangles,
     type GalleryLabelText,
+    type WallShadow,
 } from "./galleryFrame";
 import {
     fitPlacardRect,
@@ -35,6 +37,7 @@ const PAD = 7;
 const VERTEX_STRIDE = 9; // position (3), UV (2), ink (3), solid flag (1)
 const POSITION = new THREE.Vector3();
 const INK = new THREE.Color();
+const SHADOW_INK = [0.02, 0.018, 0.016];
 const QUAD = [
     [0, 0],
     [0, 1],
@@ -150,7 +153,9 @@ function makeMaterial(atlas: THREE.DataTexture) {
         const edge = tslFloat(0.5).sub(min(change.mul(0.35), 0.07));
         const glyph = smoothstep(edge.sub(width), edge.add(width), field);
         // The mounted board is geometry. Only lettering needs the atlas.
-        const alpha = select(aspect.greaterThan(0), tslFloat(1), glyph);
+        // Solid geometry carries 1 + its opacity: the card is 2 (opaque), a
+        // wall shadow fades from 1 + strength to 1 (clear) across its edge.
+        const alpha = select(aspect.greaterThan(0.5), aspect.sub(1), glyph);
         If(alpha.lessThan(0.004), () => {
             Discard();
         });
@@ -163,6 +168,10 @@ function makeMaterial(atlas: THREE.DataTexture) {
  * or mesh per sign. A second page is only allocated if the first fills. */
 export class GalleryLabelBatch {
     private labels = new Map<Artwork, Label>();
+    private shadows = new Map<
+        Artwork,
+        { shadows: WallShadow[]; visible: boolean }
+    >();
     private pages: Page[] = [];
     private glyphs = new Map<string, Glyph | null>();
     private canvas = document.createElement("canvas");
@@ -210,16 +219,42 @@ export class GalleryLabelBatch {
         }
     }
 
+    /** The soft wall shadows of a framed artwork, in its axes. */
+    setShadows(art: Artwork, shadows: WallShadow[]) {
+        this.shadows.set(art, { shadows, visible: art.visible });
+        this.dirty = true;
+    }
+
+    /** Takes the artwork's label off the wall; its shadow too. */
     remove(art: Artwork) {
         if (this.labels.delete(art)) this.dirty = true;
     }
 
+    /** Takes the frame's shadows off the wall. */
+    removeShadows(art: Artwork) {
+        if (this.shadows.delete(art)) this.dirty = true;
+    }
+
     /** The owning room already checks artwork visibility for its frame instances. */
     setVisible(art: Artwork, visible: boolean) {
-        const label = this.labels.get(art);
-        if (!label || label.visible === visible) return;
-        label.visible = visible;
-        this.dirty = true;
+        for (const item of [this.labels.get(art), this.shadows.get(art)]) {
+            if (!item || item.visible === visible) continue;
+            item.visible = visible;
+            this.dirty = true;
+        }
+    }
+
+    private shadow(art: Artwork, shadow: WallShadow) {
+        const page = this.pages[0] ?? this.addPage();
+        // Just off the wall so it never fights the wall's own surface.
+        const z = shadow.z + 0.003;
+        for (const triangle of wallShadowTriangles(shadow))
+            for (const [x, y, a] of triangle) {
+                POSITION.set(x, y, z)
+                    .applyQuaternion(art.quaternion)
+                    .add(art.position);
+                writeVertex(page, POSITION, 0, 0, SHADOW_INK, 1 + a);
+            }
     }
 
     private addPage(): Page {
@@ -383,7 +418,7 @@ export class GalleryLabelBatch {
             POSITION.set(rect.x + pt[0], rect.y + pt[1], rect.z + z)
                 .applyQuaternion(art.quaternion)
                 .add(art.position);
-            writeVertex(page, POSITION, 0, 0, color, 1);
+            writeVertex(page, POSITION, 0, 0, color, 2);
         };
         const depth = rect.h * LABEL_DEPTH;
         const center = [0, 0];
@@ -509,6 +544,21 @@ export class GalleryLabelBatch {
         if (!this.dirty) return;
         this.dirty = false;
         for (const page of this.pages) page.vertexCount = 0;
+        // Shadows first: the cards and their lettering blend over them.
+        for (const [art, { shadows, visible }] of this.shadows) {
+            if (!visible) continue;
+            for (const shadow of shadows) {
+                if (!shadow.label) {
+                    this.shadow(art, shadow);
+                    continue;
+                }
+                const label = this.labels.get(art);
+                if (!label?.visible) continue;
+                const { layout } = (label.prepared ??= this.prepare(label));
+                const rect = fitPlacardRect(label.rect, layout);
+                this.shadow(art, { ...shadow, y: rect.y, h: rect.h });
+            }
+        }
         for (const [art, label] of this.labels) {
             if (!label.visible) continue;
             const { layout, quads } = (label.prepared ??= this.prepare(label));
@@ -568,6 +618,7 @@ export class GalleryLabelBatch {
         this.disposed = true;
         this.clearPages();
         this.labels.clear();
+        this.shadows.clear();
     }
 }
 

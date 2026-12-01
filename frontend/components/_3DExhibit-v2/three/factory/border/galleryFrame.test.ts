@@ -9,6 +9,7 @@ import {
     normalizeFrame,
     referenceSide,
     mediumOf,
+    wallShadowTriangles,
     LABEL_WIDTH,
     LABEL_WIDTH_MAX,
     type FrameBox,
@@ -367,6 +368,50 @@ describe("a wallet NFT's label", () => {
             galleryLabelText({ ...nft, token_id: "8823409823409823409" })
                 .collection
         ).toBe("Jericho");
+    });
+});
+
+describe("wall shadow", () => {
+    const shadow = {
+        x: 0,
+        y: -0.02,
+        z: 0,
+        w: 2,
+        h: 1,
+        spread: 0.1,
+        strength: 0.4,
+    };
+
+    it("faces the room everywhere, so no part is culled", () => {
+        for (const [a, b, c] of wallShadowTriangles(shadow)) {
+            const area =
+                (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            expect(area).toBeGreaterThan(0);
+        }
+    });
+
+    it("is dark under the frame and clear at its outer edge", () => {
+        const points = wallShadowTriangles(shadow).flat();
+        const edge = points.filter(
+            ([x, y]) =>
+                Math.abs(x) > 1 + 0.099 || Math.abs(y + 0.02) > 0.5 + 0.099
+        );
+        expect(edge.length).toBeGreaterThan(0);
+        for (const [, , a] of edge) expect(a).toBe(0);
+        expect(Math.max(...points.map((p) => p[2]))).toBe(0.4);
+    });
+
+    it("falls a little below the frame, and the label gets a tight one", () => {
+        const { shadows } = galleryFrameLayout({
+            width: 2,
+            height: 1,
+            depth: 0.1,
+            frame: gallery({ label: true }),
+            withLabel: true,
+        });
+        expect(shadows[0].y).toBeLessThan(0);
+        expect(shadows[1].label).toBe(true);
+        expect(shadows[1].spread).toBeLessThan(shadows[0].spread);
     });
 });
 
