@@ -83,6 +83,11 @@ const PAINT = {
     tennis: 0xd8e645,
     pin: 0xf5f2ea,
 };
+/** Every solid box, for measuring what goes through one. */
+const solids: Array<{
+    size: [number, number, number];
+    at: [number, number, number];
+}> = [];
 function block(
     size: [number, number, number],
     at: [number, number, number],
@@ -95,6 +100,7 @@ function block(
     );
     mesh.position.set(...at);
     scene.add(mesh);
+    if (solid) solids.push({ size, at });
     if (solid)
         physics.add({
             shape: "box",
@@ -1357,5 +1363,13 @@ renderer.setAnimationLoop(() => {
     showPanel(near);
     if (shown?.status && statusLine) statusLine.textContent = shown.status();
     renderer.render(scene, camera);
-    (window as any).ateliers = { ateliers, bots, view, visit, made, advance };
+    (window as any).ateliers = {
+        ateliers,
+        bots,
+        view,
+        visit,
+        made,
+        advance,
+        solids,
+    };
 });

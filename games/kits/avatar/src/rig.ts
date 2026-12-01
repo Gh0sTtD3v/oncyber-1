@@ -473,10 +473,14 @@ export function createAvatar(
             if (vrm.proxyRoot) root.add(vrm.proxyRoot);
             root.updateMatrixWorld(true);
             box.setFromObject(vrm.scene);
-            const size = box.max.y - box.min.y;
+            const unit = Math.abs(root.getWorldScale(w).y) || 1;
+            const size = (box.max.y - box.min.y) / unit;
             const scale = Math.max(0.3, Math.min(3, height / (size || height)));
             holder.scale.setScalar(scale);
-            holder.position.y = -box.min.y * scale;
+            // The box is in the world's space: an avatar put on while its
+            // root stands on a platform must not sink by the platform's height.
+            const base = root.getWorldPosition(v).y;
+            holder.position.y = (-(box.min.y - base) / unit) * scale;
             root.updateMatrixWorld(true);
             const bones: Rig["bones"] = {};
             for (const name of HUMAN_BONES)

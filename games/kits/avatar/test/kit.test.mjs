@@ -119,6 +119,24 @@ test("the crouch lowers the hips and keeps the feet on the floor", async () => {
     );
 });
 
+test("an avatar put on while standing on a platform stands on it, not sunk into it", async () => {
+    const low = createAvatar({ height: 1.75 });
+    low.attach(await loadVRM(bytes()));
+    low.addClips(locomotion);
+    settle(low);
+    const high = createAvatar({ height: 1.75 });
+    high.root.position.y = 1.36;
+    high.attach(await loadVRM(bytes()));
+    high.addClips(locomotion);
+    settle(high);
+    assert.ok(
+        Math.abs(footY(high) - 1.36 - footY(low)) < 0.02,
+        `feet on the platform (${footY(high) - 1.36} vs ${footY(low)})`
+    );
+    low.dispose();
+    high.dispose();
+});
+
 test("name tag: shows the name, and the talking indicator only while talking", () => {
     const tag = createNameTag("Ada", { canvas });
     const [label, icon] = tag.object.children;
