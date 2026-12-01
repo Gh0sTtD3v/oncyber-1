@@ -1,0 +1,316 @@
+import * as THREE from "three/webgpu";
+import type { figureAvatarOf } from "@features/procedural-avatar/catalogue";
+import type {
+    CastOutfit,
+    FigureCast,
+    FigureCharacter,
+} from "@features/procedural-avatar/figure/cast";
+import type { TriangleCutter } from "@features/procedural-avatar/figure/castOutfit";
+import type { StyledFigure } from "@features/procedural-avatar/figure/createFigure";
+import type { FigureMaker } from "@features/procedural-avatar/figure/maker";
+import type { OutfitFile } from "@features/procedural-avatar/figure/outfitFiles";
+import type { FigureStyle } from "@features/procedural-avatar/figure/style";
+import type { LoadedOutfit } from "@features/procedural-avatar/figure/wearClothes";
+import type { LobbyAvatar, LobbyBakedClip } from "./avatarAdapter";
+
+/**
+ * Figure avatars drawn as one.
+ *
+ * An avatar from a file is a crowd of its own: its meshes, its clips
+ * baked for its bones, a few draws for everyone who wears that file. A
+ * figure avatar is not a file but a description (a style, a variation of
+ * it, a cut of hair, an outfit), and a room of them is a room of
+ * descriptions, few alike. Drawn as avatars from files are, each would be
+ * read, styled and baked on the page's own thread and drawn by itself.
+ *
+ * So they are drawn as a family. One bare figure is read, and its clips
+ * baked, once. Each visitor's character is made off the page's thread
+ * (and kept between visits: see figure/maker.ts) and joins a cast, where
+ * it is a row of the tables every figure is drawn from (figure/cast.ts):
+ * three draws for each size on screen, and one more for each cut of hair
+ * and each outfit worn at that size, whoever is there.
+ */
+
+type Spec = NonNullable<ReturnType<typeof figureAvatarOf>>;
+type Figures = typeof import("@features/procedural-avatar/figure");
+
+/** How many figures a page of the family holds: as a crowd's page does. */
+export const FIGURE_PAGE_CAPACITY = 256;
+
+/** The height every avatar is made, as avatars from files are. */
+const HEIGHT = 1.8;
+
+/** What a figure avatar's address comes to: who is to be drawn. */
+export interface FigureWearer {
+    character: FigureCharacter;
+    look: FigureStyle;
+    outfit: { entry: OutfitFile; file: LoadedOutfit } | null;
+    /** 0 to 1: what sets its blinks apart from the others'. */
+    seed: number;
+    /**
+     * What makes it the height avatars are, hair, shoes and all, and how
+     * far up it is moved to stand on its soles: as an avatar from a file
+     * is measured and set down.
+     */
+    scale: number;
+    lift: number;
+}
+
+/** A page of the family: a cast, and who is in it. */
+export interface FigurePage {
+    cast: FigureCast;
+    /** Take a visitor in: which figure of the cast it is. */
+    add(wearer: FigureWearer): number;
+    remove(index: number): void;
+    /** How many are in it. */
+    readonly size: number;
+    dispose(): void;
+}
+
+export interface FigureFamily {
+    /**
+     * Take a baked clip in: the first of its frames among the family's
+     * poses. Its frames are rows from there on.
+     */
+    addClip(baked: LobbyBakedClip): number;
+    /** Bytes of poses kept. */
+    readonly bytes: number;
+    /** Make ready what an address describes. */
+    wear(spec: Spec): Promise<FigureWearer>;
+    newPage(): FigurePage;
+    dispose(): void;
+}
+
+/**
+ * A family drawn from `source`: the bare figure as an avatar
+ * (`FIGURE_FAMILY_URL` in avatarAdapter.ts), whose clips are every figure
+ * avatar's. `file` is the figure's file, for making characters from.
+ */
+export async function createFigureFamily(
+    source: LobbyAvatar,
+    scene: THREE.Scene,
+    file: Promise<ArrayBuffer>,
+    /** For checking it: a maker in place of the family's own. */
+    makerFor?: (figures: Figures) => FigureMaker
+): Promise<FigureFamily> {
+    const figure = source.figure as StyledFigure | undefined;
+    const part = figure
+        ? source.bakeParts?.findIndex(
+              (baked) => baked.geometry === figure.meshes.body.geometry
+          ) ?? -1
+        : -1;
+    if (!figure || part < 0)
+        throw new Error("Figure avatars need the figure they are made from");
+    const [figures, { OUTFIT_FILES }, { outfitFile }, { castOutfitOf }] =
+        await Promise.all([
+            import("@features/procedural-avatar/figure"),
+            import("@features/procedural-avatar/figure/outfitFiles"),
+            import("@features/procedural-avatar/figure/wearClothes"),
+            import("@features/procedural-avatar/figure/castOutfit"),
+        ]);
+    const maker = makerFor
+        ? makerFor(figures)
+        : figures.createFigureMaker(file);
+    // Clothes are drawn with fewer triangles the smaller their wearer is
+    // on screen, as avatars from files are drawn far off, though by the
+    // figure's finer rule (see figure/castOutfit.ts). Optional: without
+    // it everyone's clothes are drawn whole.
+    const cutter: TriangleCutter | undefined = await import("meshoptimizer")
+        .then(async ({ MeshoptSimplifier }) => {
+            await MeshoptSimplifier.ready;
+            return MeshoptSimplifier as TriangleCutter;
+        })
+        .catch(() => undefined);
+    const { skeleton } = figure.meshes.body;
+    const bones = skeleton.bones.length;
+    const names = skeleton.bones.map((bone) => bone.name);
+
+    // Every clip's frames, one after another: a frame is every bone's
+    // matrix, from where the resting figure's vertices are to where the
+    // avatar's root has them.
+    const poses = {
+        bones,
+        capacity: 0,
+        data: new Float32Array(0),
+        version: 0,
+    };
+
+    // Where a resting vertex is under the avatar's root, before any
+    // pose: what an avatar is measured in, to be made the height avatars
+    // are and set on the ground.
+    source.root.updateMatrixWorld(true);
+    const rests = new THREE.Matrix4()
+        .copy(source.root.matrixWorld)
+        .invert()
+        .multiply(figure.meshes.body.matrixWorld).elements;
+    const measure = (character: FigureCharacter, outfit: LoadedOutfit) => {
+        let low = Infinity;
+        let high = -Infinity;
+        const take = (x: number, y: number, z: number) => {
+            const up = rests[1] * x + rests[5] * y + rests[9] * z + rests[13];
+            if (up < low) low = up;
+            if (up > high) high = up;
+        };
+        const run = (data: ArrayLike<number>, stride: number) => {
+            for (let at = 0; at + 2 < data.length; at += stride)
+                take(data[at], data[at + 1], data[at + 2]);
+        };
+        run(character.body, figures.CHARACTER_CELLS.body * 4);
+        run(character.face, figures.CHARACTER_CELLS.face * 4);
+        run(character.ink, figures.CHARACTER_CELLS.ink * 4);
+        if (character.hair) run(character.hair.level(0).position, 3);
+        const cloth = outfit?.geometry.getAttribute("position");
+        if (cloth)
+            for (let v = 0; v < cloth.count; v++)
+                take(cloth.getX(v), cloth.getY(v), cloth.getZ(v));
+        const tall = high - low;
+        if (!(tall > 0)) throw new Error("This figure has no height");
+        return { scale: HEIGHT / tall, lift: -low };
+    };
+
+    const wearers = new Map<string, Promise<FigureWearer>>();
+    const pages = new Set<FigurePage>();
+    let disposed = false;
+
+    return {
+        addClip(baked) {
+            const frames = baked.parts[part];
+            const each = bones * 16;
+            if (frames.length !== baked.frameCount * each)
+                throw new Error("This clip is of another figure");
+            const first = poses.capacity;
+            const needed = (first + baked.frameCount) * each;
+            if (needed > poses.data.length) {
+                const grown = new Float32Array(
+                    Math.max(needed, poses.data.length * 2)
+                );
+                grown.set(poses.data);
+                poses.data = grown;
+            }
+            poses.data.set(frames, first * each);
+            poses.capacity = first + baked.frameCount;
+            poses.version++;
+            return first;
+        },
+        get bytes() {
+            return poses.capacity * bones * 64;
+        },
+        wear(spec) {
+            const key = [spec.style, spec.look, spec.hair, spec.outfit].join(
+                "/"
+            );
+            let wearer = wearers.get(key);
+            if (!wearer) {
+                const base =
+                    figures.FIGURE_STYLES[spec.style] ||
+                    figures.STAGEHAND_STYLE;
+                // Its hair is grown on its own head, in the cut named.
+                const look = figures.styleWearing(
+                    spec.look ? figures.variedLook(base, spec.look) : base,
+                    spec.hair
+                );
+                const entry = spec.outfit
+                    ? OUTFIT_FILES[spec.outfit]
+                    : undefined;
+                wearer = Promise.all([
+                    maker.make(look),
+                    entry ? outfitFile(entry.file) : null,
+                ]).then(([character, worn]) => ({
+                    character,
+                    look,
+                    outfit: entry && worn ? { entry, file: worn } : null,
+                    seed: (spec.look * 0.618) % 1,
+                    ...measure(character, worn),
+                }));
+                wearers.set(key, wearer);
+                wearer.catch(() => wearers.delete(key));
+            }
+            return wearer;
+        },
+        newPage() {
+            if (disposed) throw new Error("This family is gone");
+            const cast = figures.createFigureCast(figure, {
+                capacity: FIGURE_PAGE_CAPACITY,
+                poses,
+                reveal: true,
+            });
+            cast.object.name = "lobby-figure-family";
+            cast.object.userData.lobbyCrowd = true;
+            scene.add(cast.object);
+            /** An outfit is made for one cast. */
+            const outfits = new Map<string, CastOutfit>();
+            /** Which character each figure is, to give it back. */
+            const playing = new Map<number, number>();
+            const page: FigurePage = {
+                cast,
+                add(wearer) {
+                    let index = 0;
+                    while (playing.has(index)) index++;
+                    if (index >= FIGURE_PAGE_CAPACITY)
+                        throw new RangeError("This page is full");
+                    let outfit: CastOutfit | null = null;
+                    if (wearer.outfit) {
+                        const { entry, file } = wearer.outfit;
+                        outfit = outfits.get(entry.id);
+                        if (!outfit) {
+                            outfit = castOutfitOf(
+                                entry,
+                                file,
+                                names,
+                                cast.wearer,
+                                cutter
+                            );
+                            outfits.set(entry.id, outfit);
+                        }
+                    }
+                    const character = cast.add(wearer.character, outfit);
+                    playing.set(index, character);
+                    cast.set(index, {
+                        character,
+                        look: wearer.look,
+                        seed: wearer.seed,
+                        shown: true,
+                        reveal: null,
+                        // Until it is told how it stands.
+                        pose: 0,
+                    });
+                    cast.count = Math.max(cast.count, index + 1);
+                    return index;
+                },
+                remove(index) {
+                    const character = playing.get(index);
+                    if (character === undefined) return;
+                    playing.delete(index);
+                    cast.clear(index);
+                    cast.remove(character);
+                    let count = 0;
+                    for (const at of playing.keys())
+                        count = Math.max(count, at + 1);
+                    cast.count = count;
+                },
+                get size() {
+                    return playing.size;
+                },
+                dispose() {
+                    if (!pages.delete(page)) return;
+                    cast.dispose();
+                    for (const outfit of outfits.values()) {
+                        outfit.geometry.dispose();
+                        outfit.material.dispose();
+                    }
+                    outfits.clear();
+                    playing.clear();
+                },
+            };
+            pages.add(page);
+            return page;
+        },
+        dispose() {
+            if (disposed) return;
+            disposed = true;
+            for (const page of [...pages]) page.dispose();
+            maker.dispose();
+            wearers.clear();
+        },
+    };
+}

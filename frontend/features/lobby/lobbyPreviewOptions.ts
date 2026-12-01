@@ -113,3 +113,28 @@ export function readPacedGaits(): PacedGaits {
         ...(asked("jog") === "0" || asked("runPose") ? { jog: false } : {}),
     };
 }
+
+/**
+ * How figure avatars are drawn, while the two ways are compared. For one
+ * visit:
+ *
+ *   ?figures=apart   each kind of figure avatar a crowd of its own, as
+ *                    avatars from files are; left out, every figure
+ *                    avatar is drawn in one crowd (see
+ *                    webgpu/figureFamily.ts)
+ */
+export const readFiguresApart = () => readPreviewOption("figures") === "apart";
+
+/**
+ * How much of a pixel a figure avatar's mesh may be off by where it is
+ * drawn small, while that is judged. For one visit:
+ *
+ *   ?detail=1.5   a pixel and a half, as avatars from files are drawn far
+ *                 off; left out, a quarter of a pixel (0 draws every
+ *                 figure whole)
+ */
+export function readFigureDetail(): number | undefined {
+    const value = readPreviewOption("detail");
+    const pixels = value === null ? NaN : Number(value);
+    return pixels >= 0 && pixels <= 8 ? pixels : undefined;
+}

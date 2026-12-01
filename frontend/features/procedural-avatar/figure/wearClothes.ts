@@ -6,7 +6,8 @@ import { CLOTH_SWINGS, OUTFIT_FILES, outfitUrl } from "./outfitFiles";
 import { createClothMaterial, swayCloth } from "./shading";
 import { uniform, uniformArray } from "three/tsl";
 
-interface LoadedOutfit {
+/** An outfit's file, read. */
+export interface LoadedOutfit {
     geometry: THREE.BufferGeometry;
     /** Its painted texture, if it has one. */
     map?: THREE.Texture;
@@ -93,7 +94,7 @@ function createClothSway(
 /** Each outfit, fetched once per page and copied for each wearer. */
 const loaded = new Map<string, Promise<LoadedOutfit>>();
 
-function outfitFile(id: string) {
+export function outfitFile(id: string) {
     let pending = loaded.get(id);
     if (!pending) {
         // Outfits are packed with meshopt (tasks/avatar-figure/clothes).

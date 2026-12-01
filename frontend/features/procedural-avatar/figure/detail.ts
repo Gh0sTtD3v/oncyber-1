@@ -719,7 +719,9 @@ export function collapseOrder(
 export function coarser(
     indices: ArrayLike<number>,
     parent: ArrayLike<number>,
-    goes: (vertex: number) => boolean
+    goes: (vertex: number) => boolean,
+    /** Filled, if given, with which triangle each one kept was made from. */
+    from?: number[]
 ) {
     const into = new Int32Array(parent.length).fill(-1);
     const stands = (v: number) => {
@@ -736,7 +738,10 @@ export function coarser(
         const a = stands(indices[t]);
         const b = stands(indices[t + 1]);
         const c = stands(indices[t + 2]);
-        if (a !== b && b !== c && c !== a) kept.push(a, b, c);
+        if (a !== b && b !== c && c !== a) {
+            kept.push(a, b, c);
+            from?.push(t / 3);
+        }
     }
     return kept;
 }

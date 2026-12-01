@@ -74,6 +74,13 @@ export interface FigureLevels {
      * is asked for; level 0 is the mesh's own.
      */
     index(mesh: FigureMesh, level: number): THREE.BufferAttribute;
+    /**
+     * Which of the whole mesh's triangles each of a level's was made
+     * from: a level's triangles are the whole mesh's, each with the
+     * vertices that level does without folded into what they go into.
+     * The same list each time it is asked for.
+     */
+    origins(mesh: FigureMesh, level: number): Uint32Array;
     /** Triangles in the whole figure at a level. */
     triangles(level: number): number;
     /**
@@ -115,6 +122,7 @@ export function createFigureLevels(
         ink: read(meshes.ink),
     };
     const made = new Map<string, THREE.BufferAttribute>();
+    const madeFrom = new Map<string, Uint32Array>();
     const index = (mesh: FigureMesh, level: number) => {
         const { whole, parent, cost } = of[mesh];
         const at = Math.max(0, Math.min(LEVEL_COUNT - 1, Math.floor(level)));
@@ -123,11 +131,30 @@ export function createFigureLevels(
         let list = made.get(key);
         if (!list) {
             const most = affordable(levelTolerance(at));
-            const kept = coarser(whole.array, parent, (v) => cost[v] <= most);
+            const from: number[] = [];
+            const kept = coarser(
+                whole.array,
+                parent,
+                (v) => cost[v] <= most,
+                from
+            );
             list = new THREE.BufferAttribute(Uint16Array.from(kept), 1);
             made.set(key, list);
+            madeFrom.set(key, Uint32Array.from(from));
         }
         return list;
+    };
+    const origins = (mesh: FigureMesh, level: number) => {
+        const list = index(mesh, level);
+        const at = Math.max(0, Math.min(LEVEL_COUNT - 1, Math.floor(level)));
+        const key = list === of[mesh].whole ? `${mesh} 0` : `${mesh} ${at}`;
+        let from = madeFrom.get(key);
+        if (!from) {
+            // The whole mesh: each triangle is its own.
+            from = Uint32Array.from({ length: list.count / 3 }, (_, t) => t);
+            madeFrom.set(key, from);
+        }
+        return from;
     };
     const goneAt = new Map<FigureMesh, Uint8Array>();
     const gone = (mesh: FigureMesh) => {
@@ -152,6 +179,7 @@ export function createFigureLevels(
             return known;
         },
         index,
+        origins,
         gone,
         triangles: (level) =>
             (index("body", level).count +

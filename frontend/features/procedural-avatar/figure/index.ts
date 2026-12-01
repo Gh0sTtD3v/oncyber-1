@@ -74,7 +74,13 @@ export {
 } from "./style";
 export { variedLook } from "./vary";
 export type { FigureInfo, FigureLandmarks, FigurePart } from "./format";
-export { HAIR_FILES, hairUrl, type HairFile } from "./hairFiles";
+export {
+    HAIR_FILES,
+    HAIR_FILE_CUTS,
+    hairUrl,
+    type HairFile,
+} from "./hairFiles";
+export { styleWearing } from "./wornCut";
 export { wearHair } from "./wearHair";
 export {
     DEFAULT_OUTFIT,

@@ -2,11 +2,17 @@ import * as THREE from "three/webgpu";
 import {
     attribute,
     dot,
+    float as f32,
     // As i32: the browser build leaves a bare `int` unbound.
     int as i32,
     ivec2,
+    ivec4,
+    max,
     normalLocal,
     positionLocal,
+    positionView,
+    positionWorld,
+    step,
     texture,
     uniform,
     varying,
@@ -27,6 +33,7 @@ import { LEVEL_COUNT, levelFor, pixelSize } from "./levels";
 import { LOOK_CELLS, LOOK_SIZE, lookOf } from "./looks";
 import {
     FACE_MOTION,
+    FRAME_AXES,
     FRAME_CELLS,
     beforePosition,
     blinkNode,
@@ -45,8 +52,8 @@ import type { FigureStyle } from "./style";
  * a few dozen measurements its face is drawn by. A cast keeps those as
  * rows of tables, one row a character, and draws every figure of every
  * character from one set of meshes: three draws for each size on screen,
- * and one more for each head of hair worn at that size, however many
- * characters stand in it and however unlike they are.
+ * and one more for each head of hair and each outfit worn at that size,
+ * however many characters stand in it and however unlike they are.
  *
  * What a figure has of its own is which character it is, its look (a row
  * of the table of looks, taken on that character's measurements), where
@@ -60,7 +67,10 @@ import type { FigureStyle } from "./style";
  * way, and a vertex reads three cells a bone.
  *
  * Hair is a mesh of its own, as in a crowd, and is shared by the figures
- * whose hair came out the same: the same cut grown on the same head.
+ * whose hair came out the same: the same cut grown on the same head. An
+ * outfit is a mesh of its own too, one for all who wear it; the skin it
+ * covers is left out of its wearers' bodies, which are then drawn apart
+ * from the bare ones, a draw for each outfit worn.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -95,7 +105,11 @@ export interface HairLevelData {
 export interface CharacterHair {
     /** The same for hair that came out the same, and for no other. */
     key: string;
-    /** Its mesh for a level of detail (see levels.ts): 0 is whole. */
+    /**
+     * Its mesh for a level of detail (see levels.ts): 0 is whole. While a
+     * level is still being made, the nearest there is may stand in for
+     * it; a cast takes the level's own when it has come.
+     */
     level(level: number): HairLevelData;
 }
 
@@ -119,6 +133,40 @@ export interface FigureCharacter {
     hair: CharacterHair | null;
 }
 
+/**
+ * Clothes a cast can put on its figures: one mesh, on the figure's bones,
+ * for everyone who wears it.
+ */
+export interface CastOutfit {
+    /** The same for the same outfit, and for no other. */
+    key: string;
+    /**
+     * Its mesh as it is worn whole: where each vertex rests on the
+     * resting figure, and which of the figure's bones carry it
+     * (`skinIndex`, `skinWeight`).
+     */
+    geometry: THREE.BufferGeometry;
+    /**
+     * What it is drawn with. The cast adds its wearers' poses to it, so
+     * an outfit is made for one cast.
+     */
+    material: THREE.NodeMaterial;
+    /** The body's triangles it covers, as [first, count] runs. */
+    hides: readonly number[];
+    /**
+     * The body's vertices to draw in under it, so that a bending wrist or
+     * neck does not come through a cuff or collar: pairs, the vertex and
+     * how far in along the way it faces, in tenths of a millimetre.
+     */
+    shrink?: readonly number[];
+    /**
+     * Its triangles at a level of detail, over the same vertices: the
+     * same list each time it is asked for, or nothing while that level
+     * has not been made (it is then drawn whole).
+     */
+    level?(level: number): THREE.BufferAttribute | null | undefined;
+}
+
 /** A short name for a run of numbers: the same for the same numbers. */
 function nameOf(...runs: ArrayBufferView[]) {
     let a = 0x811c9dc5;
@@ -136,6 +184,10 @@ function nameOf(...runs: ArrayBufferView[]) {
     }
     return (a >>> 0).toString(16) + (b >>> 0).toString(16);
 }
+
+/** The bone of a figure's skeleton whose name ends so, or -1. */
+const boneNamed = (skeleton: THREE.Skeleton, ending: string) =>
+    skeleton.bones.findIndex((bone) => bone.name.endsWith(ending));
 
 /**
  * What a cast keeps of a figure made into a character. The figure must be
@@ -193,6 +245,22 @@ export function characterOf(figure: StyledFigure): FigureCharacter {
         at.toArray(joints, i * 3);
     });
     const frames = shapeRowOf(figure.style, figure.frames);
+    // What sewn cloth's weave is wrapped round on this character: an
+    // arm's height and depth, a leg's distance from the middle, and the
+    // trunk's depth, where its bones rest.
+    const [arm, thigh, spine] = ["_L_UpperArm", "_L_UpperLeg", "_C_Spine"].map(
+        (ending) => boneNamed(skeleton, ending)
+    );
+    if (arm >= 0 && thigh >= 0 && spine >= 0)
+        frames.set(
+            [
+                joints[arm * 3 + 1],
+                joints[arm * 3 + 2],
+                Math.abs(joints[thigh * 3]),
+                joints[spine * 3 + 2],
+            ],
+            FRAME_AXES * 4
+        );
     const grown = figure.hairLevels;
     const data = new WeakMap<THREE.BufferGeometry, HairLevelData>();
     return {
@@ -234,6 +302,19 @@ export function characterOf(figure: StyledFigure): FigureCharacter {
     };
 }
 
+/**
+ * Poses a cast draws from: `capacity` rows, each every bone's matrix,
+ * sixteen numbers a bone, as `createFigurePoses` keeps them. A cast reads
+ * them on the page and never hands them to the card, so they need not be
+ * a texture; rows may be added, and `version` changes when any row does.
+ */
+export interface CastPoses {
+    bones: number;
+    capacity: number;
+    data: Float32Array;
+    version: number;
+}
+
 /** What one figure of a cast has of its own. Left out, it stays. */
 export interface CastFigure {
     /** Which character it is: the number `add` gave. */
@@ -246,29 +327,51 @@ export interface CastFigure {
     /** Where it stands and which way it faces, in the cast's space. */
     matrix?: THREE.Matrix4;
     /**
-     * Its pose: a row of the cast's poses, or two rows and how far it is
-     * from the first to the second, 0 to 1.
+     * Its pose: a row of the cast's poses; two rows and how far it is
+     * from the first to the second, 0 to 1; or up to four rows and how
+     * much of each (shares of a whole).
      */
-    pose?: number | [from: number, to: number, mix: number];
+    pose?:
+        | number
+        | [from: number, to: number, mix: number]
+        | { rows: ArrayLike<number>; weights: ArrayLike<number> };
     /** 0 to 1: what sets its blinks apart from the others'. */
     seed?: number;
     /** How open its mouth is, 0 to 1. */
     talk?: number;
+    /**
+     * For a cast that shows arrivals (`reveal`): the height, in the
+     * world, below which it has appeared, and how deep the band is in
+     * which it is appearing. Nothing given, it is all there.
+     */
+    reveal?: [front: number, band: number] | null;
+    /** Whether it is drawn at all. It keeps what it has while it is not. */
+    shown?: boolean;
 }
 
 export interface FigureCastOptions {
     /** The most figures it will hold. */
     capacity: number;
-    /** The most characters at once: as many as figures, if left out. */
+    /** The most shapes at once: as many as figures, if left out. */
     characters?: number;
-    /** Poses of the figure the cast is made from: see `createFigurePoses`. */
-    poses: FigurePoses;
+    /**
+     * Poses of the figure the cast is made from: see `createFigurePoses`,
+     * or any rows kept the same way.
+     */
+    poses: FigurePoses | CastPoses;
+    /**
+     * Whether figures can be shown arriving, built up from the feet (see
+     * `CastFigure.reveal`): it costs every pixel a test, so only if so.
+     */
+    reveal?: boolean;
 }
 
-/** Numbers each figure hands the meshes: itself, its character, its face. */
+/** Numbers each figure hands the meshes: itself, its shape, its arrival, its face. */
 const INSTANCE_SIZE = 6;
-/** Kept for each figure: where it stands, its two poses and how far between. */
-const RECORD_SIZE = 16 + 3;
+/** The most poses a figure stands between. */
+const POSES = 4;
+/** Kept for each figure: where it stands, and the poses it stands between. */
+const RECORD_SIZE = 16 + POSES;
 const MIDDLE = 0.9;
 const REACH_SLACK = 1e-3;
 const NEAREST = 0.05;
@@ -276,6 +379,8 @@ const STEPS_A_DOUBLING = 16;
 const STEPS = 20 * STEPS_A_DOUBLING;
 /** The most layers a table of vertices may have, on any card. */
 const MOST_CHARACTERS = 256;
+/** An arrival's front far above anyone: the figure is all there. */
+const ARRIVED = 1e5;
 
 /**
  * A cast of the characters made from one figure. `figure` is that figure
@@ -296,7 +401,7 @@ export function createFigureCast(
         throw new Error("Only a figure in its basic form makes a cast");
     if (!figure.levels.known)
         throw new Error("A cast needs a figure that says what each size keeps");
-    const { capacity, poses } = options;
+    const { capacity } = options;
     if (!Number.isInteger(capacity) || capacity < 1)
         throw new RangeError("A cast holds one figure or more");
     const room = options.characters ?? Math.min(capacity, MOST_CHARACTERS);
@@ -306,8 +411,25 @@ export function createFigureCast(
         );
     const { skeleton, bindMatrix } = figure.meshes.body;
     const bones = skeleton.bones.length;
+    const given = options.poses;
+    const poses: CastPoses =
+        "texture" in given
+            ? {
+                  bones: given.bones,
+                  get capacity() {
+                      return given.capacity;
+                  },
+                  get data() {
+                      return given.texture.image.data as Float32Array;
+                  },
+                  get version() {
+                      return given.texture.version;
+                  },
+              }
+            : given;
     if (poses.bones !== bones)
         throw new Error("These poses are of another figure");
+    const arriving = !!options.reveal;
 
     // --- What every character shares: each mesh's vertices in the order
     // of the size they go at (see crowd.ts), and its triangles at each.
@@ -327,9 +449,9 @@ export function createFigureCast(
                 | THREE.BufferAttribute
                 | THREE.InterleavedBufferAttribute;
             const width = from.itemSize;
-            const shared = from as THREE.InterleavedBufferAttribute;
-            const [raw, stride, offset] = shared.isInterleavedBufferAttribute
-                ? [shared.data.array, shared.data.stride, shared.offset]
+            const held = from as THREE.InterleavedBufferAttribute;
+            const [raw, stride, offset] = held.isInterleavedBufferAttribute
+                ? [held.data.array, held.data.stride, held.offset]
                 : [from.array, width, 0];
             const Kind = raw.constructor as Float32ArrayConstructor;
             const array = new Kind(count * width);
@@ -416,11 +538,19 @@ export function createFigureCast(
     const frames = table2("figure-cast-frames", FRAME_CELLS, room);
     /** Each figure's look: a row. */
     const lookTable = table2("figure-cast-looks", LOOK_CELLS.length, capacity);
-    /** Each figure's pose, its two made one: a row, three cells a bone. */
-    const posedAs = table2("figure-cast-posed", bones * 3, capacity);
+    /**
+     * Each figure's pose, its several made one: a row, three cells a
+     * bone. All of it goes to the card whenever a pose changes, so it has
+     * rows only as far as figures have been set, and grows as they are.
+     */
+    let posedAs = table2(
+        "figure-cast-posed",
+        bones * 3,
+        Math.min(capacity, 16)
+    );
 
     // --- What the shaders read. A figure says which it is and which
-    // character; a vertex says which vertex.
+    // shape; a vertex says which vertex.
     const instance = attribute("figureInstance", "vec4");
     const faceOf = attribute("figureFace", "vec2");
     const seconds = uniform(0);
@@ -484,35 +614,110 @@ export function createFigureCast(
     // A vertex's place in its figure's pose: the three rows of each of
     // its bones' matrices, from the figure's own row, by its weights.
     const own = texture(posedAs);
-    const indices = attribute("skinIndex", "uvec4");
-    const weights = attribute("skinWeight", "vec4");
+    const roomFor = (index: number) => {
+        let rows = posedAs.image.height;
+        if (index < rows) return;
+        while (rows <= index) rows *= 2;
+        const next = table2(
+            "figure-cast-posed",
+            bones * 3,
+            Math.min(capacity, rows)
+        );
+        (next.image.data as Float32Array).set(
+            posedAs.image.data as Float32Array
+        );
+        posedAs.dispose();
+        posedAs = next;
+        own.value = next;
+    };
     const triple = vec3 as unknown as (...parts: Node[]) => Node;
-    const rowsOf = (used: number): Node[] => {
+    /** Which bones carry a vertex, as whole numbers, and how much each. */
+    interface Carried {
+        bones: Node;
+        shares: Node;
+    }
+    /** As the mesh says itself, vertex by vertex. */
+    const said: Carried = {
+        bones: attribute("skinIndex", "uvec4"),
+        shares: attribute("skinWeight", "vec4"),
+    };
+    const rowsOf = (used: number, by: Carried): Node[] => {
         const cell = (index: Node, k: number): Node =>
             tableCell(own, i32(index).mul(3).add(k), self);
         const rows = [0, 1, 2].map((k) =>
-            cell(indices.x, k).mul(weights.x).toVar()
+            cell(by.bones.x, k).mul(by.shares.x).toVar()
         );
         for (const slot of (["y", "z", "w"] as const).slice(0, used - 1))
             rows.forEach((row, k) =>
-                row.addAssign(cell(indices[slot], k).mul(weights[slot]))
+                row.addAssign(cell(by.bones[slot], k).mul(by.shares[slot]))
             );
         return rows;
     };
     const posing = (
         material: THREE.NodeMaterial,
         used: number,
-        normals: boolean
+        normals: boolean,
+        /** Where a vertex's bones are read, if not from the mesh. */
+        kept?: THREE.DataTexture
     ) =>
-        beforePosition(material, `figure-cast-${used}`, () => {
-            const rows = rowsOf(used);
-            const from = vec4(positionLocal, 1);
-            positionLocal.assign(triple(...rows.map((row) => dot(row, from))));
-            if (normals)
-                normalLocal.assign(
-                    triple(...rows.map((row) => dot(row.xyz, normalLocal)))
+        beforePosition(
+            material,
+            `figure-cast-${kept ? "kept-" : ""}${used}`,
+            () => {
+                let by = said;
+                if (kept) {
+                    // Two cells a vertex: its bones, and how much each.
+                    const at = i32(vertexIndex).mul(2);
+                    const cell = (k: number): Node => {
+                        const read: Node = texture(kept).load(
+                            ivec2(
+                                at.add(k).bitAnd(ACROSS - 1),
+                                at.add(k).shiftRight(ACROSS_BITS)
+                            )
+                        );
+                        read.updateMatrix = false;
+                        read.updateType = "none";
+                        return read;
+                    };
+                    by = {
+                        bones: ivec4(cell(0).add(0.5)).toVar(),
+                        shares: cell(1).toVar(),
+                    };
+                }
+                const rows = rowsOf(used, by);
+                const from = vec4(positionLocal, 1);
+                positionLocal.assign(
+                    triple(...rows.map((row) => dot(row, from)))
                 );
-        });
+                if (normals)
+                    normalLocal.assign(
+                        triple(...rows.map((row) => dot(row.xyz, normalLocal)))
+                    );
+            }
+        );
+    /**
+     * An arrival: a figure is built up from its feet, in small cubes at
+     * the front. What is above the front is not drawn (as the lobby draws
+     * its own crowd's arrivals: see lobby/webgpu/avatarCrowd.ts).
+     */
+    const arrives = (material: THREE.NodeMaterial) => {
+        if (!arriving) return;
+        const cell = positionView
+            .negate()
+            .mod(0.016)
+            .sub(0.008)
+            .abs()
+            .div(0.008);
+        const threshold = max(max(cell.x, cell.y), cell.z);
+        const hidden = step(
+            instance.z.sub(instance.w.mul(threshold)),
+            positionWorld.y
+        );
+        material.opacityNode = f32(1)
+            .sub(hidden)
+            .mul(material.opacityNode || f32(material.opacity));
+        material.alphaTest = Math.max(material.alphaTest, 0.001);
+    };
     for (const key of KEYS) {
         const material = materials[key];
         posing(material, meshOf[key].bones, key !== "ink");
@@ -528,11 +733,13 @@ export function createFigureCast(
             positionLocal.assign(read[key][0].xyz);
             if (key !== "ink") normalLocal.assign(read[key][1].xyz);
         });
+        arrives(material);
     }
     // Hair is carried by the head alone.
     posing(materials.hair, 1, true);
+    arrives(materials.hair);
 
-    // --- The characters.
+    // --- The shapes and the characters.
     const unbound = new THREE.Matrix4().copy(bindMatrix).invert();
     /** The same for a length and a way, which have no place. */
     const unturned = new THREE.Matrix3().setFromMatrix4(unbound);
@@ -553,6 +760,7 @@ export function createFigureCast(
     const depth = (b: number): number =>
         above[b] < 0 ? 0 : depth(above[b]) + 1;
     const downward = [...above.keys()].sort((a, b) => depth(a) - depth(b));
+    const headBone = Math.max(0, boneNamed(skeleton, "_C_Head"));
     /** A shape the tables keep: a layer of each, a row of measurements. */
     interface Shape {
         key: string;
@@ -565,32 +773,79 @@ export function createFigureCast(
     }
     const shapes: (Shape | null)[] = new Array(room).fill(null);
     const shapeOf = new Map<string, number>();
-    /** A character: a shape, and the hair on it. */
+    /** A character: a shape, the hair on it and what it wears. */
     interface Cast {
         character: FigureCharacter;
         shape: number;
+        outfit: string;
         uses: number;
     }
     const cast: (Cast | null)[] = [];
     const numbered = new Map<string, number>();
-    const fullKey = (character: FigureCharacter) =>
-        `${character.key}/${character.hair?.key ?? ""}`;
+    const fullKey = (character: FigureCharacter, outfit?: CastOutfit) =>
+        `${character.key}/${character.hair?.key ?? ""}/${outfit?.key ?? ""}`;
 
-    // How far each bone carries anything, over every character there has
-    // been (see crowd.ts): the most any does, so a ball round the figure's
-    // own bones holds whichever character stands there.
+    // How far each bone carries anything, over every character, head of
+    // hair and outfit there has been (see crowd.ts): the most any does,
+    // so a ball round the figure's own bones holds whichever stands
+    // there. A bone that rests elsewhere than the figure's own is found,
+    // in a pose, no further from where the figure's own would be than
+    // the bones above it were moved along the way: that much is added.
+    const carries = new Float32Array(bones).fill(-1);
+    const astray = new Float32Array(bones);
     const reach = new Float32Array(bones).fill(-1);
     let reaches = 0;
+    const widen = (far: Float32Array | null, slack: Float32Array | null) => {
+        let changed = false;
+        for (let b = 0; b < bones; b++) {
+            if (far && far[b] > carries[b]) {
+                carries[b] = far[b];
+                changed = true;
+            }
+            if (slack && slack[b] > astray[b]) {
+                astray[b] = slack[b];
+                changed = true;
+            }
+        }
+        if (!changed) return;
+        for (let b = 0; b < bones; b++)
+            reach[b] = carries[b] < 0 ? -1 : carries[b] + astray[b];
+        reaches++;
+    };
     const atRest = Array.from({ length: bones }, (_, b) =>
         new THREE.Vector3().fromArray(jointsOwn, b * 3).applyMatrix4(unbound)
     );
+    /** How far each bone carries the vertices of a mesh bound to them. */
+    const carried = (
+        rests: THREE.Vector3[],
+        count: number,
+        place: (v: number, into: THREE.Vector3) => void,
+        bone: (v: number, k: number) => number,
+        share: (v: number, k: number) => number,
+        travel: (v: number) => number = () => 0,
+        into = new Float32Array(bones).fill(-1)
+    ) => {
+        const vertex = new THREE.Vector3();
+        for (let v = 0; v < count; v++) {
+            place(v, vertex);
+            const moves = travel(v);
+            for (let k = 0; k < 4; k++) {
+                if (!(share(v, k) > 0)) continue;
+                const b = bone(v, k);
+                into[b] = Math.max(
+                    into[b],
+                    vertex.distanceTo(rests[b]) + moves
+                );
+            }
+        }
+        return into;
+    };
     const reachOf = (
         character: FigureCharacter,
         moved: Float32Array | null
     ) => {
         const far = new Float32Array(bones).fill(-1);
         const joint = new THREE.Vector3();
-        const vertex = new THREE.Vector3();
         const rests = Array.from({ length: bones }, (_, b) =>
             joint
                 .fromArray(character.joints, b * 3)
@@ -602,49 +857,33 @@ export function createFigureCast(
             const data = character[key];
             const { skinIndex, skinWeight } =
                 figure.meshes[key].geometry.attributes;
-            const count = meshOf[key].count;
-            for (let v = 0; v < count; v++) {
-                vertex.fromArray(data, v * per);
-                let travel = 0;
-                if (key === "face")
-                    travel =
-                        Math.hypot(
-                            data[v * per + 12],
-                            data[v * per + 13],
-                            data[v * per + 14]
-                        ) +
-                        Math.hypot(
-                            data[v * per + 16],
-                            data[v * per + 17],
-                            data[v * per + 18]
-                        );
-                else if (key === "ink")
-                    travel =
-                        Math.hypot(
-                            data[v * per + 4],
-                            data[v * per + 5],
-                            data[v * per + 6]
-                        ) +
-                        Math.hypot(
-                            data[v * per + 8],
-                            data[v * per + 9],
-                            data[v * per + 10]
-                        );
-                for (let k = 0; k < 4; k++) {
-                    if (!(skinWeight.getComponent(v, k) > 0)) continue;
-                    const bone = skinIndex.getComponent(v, k);
-                    far[bone] = Math.max(
-                        far[bone],
-                        vertex.distanceTo(rests[bone]) + travel
-                    );
-                }
-            }
+            // A face's vertices also travel to blink and to talk.
+            const [blink, talk] =
+                key === "face" ? [12, 16] : key === "ink" ? [4, 8] : [-1, -1];
+            carried(
+                rests,
+                meshOf[key].count,
+                (v, into) => into.fromArray(data, v * per),
+                (v, k) => skinIndex.getComponent(v, k),
+                (v, k) => skinWeight.getComponent(v, k),
+                blink < 0
+                    ? undefined
+                    : (v) =>
+                          Math.hypot(
+                              data[v * per + blink],
+                              data[v * per + blink + 1],
+                              data[v * per + blink + 2]
+                          ) +
+                          Math.hypot(
+                              data[v * per + talk],
+                              data[v * per + talk + 1],
+                              data[v * per + talk + 2]
+                          ),
+                far
+            );
         }
-        // A bone that rests elsewhere than the figure's own is found, in
-        // a pose, no further from where the figure's own would be than
-        // the bones above it were moved along the way.
         const slack = new Float32Array(bones);
-        if (moved) {
+        if (moved)
             for (const b of downward) {
                 const up = above[b];
                 if (up < 0) continue;
@@ -656,37 +895,41 @@ export function createFigureCast(
                         moved[b * 3 + 2] - moved[up * 3 + 2]
                     );
             }
-            for (let b = 0; b < bones; b++) if (far[b] >= 0) far[b] += slack[b];
-        }
         return { far, rests, slack };
     };
-    const widen = (far: Float32Array) => {
-        for (let b = 0; b < bones; b++)
-            if (far[b] > reach[b]) {
-                reach[b] = far[b];
-                reaches++;
-            }
-    };
 
-    // A ball that holds a figure in each pose (see crowd.ts).
-    const balls = new Float32Array(poses.capacity * 4);
-    const ballTable = new Int32Array(poses.capacity).fill(-1);
-    const ballReaches = new Int32Array(poses.capacity).fill(-1);
+    // A ball that holds a figure in each pose (see crowd.ts): worked out
+    // when asked for, and again when the poses or a bone's reach change.
+    let balls = new Float32Array(0);
+    let ballPoses = new Int32Array(0);
+    let ballReaches = new Int32Array(0);
     const joints = new Float32Array(bones * 4);
     const posingBone = new THREE.Matrix4();
     const joint = new THREE.Vector3();
     const ballOf = (row: number) => {
+        if (row >= ballPoses.length) {
+            // More poses than there were: room for them all.
+            const rows = Math.max(poses.capacity, row + 1);
+            const grown = new Float32Array(rows * 4);
+            grown.set(balls);
+            balls = grown;
+            const [was, were] = [ballPoses, ballReaches];
+            ballPoses = new Int32Array(rows).fill(-1);
+            ballPoses.set(was);
+            ballReaches = new Int32Array(rows).fill(-1);
+            ballReaches.set(were);
+        }
         const at = row * 4;
-        const table = poses.texture;
-        if (ballTable[row] === table.version && ballReaches[row] === reaches)
+        if (ballPoses[row] === poses.version && ballReaches[row] === reaches)
             return at;
-        ballTable[row] = table.version;
+        ballPoses[row] = poses.version;
         ballReaches[row] = reaches;
+        const all = poses.data;
         const low = [Infinity, Infinity, Infinity];
         const high = [-Infinity, -Infinity, -Infinity];
         for (let b = 0; b < bones; b++) {
             if (reach[b] < 0) continue;
-            posingBone.fromArray(table.image.data, (row * bones + b) * 16);
+            posingBone.fromArray(all, (row * bones + b) * 16);
             joint.copy(atRest[b]).applyMatrix4(posingBone);
             const round = reach[b] * stretchOf(posingBone);
             joints.set([joint.x, joint.y, joint.z, round], b * 4);
@@ -719,20 +962,10 @@ export function createFigureCast(
         uses: number;
         /** A geometry for each of its levels' own meshes. */
         made: Map<HairLevelData, THREE.BufferGeometry>;
-        /**
-         * Where the head it was grown on rests, and how far that head may
-         * be from where the figure's own would be in a pose.
-         */
+        /** Where the head it was grown on rests. */
         rest: THREE.Vector3;
-        slack: number;
     }
     const hairs = new Map<string, Hair>();
-    const headBone = (() => {
-        const head = skeleton.bones.findIndex((bone) =>
-            /head$/i.test(bone.name)
-        );
-        return head < 0 ? 0 : head;
-    })();
     const hairGeometry = (hair: Hair, level: number) => {
         const data = hair.source.level(level);
         let geometry = hair.made.get(data);
@@ -769,18 +1002,126 @@ export function createFigureCast(
             hair.made.set(data, geometry);
             // How far the head carries it.
             const vertex = new THREE.Vector3();
-            let far = 0;
+            const far = new Float32Array(bones).fill(-1);
             for (let v = 0; v < count; v++)
-                far = Math.max(
-                    far,
+                far[headBone] = Math.max(
+                    far[headBone],
                     vertex.fromArray(data.position, v * 3).distanceTo(hair.rest)
                 );
-            if (far + hair.slack > reach[headBone]) {
-                reach[headBone] = far + hair.slack;
-                reaches++;
-            }
+            widen(far, null);
         }
         return geometry;
+    };
+
+    // --- Outfits: a mesh for each, at each level it is worn at, and the
+    // body's triangles without what it covers.
+    interface Worn {
+        outfit: CastOutfit;
+        uses: number;
+        /** Which of the body's own triangles it covers. */
+        hidden: Uint8Array;
+        /** What its meshes are drawn from: all but which bones carry it. */
+        attributes: Record<
+            string,
+            THREE.BufferAttribute | THREE.InterleavedBufferAttribute
+        >;
+        /** Which bones carry each of its vertices: see `dress`. */
+        carriers: THREE.DataTexture;
+        /** The body's triangles at each level, without those. */
+        bodies: Map<number, THREE.BufferAttribute>;
+    }
+    const outfits = new Map<string, Worn>();
+    /** The outfits' materials posed here, each with its table of bones. */
+    const posedHere = new WeakMap<THREE.Material, THREE.DataTexture>();
+    const dress = (outfit: CastOutfit) => {
+        let worn = outfits.get(outfit.key);
+        if (worn) return worn;
+        const { geometry, material } = outfit;
+        const place = geometry.getAttribute("position");
+        const carriers = geometry.getAttribute("skinIndex");
+        const shares = geometry.getAttribute("skinWeight");
+        if (!place || !carriers || !shares || !geometry.index)
+            throw new Error("An outfit needs vertices, bones and triangles");
+        // Which bones carry each vertex is kept in a table and read by
+        // the vertex's number, not handed over with the vertex: cloth
+        // says a good deal about each vertex already, and the engine
+        // builds a mesh's shader afresh for every mesh that says more
+        // than seven things (see crowd.ts).
+        // Its material is posed here once, however often it is worn.
+        let kept = posedHere.get(material);
+        if (!kept) {
+            const rows = Math.ceil((place.count * 2) / ACROSS);
+            kept = table2(`figure-cast-worn-${outfit.key}`, ACROSS, rows);
+            const cells = kept.image.data as Float32Array;
+            for (let v = 0; v < place.count; v++)
+                for (let k = 0; k < 4; k++) {
+                    cells[v * 8 + k] = carriers.getComponent(v, k);
+                    cells[v * 8 + 4 + k] = shares.getComponent(v, k);
+                }
+            posedHere.set(material, kept);
+            posing(
+                material,
+                bonesUsed(geometry),
+                geometry.hasAttribute("normal"),
+                kept
+            );
+            arrives(material);
+        }
+        const attributes = Object.fromEntries(
+            Object.entries(geometry.attributes).filter(
+                ([name]) => name !== "skinIndex" && name !== "skinWeight"
+            )
+        );
+        // Which of the body's triangles it covers.
+        const triangles = meshOf.body.index(0).count / 3;
+        const hidden = new Uint8Array(triangles);
+        for (let i = 0; i < outfit.hides.length; i += 2)
+            hidden.fill(
+                1,
+                outfit.hides[i],
+                Math.min(triangles, outfit.hides[i] + outfit.hides[i + 1])
+            );
+        worn = {
+            outfit,
+            uses: 0,
+            hidden,
+            bodies: new Map(),
+            attributes,
+            carriers: kept,
+        };
+        outfits.set(outfit.key, worn);
+        // How far each bone carries its cloth.
+        widen(
+            carried(
+                atRest,
+                place.count,
+                (v, into) => into.fromBufferAttribute(place, v),
+                (v, k) => carriers.getComponent(v, k),
+                (v, k) => shares.getComponent(v, k)
+            ),
+            null
+        );
+        return worn;
+    };
+    /**
+     * The body's triangles under an outfit at a level: the level's own
+     * without those made from triangles the outfit covers. So what shows
+     * of the skin at any size is what shows of it whole, as coarse as
+     * that size is drawn.
+     */
+    const bodyUnder = (worn: Worn, level: number) => {
+        let list = worn.bodies.get(level);
+        if (!list) {
+            const all = meshOf.body.index(level).array;
+            const from = figure.levels.origins("body", level);
+            const kept: number[] = [];
+            for (let t = 0; t < from.length; t++)
+                if (!worn.hidden[from[t]])
+                    kept.push(all[t * 3], all[t * 3 + 1], all[t * 3 + 2]);
+            list = new THREE.BufferAttribute(Uint16Array.from(kept), 1);
+            worn.bodies.set(level, list);
+        }
+        return list;
     };
 
     // --- The meshes.
@@ -803,6 +1144,25 @@ export function createFigureCast(
         };
     };
     type Filled = ReturnType<typeof instancesFor>;
+    /** A mesh of the cast: its geometry over shared vertices, and who it draws. */
+    const drawing = (
+        attributes: Record<
+            string,
+            THREE.BufferAttribute | THREE.InterleavedBufferAttribute
+        >,
+        index: THREE.BufferAttribute,
+        filled: Filled,
+        face: boolean
+    ) => {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setIndex(index);
+        for (const [name, data] of Object.entries(attributes))
+            geometry.setAttribute(name, data);
+        geometry.setAttribute("figureInstance", filled.own);
+        // Only a face blinks and talks.
+        if (face) geometry.setAttribute("figureFace", filled.ownFace);
+        return geometry;
+    };
     const meshFor = (
         geometry: THREE.BufferGeometry,
         material: THREE.Material,
@@ -810,8 +1170,6 @@ export function createFigureCast(
         name: string,
         level: number
     ) => {
-        geometry.setAttribute("figureInstance", filled.own);
-        geometry.setAttribute("figureFace", filled.ownFace);
         const mesh = new THREE.InstancedMesh(geometry, material, capacity);
         mesh.name = name;
         mesh.instanceMatrix = filled.matrices;
@@ -825,123 +1183,188 @@ export function createFigureCast(
         object.add(mesh);
         return mesh;
     };
+    interface Drawn {
+        filled: Filled;
+        mesh: THREE.InstancedMesh;
+        triangles: number;
+        /** The list of triangles it is drawn from now. */
+        list: THREE.BufferAttribute;
+    }
+    const named = (what: string, level: number) =>
+        `figure-cast-${what}${level ? `-${level}` : ""}`;
     const tierAt = (level: number) => {
+        // Every figure of the tier: its face and its ink.
         const filled = instancesFor();
-        const make = (key: MeshKey) => {
-            const geometry = new THREE.BufferGeometry();
-            geometry.setIndex(meshOf[key].index(level));
-            for (const [name, data] of Object.entries(meshOf[key].attributes))
-                geometry.setAttribute(name, data);
-            return meshFor(
-                geometry,
+        const make = (key: "face" | "ink") =>
+            meshFor(
+                drawing(
+                    meshOf[key].attributes,
+                    meshOf[key].index(level),
+                    filled,
+                    true
+                ),
                 materials[key],
                 filled,
-                `figure-cast-${key}${level ? `-${level}` : ""}`,
+                named(key, level),
                 level
             );
-        };
-        const meshes = {
-            body: make("body"),
-            face: make("face"),
-            ink: make("ink"),
-        };
+        const meshes = { face: make("face"), ink: make("ink") };
         // Drawn after the faces it lies on, whatever their size.
         meshes.ink.renderOrder = 1;
         return {
             level,
             filled,
             meshes,
-            triangles: figure.levels.triangles(level),
+            triangles:
+                (meshOf.face.index(level).count +
+                    meshOf.ink.index(level).count) /
+                3,
+            /** Bodies: the bare ones (""), and those under each outfit. */
+            bodies: new Map<string, Drawn>(),
             /** The heads of hair worn at this level, each a mesh. */
-            hair: new Map<
-                string,
-                {
-                    filled: Filled;
-                    mesh: THREE.InstancedMesh;
-                    triangles: number;
-                    /** The hair's own mesh this one draws from. */
-                    source: THREE.BufferGeometry;
-                }
-            >(),
+            hair: new Map<string, Drawn & { source: THREE.BufferGeometry }>(),
+            /** The outfits worn at this level, each a mesh. */
+            worn: new Map<string, Drawn>(),
         };
     };
     type Tier = ReturnType<typeof tierAt>;
-    const tiers = new Map<number, Tier>([[0, tierAt(0)]]);
-    /** Hair's own mesh for a level, with the figures it is to draw. */
-    const wearing = (hair: Hair, level: number, filled: Filled) => {
-        // A copy of its own: each level's mesh has its own figures.
-        const source = hairGeometry(hair, level);
-        const geometry = new THREE.BufferGeometry();
-        geometry.setIndex(source.index);
-        for (const [name, data] of Object.entries(source.attributes))
-            geometry.setAttribute(name, data);
-        geometry.setAttribute("figureInstance", filled.own);
-        geometry.setAttribute("figureFace", filled.ownFace);
-        return { geometry, source, triangles: source.index.count / 3 };
+    const tiers = new Map<number, Tier>();
+    const tierOf = (level: number) => {
+        let tier = tiers.get(level);
+        if (!tier) {
+            tier = tierAt(level);
+            tiers.set(level, tier);
+        }
+        return tier;
+    };
+    const bodyAt = (tier: Tier, outfit: string) => {
+        let body = tier.bodies.get(outfit);
+        if (!body) {
+            const list = outfit
+                ? bodyUnder(outfits.get(outfit), tier.level)
+                : meshOf.body.index(tier.level);
+            const filled = instancesFor();
+            body = {
+                filled,
+                mesh: meshFor(
+                    drawing(meshOf.body.attributes, list, filled, false),
+                    materials.body,
+                    filled,
+                    named(outfit ? `body-${outfit}` : "body", tier.level),
+                    tier.level
+                ),
+                triangles: list.count / 3,
+                list,
+            };
+            tier.bodies.set(outfit, body);
+        }
+        return body;
     };
     const hairAt = (tier: Tier, key: string) => {
         let worn = tier.hair.get(key);
         if (!worn) {
-            const hair = hairs.get(key);
+            const source = hairGeometry(hairs.get(key), tier.level);
             const filled = instancesFor();
-            const { geometry, source, triangles } = wearing(
-                hair,
-                tier.level,
-                filled
-            );
             worn = {
                 filled,
                 mesh: meshFor(
-                    geometry,
+                    drawing(source.attributes, source.index, filled, false),
                     materials.hair,
                     filled,
-                    `figure-cast-hair-${key}${
-                        tier.level ? `-${tier.level}` : ""
-                    }`,
+                    named(`hair-${key}`, tier.level),
                     tier.level
                 ),
-                triangles,
+                triangles: source.index.count / 3,
+                list: source.index,
                 source,
             };
             tier.hair.set(key, worn);
         }
         return worn;
     };
-    /**
-     * Hair may be drawn from a nearby level's mesh while its own is
-     * being made (see maker.ts): when its own has come, it takes it.
-     */
-    const renew = (tier: Tier, key: string) => {
-        const worn = tier.hair.get(key);
-        const hair = hairs.get(key);
-        if (!worn || !hair) return;
-        if (hairGeometry(hair, tier.level) === worn.source) return;
-        const { geometry, source, triangles } = wearing(
-            hair,
-            tier.level,
-            worn.filled
-        );
-        worn.mesh.geometry.dispose();
-        worn.mesh.geometry = geometry;
-        worn.triangles = triangles;
-        worn.source = source;
+    const outfitAt = (tier: Tier, key: string) => {
+        let worn = tier.worn.get(key);
+        if (!worn) {
+            const { outfit, attributes } = outfits.get(key);
+            const list = outfit.level?.(tier.level) || outfit.geometry.index;
+            const filled = instancesFor();
+            worn = {
+                filled,
+                mesh: meshFor(
+                    drawing(attributes, list, filled, false),
+                    outfit.material,
+                    filled,
+                    named(`worn-${key}`, tier.level),
+                    tier.level
+                ),
+                triangles: list.count / 3,
+                list,
+            };
+            tier.worn.set(key, worn);
+        }
+        return worn;
     };
+    /**
+     * Hair and clothes may be drawn from a nearby level's mesh, or whole,
+     * while their own is being made (see maker.ts): when their own has
+     * come, they take it.
+     */
+    const renew = (tier: Tier) => {
+        for (const [key, worn] of tier.hair) {
+            const hair = hairs.get(key);
+            if (!worn.filled.count || !hair) continue;
+            const source = hairGeometry(hair, tier.level);
+            if (source === worn.source) continue;
+            worn.mesh.geometry.dispose();
+            worn.mesh.geometry = drawing(
+                source.attributes,
+                source.index,
+                worn.filled,
+                false
+            );
+            worn.triangles = source.index.count / 3;
+            worn.list = source.index;
+            worn.source = source;
+        }
+        for (const [key, worn] of tier.worn) {
+            const outfit = outfits.get(key)?.outfit;
+            if (!worn.filled.count || !outfit) continue;
+            const list = outfit.level?.(tier.level) || outfit.geometry.index;
+            if (list === worn.list) continue;
+            worn.mesh.geometry.setIndex(list);
+            worn.triangles = list.count / 3;
+            worn.list = list;
+        }
+    };
+    tierOf(0);
+    bodyAt(tiers.get(0), "");
 
     // --- The figures.
     const records = new Float32Array(capacity * RECORD_SIZE);
     const identity = new THREE.Matrix4();
-    for (let i = 0; i < capacity; i++)
+    /**
+     * How much of each of its poses a figure has. Kept whole (a share
+     * rounded on the way in would show, a level of colour here and
+     * there, against a crowd that mixes the same two poses).
+     */
+    const shares = new Float64Array(capacity * POSES);
+    for (let i = 0; i < capacity; i++) {
         identity.toArray(records, i * RECORD_SIZE);
-    /** Which character each figure is, and its face. */
+        shares[i * POSES] = 1;
+    }
+    /** Which character each figure is, its face and its arrival. */
     const playing = new Int16Array(capacity).fill(-1);
     const faces = new Float32Array(capacity * 2);
+    const fronts = new Float32Array(capacity * 2);
+    for (let i = 0; i < capacity; i++) fronts[i * 2] = ARRIVED;
     const chosen = new Uint8Array(capacity);
+    const showing = new Uint8Array(capacity).fill(1);
     let count = 0;
     const drawn = { figures: 0, triangles: 0, draws: 0 };
     const order = new Uint32Array(capacity);
     let shown = 0;
     const found = new Uint32Array(capacity);
-    const step = new Uint16Array(capacity);
+    const stepOf = new Uint16Array(capacity);
     const starts = new Uint32Array(STEPS + 1);
     const eye = new THREE.Vector3();
     const middle = new THREE.Vector3();
@@ -952,34 +1375,31 @@ export function createFigureCast(
     const side = new THREE.Plane();
     const intoCast = new THREE.Matrix4();
     const grownBy = new Float32Array(capacity).fill(1);
-    /** Whether any of figure `i` can be within the view's sides. */
+    /** Each of a figure's poses' balls, where the figure stands. */
+    const round = new Float64Array(POSES * 4);
+    /**
+     * Whether any of figure `i` can be within the view's sides. A figure
+     * between poses lies between them, so it is out only where all of
+     * them are, beyond the same side.
+     */
     const inView = (i: number) => {
         const m = i * RECORD_SIZE;
-        const own = m + 16;
-        const both = records[own + 2] > 0;
         const grown = grownBy[i];
-        let ball = ballOf(records[own]);
-        let x = balls[ball];
-        let y = balls[ball + 1];
-        let z = balls[ball + 2];
-        const ax = records[m] * x + records[m + 4] * y + records[m + 8] * z;
-        const ay = records[m + 1] * x + records[m + 5] * y + records[m + 9] * z;
-        const az =
-            records[m + 2] * x + records[m + 6] * y + records[m + 10] * z;
-        const ar = balls[ball + 3] * grown + REACH_SLACK;
-        let bx = ax;
-        let by = ay;
-        let bz = az;
-        let br = ar;
-        if (both) {
-            ball = ballOf(records[own + 1]);
-            x = balls[ball];
-            y = balls[ball + 1];
-            z = balls[ball + 2];
-            bx = records[m] * x + records[m + 4] * y + records[m + 8] * z;
-            by = records[m + 1] * x + records[m + 5] * y + records[m + 9] * z;
-            bz = records[m + 2] * x + records[m + 6] * y + records[m + 10] * z;
-            br = balls[ball + 3] * grown + REACH_SLACK;
+        let between = 0;
+        for (let k = 0; k < POSES; k++) {
+            if (!(shares[i * POSES + k] > 0)) continue;
+            const ball = ballOf(records[m + 16 + k]);
+            const x = balls[ball];
+            const y = balls[ball + 1];
+            const z = balls[ball + 2];
+            const at = between++ * 4;
+            round[at] =
+                records[m] * x + records[m + 4] * y + records[m + 8] * z;
+            round[at + 1] =
+                records[m + 1] * x + records[m + 5] * y + records[m + 9] * z;
+            round[at + 2] =
+                records[m + 2] * x + records[m + 6] * y + records[m + 10] * z;
+            round[at + 3] = balls[ball + 3] * grown + REACH_SLACK;
         }
         const ox = records[m + 12];
         const oy = records[m + 13];
@@ -989,11 +1409,15 @@ export function createFigureCast(
             const ny = sides[k + 1];
             const nz = sides[k + 2];
             const out = nx * ox + ny * oy + nz * oz + sides[k + 3];
-            if (
-                out + nx * ax + ny * ay + nz * az < -ar &&
-                (!both || out + nx * bx + ny * by + nz * bz < -br)
-            )
-                return false;
+            let beyond = true;
+            for (let at = 0; at < between * 4 && beyond; at += 4)
+                beyond =
+                    out +
+                        nx * round[at] +
+                        ny * round[at + 1] +
+                        nz * round[at + 2] <
+                    -round[at + 3];
+            if (beyond) return false;
         }
         return true;
     };
@@ -1002,7 +1426,7 @@ export function createFigureCast(
         shown = 0;
         if (!view) {
             for (let i = 0; i < count; i++)
-                if (playing[i] >= 0) {
+                if (playing[i] >= 0 && showing[i]) {
                     chosen[i] = 0;
                     order[shown++] = i;
                 }
@@ -1037,7 +1461,7 @@ export function createFigureCast(
             });
         }
         for (let i = 0; i < count; i++) {
-            if (playing[i] < 0) continue;
+            if (playing[i] < 0 || !showing[i]) continue;
             if (culled && !inView(i)) continue;
             stands
                 .fromArray(records, i * RECORD_SIZE)
@@ -1048,7 +1472,7 @@ export function createFigureCast(
                 NEAREST,
                 middle.distanceTo(eye) - MIDDLE * scale
             );
-            step[shown] = Math.min(
+            stepOf[shown] = Math.min(
                 STEPS - 1,
                 Math.log2(distance / NEAREST) * STEPS_A_DOUBLING
             );
@@ -1066,9 +1490,9 @@ export function createFigureCast(
             return;
         }
         starts.fill(0);
-        for (let n = 0; n < shown; n++) starts[step[n] + 1]++;
+        for (let n = 0; n < shown; n++) starts[stepOf[n] + 1]++;
         for (let at = 1; at < STEPS; at++) starts[at] += starts[at - 1];
-        for (let n = 0; n < shown; n++) order[starts[step[n]]++] = found[n];
+        for (let n = 0; n < shown; n++) order[starts[stepOf[n]]++] = found[n];
     };
     const fill = (filled: Filled, i: number) => {
         const from = i * RECORD_SIZE;
@@ -1078,24 +1502,27 @@ export function createFigureCast(
         const own = filled.instances.array;
         own[at * INSTANCE_SIZE] = i;
         own[at * INSTANCE_SIZE + 1] = cast[playing[i]].shape;
+        own[at * INSTANCE_SIZE + 2] = fronts[i * 2];
+        own[at * INSTANCE_SIZE + 3] = fronts[i * 2 + 1];
         own[at * INSTANCE_SIZE + 4] = faces[i * 2];
         own[at * INSTANCE_SIZE + 5] = faces[i * 2 + 1];
     };
     const pack = () => {
         for (const tier of tiers.values()) {
             tier.filled.count = 0;
+            for (const body of tier.bodies.values()) body.filled.count = 0;
             for (const worn of tier.hair.values()) worn.filled.count = 0;
+            for (const worn of tier.worn.values()) worn.filled.count = 0;
         }
         for (let n = 0; n < shown; n++) {
             const i = order[n];
-            let tier = tiers.get(chosen[i]);
-            if (!tier) {
-                tier = tierAt(chosen[i]);
-                tiers.set(chosen[i], tier);
-            }
+            const tier = tierOf(chosen[i]);
+            const one = cast[playing[i]];
             fill(tier.filled, i);
-            const hair = cast[playing[i]].character.hair;
-            if (hair) fill(hairAt(tier, hair.key).filled, i);
+            fill(bodyAt(tier, one.outfit).filled, i);
+            if (one.character.hair)
+                fill(hairAt(tier, one.character.hair.key).filled, i);
+            if (one.outfit) fill(outfitAt(tier, one.outfit).filled, i);
         }
         drawn.figures = shown;
         drawn.triangles = 0;
@@ -1116,57 +1543,77 @@ export function createFigureCast(
             drawn.draws += meshes.length;
         };
         for (const tier of tiers.values()) {
+            renew(tier);
             show(Object.values(tier.meshes), tier.filled, tier.triangles);
-            for (const [key, worn] of tier.hair) {
-                if (worn.filled.count) renew(tier, key);
-                show([worn.mesh], worn.filled, worn.triangles);
-            }
+            for (const each of [tier.bodies, tier.hair, tier.worn])
+                for (const one of each.values())
+                    show([one.mesh], one.filled, one.triangles);
         }
     };
 
     /** What each figure's row was last made from. */
-    const madeFrom = new Float64Array(capacity * 5).fill(-1);
+    const MADE = POSES * 2 + 2;
+    const madeFrom = new Float64Array(capacity * MADE).fill(-1);
     /** Counts each change of who a character number is. */
     let castings = 0;
     const castAt = new Int32Array(capacity).fill(-1);
     /** How far each bone of the figure being posed has come to be moved. */
     const carriedTo = new Float32Array(bones * 3);
-    /** Make one pose of each drawn figure's two, in its row. */
+    /** The poses the figure being posed has any of, and how much. */
+    const fromRow = new Float64Array(POSES);
+    const byShare = new Float64Array(POSES);
+    /** Make one pose of each drawn figure's several, in its row. */
     const pose = () => {
-        const all = poses.texture.image.data as Float32Array;
+        const all = poses.data;
         const out = posedAs.image.data as Float32Array;
-        const version = poses.texture.version;
+        const version = poses.version;
         const cells = bones * 16;
         let changed = false;
         for (let n = 0; n < shown; n++) {
             const i = order[n];
             const own = i * RECORD_SIZE + 16;
-            const from = records[own];
-            const to = records[own + 1];
-            const mix = records[own + 2];
-            const made = i * 5;
-            if (
-                madeFrom[made] === from &&
-                madeFrom[made + 1] === to &&
-                madeFrom[made + 2] === mix &&
-                madeFrom[made + 3] === version &&
-                madeFrom[made + 4] === castAt[i]
-            )
-                continue;
-            madeFrom[made] = from;
-            madeFrom[made + 1] = to;
-            madeFrom[made + 2] = mix;
-            madeFrom[made + 3] = version;
-            madeFrom[made + 4] = castAt[i];
+            const share = i * POSES;
+            const made = i * MADE;
+            let same =
+                madeFrom[made + POSES * 2] === version &&
+                madeFrom[made + POSES * 2 + 1] === castAt[i];
+            for (let k = 0; k < POSES && same; k++)
+                same =
+                    madeFrom[made + k] === records[own + k] &&
+                    madeFrom[made + POSES + k] === shares[share + k];
+            if (same) continue;
+            for (let k = 0; k < POSES; k++) {
+                madeFrom[made + k] = records[own + k];
+                madeFrom[made + POSES + k] = shares[share + k];
+            }
+            madeFrom[made + POSES * 2] = version;
+            madeFrom[made + POSES * 2 + 1] = castAt[i];
             changed = true;
-            const a = from * cells;
-            const b = to * cells;
-            const keep = 1 - mix;
+            let between = 0;
+            for (let k = 0; k < POSES; k++) {
+                if (!(shares[share + k] > 0)) continue;
+                fromRow[between] = records[own + k] * cells;
+                byShare[between++] = shares[share + k];
+            }
             const first = i * bones * 12;
             let at = first;
+            const a = fromRow[0];
+            const keep = byShare[0];
             // A matrix is kept by its columns; a row of it is every
             // fourth number.
-            if (mix > 0)
+            if (between === 1 && keep === 1)
+                for (let bone = 0; bone < cells; bone += 16)
+                    for (let row = 0; row < 3; row++) {
+                        const p = a + bone + row;
+                        out[at] = all[p];
+                        out[at + 1] = all[p + 4];
+                        out[at + 2] = all[p + 8];
+                        out[at + 3] = all[p + 12];
+                        at += 4;
+                    }
+            else if (between === 2) {
+                const b = fromRow[1];
+                const mix = byShare[1];
                 for (let bone = 0; bone < cells; bone += 16)
                     for (let row = 0; row < 3; row++) {
                         const p = a + bone + row;
@@ -1177,16 +1624,17 @@ export function createFigureCast(
                         out[at + 3] = all[p + 12] * keep + all[q + 12] * mix;
                         at += 4;
                     }
-            else
+            } else
                 for (let bone = 0; bone < cells; bone += 16)
-                    for (let row = 0; row < 3; row++) {
-                        const p = a + bone + row;
-                        out[at] = all[p];
-                        out[at + 1] = all[p + 4];
-                        out[at + 2] = all[p + 8];
-                        out[at + 3] = all[p + 12];
-                        at += 4;
-                    }
+                    for (let row = 0; row < 3; row++)
+                        for (let column = 0; column < 16; column += 4) {
+                            let sum = 0;
+                            for (let k = 0; k < between; k++)
+                                sum +=
+                                    all[fromRow[k] + bone + row + column] *
+                                    byShare[k];
+                            out[at++] = sum;
+                        }
             // A character whose bones rest elsewhere: each bone has been
             // carried on by the bones above it, by as much as they turn
             // what lies between where it rested and where it rests now;
@@ -1227,12 +1675,21 @@ export function createFigureCast(
 
     const sizesOf = (character: FigureCharacter) =>
         character.sizes as unknown as FigureFrames;
+    /** The rows a figure stands between must be poses there are. */
+    const posed = (row: number) => {
+        if (!Number.isInteger(row) || row < 0 || row >= poses.capacity)
+            throw new RangeError(`There is no pose ${row}`);
+        return row;
+    };
 
     return {
         /** Add this to the scene. */
         object,
         /** The meshes that draw figures whole; coarser ones join them. */
-        meshes: tiers.get(0).meshes,
+        meshes: {
+            body: tiers.get(0).bodies.get("").mesh,
+            ...tiers.get(0).meshes,
+        },
         materials,
         /**
          * What it keeps in tables: each shape's vertices (a layer of each
@@ -1241,9 +1698,16 @@ export function createFigureCast(
         tables: { vertices, frames, looks: lookTable },
         /** Where it keeps each of a mesh's vertices, by the figure's own. */
         placeOf: (key: "body" | "face" | "ink") => meshOf[key].to,
-        poses,
+        /**
+         * What an outfit's material may read of the figure that wears it:
+         * what sewn cloth's weave is wrapped round (see
+         * `createClothMaterial`).
+         */
+        wearer: { axes: tableCell(texture(frames), FRAME_AXES, who) as Node },
+        /** The poses it was given, as they were given. */
+        poses: given,
         capacity,
-        /** How many characters it has room for. */
+        /** How many shapes it has room for. */
         room,
         /** What the last `update` drew: figures, triangles and draws. */
         drawn,
@@ -1277,13 +1741,14 @@ export function createFigureCast(
             count = value;
         },
         /**
-         * Take a character in, and say which number it is here. One that
-         * is already in (the same shape, whatever it was made from) keeps
-         * its number. Each `add` wants a `remove` when whoever asked no
+         * Take a character in, dressed in an outfit if one is given, and
+         * say which number it is here. One that is already in (the same
+         * shape, hair and outfit, whatever it was made from) keeps its
+         * number. Each `add` wants a `remove` when whoever asked no
          * longer needs it.
          */
-        add(character: FigureCharacter) {
-            const full = fullKey(character);
+        add(character: FigureCharacter, outfit?: CastOutfit | null) {
+            const full = fullKey(character, outfit ?? undefined);
             const known = numbered.get(full);
             if (known !== undefined) {
                 cast[known].uses++;
@@ -1295,7 +1760,10 @@ export function createFigureCast(
                     meshOf[key].count * CHARACTER_CELLS[key] * 4
                 )
                     throw new Error("This character is of another figure");
-            if (character.joints.length !== bones * 3)
+            if (
+                character.joints.length !== bones * 3 ||
+                character.frames.length !== FRAME_CELLS * 4
+            )
                 throw new Error("This character is of another figure");
             // Where its bones rest against the figure's own, among the
             // vertices.
@@ -1319,8 +1787,13 @@ export function createFigureCast(
             }
             if (!any) moved = null;
             // Its shape: a layer of each table, unless a character of the
-            // same shape has one.
-            let layer = shapeOf.get(character.key);
+            // same shape has one. Under clothes that draw its skin in,
+            // its shape is another.
+            const shrink = outfit?.shrink?.length ? outfit.shrink : null;
+            const shapeKey = shrink
+                ? `${character.key}~${outfit.key}`
+                : character.key;
+            let layer = shapeOf.get(shapeKey);
             if (layer === undefined) {
                 layer = shapes.indexOf(null);
                 if (layer < 0)
@@ -1341,6 +1814,15 @@ export function createFigureCast(
                             from.subarray(v * per, (v + 1) * per),
                             to[v] * per
                         );
+                    // The skin beside the cloth's edges, in under it.
+                    if (shrink && key === "body")
+                        for (let i = 0; i < shrink.length; i += 2) {
+                            if (shrink[i] >= vertexCount) continue;
+                            const at = to[shrink[i]] * per;
+                            const by = shrink[i + 1] / 10000;
+                            for (let k = 0; k < 3; k++)
+                                into[at + k] -= into[at + 4 + k] * by;
+                        }
                     vertices[key].addLayerUpdate(layer);
                     vertices[key].needsUpdate = true;
                 }
@@ -1349,12 +1831,12 @@ export function createFigureCast(
                     layer * FRAME_CELLS * 4
                 );
                 frames.needsUpdate = true;
-                shapes[layer] = { key: character.key, moved, uses: 0 };
-                shapeOf.set(character.key, layer);
+                shapes[layer] = { key: shapeKey, moved, uses: 0 };
+                shapeOf.set(shapeKey, layer);
             }
             shapes[layer].uses++;
             const { far, rests, slack } = reachOf(character, moved);
-            widen(far);
+            widen(far, slack);
             if (character.hair) {
                 let hair = hairs.get(character.hair.key);
                 if (!hair) {
@@ -1363,17 +1845,21 @@ export function createFigureCast(
                         uses: 0,
                         made: new Map(),
                         rest: rests[headBone].clone(),
-                        slack: slack[headBone],
                     };
                     hairs.set(character.hair.key, hair);
                 }
                 hair.uses++;
-                hair.slack = Math.max(hair.slack, slack[headBone]);
                 hairGeometry(hair, 0);
             }
+            if (outfit) dress(outfit).uses++;
             let number = cast.indexOf(null);
             if (number < 0) number = cast.length;
-            cast[number] = { character, shape: layer, uses: 1 };
+            cast[number] = {
+                character,
+                shape: layer,
+                outfit: outfit?.key ?? "",
+                uses: 1,
+            };
             numbered.set(full, number);
             castings++;
             return number;
@@ -1383,15 +1869,17 @@ export function createFigureCast(
             const held = cast[number];
             if (!held) throw new RangeError(`There is no character ${number}`);
             if (--held.uses > 0) return;
+            const gone = (drawn: Drawn | undefined) => {
+                if (!drawn) return;
+                drawn.mesh.removeFromParent();
+                drawn.mesh.geometry.dispose();
+            };
             const { hair } = held.character;
             if (hair) {
                 const worn = hairs.get(hair.key);
                 if (--worn.uses === 0) {
                     for (const tier of tiers.values()) {
-                        const at = tier.hair.get(hair.key);
-                        if (!at) continue;
-                        at.mesh.removeFromParent();
-                        at.mesh.geometry.dispose();
+                        gone(tier.hair.get(hair.key));
                         tier.hair.delete(hair.key);
                     }
                     for (const geometry of worn.made.values())
@@ -1399,12 +1887,31 @@ export function createFigureCast(
                     hairs.delete(hair.key);
                 }
             }
+            if (held.outfit) {
+                const worn = outfits.get(held.outfit);
+                if (--worn.uses === 0) {
+                    for (const tier of tiers.values()) {
+                        gone(tier.worn.get(held.outfit));
+                        tier.worn.delete(held.outfit);
+                        gone(tier.bodies.get(held.outfit));
+                        tier.bodies.delete(held.outfit);
+                    }
+                    // Off the card; it goes back if the outfit is worn
+                    // again.
+                    worn.carriers.dispose();
+                    outfits.delete(held.outfit);
+                }
+            }
             const shape = shapes[held.shape];
             if (--shape.uses === 0) {
                 shapeOf.delete(shape.key);
                 shapes[held.shape] = null;
             }
-            numbered.delete(fullKey(held.character));
+            numbered.delete(
+                `${held.character.key}/${held.character.hair?.key ?? ""}/${
+                    held.outfit
+                }`
+            );
             cast[number] = null;
             for (let i = 0; i < capacity; i++)
                 if (playing[i] === number) playing[i] = -1;
@@ -1418,6 +1925,7 @@ export function createFigureCast(
         set(index: number, own: CastFigure) {
             if (!Number.isInteger(index) || index < 0 || index >= capacity)
                 throw new RangeError(`The cast has no figure ${index}`);
+            roomFor(index);
             if (own.character !== undefined) {
                 if (!cast[own.character])
                     throw new RangeError(
@@ -1442,24 +1950,59 @@ export function createFigureCast(
                 grownBy[index] = stretchOf(own.matrix);
             }
             if (own.pose !== undefined) {
-                const [from, to, mix] =
-                    typeof own.pose === "number"
-                        ? [own.pose, own.pose, 0]
-                        : own.pose;
-                for (const row of [from, to])
-                    if (
-                        !Number.isInteger(row) ||
-                        row < 0 ||
-                        row >= poses.capacity
-                    )
-                        throw new RangeError(`There is no pose ${row}`);
-                records[at] = from;
-                records[at + 1] = to;
-                records[at + 2] = Math.min(1, Math.max(0, mix));
+                const { pose: stood } = own;
+                const share = index * POSES;
+                if (typeof stood === "number") {
+                    posed(stood);
+                    records.fill(0, at, at + POSES);
+                    shares.fill(0, share, share + POSES);
+                    records[at] = stood;
+                    shares[share] = 1;
+                } else if (Array.isArray(stood)) {
+                    posed(stood[0]);
+                    posed(stood[1]);
+                    // As a crowd keeps how far it is between its two.
+                    const mix = Math.fround(Math.min(1, Math.max(0, stood[2])));
+                    records.fill(0, at, at + POSES);
+                    shares.fill(0, share, share + POSES);
+                    records[at] = stood[0];
+                    records[at + 1] = stood[1];
+                    shares[share] = 1 - mix;
+                    shares[share + 1] = mix;
+                } else {
+                    const { rows, weights: given } = stood as {
+                        rows: ArrayLike<number>;
+                        weights: ArrayLike<number>;
+                    };
+                    if (rows.length > POSES || rows.length !== given.length)
+                        throw new RangeError(
+                            `A figure stands between ${POSES} poses at most`
+                        );
+                    let whole = 0;
+                    for (let k = 0; k < rows.length; k++) {
+                        posed(rows[k]);
+                        whole += Math.max(0, given[k]) || 0;
+                    }
+                    if (!(whole > 0))
+                        throw new RangeError(
+                            "A figure must have some share of a pose"
+                        );
+                    records.fill(0, at, at + POSES);
+                    shares.fill(0, share, share + POSES);
+                    for (let k = 0; k < rows.length; k++) {
+                        records[at + k] = rows[k];
+                        shares[share + k] = Math.max(0, given[k]) || 0;
+                    }
+                }
             }
+            if (own.shown !== undefined) showing[index] = own.shown ? 1 : 0;
             if (own.seed !== undefined) faces[index * 2] = own.seed;
             if (own.talk !== undefined)
                 faces[index * 2 + 1] = Math.min(1, Math.max(0, own.talk));
+            if (own.reveal !== undefined) {
+                fronts[index * 2] = own.reveal ? own.reveal[0] : ARRIVED;
+                fronts[index * 2 + 1] = own.reveal ? own.reveal[1] : 0;
+            }
         },
         /** Take a figure out of what is drawn, until it is cast again. */
         clear(index: number) {
@@ -1468,7 +2011,9 @@ export function createFigureCast(
             playing[index] = -1;
         },
         /** Each figure's pose as it is drawn from: a row, three cells a bone. */
-        posed: posedAs,
+        get posed() {
+            return posedAs;
+        },
         /**
          * Show what has been set, at a time in seconds (what the figures
          * blink by). With `view`, the figures in that view are drawn,
@@ -1488,13 +2033,15 @@ export function createFigureCast(
                     mesh.geometry.dispose();
                     mesh.dispose();
                 }
-                for (const worn of tier.hair.values()) {
-                    worn.mesh.geometry.dispose();
-                    worn.mesh.dispose();
-                }
+                for (const each of [tier.bodies, tier.hair, tier.worn])
+                    for (const one of each.values()) {
+                        one.mesh.geometry.dispose();
+                        one.mesh.dispose();
+                    }
             }
             for (const hair of hairs.values())
                 for (const geometry of hair.made.values()) geometry.dispose();
+            for (const worn of outfits.values()) worn.carriers.dispose();
             materials.dispose();
             for (const key of KEYS) vertices[key].dispose();
             frames.dispose();

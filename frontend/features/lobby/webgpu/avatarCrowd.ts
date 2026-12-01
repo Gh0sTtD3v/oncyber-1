@@ -22,8 +22,11 @@ import {
     uv,
     vec4,
 } from "three/tsl";
+import { figureAvatarOf } from "@features/procedural-avatar/catalogue";
 import { cloneNativeAvatarMaterial } from "./avatarMaterials";
 import {
+    FIGURE_FAMILY_URL,
+    avatarBytes,
     createAvatar,
     LOBBY_EMOTES,
     type LobbyAvatar,
@@ -31,7 +34,15 @@ import {
 } from "./avatarAdapter";
 import { createLobbyLocomotion } from "../locomotion";
 import { LOBBY_GUEST_PORTRAIT } from "../lobbyIdentity";
+import { readFigureDetail, readFiguresApart } from "../lobbyPreviewOptions";
 import { createFarMesh, drawFar, type FarMesh } from "./crowdDetail";
+import {
+    FIGURE_PAGE_CAPACITY,
+    createFigureFamily,
+    type FigureFamily,
+    type FigurePage,
+    type FigureWearer,
+} from "./figureFamily";
 
 export const CROWD_PAGE_CAPACITY = 256;
 const CAPACITY = CROWD_PAGE_CAPACITY;
@@ -69,6 +80,16 @@ interface Instance {
     reveal: number;
     height: number;
     disposed: boolean;
+    /**
+     * For a figure avatar: which figure of its page's cast it is, and how
+     * far up from its root it stands.
+     */
+    figure?: { index: number; lift: number };
+}
+/** A figure avatar to add: who it is, and the address that says so. */
+interface Worn {
+    wearer: FigureWearer;
+    url: string;
 }
 interface Portrait {
     slot: number;
@@ -99,6 +120,8 @@ interface Page {
     portraitSlots: Set<number>;
     portraitLoads: Map<number, HTMLImageElement>;
     disposed: boolean;
+    /** For figure avatars: the cast that draws this page, in place of bands. */
+    figures?: FigurePage;
 }
 interface PartAtlas {
     data: Uint16Array;
@@ -117,6 +140,12 @@ interface Model {
     /** Its parts cut down for visitors far off; null to draw them whole. */
     far: FarMesh | null;
     disposed: boolean;
+    /**
+     * Set for the one model every figure avatar is drawn from: see
+     * figureFamily.ts. Its clips are rows of the family's poses, and its
+     * pages are casts.
+     */
+    family?: FigureFamily;
 }
 interface Entry {
     model?: Model;
@@ -272,6 +301,12 @@ export class LobbyAvatarCrowd {
     private sphere = new THREE.Sphere();
     private worldScale = new THREE.Vector3();
     private eye = new THREE.Vector3();
+    /** Whether figure avatars are drawn as one family: see `create`. */
+    private figuresTogether = !readFiguresApart();
+    /** How much of a pixel a figure's mesh may be off by: its own rule, unless told. */
+    private figureDetail = readFigureDetail();
+    private stand = new THREE.Matrix4();
+    private between = { rows: [0, 0, 0, 0], weights: [0, 0, 0, 0] };
     readonly stats = {
         instances: 0,
         visible: 0,
@@ -326,20 +361,32 @@ export class LobbyAvatarCrowd {
     async create(url: string, options: Options = {}): Promise<LobbyAvatar> {
         if (this.disposed || options.signal?.aborted) throw cancelled();
         if (!this.enabled) return this.createLiveAvatar(url, options);
-        let entry = this.entries.get(url);
+        return this.createShared(url, options, this.figuresTogether);
+    }
+
+    private async createShared(
+        url: string,
+        options: Options,
+        together: boolean
+    ): Promise<LobbyAvatar> {
+        // Every figure avatar is drawn from one model, whatever its
+        // address describes: see figureFamily.ts.
+        const figure = together ? figureAvatarOf(url) : null;
+        const key = figure ? FIGURE_FAMILY_URL : url;
+        let entry = this.entries.get(key);
         if (!entry) {
             const owned: Entry = { refs: 0, promise: undefined };
             entry = owned;
-            owned.promise = this.prepare(url, (model) => {
+            owned.promise = this.prepare(key, (model) => {
                 owned.model = model;
                 if (this.disposed || !owned.refs) this.disposeModel(model);
             });
-            this.entries.set(url, entry);
+            this.entries.set(key, entry);
         }
         entry.refs++;
         const release = () => {
             if (--entry.refs !== 0) return;
-            if (this.entries.get(url) === entry) this.entries.delete(url);
+            if (this.entries.get(key) === entry) this.entries.delete(key);
             if (entry.model) this.disposeModel(entry.model);
             void entry.promise
                 .then((model) => this.disposeModel(model))
@@ -349,7 +396,13 @@ export class LobbyAvatarCrowd {
         try {
             model = await entry.promise;
             if (this.disposed || options.signal?.aborted) throw cancelled();
-            const handle = this.addInstance(model, options);
+            let worn: Worn | undefined;
+            if (figure) {
+                worn = { wearer: await model.family.wear(figure), url };
+                if (this.disposed || model.disposed || options.signal?.aborted)
+                    throw cancelled();
+            }
+            const handle = this.addInstance(model, options, worn);
             const dispose = handle.dispose;
             handle.dispose = () => {
                 if (handle.root.userData.lobbyDisposed) return;
@@ -361,6 +414,12 @@ export class LobbyAvatarCrowd {
         } catch (error) {
             release();
             if (this.disposed || options.signal?.aborted) throw cancelled();
+            if (figure) {
+                // Drawn as avatars from files are, then; and so are the
+                // rest if the family itself could not be made.
+                if (!model) this.figuresTogether = false;
+                return this.createShared(url, options, false);
+            }
             // Morphs, spring bones and nonstandard materials keep native behavior.
             return this.createLiveAvatar(url, options);
         }
@@ -371,7 +430,13 @@ export class LobbyAvatarCrowd {
         onModel: (model: Model) => void
     ): Promise<Model> {
         const source = await createAvatar(url);
-        if (this.disposed || !source.bakeParts?.length || !source.bakeClip) {
+        const family = url === FIGURE_FAMILY_URL;
+        if (
+            this.disposed ||
+            !source.bakeParts?.length ||
+            !source.bakeClip ||
+            (family && !source.figure)
+        ) {
             source.dispose();
             throw new Error("Avatar needs live animation");
         }
@@ -389,11 +454,26 @@ export class LobbyAvatarCrowd {
         onModel(model);
         try {
             if (model.disposed) throw cancelled();
+            if (family) {
+                // A cast draws each figure as fine as its size can show.
+                model.family = await createFigureFamily(
+                    source,
+                    this.scene,
+                    import("@features/procedural-avatar/figure/load").then(
+                        ({ FIGURE_URLS }) => avatarBytes(FIGURE_URLS.male)
+                    )
+                );
+                if (this.disposed || model.disposed) {
+                    model.family.dispose();
+                    throw cancelled();
+                }
+            }
             // Fewer triangles for the far off: optional, so a failure here
             // only means everyone is drawn whole.
-            model.far = await createFarMesh(
-                source.bakeParts.map((part) => part.geometry)
-            ).catch(() => null);
+            else
+                model.far = await createFarMesh(
+                    source.bakeParts.map((part) => part.geometry)
+                ).catch(() => null);
             if (this.disposed || model.disposed) throw cancelled();
             await this.ensureClip(model, "IDLE");
             if (this.disposed) throw cancelled();
@@ -435,6 +515,28 @@ export class LobbyAvatarCrowd {
                 if (this.disposed || model.disposed) throw cancelled();
                 // Grow on clip changes, never on animation frames or player arrival.
                 const totalFrames = model.frameCount + baked.frameCount;
+                if (model.family) {
+                    // A family's clips are rows of its poses, kept on the
+                    // page: its casts read them there.
+                    if (
+                        model.family.bytes +
+                            baked.parts.reduce(
+                                (n, part) => n + part.length,
+                                0
+                            ) *
+                                4 >
+                        MAX_ATLAS_BYTES
+                    )
+                        throw new Error("Avatar animation atlas is full");
+                    const { parts: _frames, ...about } = baked;
+                    const clip = {
+                        ...about,
+                        offset: model.family.addClip(baked),
+                    };
+                    model.frameCount = totalFrames;
+                    model.clips.set(name, clip);
+                    return clip;
+                }
                 const shapes = model.source.bakeParts.map((part) => {
                     const pixels = totalFrames * part.boneCount * 4;
                     const height = THREE.MathUtils.ceilPowerOfTwo(
@@ -525,6 +627,12 @@ export class LobbyAvatarCrowd {
             disposed: false,
         };
         try {
+            if (model.family) {
+                // A cast draws the page: no bands of its own.
+                page.figures = model.family.newPage();
+                model.pages.push(page);
+                return page;
+            }
             // Each page copies the parts once; the far band draws the same
             // vertices through its own, shorter index.
             const shared = model.source.bakeParts.map((part) => {
@@ -762,11 +870,21 @@ export class LobbyAvatarCrowd {
         page.portraitLoads.delete(portrait.slot);
     }
 
-    private addInstance(model: Model, options: Options): LobbyAvatar {
+    private addInstance(
+        model: Model,
+        options: Options,
+        worn?: Worn
+    ): LobbyAvatar {
+        const room = model.family ? FIGURE_PAGE_CAPACITY : CAPACITY;
         const page =
-            model.pages.find(
-                (candidate) => candidate.instances.size < CAPACITY
-            ) || this.newPage(model);
+            model.pages.find((candidate) => candidate.instances.size < room) ||
+            this.newPage(model);
+        // A figure avatar joins its page's cast before anything else is
+        // kept of it: that can fail, and then nothing is.
+        const figure = worn && {
+            index: page.figures.add(worn.wearer),
+            lift: worn.wearer.lift,
+        };
         let slot = 0;
         while (page.slots.has(slot)) slot++;
         page.slots.add(slot);
@@ -778,7 +896,9 @@ export class LobbyAvatarCrowd {
             Number.isFinite(options.scale) && options.scale > 0
                 ? THREE.MathUtils.clamp(options.scale, 0.2, 4)
                 : 1;
-        root.scale.copy(model.source.root.scale).multiplyScalar(scale);
+        // A figure avatar is measured for itself, as one from a file is.
+        if (worn) root.scale.setScalar(worn.wearer.scale * scale);
+        else root.scale.copy(model.source.root.scale).multiplyScalar(scale);
         const updatePosture = createCrowdPosture(
             THREE as unknown as Parameters<typeof createCrowdPosture>[0],
             root as unknown as Parameters<typeof createCrowdPosture>[1]
@@ -798,11 +918,12 @@ export class LobbyAvatarCrowd {
             root,
             page,
             slot,
-            portraitSlot: this.acquirePortrait(
-                page,
-                options.profilePhoto || ""
-            ),
+            // A figure has no screen for a head.
+            portraitSlot: figure
+                ? 0
+                : this.acquirePortrait(page, options.profilePhoto || ""),
             portraitUrl: options.profilePhoto || "",
+            figure,
             current: idle,
             previous: idle,
             currentTime: phase,
@@ -867,7 +988,7 @@ export class LobbyAvatarCrowd {
         return {
             root,
             height: model.source.height * scale,
-            sourceUrl: model.source.sourceUrl,
+            sourceUrl: worn ? worn.url : model.source.sourceUrl,
             update: (dt, animation, motion) => {
                 if (instance.disposed) return;
                 const step = Math.max(
@@ -975,7 +1096,8 @@ export class LobbyAvatarCrowd {
                 root.removeFromParent();
                 page.instances.delete(instance);
                 page.slots.delete(slot);
-                this.releasePortrait(page, instance.portraitUrl);
+                if (figure) page.figures.remove(figure.index);
+                else this.releasePortrait(page, instance.portraitUrl);
                 if (!page.instances.size) {
                     this.disposePage(page);
                     model.pages.splice(model.pages.indexOf(page), 1);
@@ -1015,12 +1137,17 @@ export class LobbyAvatarCrowd {
             const model = entry.model;
             if (!model || model.disposed) continue;
             this.stats.models++;
-            this.stats.textureBytes += model.atlases.reduce(
-                (n, atlas) => n + atlas.data.byteLength,
-                0
-            );
+            this.stats.textureBytes +=
+                model.atlases.reduce(
+                    (n, atlas) => n + atlas.data.byteLength,
+                    0
+                ) + (model.family?.bytes ?? 0);
             for (const page of model.pages) {
                 this.stats.crowdPages++;
+                if (page.figures) {
+                    this.flushFigures(page, camera, viewHeight);
+                    continue;
+                }
                 this.stats.portraitBytes +=
                     page.canvas.width * page.canvas.height * 4;
                 // Where each band has got to, and whether its buffers changed.
@@ -1175,9 +1302,82 @@ export class LobbyAvatarCrowd {
         }
     }
 
+    /**
+     * Tell a page's cast where each of its figures stands, which frames
+     * it is between and how far it has arrived; the cast draws those the
+     * view shows, each as fine as its size there can show.
+     */
+    private flushFigures(page: Page, camera: THREE.Camera, viewHeight: number) {
+        const { cast } = page.figures;
+        const { rows, weights } = this.between;
+        for (const instance of page.instances) {
+            this.stats.instances++;
+            const { index, lift } = instance.figure;
+            if (instance.reveal <= 0) {
+                cast.set(index, { shown: false });
+                continue;
+            }
+            instance.root.updateWorldMatrix(true, false);
+            // Its soles on the ground its root is on.
+            const stands = this.stand.copy(instance.root.matrixWorld).elements;
+            stands[12] += stands[4] * lift;
+            stands[13] += stands[5] * lift;
+            stands[14] += stands[6] * lift;
+            // What the crowd's own shader mixes for each vertex, mixed
+            // for the figure: the two frames of the clip it is in, and
+            // while it is changing clips the two of the one it was in.
+            const [to0, to1, into] = crowdClipFrames(
+                instance.current,
+                instance.currentTime
+            );
+            const fade =
+                instance.fade < FADE_SECONDS
+                    ? Math.min(1, instance.fade / FADE_SECONDS)
+                    : 1;
+            rows[2] = to0;
+            rows[3] = to1;
+            weights[2] = fade * (1 - into);
+            weights[3] = fade * into;
+            if (fade < 1) {
+                const [from0, from1, out] = crowdClipFrames(
+                    instance.previous,
+                    instance.previousTime
+                );
+                rows[0] = from0;
+                rows[1] = from1;
+                weights[0] = (1 - fade) * (1 - out);
+                weights[1] = (1 - fade) * out;
+            } else {
+                rows[0] = rows[1] = to0;
+                weights[0] = weights[1] = 0;
+            }
+            const [front, band] = crowdRevealFront(
+                instance.reveal,
+                instance.root.matrixWorld.elements[13],
+                instance.height
+            );
+            cast.set(index, {
+                shown: true,
+                matrix: this.stand,
+                pose: this.between,
+                reveal: front >= REVEAL_DONE ? null : [front, band],
+            });
+        }
+        cast.update(performance.now() / 1000, {
+            camera,
+            height: viewHeight,
+            pixels: this.figureDetail,
+        });
+        this.stats.visible += cast.drawn.figures;
+        this.stats.batches += cast.drawn.draws;
+        for (const level of cast.levels)
+            if (level.level) this.stats.far += level.figures;
+    }
+
     private disposePage(page: Page) {
         if (page.disposed) return;
         page.disposed = true;
+        page.figures?.dispose();
         for (const image of page.portraitLoads.values())
             image.onload = image.onerror = null;
         page.portraitLoads.clear();
@@ -1198,6 +1398,7 @@ export class LobbyAvatarCrowd {
         model.pages.forEach((page) => this.disposePage(page));
         model.pages.length = 0;
         model.atlases.forEach((atlas) => atlas.texture.dispose());
+        model.family?.dispose();
         model.source.dispose();
     }
 

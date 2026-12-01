@@ -43,5 +43,16 @@ export const HAIR_FILES: Record<string, HairFile> = {
 /** The cut a figure wears unless told otherwise. */
 export const DEFAULT_HAIR = "sakurada";
 
+/**
+ * Where a figure's hair is grown on its own head and not worn from a file
+ * (see hair.ts), the cut of `HAIR_CUTS` that each of these names stands
+ * for: null for the style's own, which the default is.
+ */
+export const HAIR_FILE_CUTS: Record<string, string | null> = {
+    sakurada: null,
+    bob: "bob",
+    short: "crop",
+};
+
 /** Where a cut's file is served from. */
 export const hairUrl = (id: string) => `/models/hair/${id}.glb`;

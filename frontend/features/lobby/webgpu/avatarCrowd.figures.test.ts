@@ -1,0 +1,356 @@
+/** @jest-environment jsdom */
+import * as THREE from "three/webgpu";
+import {
+    LobbyAvatarCrowd,
+    crowdClipFrames,
+    crowdRevealFront,
+} from "./avatarCrowd";
+import {
+    createAvatar,
+    type LobbyAvatar,
+    type LobbyBakedClip,
+} from "./avatarAdapter";
+import { createFigureFamily } from "./figureFamily";
+
+jest.mock("./avatarAdapter", () => ({
+    createAvatar: jest.fn(),
+    avatarBytes: jest.fn(async () => new ArrayBuffer(8)),
+    FIGURE_FAMILY_URL: "/avatars/procedural/@figures",
+    LOBBY_EMOTES: [{ name: "WAVING" }],
+}));
+jest.mock("./figureFamily", () => ({
+    FIGURE_PAGE_CAPACITY: 2,
+    createFigureFamily: jest.fn(),
+}));
+
+const FAMILY = "/avatars/procedural/@figures";
+const FIGURE = "/avatars/procedural/figure";
+const renderer = {
+    coordinateSystem: THREE.WebGPUCoordinateSystem,
+    backend: {
+        isWebGPUBackend: true,
+        device: { limits: { maxTextureDimension2D: 4096 } },
+    },
+};
+
+function makeClip(name: string): LobbyBakedClip {
+    return {
+        name,
+        duration: 1,
+        frameCount: 31,
+        fps: 30,
+        timeScale: 1,
+        loop: true,
+        parts: [new Float32Array(31 * 2 * 16)],
+    };
+}
+function makeSource(url: string) {
+    const root = new THREE.Group();
+    root.scale.setScalar(0.5);
+    return {
+        root,
+        height: 1.8,
+        sourceUrl: url,
+        motionClips: { IDLE: { duration: 1 } },
+        update: jest.fn(),
+        playEmote: jest.fn(),
+        dispose: jest.fn(),
+        figure: url === FAMILY ? {} : undefined,
+        bakeParts: [
+            {
+                geometry: new THREE.BoxGeometry(1, 2, 1),
+                material: new THREE.MeshLambertNodeMaterial(),
+                boneCount: 2,
+                isPfp: false,
+            },
+        ],
+        bakeClip: jest.fn(async (name: string) => makeClip(name)),
+    } as unknown as LobbyAvatar & { dispose: jest.Mock };
+}
+
+/** What the crowd told a page's cast of one figure, as it was then. */
+interface Told {
+    index: number;
+    shown?: boolean;
+    matrix?: number[];
+    rows?: number[];
+    weights?: number[];
+    reveal?: [number, number] | null;
+}
+function makeFamily() {
+    const told: Told[] = [];
+    const pages: any[] = [];
+    let frames = 0;
+    const family = {
+        told,
+        pages,
+        bytes: 0,
+        addClip: jest.fn((clip: LobbyBakedClip) => {
+            const first = frames;
+            frames += clip.frameCount;
+            return first;
+        }),
+        wear: jest.fn(async (spec: { look: number; outfit: string }) => ({
+            spec,
+            scale: 1.1,
+            lift: 0.25,
+        })),
+        newPage: jest.fn(() => {
+            const held = new Set<number>();
+            const page = {
+                cast: {
+                    drawn: { figures: 0, draws: 7, triangles: 0 },
+                    levels: [
+                        { level: 0, figures: 1 },
+                        { level: 6, figures: 3 },
+                    ],
+                    set: jest.fn((index: number, own: any) =>
+                        told.push({
+                            index,
+                            shown: own.shown,
+                            matrix: own.matrix && [...own.matrix.elements],
+                            rows: own.pose && [...own.pose.rows],
+                            weights: own.pose && [...own.pose.weights],
+                            reveal: own.reveal,
+                        })
+                    ),
+                    update: jest.fn(function (this: any) {
+                        this.drawn.figures = held.size;
+                    }),
+                },
+                add: jest.fn(() => {
+                    let index = 0;
+                    while (held.has(index)) index++;
+                    held.add(index);
+                    return index;
+                }),
+                remove: jest.fn((index: number) => held.delete(index)),
+                get size() {
+                    return held.size;
+                },
+                dispose: jest.fn(),
+            };
+            pages.push(page);
+            return page;
+        }),
+        dispose: jest.fn(),
+    };
+    return family;
+}
+
+let scene: THREE.Scene;
+let camera: THREE.PerspectiveCamera;
+let crowd: LobbyAvatarCrowd;
+let family: ReturnType<typeof makeFamily>;
+let sources: ReturnType<typeof makeSource>[];
+const settle = async () => {
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+};
+
+beforeEach(() => {
+    sources = [];
+    family = makeFamily();
+    (createAvatar as jest.Mock)
+        .mockReset()
+        .mockImplementation(async (url: string) => {
+            const source = makeSource(url);
+            sources.push(source);
+            return source;
+        });
+    (createFigureFamily as jest.Mock)
+        .mockReset()
+        .mockImplementation(async () => family);
+    jest.spyOn(Math, "random").mockReturnValue(0.5);
+    jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+        () => ({ fillRect: jest.fn(), drawImage: jest.fn() } as any)
+    );
+    window.history.replaceState(null, "", "/");
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+    camera.coordinateSystem = THREE.WebGPUCoordinateSystem;
+    camera.updateProjectionMatrix();
+    camera.position.set(0, 2, 10);
+    camera.lookAt(0, 1, 0);
+    camera.updateMatrixWorld(true);
+    crowd = new LobbyAvatarCrowd(scene, renderer as any);
+});
+afterEach(async () => {
+    crowd.dispose();
+    await settle();
+    jest.restoreAllMocks();
+});
+
+test("every figure avatar, whatever it describes, is drawn from the one family", async () => {
+    const first = await crowd.create(FIGURE);
+    const second = await crowd.create(`${FIGURE}?look=4&outfit=street`, {
+        scale: 2,
+    });
+    // One bare figure read and baked, for both.
+    expect(createAvatar).toHaveBeenCalledTimes(1);
+    expect(createAvatar).toHaveBeenCalledWith(FAMILY);
+    expect(createFigureFamily).toHaveBeenCalledTimes(1);
+    expect(sources[0].bakeClip).toHaveBeenCalledTimes(1);
+    expect(family.addClip).toHaveBeenCalledTimes(1);
+    expect(family.wear.mock.calls.map(([spec]) => spec)).toEqual([
+        expect.objectContaining({ style: "stagehand", look: 0 }),
+        expect.objectContaining({ look: 4, outfit: "street" }),
+    ]);
+    // Each is itself to whoever holds it: its own address and size.
+    expect(first.sourceUrl).toBe(FIGURE);
+    expect(second.sourceUrl).toBe(`${FIGURE}?look=4&outfit=street`);
+    expect(first.root.scale.x).toBeCloseTo(1.1);
+    expect(second.root.scale.x).toBeCloseTo(2.2);
+    expect(second.height).toBeCloseTo(3.6);
+    // Nothing of the crowd's own is drawn for them.
+    expect(
+        scene.children.filter((child) => (child as THREE.Mesh).isMesh)
+    ).toHaveLength(0);
+    crowd.flush(camera, 720);
+    expect(crowd.stats).toMatchObject({
+        instances: 2,
+        visible: 2,
+        models: 1,
+        batches: 7,
+        far: 3,
+    });
+    const [page] = family.pages;
+    expect(page.cast.update).toHaveBeenCalledWith(
+        expect.any(Number),
+        expect.objectContaining({ camera, height: 720 })
+    );
+});
+
+test("a figure is told where it stands, which frames it is between and how far it has arrived", async () => {
+    const visitor = await crowd.create(FIGURE);
+    visitor.root.position.set(3, 0, -2);
+    visitor.update(0.1);
+    crowd.flush(camera, 720);
+    const told = family.told.at(-1);
+    expect(told.index).toBe(0);
+    expect(told.shown).toBe(true);
+    // Its root's place, with the figure lifted onto its soles: a quarter
+    // of its own measure, at the size it is drawn.
+    const stands = new THREE.Matrix4().fromArray(told.matrix);
+    const at = new THREE.Vector3().setFromMatrixPosition(stands);
+    expect(at.x).toBeCloseTo(3);
+    expect(at.y).toBeCloseTo(0.25 * 1.1);
+    expect(at.z).toBeCloseTo(-2);
+    // The two frames of the clip it is in, by how far it is between
+    // them; nothing of a clip it has left.
+    const clip = { ...makeClip("IDLE"), offset: 0 };
+    const [from, to, mix] = crowdClipFrames(clip, 0.5 + 0.1);
+    expect(told.rows.slice(2)).toEqual([from, to]);
+    expect(told.weights[0]).toBe(0);
+    expect(told.weights[1]).toBe(0);
+    expect(told.weights[2]).toBeCloseTo(1 - mix);
+    expect(told.weights[3]).toBeCloseTo(mix);
+    expect(told.reveal).toBeNull();
+    // Arriving: the front that rises from its feet, as the crowd's own.
+    visitor.setReveal(0.5);
+    crowd.flush(camera, 720);
+    expect(family.told.at(-1).reveal).toEqual(crowdRevealFront(0.5, 0, 1.8));
+    // Not yet arrived at all: not drawn, and told nothing else.
+    visitor.setReveal(0);
+    crowd.flush(camera, 720);
+    expect(family.told.at(-1)).toEqual({ index: 0, shown: false });
+});
+
+test("a figure between two clips is between four frames", async () => {
+    const visitor = await crowd.create(FIGURE);
+    await visitor.playEmote("WAVING");
+    visitor.update(0.06);
+    crowd.flush(camera, 720);
+    const told = family.told.at(-1);
+    // A third of the way from the clip it was in to the one it is in.
+    const wave = { ...makeClip("WAVING"), offset: 31 };
+    const idle = { ...makeClip("IDLE"), offset: 0 };
+    const [w0, w1, wave01] = crowdClipFrames(wave, 0.06);
+    const [i0, i1, idle01] = crowdClipFrames(idle, 0.5 + 0.06);
+    expect(told.rows).toEqual([i0, i1, w0, w1]);
+    const fade = 0.06 / 0.18;
+    expect(told.weights[0]).toBeCloseTo((1 - fade) * (1 - idle01));
+    expect(told.weights[1]).toBeCloseTo((1 - fade) * idle01);
+    expect(told.weights[2]).toBeCloseTo(fade * (1 - wave01));
+    expect(told.weights[3]).toBeCloseTo(fade * wave01);
+    expect(told.weights.reduce((sum, share) => sum + share, 0)).toBeCloseTo(1);
+});
+
+test("a page of the family is a cast; a full one is followed by another, and an empty one goes", async () => {
+    const visitors = await Promise.all([
+        crowd.create(FIGURE),
+        crowd.create(`${FIGURE}?look=2`),
+        crowd.create(`${FIGURE}?look=3`),
+    ]);
+    // Two to a page here.
+    expect(family.newPage).toHaveBeenCalledTimes(2);
+    expect(family.pages.map((page) => page.size)).toEqual([2, 1]);
+    visitors[2].dispose();
+    expect(family.pages[1].remove).toHaveBeenCalledWith(0);
+    expect(family.pages[1].dispose).toHaveBeenCalled();
+    expect(family.dispose).not.toHaveBeenCalled();
+    visitors[0].dispose();
+    visitors[1].dispose();
+    await settle();
+    // No one left: the family goes with its bare figure.
+    expect(family.dispose).toHaveBeenCalled();
+    expect(sources[0].dispose).toHaveBeenCalled();
+});
+
+test("a visit can ask for more leave than a quarter of a pixel", async () => {
+    window.history.replaceState(null, "", "/?detail=1.5");
+    const loose = new LobbyAvatarCrowd(scene, renderer as any);
+    await loose.create(FIGURE);
+    loose.flush(camera, 720);
+    expect(family.pages[0].cast.update).toHaveBeenCalledWith(
+        expect.any(Number),
+        expect.objectContaining({ pixels: 1.5 })
+    );
+    loose.dispose();
+});
+
+test("asked to, figure avatars are each a crowd of their own, as avatars from files are", async () => {
+    window.history.replaceState(null, "", "/?figures=apart");
+    const apart = new LobbyAvatarCrowd(scene, renderer as any);
+    await apart.create(FIGURE);
+    await apart.create(`${FIGURE}?look=4`);
+    expect(createFigureFamily).not.toHaveBeenCalled();
+    expect((createAvatar as jest.Mock).mock.calls.map(([url]) => url)).toEqual([
+        FIGURE,
+        `${FIGURE}?look=4`,
+    ]);
+    apart.dispose();
+});
+
+test("where the family cannot be made, figure avatars are drawn as avatars from files are", async () => {
+    (createFigureFamily as jest.Mock).mockRejectedValue(new Error("no"));
+    const visitor = await crowd.create(FIGURE);
+    expect(visitor.sourceUrl).toBe(FIGURE);
+    expect((createAvatar as jest.Mock).mock.calls.map(([url]) => url)).toEqual([
+        FAMILY,
+        FIGURE,
+    ]);
+    // The bare figure made for it is not kept.
+    expect(sources[0].dispose).toHaveBeenCalled();
+    // And it is not tried again for the next.
+    await crowd.create(`${FIGURE}?look=2`);
+    expect(createFigureFamily).toHaveBeenCalledTimes(1);
+    expect(createAvatar).toHaveBeenCalledTimes(3);
+});
+
+test("one figure avatar that cannot be made does not undo the family", async () => {
+    const first = await crowd.create(FIGURE);
+    family.wear.mockRejectedValueOnce(new Error("no such clothes"));
+    // Drawn as an avatar from a file would be, then.
+    const odd = await crowd.create(`${FIGURE}?look=9`);
+    expect(odd.sourceUrl).toBe(`${FIGURE}?look=9`);
+    expect((createAvatar as jest.Mock).mock.calls.map(([url]) => url)).toEqual([
+        FAMILY,
+        `${FIGURE}?look=9`,
+    ]);
+    const next = await crowd.create(`${FIGURE}?look=2`);
+    expect(next.sourceUrl).toBe(`${FIGURE}?look=2`);
+    expect(createFigureFamily).toHaveBeenCalledTimes(1);
+    expect(family.pages).toHaveLength(1);
+    expect(family.pages[0].size).toBe(2);
+    first.dispose();
+});

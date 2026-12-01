@@ -159,6 +159,31 @@ describe("the levels a figure is drawn at", () => {
         }
     });
 
+    it("say which of the whole mesh's triangles each of a level's was made from", async () => {
+        const vrm = await load();
+        const { levels } = styleFigure(vrm, BALD);
+        const whole = levels.index("body", 0);
+        const own = levels.origins("body", 0);
+        expect(own).toHaveLength(whole.count / 3);
+        expect(Array.from(own.subarray(0, 4))).toEqual([0, 1, 2, 3]);
+        const level = 9;
+        const coarse = levels.index("body", level);
+        const from = levels.origins("body", level);
+        // The same list each time; one for each triangle, in order.
+        expect(levels.origins("body", level)).toBe(from);
+        expect(from).toHaveLength(coarse.count / 3);
+        expect(from.length).toBeLessThan(own.length);
+        for (let t = 1; t < from.length; t++)
+            expect(from[t]).toBeGreaterThan(from[t - 1]);
+        // A triangle keeps every corner its own had that is still there.
+        const gone = levels.gone("body");
+        for (const t of [0, 17, from.length - 1])
+            for (let k = 0; k < 3; k++) {
+                const was = whole.getX(from[t] * 3 + k);
+                if (gone[was] > level) expect(coarse.getX(t * 3 + k)).toBe(was);
+            }
+    });
+
     it("can be set on a figure by itself", async () => {
         const figure = styleFigure(await load(), BALD);
         const whole = figure.meshes.body.geometry.index;

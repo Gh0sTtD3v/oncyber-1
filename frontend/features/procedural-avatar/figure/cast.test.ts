@@ -4,8 +4,13 @@ import path from "path";
 import * as THREE from "three/webgpu";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { CHARACTER_CELLS, characterOf, createFigureCast } from "./cast";
-import { styleFigure } from "./createFigure";
+import {
+    CHARACTER_CELLS,
+    characterOf,
+    createFigureCast,
+    type CastOutfit,
+} from "./cast";
+import { styleFigure, type StyledFigure } from "./createFigure";
 import { createFigureCrowd, createFigurePoses } from "./crowd";
 import { LOOK_SIZE, lookOf } from "./looks";
 import { FRAME_CELLS } from "./shading";
@@ -252,9 +257,10 @@ describe("a cast", () => {
 
     it("poses a character built to other proportions from the figure's own poses", async () => {
         const base = await made(PLAIN);
+        const basePoses = posesOf(base);
         const cast = createFigureCast(base.figure, {
             capacity: 6,
-            poses: posesOf(base),
+            poses: basePoses,
         });
         // The Stagehand has a build of his own: his bones rest elsewhere.
         const stage = await made(BALD);
@@ -297,7 +303,7 @@ describe("a cast", () => {
         // figure's own poses, as they are, are centimetres off his.
         const baseCrowd = createFigureCrowd(base.figure, {
             capacity: 1,
-            poses: cast.poses,
+            poses: basePoses,
             blend: "figure",
         });
         baseCrowd.set(0, { pose: 3 });
@@ -477,5 +483,393 @@ describe("a cast", () => {
         expect(() =>
             cast.add({ ...other, body: other.body.subarray(8) })
         ).toThrow(/another figure/);
+    });
+});
+
+/**
+ * A scrap of cloth on the trunk: four triangles carried by two bones,
+ * which covers some of the body's triangles and draws two of its
+ * vertices in.
+ */
+function bandFor(figure: StyledFigure, key = "band"): CastOutfit {
+    const { bones } = figure.meshes.body.skeleton;
+    const bone = (ending: string) =>
+        bones.findIndex((one) => one.name.endsWith(ending));
+    const [spine, chest] = [bone("_C_Spine"), bone("_C_Chest")];
+    const at = [
+        [-0.2, 1.0, 0.15],
+        [0.2, 1.0, 0.15],
+        [-0.2, 1.2, 0.15],
+        [0.2, 1.2, 0.15],
+        [0, 1.1, 0.2],
+    ];
+    const geometry = new THREE.BufferGeometry();
+    const list = (name: string, width: number, of: (i: number) => number[]) =>
+        geometry.setAttribute(
+            name,
+            new THREE.Float32BufferAttribute(
+                at.flatMap((_, i) => of(i)),
+                width
+            )
+        );
+    list("position", 3, (i) => at[i]);
+    list("normal", 3, () => [0, 0, 1]);
+    list("color", 4, () => [0.2, 0.3, 0.8, 1]);
+    list("skinWeight", 4, (i) => (i === 4 ? [0.5, 0.5, 0, 0] : [1, 0, 0, 0]));
+    geometry.setAttribute(
+        "skinIndex",
+        new THREE.Uint16BufferAttribute(
+            at.flatMap((_, i) => [i < 2 ? spine : chest, spine, 0, 0]),
+            4
+        )
+    );
+    geometry.setIndex([0, 1, 4, 1, 3, 4, 3, 2, 4, 2, 0, 4]);
+    return {
+        key,
+        geometry,
+        material: new THREE.MeshBasicNodeMaterial(),
+        hides: [0, 10, 40, 5],
+        shrink: [3, 20, 9, 50],
+    };
+}
+/** Whether the band covers one of the body's own triangles. */
+const covered = (t: number) => t < 10 || (t >= 40 && t < 45);
+
+describe("a cast, dressed", () => {
+    const meshOf = (cast: ReturnType<typeof createFigureCast>, name: string) =>
+        cast.object.children.find(
+            (child) => child.name === name
+        ) as THREE.InstancedMesh;
+
+    it("wears an outfit as one mesh for all its wearers, and leaves out the skin under it", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 4,
+            poses: posesOf(base),
+        });
+        const character = characterOf(base.figure);
+        const bare = cast.add(character);
+        const dressed = cast.add(character, bandFor(base.figure));
+        expect(dressed).not.toBe(bare);
+        expect(cast.add(character, bandFor(base.figure))).toBe(dressed);
+        cast.remove(dressed);
+        expect(cast.characters).toBe(2);
+        [bare, dressed, dressed].forEach((who, i) =>
+            cast.set(i, { character: who, look: PLAIN_STYLE, pose: 0 })
+        );
+        cast.count = 3;
+        cast.update(0);
+        // The face and its ink for all; a body for the bare, one for the
+        // dressed; and their clothes.
+        expect(cast.drawn.draws).toBe(5);
+        expect(meshOf(cast, "figure-cast-body").count).toBe(1);
+        const under = meshOf(cast, "figure-cast-body-band");
+        expect(under.count).toBe(2);
+        const worn = meshOf(cast, "figure-cast-worn-band");
+        expect(worn.count).toBe(2);
+        expect(worn.geometry.index.count).toBe(12);
+        // Under the cloth: the body's own triangles, all but the covered,
+        // in their order.
+        const whole = base.figure.levels.index("body", 0);
+        const to = cast.placeOf("body");
+        const kept: number[] = [];
+        for (let t = 0; t < whole.count / 3; t++)
+            if (!covered(t))
+                for (let k = 0; k < 3; k++)
+                    kept.push(to[whole.getX(t * 3 + k)]);
+        expect(Array.from(under.geometry.index.array)).toEqual(kept);
+        const rest = base.figure.levels.triangles(0) - whole.count / 3;
+        expect(cast.drawn.triangles).toBe(
+            3 * rest + whole.count / 3 + 2 * (kept.length / 3) + 2 * 4
+        );
+    });
+
+    it("draws the skin beside the cloth's edges in under it, for its wearers alone", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 2,
+            poses: posesOf(base),
+        });
+        const character = characterOf(base.figure);
+        cast.add(character);
+        cast.add(character, bandFor(base.figure));
+        // Skin drawn in is another shape: a layer of its own.
+        expect(cast.shapes).toBe(2);
+        const to = cast.placeOf("body");
+        const per = CHARACTER_CELLS.body * 4;
+        const data = cast.tables.vertices.body.image.data as Float32Array;
+        const layer = data.length / cast.room;
+        for (const [vertex, tenths] of [
+            [3, 20],
+            [9, 50],
+            [4, 0],
+        ])
+            for (let k = 0; k < 3; k++) {
+                const was = character.body[vertex * per + k];
+                const faces = character.body[vertex * per + 4 + k];
+                expect(data[to[vertex] * per + k]).toBe(was);
+                expect(data[layer + to[vertex] * per + k]).toBeCloseTo(
+                    was - (faces * tenths) / 10000,
+                    7
+                );
+            }
+    });
+
+    it("leaves out, at a coarser level, what was made from the skin it covers", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 2,
+            poses: posesOf(base),
+        });
+        const dressed = cast.add(
+            characterOf(base.figure),
+            bandFor(base.figure)
+        );
+        cast.set(0, { character: dressed, look: PLAIN_STYLE, pose: 0 });
+        cast.count = 1;
+        const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 200);
+        camera.position.set(0, 1, 24);
+        camera.lookAt(0, 1, 0);
+        camera.updateMatrixWorld(true);
+        cast.update(0, { camera, height: 720 });
+        const [{ level }] = cast.levels;
+        expect(level).toBeGreaterThan(3);
+        const under = meshOf(cast, `figure-cast-body-band-${level}`);
+        const from = base.figure.levels.origins("body", level);
+        const all = base.figure.levels.index("body", level);
+        expect(from).toHaveLength(all.count / 3);
+        const to = cast.placeOf("body");
+        const kept: number[] = [];
+        from.forEach((origin, t) => {
+            if (!covered(origin))
+                for (let k = 0; k < 3; k++) kept.push(to[all.getX(t * 3 + k)]);
+        });
+        expect(kept.length).toBeLessThan(all.count);
+        expect(Array.from(under.geometry.index.array)).toEqual(kept);
+    });
+
+    it("reads which bones carry cloth from a table, so that one shader draws it at every size", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 2,
+            poses: posesOf(base),
+        });
+        const outfit = bandFor(base.figure);
+        const dressed = cast.add(characterOf(base.figure), outfit);
+        cast.set(0, { character: dressed, look: PLAIN_STYLE, pose: 0 });
+        cast.count = 1;
+        cast.update(0);
+        const worn = meshOf(cast, "figure-cast-worn-band");
+        const lists = Object.keys(worn.geometry.attributes);
+        expect(lists).not.toContain("skinIndex");
+        expect(lists).not.toContain("skinWeight");
+        expect(lists.length).toBeLessThanOrEqual(7);
+        // The outfit's own mesh keeps them: it is the cast that does
+        // without.
+        expect(outfit.geometry.hasAttribute("skinIndex")).toBe(true);
+        const { vertex, shared } = shadersOf(worn);
+        expect(shared).toBe(true);
+        // Its bones and their shares, and three cells for each of the
+        // two bones a vertex hangs on.
+        expect(fetches(vertex)).toBe(2 + 2 * 3);
+    });
+
+    it("gives an outfit back when no one wears it", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 2,
+            poses: posesOf(base),
+        });
+        const character = characterOf(base.figure);
+        const outfit = bandFor(base.figure);
+        const bare = cast.add(character);
+        const dressed = cast.add(character, outfit);
+        cast.set(0, { character: dressed, look: PLAIN_STYLE, pose: 0 });
+        cast.set(1, { character: bare, look: PLAIN_STYLE, pose: 0 });
+        cast.count = 2;
+        cast.update(0);
+        expect(cast.drawn.draws).toBe(5);
+        cast.remove(dressed);
+        expect(cast.characters).toBe(1);
+        expect(cast.shapes).toBe(1);
+        cast.update(0);
+        expect(cast.drawn).toMatchObject({ figures: 1, draws: 3 });
+        expect(meshOf(cast, "figure-cast-worn-band")).toBeUndefined();
+        expect(meshOf(cast, "figure-cast-body-band")).toBeUndefined();
+        // And it can be worn again.
+        const again = cast.add(character, outfit);
+        cast.set(0, { character: again, look: PLAIN_STYLE, pose: 0 });
+        cast.update(0);
+        expect(cast.drawn).toMatchObject({ figures: 2, draws: 5 });
+    });
+});
+
+describe("a cast in a room", () => {
+    it("stands a figure between up to four poses, by their shares", async () => {
+        const base = await made(PLAIN);
+        const poses = posesOf(base);
+        const cast = createFigureCast(base.figure, { capacity: 2, poses });
+        const who = cast.add(characterOf(base.figure));
+        const shares = [0.1, 0.2, 0.3, 0.4];
+        cast.set(0, {
+            character: who,
+            look: PLAIN_STYLE,
+            pose: { rows: [0, 1, 2, 3], weights: shares },
+        });
+        cast.count = 1;
+        cast.update(0);
+        const all = poses.texture.image.data as Float32Array;
+        const posed = cast.posed.image.data as Float32Array;
+        const bones = base.figure.meshes.body.skeleton.bones.length;
+        let most = 0;
+        for (let bone = 0; bone < bones; bone++)
+            for (let row = 0; row < 3; row++)
+                for (let column = 0; column < 4; column++) {
+                    let mixed = 0;
+                    shares.forEach((share, k) => {
+                        mixed +=
+                            all[(k * bones + bone) * 16 + column * 4 + row] *
+                            share;
+                    });
+                    most = Math.max(
+                        most,
+                        Math.abs(posed[bone * 12 + row * 4 + column] - mixed)
+                    );
+                }
+        expect(most).toBeLessThan(1e-6);
+        expect(() =>
+            cast.set(0, {
+                pose: { rows: [0, 1, 2, 3, 4], weights: [1, 0, 0, 0, 0] },
+            })
+        ).toThrow(/4 poses at most/);
+        expect(() =>
+            cast.set(0, { pose: { rows: [0, 1], weights: [0, 0] } })
+        ).toThrow(/some share/);
+        expect(() =>
+            cast.set(0, { pose: { rows: [0, 99], weights: [1, 0] } })
+        ).toThrow(/no pose 99/);
+    });
+
+    it("takes poses kept as plain rows, and more of them as they come", async () => {
+        const base = await made(PLAIN);
+        const kept = posesOf(base);
+        const bones = base.figure.meshes.body.skeleton.bones.length;
+        const rows = {
+            bones,
+            capacity: 2,
+            data: (kept.texture.image.data as Float32Array).slice(),
+            version: 0,
+        };
+        const plain = createFigureCast(base.figure, {
+            capacity: 1,
+            poses: rows,
+        });
+        const textured = createFigureCast(base.figure, {
+            capacity: 1,
+            poses: kept,
+        });
+        for (const cast of [plain, textured]) {
+            const who = cast.add(characterOf(base.figure));
+            cast.set(0, {
+                character: who,
+                look: PLAIN_STYLE,
+                pose: [0, 1, 0.3],
+            });
+            cast.count = 1;
+            cast.update(0);
+        }
+        expect(Array.from(plain.posed.image.data as Float32Array)).toEqual(
+            Array.from(textured.posed.image.data as Float32Array)
+        );
+        // There are only the rows it was told of, until it is told of more.
+        expect(() => plain.set(0, { pose: 3 })).toThrow(/no pose 3/);
+        rows.capacity = 4;
+        rows.version++;
+        plain.set(0, { pose: 3 });
+        textured.set(0, { pose: 3 });
+        plain.update(0);
+        textured.update(0);
+        expect(Array.from(plain.posed.image.data as Float32Array)).toEqual(
+            Array.from(textured.posed.image.data as Float32Array)
+        );
+    });
+
+    it("draws a figure or not as it is told, and keeps what it has meanwhile", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 3,
+            poses: posesOf(base),
+        });
+        const who = cast.add(characterOf(base.figure));
+        for (let i = 0; i < 3; i++)
+            cast.set(i, { character: who, look: PLAIN_STYLE, pose: i });
+        cast.count = 3;
+        cast.set(1, { shown: false });
+        cast.update(0);
+        expect(cast.drawn.figures).toBe(2);
+        cast.set(1, { shown: true });
+        cast.update(0);
+        expect(cast.drawn.figures).toBe(3);
+    });
+
+    it("shows a figure arriving only where it was asked to", async () => {
+        const base = await made(PLAIN);
+        const poses = posesOf(base);
+        const still = createFigureCast(base.figure, { capacity: 2, poses });
+        expect(still.materials.body.opacityNode).toBeFalsy();
+        const cast = createFigureCast(base.figure, {
+            capacity: 2,
+            poses,
+            reveal: true,
+        });
+        for (const key of ["body", "face", "ink", "hair"] as const) {
+            expect(cast.materials[key].opacityNode).toBeTruthy();
+            expect(cast.materials[key].alphaTest).toBeGreaterThan(0);
+        }
+        const who = cast.add(characterOf(base.figure));
+        cast.set(0, { character: who, look: PLAIN_STYLE, pose: 0 });
+        cast.set(1, {
+            character: who,
+            look: PLAIN_STYLE,
+            pose: 0,
+            reveal: [1.25, 0.5],
+        });
+        cast.count = 2;
+        cast.update(0);
+        // Each figure hands the meshes how far it has arrived: all the
+        // way, unless it was told otherwise.
+        const own = cast.meshes.body.geometry.getAttribute(
+            "figureInstance"
+        ) as THREE.InterleavedBufferAttribute;
+        expect([own.getZ(0), own.getW(0)]).toEqual([1e5, 0]);
+        expect([own.getZ(1), own.getW(1)]).toEqual([1.25, 0.5]);
+        cast.set(1, { reveal: null });
+        cast.update(0);
+        expect([own.getZ(1), own.getW(1)]).toEqual([1e5, 0]);
+    });
+
+    it("keeps its table of poses only as long as its figures need", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 200,
+            poses: posesOf(base),
+        });
+        const who = cast.add(characterOf(base.figure));
+        cast.set(0, { character: who, look: PLAIN_STYLE, pose: 2 });
+        cast.count = 1;
+        cast.update(0);
+        const first = cast.posed;
+        const row = Array.from(
+            (first.image.data as Float32Array).subarray(0, 12)
+        );
+        expect(first.image.height).toBe(16);
+        cast.set(40, { character: who, look: PLAIN_STYLE, pose: 1 });
+        expect(cast.posed.image.height).toBe(64);
+        // What was posed is still there.
+        expect(
+            Array.from((cast.posed.image.data as Float32Array).subarray(0, 12))
+        ).toEqual(row);
+        cast.set(199, { character: who, look: PLAIN_STYLE, pose: 1 });
+        expect(cast.posed.image.height).toBe(200);
     });
 });

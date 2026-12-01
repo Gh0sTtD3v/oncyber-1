@@ -123,6 +123,11 @@ export interface LobbyAvatar {
     dispose: () => void;
     /** Missing for avatars requiring unsupported materials, morphs or spring physics. */
     bakeParts?: LobbyAvatarBakePart[];
+    /**
+     * The figure it is made of, if it is the one every figure avatar is
+     * drawn from (`FIGURE_FAMILY_URL`): see figureFamily.ts.
+     */
+    figure?: unknown;
     /** Release CPU samples once a renderer has packed its own GPU atlas. */
     releaseBakedClip?: (animation: string | number, fps?: number) => void;
     bakeClip?: (
@@ -151,6 +156,8 @@ interface ModernVRM {
     meta?: { metaVersion: string };
     springBoneManager?: { joints?: { size: number } };
     update(delta: number): void;
+    /** A figure avatar's figure: see buildFigureAvatar. */
+    figure?: unknown;
 }
 interface ModernAvatarLoader {
     setCrossOrigin(value: string): ModernAvatarLoader;
@@ -249,7 +256,7 @@ async function fetchAsset(url: string) {
     }
 }
 
-function avatarBytes(url: string) {
+export function avatarBytes(url: string) {
     let cached = bytes.get(url);
     if (!cached) {
         cached = fetchAsset(url).catch((error) => {
@@ -417,12 +424,20 @@ async function buildProceduralAvatar(id: string): Promise<ModernVRM> {
 }
 
 /**
+ * Not an avatar anyone wears: the bare figure that every figure avatar is
+ * made from, as a crowd needs it to draw them all as one (figureFamily.ts
+ * says how). Its poses are every figure avatar's.
+ */
+export const FIGURE_FAMILY_URL = "/avatars/procedural/@figures";
+
+/**
  * A figure avatar is a figure file made into a character by a style, in
  * the variation and hair its URL names. It is built in its basic form: it blinks
- * and has no morph targets, so the lobby can draw many as a crowd.
+ * and has no morph targets, so the lobby can draw many as a crowd. With no
+ * `spec` it is the bare figure: no style to speak of, no hair, no clothes.
  */
 async function buildFigureAvatar(
-    spec: NonNullable<ReturnType<typeof figureAvatarOf>>
+    spec: NonNullable<ReturnType<typeof figureAvatarOf>> | null
 ): Promise<ModernVRM> {
     const [figures, vrm] = await Promise.all([
         import("@features/procedural-avatar/figure"),
@@ -432,26 +447,32 @@ async function buildFigureAvatar(
             ({ FIGURE_URLS }) => parseAvatarFile(FIGURE_URLS.male)
         ),
     ]);
-    const base = figures.FIGURE_STYLES[spec.style] || figures.STAGEHAND_STYLE;
-    const style = spec.look ? figures.variedLook(base, spec.look) : base;
+    const base = spec
+        ? figures.FIGURE_STYLES[spec.style] || figures.STAGEHAND_STYLE
+        : figures.PLAIN_STYLE;
+    // Its hair is grown on its own head, in the cut its URL names.
+    const style = figures.styleWearing(
+        spec?.look ? figures.variedLook(base, spec.look) : base,
+        spec ? spec.hair : null
+    );
     vrm.scene.updateMatrixWorld(true);
     const figure = figures.styleFigure(
         vrm as unknown as Parameters<typeof figures.styleFigure>[0],
         style,
         { form: "basic" }
     );
-    // Hair rides the head bone and the clothes the body's bones, one draw
-    // each, so the crowd still bakes them.
-    const [, clothes] = await Promise.all([
-        figures.wearHair(figure, spec.hair, style.brows.colour),
-        figures.wearClothes(figure, spec.outfit),
-    ]);
+    vrm.figure = figure;
+    // The clothes ride the body's bones, one draw, so a crowd still bakes
+    // them.
+    const clothes = spec
+        ? await figures.wearClothes(figure, spec.outfit)
+        : null;
     // Sewn clothes swing on springs of their own (see wearClothes.ts).
     const sway = clothes?.userData.sway as
         | { update(delta: number): void }
         | undefined;
     // Blink on a clock of its own, so a crowd doesn't blink as one.
-    const seed = (spec.look * 0.618) % 1;
+    const seed = ((spec?.look ?? 0) * 0.618) % 1;
     let clock = 0;
     const update = vrm.update.bind(vrm);
     vrm.update = (delta: number) => {
@@ -467,7 +488,7 @@ async function parseAvatar(url: string): Promise<LobbyAvatar> {
     const generated = proceduralAvatarId(url);
     const figure = figureAvatarOf(url);
     const [vrm, basics] = await Promise.all([
-        figure
+        figure || url === FIGURE_FAMILY_URL
             ? buildFigureAvatar(figure)
             : generated
             ? buildProceduralAvatar(generated)
@@ -1165,6 +1186,7 @@ async function parseAvatar(url: string): Promise<LobbyAvatar> {
         height: 1.8,
         sourceUrl: url,
         bakeParts,
+        figure: url === FIGURE_FAMILY_URL ? vrm.figure : undefined,
         bakeClip: bakeSupported ? bakeClip : undefined,
         releaseBakedClip(animation, fps = 30) {
             const targetFps = Number.isFinite(fps)
@@ -1313,7 +1335,9 @@ async function parseWithFallback(url: string) {
     try {
         return await parseAvatar(url);
     } catch (error) {
-        if (url === LOCAL_FALLBACK_AVATAR_URL) throw error;
+        // Nothing else can stand in for the figure avatars' own figure.
+        if (url === LOCAL_FALLBACK_AVATAR_URL || url === FIGURE_FAMILY_URL)
+            throw error;
         return parseAvatar(LOCAL_FALLBACK_AVATAR_URL);
     }
 }

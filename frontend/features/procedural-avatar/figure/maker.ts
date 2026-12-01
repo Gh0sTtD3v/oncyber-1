@@ -98,7 +98,7 @@ export function createFigureMaker(
     options: FigureMakerOptions = {}
 ): FigureMaker {
     const counts: FigureMakerCounts = { made: 0, kept: 0, ms: 0, waiting: 0 };
-    const most = Math.max(
+    let most = Math.max(
         1,
         options.workers ??
             Math.min(
@@ -237,8 +237,19 @@ export function createFigureMaker(
             give(hand);
         };
         worker.onmessage = (event) => done(event.data);
-        worker.onerror = (event) =>
-            done({ error: event.message || "The maker's worker failed" });
+        // A worker that fails (its script would not load, or broke) is
+        // not asked again, and no other is hired: the page makes what it
+        // had been given, and what comes after once the rest are gone.
+        worker.onerror = () => {
+            const { job } = hand;
+            hand.job = null;
+            hands.splice(hands.indexOf(hand), 1);
+            worker.terminate();
+            most = 0;
+            if (job) waiting.unshift(job);
+            counts.waiting = waiting.length;
+            if (!hands.length) here();
+        };
         hands.push(hand);
         return hand;
     };

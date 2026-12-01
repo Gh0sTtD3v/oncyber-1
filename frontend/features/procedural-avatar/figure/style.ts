@@ -631,8 +631,11 @@ export const USHER_STYLE: FigureStyle = {
         colour: "#7a4a2a",
         width: [0.18, 0.18, 0.22, 0.25, 0.26, 0.02],
     },
+    // Brown as his brows, lighter at the tips; cut short.
+    hair: { ...STAGEHAND_STYLE.hair, colour: "#7a4a2a", tip: "#a8754c" },
     shape: {
         ...STAGEHAND_STYLE.shape,
+        hair: "crop",
         ears: { round: 1, cup: 0.35 },
     },
 };

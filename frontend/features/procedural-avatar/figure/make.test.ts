@@ -3,9 +3,16 @@ import { readFileSync } from "fs";
 import path from "path";
 import { characterOf } from "./cast";
 import { buffersOf, shapeKeyOf, styleFile, takeCharacter } from "./make";
+import { createFigureMakerWorker } from "./figureMakerWorkerFactory";
 import { createFigureMaker } from "./maker";
 import { PLAIN_STYLE, STAGEHAND_STYLE, type FigureStyle } from "./style";
 import { variedLook } from "./vary";
+
+// No worker in tests, unless one says otherwise.
+jest.mock("./figureMakerWorkerFactory", () => ({
+    createFigureMakerWorker: jest.fn(() => null),
+    figureMakerVersion: () => "",
+}));
 
 const bytes = readFileSync(
     path.join(__dirname, "../../../public/models/figure_male.vrm")
@@ -182,6 +189,36 @@ describe("a maker", () => {
             (await styleFile(FILE, STAGEHAND_STYLE)).figure
         );
         expect(coarse.index.length).toBe(direct.hair.level(12).index.length);
+        maker.dispose();
+    });
+
+    it("makes on the page what a worker that fails had been given, and hires no other", async () => {
+        const worker = {
+            postMessage: jest.fn(),
+            terminate: jest.fn(),
+            onmessage: null as unknown,
+            onerror: null as ((event: unknown) => void) | null,
+        };
+        (createFigureMakerWorker as jest.Mock)
+            .mockClear()
+            .mockReturnValueOnce(worker);
+        const maker = createFigureMaker(FILE, { workers: 2 });
+        const making = maker.make(STAGEHAND_STYLE);
+        // Given its file and the job; then it breaks.
+        for (let turn = 0; turn < 20 && !worker.onerror; turn++)
+            await Promise.resolve();
+        expect(worker.onerror).toBeInstanceOf(Function);
+        worker.onerror({ message: "its script would not load" });
+        const character = await making;
+        expect(worker.terminate).toHaveBeenCalled();
+        const direct = characterOf(
+            (await styleFile(FILE, STAGEHAND_STYLE)).figure
+        );
+        expect(character.key).toBe(direct.key);
+        // The next is made on the page too.
+        const plain = await maker.make(PLAIN_STYLE);
+        expect(plain.key).not.toBe(character.key);
+        expect(createFigureMakerWorker).toHaveBeenCalledTimes(1);
         maker.dispose();
     });
 });

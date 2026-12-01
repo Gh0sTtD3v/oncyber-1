@@ -264,8 +264,14 @@ const FRAME_BESIDE = {
     earShade: FRAME.noseReach,
     headScale: FRAME.headFrom,
 } as const;
+/**
+ * After those, what sewn cloth's weave is wrapped round on the resting
+ * character (see `createClothMaterial`): not a measurement of its face,
+ * so `shapeRowOf` leaves it for whoever knows where its bones rest.
+ */
+export const FRAME_AXES = FRAME.rims + 3 * (RIM_POINTS + 1);
 /** Cells in a row of measurements. */
-export const FRAME_CELLS = FRAME.rims + 3 * (RIM_POINTS + 1);
+export const FRAME_CELLS = FRAME_AXES + 1;
 
 /**
  * A character's measurements as a row of such a table: the numbers
@@ -1675,7 +1681,13 @@ export function createClothMaterial(
      * (`_cloth`, see CLOTH_SWINGS): drawn as fabric, knit or woven, with
      * ribbed bands, and able to swing (`swayCloth`).
      */
-    sewn = false
+    sewn = false,
+    /**
+     * What its weave is wrapped round, where that differs from wearer to
+     * wearer of one mesh (a cast's): a value each of them has. Left out,
+     * it is the material's own, `material.userData.axes.value` to set.
+     */
+    wrapped?: Node
 ) {
     const material = new THREE.MeshBasicNodeMaterial();
     material.name = sewn ? "figure-fabric" : "figure-cloth";
@@ -1688,8 +1700,9 @@ export function createClothMaterial(
     // What a sewn garment's weave is wrapped round, on the resting
     // figure: an arm's height and depth, a leg's distance from the middle,
     // and the trunk's depth. `material.userData.axes.value` to set.
-    const axes = uniform(new THREE.Vector4(1.38, -0.02, 0.09, 0));
-    material.userData.axes = axes;
+    const own = uniform(new THREE.Vector4(1.38, -0.02, 0.09, 0));
+    material.userData.axes = own;
+    const axes = wrapped ?? own;
     const stripeColour = uniform(linear(stripes.colour));
     const period = uniform(stripes.period);
     const width = uniform(stripes.width);
