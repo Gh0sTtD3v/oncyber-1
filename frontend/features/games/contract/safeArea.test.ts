@@ -169,6 +169,18 @@ describe("the page bridge", () => {
         ]);
     });
 
+    test("measures only the solid part an overlay names", () => {
+        const chat = addOverlay("chat", 24, 560, 340, 140);
+        chat.setAttribute("data-game-overlay-box", ".composer");
+        const composer = document.createElement("div");
+        composer.className = "composer";
+        place(composer, 24, 660, 340, 40);
+        chat.appendChild(composer);
+        expect(measureOverlays(frame)).toEqual([
+            { id: "chat", x: 24, y: 660, width: 340, height: 40 },
+        ]);
+    });
+
     test("inside the lobby, the lobby's overlays count too", () => {
         // This document stands in for the lobby; the game page is a frame in it.
         const chat = addOverlay("party-chat", 24, 656, 340, 44);
