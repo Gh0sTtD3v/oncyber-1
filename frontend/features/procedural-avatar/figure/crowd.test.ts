@@ -608,6 +608,9 @@ describe("a crowd", () => {
             poses,
             looks: 2,
         });
+        // Each vertex makes one pose of its figure's two for itself.
+        expect(crowd.blend).toBe("vertex");
+        expect(crowd.posed).toBeNull();
         // Until told otherwise, every look is the figure's own.
         expect(
             (crowd.looks.texture.image.data as Float32Array).subarray(LOOK_SIZE)
@@ -735,6 +738,113 @@ describe("a crowd", () => {
         });
         crowd.update(0, view);
         expect(crowd.levels[1].level).toBeLessThan(levels[1].level);
+        crowd.dispose();
+    });
+
+    it("can make one pose of each figure's two, in a row of its own", async () => {
+        const { vrm, figure } = await basic();
+        const stances = Object.values(STANCES);
+        const poses = createFigurePoses(figure, stances.length);
+        stances.forEach((stance, row) => {
+            standFigure(vrm, stance, figure.frames.forwardZ);
+            poses.capture(row);
+        });
+        const crowd = createFigureCrowd(figure, {
+            capacity: 4,
+            poses,
+            blend: "figure",
+        });
+        expect(crowd.blend).toBe("figure");
+        // A row a figure, three cells a bone.
+        const posed = crowd.posed;
+        expect(posed.image.width).toBe(poses.bones * 3);
+        expect(posed.image.height).toBe(4);
+        crowd.set(0, { pose: 2 });
+        crowd.set(1, { pose: [1, 3, 0.25] });
+        crowd.set(2, { pose: [0, 2, 1] });
+        crowd.count = 3;
+        crowd.update(0);
+        // Each is drawn from its own row.
+        const own = crowd.meshes.body.geometry.getAttribute("figureInstance");
+        expect([own.getX(0), own.getX(1), own.getX(2)]).toEqual([0, 1, 2]);
+        const all = poses.texture.image.data as Float32Array;
+        const rows = posed.image.data as Float32Array;
+        const blended = (from: number, to: number, mix: number) => {
+            const out: number[] = [];
+            for (let bone = 0; bone < poses.bones; bone++)
+                for (let row = 0; row < 3; row++)
+                    for (let column = 0; column < 4; column++) {
+                        const k = bone * 16 + column * 4 + row;
+                        const [a, b] = [
+                            all[from * poses.bones * 16 + k],
+                            all[to * poses.bones * 16 + k],
+                        ];
+                        out.push(Math.fround(a * (1 - mix) + b * mix));
+                    }
+            return out;
+        };
+        const rowOf = (figureAt: number) =>
+            Array.from(
+                rows.subarray(
+                    figureAt * poses.bones * 12,
+                    (figureAt + 1) * poses.bones * 12
+                )
+            );
+        // In one pose: that pose's own numbers, to the last digit.
+        expect(rowOf(0)).toEqual(blended(2, 2, 0));
+        expect(rowOf(1)).toEqual(blended(1, 3, 0.25));
+        expect(rowOf(2)).toEqual(blended(0, 2, 1));
+        // A row puts a vertex where its bones' matrices would: a hand,
+        // by the bone it hangs on.
+        const { skeleton } = figure.meshes.body;
+        const hand = skeleton.bones.indexOf(
+            vrm.humanoid.getRawBoneNode("leftHand")
+        );
+        const place = new THREE.Vector4(0.3, 1.1, 0.05, 1);
+        const three = [0, 1, 2].map((row) =>
+            new THREE.Vector4()
+                .fromArray(rows, (1 * poses.bones + hand) * 12 + row * 4)
+                .dot(place)
+        );
+        const matrixOf = (row: number) =>
+            new THREE.Matrix4().fromArray(all, (row * poses.bones + hand) * 16);
+        const whole = new THREE.Vector3(place.x, place.y, place.z)
+            .applyMatrix4(matrixOf(1))
+            .lerp(
+                new THREE.Vector3(place.x, place.y, place.z).applyMatrix4(
+                    matrixOf(3)
+                ),
+                0.25
+            );
+        whole
+            .toArray()
+            .forEach((value, k) => expect(three[k]).toBeCloseTo(value, 6));
+        // Nothing changed, nothing is sent again; a pose set or taken
+        // anew, and its rows are.
+        const sent = posed.version;
+        crowd.update(1);
+        expect(posed.version).toBe(sent);
+        crowd.set(1, { pose: [1, 3, 0.5] });
+        crowd.update(2);
+        expect(posed.version).toBe(sent + 1);
+        expect(rowOf(1)).toEqual(blended(1, 3, 0.5));
+        expect(rowOf(0)).toEqual(blended(2, 2, 0));
+        standFigure(vrm, stances[0], figure.frames.forwardZ);
+        poses.capture(2);
+        crowd.update(3);
+        expect(posed.version).toBe(sent + 2);
+        expect(rowOf(0)).toEqual(blended(2, 2, 0));
+        // A figure that is not drawn keeps the row it had.
+        const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
+        camera.position.set(0, 1, 4);
+        camera.updateMatrixWorld(true);
+        crowd.set(1, {
+            matrix: new THREE.Matrix4().makeTranslation(0, 0, 30),
+            pose: [1, 3, 0.75],
+        });
+        crowd.update(4, { camera, height: 720 });
+        expect(crowd.drawn.figures).toBe(2);
+        expect(rowOf(1)).toEqual(blended(1, 3, 0.5));
         crowd.dispose();
     });
 

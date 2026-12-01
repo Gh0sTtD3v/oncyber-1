@@ -161,4 +161,43 @@ describe("a crowd's shaders", () => {
         expect(hair.fragment).not.toContain("vec2<i32>( 0, 0 )");
         crowd.dispose();
     });
+
+    it("read three cells a bone where a figure's two poses are made one for it", async () => {
+        const { figure } = await figureIn("basic");
+        const poses = createFigurePoses(figure, 2);
+        const crowd = createFigureCrowd(figure, {
+            capacity: 8,
+            poses,
+            blend: "figure",
+        });
+        crowd.count = 8;
+        const face = shadersOf(crowd.meshes.face);
+        const lines = moves(face.vertex);
+        expect(lines).toHaveLength(4);
+        expect(lines[0]).toBe("positionLocal = position;");
+        expect(lines[1]).toContain("faceBlink");
+        // Posed by the three rows of its bone's matrix, from where the
+        // face has moved it to.
+        expect(lines[2]).toMatch(
+            /^positionLocal = vec3<f32>\( dot\( \w+, (\w+) \), dot\( \w+, \1 \), dot\( \w+, \1 \) \);$/
+        );
+        const moved = lines[2].match(/, (\w+) \)/)[1];
+        const taken = face.vertex.indexOf(
+            `let ${moved} = vec4<f32>( positionLocal, 1.0 );`
+        );
+        expect(taken).toBeGreaterThan(face.vertex.indexOf(lines[1]));
+        expect(taken).toBeLessThan(face.vertex.indexOf(lines[2]));
+        expect(lines[3]).toMatch(
+            /\[ instanceIndex \] \* vec4<f32>\( positionLocal, 1\.0 \)/
+        );
+        // One bone, three cells; the body's four, each only if used.
+        expect(fetches(face.vertex)).toBe(3);
+        const body = shadersOf(crowd.meshes.body).vertex;
+        expect(fetches(body)).toBe(12);
+        expect(body.split("if ( ( skinWeight.").length - 1).toBe(3);
+        expect(fetches(shadersOf(crowd.meshes.hair).vertex)).toBe(3);
+        for (const shader of [face.vertex, body])
+            expect(shader).not.toContain("boneMatrices");
+        crowd.dispose();
+    });
 });

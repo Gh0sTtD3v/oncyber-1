@@ -269,7 +269,11 @@ style and an outfit. The parts it is made from are shared.
     part of which can be in the picture, by a ball round all it reaches
     in its pose, and draws the rest nearest first, so that a figure
     behind another is not shaded only to be drawn over; neither changes
-    a pixel. The basic form's materials
+    a pixel. A figure between two poses has them made one by each of
+    its vertices, eight cells of the table of poses a bone; asked to
+    (`blend: "figure"`), a crowd makes them one for the whole figure
+    each time it is shown, and a vertex then reads three cells a bone,
+    which is less for the card and more for the page. The basic form's materials
     are also ones the lobby's own crowd takes
     (`lobby/webgpu/crowdMaterial.ts`); the lobby does not offer figures
     yet. `/dev/figure-avatar` shows both (`form=basic`, `crowd=60`), and

@@ -2,6 +2,7 @@ import * as THREE from "three/webgpu";
 import {
     If,
     attribute,
+    dot,
     float as f32,
     int,
     mat4,
@@ -9,6 +10,7 @@ import {
     positionLocal,
     texture,
     uniform,
+    vec3,
     vec4,
 } from "three/tsl";
 import type { StyledFigure } from "./createFigure";
@@ -39,6 +41,13 @@ import {
  * which can be in the picture, and draws the rest nearest first, so that
  * a figure behind another is not shaded only to be drawn over. Neither
  * changes the picture.
+ *
+ * A figure stands in a pose or between two. Each vertex makes one pose
+ * of its figure's two for itself, reading eight cells of the table of
+ * poses for each bone it hangs on. Asked to (`blend: "figure"`), a crowd
+ * instead makes them one for the whole figure each time it is shown, in
+ * a row of a table of its own, three cells a bone, and a vertex reads
+ * three cells a bone: less for the card to do, more for the page.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -180,6 +189,14 @@ export interface FigureCrowdOptions {
     poses: FigurePoses;
     /** How many looks it has room for: one each, if left out. */
     looks?: number;
+    /**
+     * Where a figure's two poses are made one: `"vertex"` (unless given),
+     * by each vertex for itself from the table of poses; `"figure"`, once
+     * for the figure, as the note above has it. The same places either
+     * way, to the last digit or so a card keeps: a picture of 200 figures
+     * differs in a dozen pixels, by a hundredth of full brightness.
+     */
+    blend?: "figure" | "vertex";
 }
 
 /** Who is looking at a crowd: what decides how fine each figure is drawn. */
@@ -215,6 +232,11 @@ const RECORD_SIZE = 16 + INSTANCE_SIZE;
 const MIDDLE = 0.9;
 /** What a figure's reach is taken to be out by at most, metres. */
 const REACH_SLACK = 1e-3;
+/** The nearest a figure is taken to be, metres. */
+const NEAREST = 0.05;
+/** Steps of distance to a doubling of it, and how many steps there are. */
+const STEPS_A_DOUBLING = 16;
+const STEPS = 20 * STEPS_A_DOUBLING;
 
 /**
  * A crowd of one character. `figure` must be in its basic form; it is
@@ -259,6 +281,27 @@ export function createFigureCrowd(
         row: int(instance.w.add(0.5)),
     });
 
+    // Each figure's pose, its two made one: a row a figure, three cells
+    // a bone, which are the rows of the bone's matrix (the fourth row of
+    // a matrix that places things says nothing).
+    const blend = options.blend ?? "vertex";
+    const posedAs =
+        blend === "figure"
+            ? new THREE.DataTexture(
+                  new Float32Array(capacity * poses.bones * 12),
+                  poses.bones * 3,
+                  capacity,
+                  THREE.RGBAFormat,
+                  THREE.FloatType
+              )
+            : null;
+    if (posedAs) {
+        posedAs.name = "figure-crowd-posed";
+        posedAs.minFilter = posedAs.magFilter = THREE.NearestFilter;
+        posedAs.generateMipmaps = false;
+        posedAs.needsUpdate = true;
+    }
+
     // A vertex's place in a pose: its bones' matrices from the table,
     // by its weights.
     const table = texture(poses.texture);
@@ -267,6 +310,7 @@ export function createFigureCrowd(
     // The installed types only declare a matrix from numbers; one from
     // four columns works the same.
     const columns = mat4 as unknown as (...columns: Node[]) => Node;
+    const triple = vec3 as unknown as (...parts: Node[]) => Node;
     const bone = (index: Node, row: Node): Node =>
         columns(
             ...[0, 1, 2, 3].map((k) =>
@@ -285,6 +329,24 @@ export function createFigureCrowd(
             });
         return matrix;
     };
+    // The same from a figure's own row: the three rows of the matrix,
+    // each a sum over the vertex's bones.
+    const own = posedAs && texture(posedAs);
+    const rowsOf = (bones: number): Node[] => {
+        const figureRow = int(instance.x.add(0.5));
+        const cell = (index: Node, k: number): Node =>
+            tableCell(own, int(index).mul(3).add(k), figureRow);
+        const rows = [0, 1, 2].map((k) =>
+            cell(indices.x, k).mul(weights.x).toVar()
+        );
+        for (const slot of (["y", "z", "w"] as const).slice(0, bones - 1))
+            If(weights[slot].greaterThan(0), () => {
+                rows.forEach((row, k) =>
+                    row.addAssign(cell(indices[slot], k).mul(weights[slot]))
+                );
+            });
+        return rows;
+    };
     const keys = ["body", "face", "ink"] as const;
     // Its hair, if it has any, is a fourth mesh, posed like the rest.
     const hair = figure.hairLevels;
@@ -294,7 +356,19 @@ export function createFigureCrowd(
         const material = materials[key];
         const normals = source.hasAttribute("normal");
         const bones = bonesUsed(source);
-        beforePosition(material, `figure-crowd-${bones}`, () => {
+        beforePosition(material, `figure-crowd-${blend}-${bones}`, () => {
+            if (posedAs) {
+                const rows = rowsOf(bones);
+                const from = vec4(positionLocal, 1);
+                positionLocal.assign(
+                    triple(...rows.map((row) => dot(row, from)))
+                );
+                if (normals)
+                    normalLocal.assign(
+                        triple(...rows.map((row) => dot(row.xyz, normalLocal)))
+                    );
+                return;
+            }
             const matrix = posed(int(instance.x.add(0.5)), bones);
             If(instance.z.greaterThan(0), () => {
                 matrix.assign(
@@ -493,36 +567,73 @@ export function createFigureCrowd(
     /** The figures that are drawn, in the order they are drawn in. */
     const order = new Uint32Array(capacity);
     let shown = 0;
-    /** How far each of them is from who is looking. */
-    const far = new Float32Array(capacity);
+    // Nearest first is by steps of distance, so many to a doubling, and
+    // within a step as the figures were set: near enough for what it is
+    // for, and it takes no comparing of one figure with another.
+    const found = new Uint32Array(capacity);
+    const step = new Uint16Array(capacity);
+    const starts = new Uint32Array(STEPS + 1);
     const eye = new THREE.Vector3();
     const middle = new THREE.Vector3();
     const stands = new THREE.Matrix4();
     const seen = new THREE.Frustum();
     const seeing = new THREE.Matrix4();
-    const held = [new THREE.Vector3(), new THREE.Vector3()];
-    const round = [0, 0];
     /**
-     * Whether any of figure `i`, standing as `stands` has it, can be in
-     * what `seen` holds. A figure between two poses lies between them, so
-     * it is out only where both are, beyond the same side.
+     * The six sides of what the view holds, in the crowd's own space: for
+     * each, which way is in and how far out it lies.
+     */
+    const sides = new Float64Array(24);
+    const side = new THREE.Plane();
+    const intoCrowd = new THREE.Matrix4();
+    /** How much longer each figure's own placing can make anything. */
+    const grownBy = new Float32Array(capacity).fill(1);
+    /**
+     * Whether any of figure `i` can be within those sides. A figure
+     * between two poses lies between them, so it is out only where both
+     * are, beyond the same side. (Written out number by number: it is
+     * asked of every figure every time the crowd is shown.)
      */
     const inView = (i: number) => {
-        const own = i * RECORD_SIZE + 16;
-        const between = records[own + 2] > 0 ? 2 : 1;
-        const grown = stretchOf(stands);
-        for (let pose = 0; pose < between; pose++) {
-            const ball = ballOf(records[own + pose]);
-            held[pose]
-                .set(balls[ball], balls[ball + 1], balls[ball + 2])
-                .applyMatrix4(stands);
-            round[pose] = balls[ball + 3] * grown + REACH_SLACK;
+        const m = i * RECORD_SIZE;
+        const own = m + 16;
+        const both = records[own + 2] > 0;
+        const grown = grownBy[i];
+        let ball = ballOf(records[own]);
+        let x = balls[ball];
+        let y = balls[ball + 1];
+        let z = balls[ball + 2];
+        const ax = records[m] * x + records[m + 4] * y + records[m + 8] * z;
+        const ay = records[m + 1] * x + records[m + 5] * y + records[m + 9] * z;
+        const az =
+            records[m + 2] * x + records[m + 6] * y + records[m + 10] * z;
+        const ar = balls[ball + 3] * grown + REACH_SLACK;
+        let bx = ax;
+        let by = ay;
+        let bz = az;
+        let br = ar;
+        if (both) {
+            ball = ballOf(records[own + 1]);
+            x = balls[ball];
+            y = balls[ball + 1];
+            z = balls[ball + 2];
+            bx = records[m] * x + records[m + 4] * y + records[m + 8] * z;
+            by = records[m + 1] * x + records[m + 5] * y + records[m + 9] * z;
+            bz = records[m + 2] * x + records[m + 6] * y + records[m + 10] * z;
+            br = balls[ball + 3] * grown + REACH_SLACK;
         }
-        for (const side of seen.planes) {
-            let beyond = true;
-            for (let pose = 0; pose < between && beyond; pose++)
-                beyond = side.distanceToPoint(held[pose]) < -round[pose];
-            if (beyond) return false;
+        const ox = records[m + 12];
+        const oy = records[m + 13];
+        const oz = records[m + 14];
+        for (let k = 0; k < 24; k += 4) {
+            const nx = sides[k];
+            const ny = sides[k + 1];
+            const nz = sides[k + 2];
+            const out = nx * ox + ny * oy + nz * oz + sides[k + 3];
+            if (
+                out + nx * ax + ny * ay + nz * az < -ar &&
+                (!both || out + nx * bx + ny * by + nz * bz < -br)
+            )
+                return false;
         }
         return true;
     };
@@ -544,7 +655,7 @@ export function createFigureCrowd(
         camera.updateWorldMatrix(true, false);
         eye.setFromMatrixPosition(camera.matrixWorld);
         const culled = view.cull !== false;
-        if (culled)
+        if (culled) {
             seen.setFromProjectionMatrix(
                 seeing.multiplyMatrices(
                     camera.projectionMatrix,
@@ -553,20 +664,37 @@ export function createFigureCrowd(
                 camera.coordinateSystem,
                 camera.reversedDepth
             );
+            intoCrowd.copy(object.matrixWorld).invert();
+            seen.planes.forEach((plane, at) => {
+                side.copy(plane).applyMatrix4(intoCrowd);
+                sides.set(
+                    [
+                        side.normal.x,
+                        side.normal.y,
+                        side.normal.z,
+                        side.constant,
+                    ],
+                    at * 4
+                );
+            });
+        }
         for (let i = 0; i < count; i++) {
+            if (culled && !inView(i)) continue;
             stands
                 .fromArray(records, i * RECORD_SIZE)
                 .premultiply(object.matrixWorld);
-            if (culled && !inView(i)) continue;
             const scale = stands.getMaxScaleOnAxis() || 1;
             middle.set(0, MIDDLE, 0).applyMatrix4(stands);
             // To the nearest it comes, give or take: its middle, less
             // its reach.
             const distance = Math.max(
-                0.05,
+                NEAREST,
                 middle.distanceTo(eye) - MIDDLE * scale
             );
-            far[i] = distance;
+            step[shown] = Math.min(
+                STEPS - 1,
+                Math.log2(distance / NEAREST) * STEPS_A_DOUBLING
+            );
             // What the view can show, in the figure's own metres.
             chosen[i] = levelled
                 ? levelFor(
@@ -574,10 +702,16 @@ export function createFigureCrowd(
                           scale
                   )
                 : 0;
-            order[shown++] = i;
+            found[shown++] = i;
         }
-        if (view.sort !== false)
-            order.subarray(0, shown).sort((a, b) => far[a] - far[b] || a - b);
+        if (view.sort === false) {
+            order.set(found.subarray(0, shown));
+            return;
+        }
+        starts.fill(0);
+        for (let n = 0; n < shown; n++) starts[step[n] + 1]++;
+        for (let at = 1; at < STEPS; at++) starts[at] += starts[at - 1];
+        for (let n = 0; n < shown; n++) order[starts[step[n]]++] = found[n];
     };
     /** Hand each level the figures drawn at it. */
     const pack = () => {
@@ -595,6 +729,9 @@ export function createFigureCrowd(
             for (let k = 0; k < INSTANCE_SIZE; k++)
                 tier.instances.array[tier.count * INSTANCE_SIZE + k] =
                     records[from + 16 + k];
+            // Posed once for the whole figure, it is drawn from its own
+            // row and not from the poses it stands between.
+            if (posedAs) tier.instances.array[tier.count * INSTANCE_SIZE] = i;
             tier.count++;
         }
         drawn.figures = shown;
@@ -613,9 +750,72 @@ export function createFigureCrowd(
         }
     };
 
+    /** What each figure's row was last made from: its poses and the table. */
+    const madeFrom = new Float64Array(capacity * 4).fill(-1);
+    /** Make one pose of each drawn figure's two, in its row. */
+    const pose = () => {
+        const all = poses.texture.image.data as Float32Array;
+        const out = posedAs.image.data as Float32Array;
+        const version = poses.texture.version;
+        const cells = poses.bones * 16;
+        let changed = false;
+        for (let n = 0; n < shown; n++) {
+            const i = order[n];
+            const own = i * RECORD_SIZE + 16;
+            const from = records[own];
+            const to = records[own + 1];
+            const mix = records[own + 2];
+            const made = i * 4;
+            if (
+                madeFrom[made] === from &&
+                madeFrom[made + 1] === to &&
+                madeFrom[made + 2] === mix &&
+                madeFrom[made + 3] === version
+            )
+                continue;
+            madeFrom[made] = from;
+            madeFrom[made + 1] = to;
+            madeFrom[made + 2] = mix;
+            madeFrom[made + 3] = version;
+            changed = true;
+            const a = from * cells;
+            const b = to * cells;
+            const keep = 1 - mix;
+            let at = i * poses.bones * 12;
+            // A matrix is kept by its columns; a row of it is every
+            // fourth number.
+            if (mix > 0)
+                for (let bone = 0; bone < cells; bone += 16)
+                    for (let row = 0; row < 3; row++) {
+                        const p = a + bone + row;
+                        const q = b + bone + row;
+                        out[at] = all[p] * keep + all[q] * mix;
+                        out[at + 1] = all[p + 4] * keep + all[q + 4] * mix;
+                        out[at + 2] = all[p + 8] * keep + all[q + 8] * mix;
+                        out[at + 3] = all[p + 12] * keep + all[q + 12] * mix;
+                        at += 4;
+                    }
+            else
+                for (let bone = 0; bone < cells; bone += 16)
+                    for (let row = 0; row < 3; row++) {
+                        const p = a + bone + row;
+                        out[at] = all[p];
+                        out[at + 1] = all[p + 4];
+                        out[at + 2] = all[p + 8];
+                        out[at + 3] = all[p + 12];
+                        at += 4;
+                    }
+        }
+        if (changed) posedAs.needsUpdate = true;
+    };
+
     return {
         /** Add this to the scene. */
         object,
+        /** Where a figure's two poses are made one: see the options. */
+        blend,
+        /** Each figure's pose as it is drawn from, if they are made one. */
+        posed: posedAs,
         /** The meshes that draw figures whole; coarser ones join them. */
         meshes: whole.meshes,
         materials,
@@ -653,7 +853,10 @@ export function createFigureCrowd(
             if (!Number.isInteger(index) || index < 0 || index >= capacity)
                 throw new RangeError(`The crowd has no figure ${index}`);
             const at = index * RECORD_SIZE + 16;
-            if (own.matrix) own.matrix.toArray(records, index * RECORD_SIZE);
+            if (own.matrix) {
+                own.matrix.toArray(records, index * RECORD_SIZE);
+                grownBy[index] = stretchOf(own.matrix);
+            }
             if (own.pose !== undefined) {
                 const [from, to, mix] =
                     typeof own.pose === "number"
@@ -699,6 +902,7 @@ export function createFigureCrowd(
         update(time: number, view?: CrowdView) {
             seconds.value = time;
             choose(view);
+            if (posedAs) pose();
             pack();
         },
         dispose() {
@@ -707,6 +911,7 @@ export function createFigureCrowd(
                 for (const mesh of Object.values(tier.meshes)) mesh.dispose();
             materials.dispose();
             looks.dispose();
+            posedAs?.dispose();
         },
     };
 }

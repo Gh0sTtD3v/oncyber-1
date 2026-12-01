@@ -58,6 +58,11 @@ interface Way {
     /** Whether those in the picture are drawn nearest first. */
     nearest?: boolean;
     /**
+     * Whether each figure's two poses are made one for the whole figure,
+     * not by every vertex for itself (figure/crowd.ts).
+     */
+    posedOnce?: boolean;
+    /**
      * How much of a pixel a figure's mesh may be off by: 0 draws every
      * figure whole, a great many draws each at its coarsest.
      */
@@ -104,6 +109,15 @@ const WAYS: Way[] = [
         name: "the same, nearest first: as a crowd now draws",
         figures: "seen",
         nearest: true,
+        pixels: 0.25,
+        ratio: SCREEN,
+    },
+    {
+        id: "posed",
+        name: "as a crowd draws, each figure's two poses made one for it",
+        figures: "seen",
+        nearest: true,
+        posedOnce: true,
         pixels: 0.25,
         ratio: SCREEN,
     },
@@ -268,8 +282,19 @@ async function bench() {
         standFigure(vrm, stance, figure.frames.forwardZ);
         poses.capture(row);
     });
-    const crowd = createFigureCrowd(figure, { capacity: count, poses });
-    scene.add(crowd.object);
+    // Two crowds of the same figures, one for each way of making one
+    // pose of a figure's two; one of them shows at a time.
+    const crowds = {
+        vertex: createFigureCrowd(figure, { capacity: count, poses }),
+        figure: createFigureCrowd(figure, {
+            capacity: count,
+            poses,
+            blend: "figure",
+        }),
+    };
+    const both = Object.values(crowds);
+    for (const one of both) scene.add(one.object);
+    let crowd = crowds.vertex;
 
     const camera = new THREE.PerspectiveCamera(
         LOBBY.fov,
@@ -294,7 +319,8 @@ async function bench() {
         place.position.set(Math.cos(round) * far, 0, Math.sin(round) * far);
         place.rotation.y = i ? random() * Math.PI * 2 : Math.PI;
         place.updateMatrix();
-        crowd.looks.set(i, i ? variedLook(style, i) : style);
+        for (const one of both)
+            one.looks.set(i, i ? variedLook(style, i) : style);
         const stance = (i * 5) % stances.length;
         return {
             matrix: place.matrix.clone(),
@@ -311,7 +337,7 @@ async function bench() {
             talk: i % 5 === 3 ? 0.7 : 0,
         };
     });
-    stands.forEach((stand, at) => crowd.set(at, stand));
+    for (const one of both) stands.forEach((stand, at) => one.set(at, stand));
 
     /**
      * Wait until the card has drawn what it was sent. Through WebGL that
@@ -360,6 +386,8 @@ async function bench() {
         ] as const;
         if (kept) kept.setSize(...size);
         else renderer.setSize(...size, false);
+        crowd = way.posedOnce ? crowds.figure : crowds.vertex;
+        for (const one of both) one.object.visible = one === crowd;
         crowd.count = way.figures === "none" ? 0 : count;
         // A crowd shown to nobody draws every figure whole.
         return way.pixels > 0 || way.figures === "seen"
@@ -612,15 +640,20 @@ function reading(results: Results) {
         return a === null || b === null ? null : a - b;
     };
     const lines: string[] = [];
-    const tell = (gap: number | null, text: (gap: string) => string) => {
+    /**
+     * Say what a difference comes to: in `more`'s words if it is what
+     * was looked for, in `less`'s if it went the other way.
+     */
+    const tell = (
+        gap: number | null,
+        more: (amount: string) => string,
+        less?: (amount: string) => string
+    ) => {
         if (gap === null) return;
-        lines.push(
-            text(
-                gap < 0.05
-                    ? "too little to show here (under 0.05 ms a frame)"
-                    : `${ms(gap)} ms a frame`
-            )
-        );
+        if (Math.abs(gap) < 0.05 || (gap < 0 && !less))
+            lines.push(more("too little to show here (under 0.05 ms a frame)"));
+        else if (gap > 0) lines.push(more(`${ms(gap)} ms a frame`));
+        else lines.push(less(`${ms(-gap)} ms a frame`));
     };
     // What the figures add to a picture with nothing in it, at the
     // screen's size and at a tenth of it, where there is next to nothing
@@ -642,15 +675,38 @@ function reading(results: Results) {
         lines.push(`A frame with no figures takes ${ms(frame("none"))} ms.`);
     tell(
         less("whole", "levels"),
-        (gap) => `Drawing each figure as fine as its size shows saves ${gap}.`
+        (gap) => `Drawing each figure as fine as its size shows saves ${gap}.`,
+        (gap) => `Drawing each figure as fine as its size shows costs ${gap}.`
     );
     tell(
         less("levels", "seen"),
-        (gap) => `Leaving out the figures outside the picture saves ${gap}.`
+        (gap) => `Leaving out the figures outside the picture saves ${gap}.`,
+        (gap) => `Leaving out the figures outside the picture costs ${gap}.`
     );
     tell(
         less("seen", "nearest"),
-        (gap) => `Drawing them nearest first saves ${gap}.`
+        (gap) => `Drawing them nearest first saves ${gap}.`,
+        (gap) => `Drawing them nearest first costs ${gap} here.`
+    );
+    const page = (id: string) => {
+        const row = results.rows.find((one) => one.id === id);
+        return row && row.update !== null && row.send !== null
+            ? row.update + row.send
+            : null;
+    };
+    const pages =
+        page("nearest") === null || page("posed") === null
+            ? "."
+            : `; the page's own work goes from ${ms(page("nearest"))} to ` +
+              `${ms(page("posed"))} ms.`;
+    tell(
+        less("nearest", "posed"),
+        (gap) =>
+            `Making one pose of each figure's two for the whole figure, ` +
+            `not at every vertex, saves ${gap}${pages}`,
+        (gap) =>
+            `Making one pose of each figure's two for the whole figure, ` +
+            `not at every vertex, costs ${gap} here${pages}`
     );
     tell(
         less("nearest", "pixel"),
