@@ -235,6 +235,19 @@ const Overlay = styled.div`
     font-family: ${gameTokens.font.sans};
     color: ${gameTokens.color.ink};
     -webkit-font-smoothing: antialiased;
+    transition: opacity 160ms ease;
+    /* Oncyber's own panels (animations, avatars, people, ...) are glass and
+       sit in a lower layer: the game steps out while one is open. */
+    html[data-space-panel] & {
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 120ms ease, visibility 0s 120ms;
+    }
+    /* The dock's labels appear just where the bottom line sits. */
+    html:has(.experience-dock-item:hover) & [data-corner="bottom"],
+    html:has(.experience-dock-item :focus-visible) & [data-corner="bottom"] {
+        opacity: 0;
+    }
     @media (prefers-reduced-motion: reduce) {
         & * {
             animation: none !important;
@@ -273,7 +286,7 @@ const Corner = styled.div`
     flex-direction: column;
     gap: 6px;
     max-width: min(420px, calc(100vw - 32px));
-    transition: top 180ms ease, bottom 180ms ease;
+    transition: top 180ms ease, bottom 180ms ease, opacity 120ms ease;
     @media (prefers-reduced-motion: reduce) {
         transition: none;
     }
@@ -325,7 +338,7 @@ const HudLine = styled.div`
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
     }
-    :root[data-lean-ui] & {
+    html[data-lean-ui] & {
         background: ${gameTokens.glass.solidTint};
         backdrop-filter: none;
         -webkit-backdrop-filter: none;

@@ -122,6 +122,13 @@ export default function NativeExperienceChrome({
     // One value says which panel is open, so opening one closes the others.
     const worldScripts = useWorldScripts();
     const emotesOpen = spacePanel === "emotes";
+    // Over-world layers (a world script's HUD) step aside while a panel is
+    // open: they sit above this interface and would show through its glass.
+    useEffect(() => {
+        const root = document.documentElement;
+        root.toggleAttribute("data-space-panel", !!spacePanel);
+        return () => root.removeAttribute("data-space-panel");
+    }, [spacePanel]);
     const moreOpen = spacePanel === "more";
     const searchOpen = spacePanel === "search";
     const avatarsOpen = spacePanel === "avatars";
