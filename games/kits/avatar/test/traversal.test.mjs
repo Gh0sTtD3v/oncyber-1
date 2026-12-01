@@ -64,7 +64,7 @@ function run(boxes, { start = [0, 0], frames = 240, input, setup } = {}) {
             ...given,
         });
         modes.add(out.mode);
-        setup?.(i, out, traversal);
+        setup?.(i, out, traversal, walker);
     }
     return { out, modes, walker, traversal };
 }
@@ -372,4 +372,27 @@ test("climbing up from a hang and onto a crate, the feet never go into the box",
         assert.ok(modes.has(hang ? "climb" : "mantle"), [...modes].join());
         assert.equal(inside, 0, `top ${top}: ${inside} frames inside`);
     }
+});
+
+test("walking into a crate slows the legs to a stand before the mantle", () => {
+    const crate = [-1, 0, -2.3, 1, 1.0, -1.3];
+    let slowest = Infinity,
+        pressed = false,
+        mantled = false;
+    const { modes } = run([crate], {
+        frames: 200,
+        setup: (i, last, traversal, walker) => {
+            if (last.mode === "mantle") mantled = true;
+            const gap = last.position.z - crate[5];
+            if (!mantled && last.mode === "walk" && gap < 0.3) {
+                pressed = true;
+                const s = walker.state;
+                slowest = Math.min(slowest, Math.hypot(s.vx, s.vz));
+            }
+        },
+    });
+    assert.ok(pressed, "reached the crate");
+    // Walking speed is about 1.6; treading on the spot used to keep it.
+    assert.ok(slowest < 0.3, `speed ${slowest.toFixed(2)}`);
+    assert.ok(modes.has("mantle"));
 });

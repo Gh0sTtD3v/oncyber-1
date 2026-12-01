@@ -652,7 +652,9 @@ export function createTraversal(options: TraversalOptions) {
                     to = add(
                         v(hold.centre.x, l.edge.y, hold.centre.z),
                         l.normal,
-                        -0.45 * k
+                        // Far enough in that the trailing foot, once the
+                        // walk takes it back, still lands on the top.
+                        -0.6 * k
                     );
                     begin("climb", 0.95);
                 } else if (up < -0.6 || (input.jump && up <= -0.5)) {
@@ -809,7 +811,7 @@ export function createTraversal(options: TraversalOptions) {
     let seen = new WeakMap<object, { x: number; z: number }>();
     let lastReal: { x: number; z: number } | null = null;
     function constrain(
-        state: { x: number; z: number; y: number },
+        state: { x: number; z: number; y: number; vx?: number; vz?: number },
         given?: { x: number; z: number }
     ) {
         // The walker calls this for its own state each step, and for a
@@ -823,7 +825,7 @@ export function createTraversal(options: TraversalOptions) {
         if (!lastReal) lastReal = p;
     }
     function blockWalls(
-        state: { x: number; z: number; y: number },
+        state: { x: number; z: number; y: number; vx?: number; vz?: number },
         previous: { x: number; z: number }
     ) {
         if (mode !== "walk" && mode !== "air") {
@@ -837,17 +839,22 @@ export function createTraversal(options: TraversalOptions) {
         if (moved < 1e-6) return;
         const dir = v(dx / moved, 0, dz / moved);
         const feetY = base + state.y;
+        // Backing up, the trailing foot and hand reach further behind the
+        // hips than the body's radius: keep them out of what's behind.
+        const facing = forwardOf(heading);
+        const back = -(dir.x * facing.x + dir.z * facing.z);
+        const reach = radius + 0.16 * k * clamp((back - 0.2) / 0.5, 0, 1);
         // A wall is anything the knees, waist or head would meet.
         for (const h of [stepHeight + 0.05, 0.9 * k, 1.6 * k]) {
             const hit = ray(
                 v(previous.x, feetY + h, previous.z),
                 dir,
-                moved + radius
+                moved + reach
             );
             if (hit) {
                 const keep = Math.max(
                     0,
-                    Math.hypot(hit.x - previous.x, hit.z - previous.z) - radius
+                    Math.hypot(hit.x - previous.x, hit.z - previous.z) - reach
                 );
                 // Slide along it: keep the part of the move across the wall.
                 const across = v(-dir.z, 0, dir.x);
@@ -857,7 +864,7 @@ export function createTraversal(options: TraversalOptions) {
                 const blocked = ray(
                     v(previous.x, feetY + h, previous.z),
                     norm(v(sx - previous.x, 0, sz - previous.z)) ?? dir,
-                    Math.hypot(sx - previous.x, sz - previous.z) + radius
+                    Math.hypot(sx - previous.x, sz - previous.z) + reach
                 );
                 if (blocked) {
                     state.x = previous.x + dir.x * keep;
@@ -866,6 +873,14 @@ export function createTraversal(options: TraversalOptions) {
                     state.x = sx;
                     state.z = sz;
                 }
+                // The legs walk only as fast as the body really goes:
+                // against a wall they slow to a stand instead of treading
+                // on the spot with the front foot in the wall.
+                const went =
+                    Math.hypot(state.x - previous.x, state.z - previous.z) /
+                    moved;
+                if (typeof state.vx === "number") state.vx *= went;
+                if (typeof state.vz === "number") state.vz *= went;
                 return;
             }
         }
