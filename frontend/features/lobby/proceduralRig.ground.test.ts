@@ -267,3 +267,19 @@ test("once the idle's front foot is known, the swap rides the stop step instead 
     // The right foot is already on its way to the front.
     expect(at(r.bones.rightFoot).z).toBeGreaterThan(-0.05);
 });
+
+test("walking, a foot coming down across a riser is steered onto one tread", () => {
+    const r = rig((_x, z) => (z > 0.15 ? 0.17 : 0));
+    // Swing the left foot down from 0.2 m up while walking.
+    for (let i = 0; i <= 30; i++) {
+        r.bones.leftUpperLeg.position.y = Math.max(0, 0.2 - i * 0.01);
+        r.root.updateMatrixWorld(true);
+        r.controller.restore();
+        r.controller.update(1 / 60, { ...still, speed: 1 });
+    }
+    r.root.updateMatrixWorld(true);
+    const left = at(r.bones.leftFoot);
+    // Back off the riser: the toe clears it, the heel on the lower tread.
+    expect(left.z).toBeLessThan(-0.04);
+    expect(left.y).toBeCloseTo(0.1, 1);
+});

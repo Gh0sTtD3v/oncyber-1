@@ -144,6 +144,8 @@ export function createProceduralRig(
                 lift: 0,
                 normal: v().set(0, 1, 0),
                 tilt: q(),
+                /** Walking: how far this step is steered along the way it faces. */
+                plan: 0,
                 /** Standing still: how far the foot moved to sit on one tread. */
                 settle: 0,
                 settleY: 0,
@@ -213,7 +215,44 @@ export function createProceduralRig(
         settleWeight = 0;
         stillFor = 0;
         seated = null;
-        for (const leg of legs) leg.settle = leg.settleY = 0;
+        for (const leg of legs) leg.settle = leg.settleY = leg.plan = 0;
+    }
+    /**
+     * How far along `dir` a foot at x, z must move to stand on one tread:
+     * onto the next one when mostly over it, else back until the toe
+     * clears the riser. 0 when heel and toe share a tread.
+     */
+    function seatShift(
+        x: number,
+        z: number,
+        dir: THREE.Vector3,
+        length: number,
+        top: number
+    ) {
+        if (!ground) return 0;
+        const at = (d: number) => {
+            const y = ground!(x + dir.x * d, z + dir.z * d, top);
+            return typeof y === "number" && Number.isFinite(y) ? y : null;
+        };
+        const heel = at(0);
+        const toeReach = length * 0.25;
+        const toe = at(toeReach);
+        if (heel === null || toe === null) return 0;
+        if (Math.abs(toe - heel) <= 0.05 * length) return 0;
+        // A riser taller than a step is a wall or a drop: leave it.
+        if (Math.abs(toe - heel) > 0.45 * length) return 0;
+        let e = toeReach;
+        for (let d = 0.02 * length; d < toeReach; d += 0.02 * length) {
+            const g = at(d);
+            if (g !== null && Math.abs(g - heel) > 0.05 * length) {
+                e = d;
+                break;
+            }
+        }
+        const unit = length / 0.85;
+        return e < toeReach * 0.5
+            ? e + 0.03 * unit
+            : -(toeReach - e) - 0.02 * unit;
     }
     function worldRotate(node: THREE.Object3D, rotation: THREE.Quaternion) {
         node.getWorldQuaternion(world);
@@ -442,6 +481,60 @@ export function createProceduralRig(
                     // A sole tilts at most ~30 degrees; past that it's a wall.
                     if (leg.tilt.w < 0.966) leg.tilt.identity();
                     leg.animated.y += leg.lift;
+                    // Footstep planning: as a swinging foot comes down it
+                    // is steered onto one tread, never across a riser, so
+                    // walking on stairs lands every step and a stop needs
+                    // no correction afterwards.
+                    if (!still && !leg.locked) {
+                        const lifted =
+                            leg.animated.y -
+                            (origin.y + leg.lift + leg.sole * unit);
+                        const near =
+                            1 -
+                            Math.min(
+                                1,
+                                Math.max(
+                                    0,
+                                    (lifted - 0.05 * length) / (0.12 * length)
+                                )
+                            );
+                        edge.copy(ahead).setY(0).normalize();
+                        const shift = seatShift(
+                            leg.animated.x,
+                            leg.animated.z,
+                            edge,
+                            length,
+                            top
+                        );
+                        leg.plan +=
+                            (shift * near - leg.plan) * Math.min(1, 30 * step);
+                    } else if (still) leg.plan = 0;
+                    if (Math.abs(leg.plan) > 1e-4) {
+                        edge.copy(ahead).setY(0).normalize();
+                        leg.animated.x += edge.x * leg.plan;
+                        leg.animated.z += edge.z * leg.plan;
+                        const there = ground(
+                            leg.animated.x,
+                            leg.animated.z,
+                            top
+                        );
+                        if (
+                            typeof there === "number" &&
+                            Number.isFinite(there) &&
+                            Math.abs(there - origin.y) < length * 0.6
+                        ) {
+                            // The planned spot's ground is this foot's ground.
+                            const share = Math.min(
+                                1,
+                                Math.abs(leg.plan) / 0.03
+                            );
+                            const lift =
+                                leg.lift +
+                                (there - origin.y - leg.lift) * share;
+                            leg.animated.y += lift - leg.lift;
+                            leg.lift = lift;
+                        }
+                    }
                 }
                 const floor = origin.y + leg.lift + leg.sole * unit;
                 const clearance = leg.animated.y - floor;

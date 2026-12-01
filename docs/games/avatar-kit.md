@@ -213,6 +213,8 @@ A few rules keep stairs and edges from surprising the visitor:
     it, not when brushing past its side.
 -   On stairs the body follows the ground averaged a little behind and
     ahead, so the hips rise steadily, also when stopping and starting.
+-   Walking, each foot is steered onto one tread as it comes down
+    (footstep planning), so steps land on stairs instead of across a riser.
 -   Standing still, the foot that was ahead when the walk stopped stays
     ahead: the idle stands with either leg forward. On stairs that puts
     the lead foot on the next step (up or down) and the other on the step
