@@ -341,6 +341,10 @@ hold and the feet's ground probe work on top as they do on any clip.
     forth between frames, most often when it was generated under strong
     constraints. `checkKimodo` measures it (`shake`, refused over 3 mm)
     and `smoothKimodo(npz)` takes it out while keeping a swing's speed.
+    The same goes for a wrist or elbow that twists for one frame and
+    back (`flip`, refused over 30 degrees): the hand hardly moves but the
+    arm shakes. When writing poses for a move, turn each limb
+    continuously from frame to frame.
     Never ship a clip that shakes; smooth it or make it again.
 -   A move is one action from a standing start: the throw, not the walk
     to the line. The avatar's own walking gets it there and the move

@@ -472,6 +472,29 @@ export function kimodoClip(
     };
 }
 
+/** The angle between two row-major 3x3 rotations at offsets (radians). */
+function angleBetween(m: ArrayLike<number>, a: number, b: number) {
+    let trace = 0;
+    for (let i = 0; i < 9; i++) trace += m[a + i] * m[b + i];
+    return Math.acos(Math.max(-1, Math.min(1, (trace - 1) / 2)));
+}
+/**
+ * How much a joint's rotation at one frame stands apart from both its
+ * neighbours while they agree with each other (radians, 0 or less for a
+ * motion that simply turns): a twist that flips for a single frame.
+ */
+function spike(
+    m: ArrayLike<number>,
+    before: number,
+    at: number,
+    after: number
+) {
+    return (
+        Math.min(angleBetween(m, before, at), angleBetween(m, at, after)) -
+        angleBetween(m, before, after)
+    );
+}
+
 /** A made move cut and sized for an action the traversal drives. */
 export interface FittedMove {
     clip: ClipData;
@@ -589,7 +612,8 @@ export function fitMove(
 }
 
 /**
- * Take the shake out of a made motion. Each frame is pulled toward the
+ * Take the shake out of a made motion. A joint twisted for a single frame
+ * is put back between its neighbours; then each frame is pulled toward the
  * line between its neighbours (a quarter, a half, a quarter), which
  * removes what flips from frame to frame and leaves the motion itself:
  * a swing keeps its speed to within a few percent. Joints and rotations
@@ -622,8 +646,22 @@ export function smoothKimodo(
             ...pos,
             data: blur(pos, pos.shape[1] * 3),
         } as NpyArray;
-    const rot = npz.global_rot_mats;
+    let rot = npz.global_rot_mats;
     if (rot && rot.shape[0] >= 3) {
+        // First the flips: a joint twisted for one frame takes the
+        // middle of its neighbours (squared up below with the rest).
+        const [frames, joints] = rot.shape;
+        const fixed = Float32Array.from(rot.data as ArrayLike<number>);
+        for (let f = 1; f < frames - 1; f++)
+            for (let j = 0; j < joints; j++) {
+                const a = ((f - 1) * joints + j) * 9,
+                    o = (f * joints + j) * 9,
+                    b = ((f + 1) * joints + j) * 9;
+                if (spike(fixed, a, o, b) < Math.PI / 12) continue;
+                for (let i = 0; i < 9; i++)
+                    fixed[o + i] = (fixed[a + i] + fixed[b + i]) / 2;
+            }
+        rot = { ...rot, data: fixed } as NpyArray;
         const data = blur(rot, rot.shape[1] * 9);
         // An average of rotations is not quite one: square it up again.
         for (let o = 0; o < data.length; o += 9) {
@@ -844,6 +882,8 @@ export interface KimodoReport {
      * forth between frames (metres, 0 for a smooth motion).
      */
     shake: number;
+    /** The largest twist any joint makes for one frame and back (degrees). */
+    flip: number;
     /** Worst miss of a pinned hand or foot (metres). */
     pinMiss: number;
     /** Metres the hips end from where they began, over the ground. */
@@ -883,6 +923,8 @@ export function checkKimodo(
             snap: number;
             /** Back-and-forth between frames, metres. Default 0.003. */
             shake: number;
+            /** A one-frame twist and back, degrees. Default 30. */
+            flip: number;
             pinMiss: number;
             /** A swing may not fall under this share of its speed. Default 0.55. */
             swing: number;
@@ -910,6 +952,7 @@ export function checkKimodo(
         underFloor: 0.04,
         snap: 20,
         shake: 0.003,
+        flip: 30,
         pinMiss: 0.06,
         swing: 0.55,
         leadIn: undefined as number | undefined,
@@ -959,6 +1002,26 @@ export function checkKimodo(
         }
         shake = Math.max(shake, Math.sqrt(sum / (frames - 3)));
     }
+
+    // Flips: a wrist or elbow twisted one way for a single frame. The
+    // joint hardly moves, so nothing above sees it, but the arm shakes.
+    let flip = 0;
+    const turns = npz.global_rot_mats;
+    if (turns && frames >= 3) {
+        const R = turns.data;
+        for (let f = 1; f < frames - 1; f++)
+            for (let j = 0; j < joints; j++)
+                flip = Math.max(
+                    flip,
+                    spike(
+                        R,
+                        ((f - 1) * joints + j) * 9,
+                        (f * joints + j) * 9,
+                        ((f + 1) * joints + j) * 9
+                    )
+                );
+    }
+    flip = (flip * 180) / Math.PI;
 
     // A planted heel or toe should hold still on the ground plane.
     let footSlide = 0;
@@ -1146,6 +1209,14 @@ export function checkKimodo(
                 limits.shake
             )}). Smooth it (smoothKimodo) or make it again with weaker guidance.`
         );
+    if (flip > limits.flip)
+        problems.push(
+            `A joint twists ${Math.round(
+                flip
+            )} degrees for a single frame and back (limit ${
+                limits.flip
+            }): the limb shakes. Clean it (smoothKimodo) or make it again with the limb turning continuously.`
+        );
     if (snap > limits.snap)
         problems.push(
             `A joint snaps at ${snap.toFixed(1)} m/s between frames (limit ${
@@ -1165,6 +1236,7 @@ export function checkKimodo(
         underFloor,
         snap,
         shake,
+        flip,
         pinMiss,
         travel,
         beats,

@@ -263,3 +263,29 @@ test("a shaking motion is caught, and smoothing takes the shake out without slow
     // Rotations stay rotations: the clip still matches its joints.
     assert.ok(kimodoClip(smoothKimodo(npz), { name: "S" }).fkError < 0.03);
 });
+
+test("a wrist that flips for one frame is caught and cleaned", () => {
+    const npz = load("pick-up");
+    assert.ok(checkKimodo(npz).flip < 15, `clean ${checkKimodo(npz).flip}`);
+    // The right forearm turned half a turn about its own length at one
+    // frame: the hand stays where it is, the arm shakes.
+    const [frames, joints] = npz.global_rot_mats.shape;
+    const data = Float32Array.from(npz.global_rot_mats.data);
+    const f = Math.floor(frames / 2);
+    const j = 5; // any joint: the check looks at all of them
+    const o = (f * joints + j) * 9;
+    // Half a turn about the joint's own x: its y and z columns reverse.
+    for (const r of [0, 1, 2]) {
+        data[o + r * 3 + 1] *= -1;
+        data[o + r * 3 + 2] *= -1;
+    }
+    const flipped = {
+        ...npz,
+        global_rot_mats: { ...npz.global_rot_mats, data },
+    };
+    const report = checkKimodo(flipped);
+    assert.ok(report.flip > 150, `flip ${report.flip}`);
+    assert.ok(/twists/.test(report.problems.join(" ")));
+    const cleaned = checkKimodo(smoothKimodo(flipped));
+    assert.ok(cleaned.flip < 15 && cleaned.ok, `cleaned ${cleaned.flip}`);
+});
