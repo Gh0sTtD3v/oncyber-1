@@ -116,7 +116,12 @@ export default function PointerLockHint({
             </Hint>
         );
     return (
-        <Hint role="status" data-look-hint>
+        <Hint
+            role="status"
+            data-look-hint
+            data-game-overlay="look-hint"
+            data-game-overlay-edge="bottom"
+        >
             <span>Click to look around freely</span>
         </Hint>
     );
