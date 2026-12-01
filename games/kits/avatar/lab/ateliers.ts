@@ -643,11 +643,21 @@ function shotAtelier(config: {
                     pins.push({ handle, home });
                 }
         }
+        // Where the next ball waits: a stand beside the start.
+        const rack = new THREE.Vector3(x + 0.42, 0.95, back + 0.2);
+        if (!config.racket)
+            block(
+                [0.2, 0.95 - config.ball, 0.2],
+                [rack.x, (0.95 - config.ball) / 2, rack.z],
+                PAINT.wood,
+                false
+            );
         return {
             bot,
             x,
             line,
             back,
+            rack,
             ballMesh,
             racket,
             body,
@@ -657,7 +667,8 @@ function shotAtelier(config: {
                 | "set"
                 | "shot"
                 | "watch"
-                | "return",
+                | "return"
+                | "pick",
             clock: i * 0.9,
             paced: null as ReturnType<typeof paceMove> | null,
             source: sources[0],
@@ -832,7 +843,29 @@ function shotAtelier(config: {
                         send(bot, { x: s.x, z: s.back });
                     }
                 } else if (s.phase === "return") {
-                    if (bot.arrived && s.clock > 0.5) {
+                    if (bot.arrived && s.clock > 0.5 && !config.racket) {
+                        // Back empty-handed: the next ball waits on the
+                        // rack, and the hand goes to it before it is held.
+                        s.flying = false;
+                        sync.unlink(s.body);
+                        physics.teleport(s.body, [s.x, -5, at.z]);
+                        physics.setVelocity(s.body, [0, 0, 0]);
+                        scene.add(s.ballMesh);
+                        s.ballMesh.position.copy(s.rack);
+                        s.ballMesh.quaternion.identity();
+                        bot.avatar.reach("right", s.rack, {
+                            ease: 0.3,
+                            palm: "down",
+                        });
+                        s.phase = "pick";
+                        s.clock = 0;
+                    } else if (bot.arrived && s.clock > 0.5) {
+                        takeBall(s);
+                        s.phase = "approach";
+                        s.clock = 0;
+                    }
+                } else if (s.phase === "pick") {
+                    if (s.clock > 0.7) {
                         takeBall(s);
                         for (const pin of s.pins) {
                             physics.teleport(
