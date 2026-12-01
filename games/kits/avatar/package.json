@@ -28,5 +28,8 @@
         "three": "file:../../../vendor/three/three-0.187.0-dev.d90ae4b.tgz",
         "tumble.js": "0.0.0-canary-20261123-89d3af2b",
         "vite": "6.4.1"
+    },
+    "overrides": {
+        "three": "$three"
     }
 }
