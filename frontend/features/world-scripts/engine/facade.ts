@@ -70,6 +70,65 @@ export function removeFromScene(object: Object3D) {
     (Scene as any).remove(object);
 }
 
+/** The scene itself, for drawing it from somewhere else (./roomLight). */
+export function worldScene(): Object3D | null {
+    return (Scene as any) ?? null;
+}
+
+/**
+ * The room's own light, as the engine made it for its reflections: the
+ * room's environment picture, or the room drawn all around once when it
+ * loaded (`space.cubeMap`, a PMREM texture). Null while there is none.
+ */
+export function roomEnvironment(): unknown {
+    const map = (CURRENT_SPACE as any)?.space?.cubeMap;
+    const texture = map?.isTexture ? map : map?.texture;
+    return texture?.isTexture ? texture : null;
+}
+
+/**
+ * The room's own 360 picture (taken at its arrival point for portals and
+ * previews), where the space has one. A safe web address or null.
+ */
+export function roomPanorama(): string | null {
+    const exhibit = (CURRENT_SPACE as any)?.exhibit;
+    const url = exhibit?.info?.cHeroImg360 ?? exhibit?.cHeroImg360;
+    return typeof url === "string" && /^https:\/\//.test(url) ? url : null;
+}
+
+/** A 360 picture as light a material can take (the engine's PMREM). */
+export async function panoramaLight(url: string): Promise<unknown> {
+    const { default: Loader } = await import("@3/three/loader");
+    return (Loader as any).loadCubeMapfrom360(url);
+}
+
+/**
+ * The room drawn all around `at` as light (a PMREM render target), by the
+ * engine's own generator: it clears each face itself, which the engine's
+ * renderer (set not to clear between its passes) would not.
+ */
+export async function drawRoomLight(
+    at: [number, number, number],
+    reuse: unknown,
+    hide: Object3D
+): Promise<any> {
+    const { default: Loader } = await import("@3/three/loader");
+    const { rendererReady } = await import("@3/three/renderer");
+    await rendererReady;
+    const generator = await (Loader as any).getPMREMGenerator();
+    const { Vector3 } = await import("three");
+    const shown = hide.visible;
+    hide.visible = false;
+    try {
+        return generator.fromScene(Scene as any, 0, 0.05, 400, {
+            position: new Vector3(at[0], at[1], at[2]),
+            renderTarget: reuse,
+        });
+    } finally {
+        hide.visible = shown;
+    }
+}
+
 /** The world's sky and fog colours, where it has them. */
 export function sceneColors(): { sky?: string; fog?: string } {
     const hex = (color: any) =>

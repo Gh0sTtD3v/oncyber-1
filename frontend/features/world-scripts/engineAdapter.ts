@@ -35,6 +35,7 @@ import { createGlides } from "./engine/glides";
 import { createInput, type ClickHit } from "./engine/input";
 import { createOpenings } from "./engine/openings";
 import { createScriptPhysics } from "./engine/physics";
+import { createRoomLight } from "./engine/roomLight";
 import { createSpecials } from "./engine/specials";
 import { createThingLooks } from "./engine/thingLooks";
 import { createThings } from "./engine/things";
@@ -89,7 +90,25 @@ export function createEngineSink(
     const doors = createDoors();
     const glides = createGlides();
     const thingLooks = createThingLooks(looks);
+    // The room's own light on the script's things (most rooms are baked,
+    // with no lights for a lit material to catch).
+    const roomLight = createRoomLight({ hide: group });
+    // ?roomlight=0 leaves it off, to compare.
+    const lit = !/[?&]roomlight=0\b/.test(globalThis.location?.search ?? "");
+    roomLight.onReady(() => {
+        if (lit) looks.setEnvironment(roomLight.environment);
+        const note = `world:room light (shade) from ${roomLight.source}${
+            lit ? "" : " (off)"
+        }`;
+        console.info(note);
+        // For a preview's load report (features/worlds/loadReport).
+        if (process.env.NEXT_PUBLIC_LOAD_STAGES === "1")
+            try {
+                performance.mark(note);
+            } catch {}
+    });
     const physics = createScriptPhysics({
+        holder: () => group,
         worldTriangles: () => guarded(() => worldTriangles(), null),
         player: () =>
             guarded(() => {
@@ -158,6 +177,12 @@ export function createEngineSink(
             physics.step(delta);
             things.frame();
             solids.flush();
+            // Taken where the visitor is once there are things to light.
+            const main = group.children.length ? mainPlayer() : null;
+            if (main && lit) {
+                const { x, y, z } = main.position;
+                roomLight.around([x, y + 1.5, z]);
+            }
         }, undefined);
         onFrame?.(delta);
     });
@@ -193,6 +218,7 @@ export function createEngineSink(
             input.dispose();
             things.dispose();
             physics.dispose();
+            roomLight.dispose();
             openings.dispose();
             holes.dispose();
             solids.dispose();

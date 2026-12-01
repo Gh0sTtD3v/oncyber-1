@@ -34,7 +34,9 @@ import {
     normalize,
     normalView,
     positionViewDirection,
+    pmremTexture,
     positionWorld,
+    reflectVector,
     pow,
     sign,
     sqrt,
@@ -46,6 +48,7 @@ import {
     mx_fractal_noise_float,
     mx_noise_float,
     normalLocal,
+    normalWorld,
     positionLocal,
     saturate,
     sin,
@@ -315,6 +318,62 @@ function buildExpr(expr: ShaderExpr, spec: LookSpec): Node {
     }
 }
 
+/**
+ * How the room's light falls on a surface, from its PMREM: the light
+ * coming from where the face looks, against the room's average, so a
+ * face turned to a lit ceiling is brighter and warmer and one turned to
+ * a dark floor is darker, at the same overall strength the scene already
+ * draws things at. (Taken as it is, the room drawn without the engine's
+ * own exposure left everything far too dark.)
+ */
+export function roomLight(texture: unknown) {
+    const map = texture as any;
+    const around = (x: number, y: number, z: number) =>
+        pmremTexture(map, vec3(x, y, z), tslFloat(1)).rgb;
+    const average = around(1, 0, 0)
+        .add(around(-1, 0, 0))
+        .add(around(0, 1, 0))
+        .add(around(0, -1, 0))
+        .add(around(0, 0, 1))
+        .add(around(0, 0, -1))
+        .div(6);
+    const level = max(dot(average, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
+    return {
+        shade: clamp(
+            pmremTexture(map, normalWorld, tslFloat(1)).rgb.div(level),
+            ROOM_SHADE_MIN,
+            ROOM_SHADE_MAX
+        ),
+        /** The room mirrored in the surface, blurred by `roughness`. */
+        reflection: (roughness: number) =>
+            clamp(
+                pmremTexture(map, reflectVector, tslFloat(roughness)).rgb.div(
+                    level
+                ),
+                0,
+                ROOM_SHADE_MAX * 1.5
+            ),
+    };
+}
+
+/**
+ * How much of the room a glossy surface mirrors: little head on, more at
+ * a grazing angle, as varnish does. The same amount everywhere made
+ * glossy colours milky.
+ */
+const glossyFresnel = mix(
+    0.03,
+    0.45,
+    pow(tslFloat(1).sub(saturate(dot(normalView, positionViewDirection))), 4)
+);
+
+/** The darkest and brightest a face gets from the room's light. */
+export const ROOM_SHADE_MIN = 0.35;
+export const ROOM_SHADE_MAX = 1.6;
+
+/** How much light a face turned to the floor keeps, against one facing up. */
+export const SHADE_BELOW = 0.7;
+
 export function createLookMaterial(spec: LookSpec): NodeMaterial {
     const p = positionLocal;
     let colour = spec.perVertex
@@ -362,6 +421,17 @@ export function createLookMaterial(spec: LookSpec): NodeMaterial {
                 metalness: 0.02,
             });
     }
+    // Light from above, a little shade from below: most rooms are baked,
+    // with no lights in the scene, and without it a crate's faces were one
+    // colour. Flat and toon looks keep their own. Once the room's light is
+    // there (createLookCache), it takes this one's place.
+    if (material instanceof MeshStandardNodeMaterial && spec.look !== "glow") {
+        material.userData.lookColour = colour;
+        material.userData.look = spec.look;
+        colour = colour.mul(
+            mix(SHADE_BELOW, 1, normalWorld.y.mul(0.5).add(0.5))
+        );
+    }
     material.colorNode = colour;
     let seeThrough = spec.opacity < 1;
     if (shader?.glow != null && "emissiveNode" in material)
@@ -408,7 +478,27 @@ export function createLookCache() {
         string,
         { material: NodeMaterial; users: number }
     >();
+    // The room's own light (engine/roomLight), once it has been taken.
+    let environment: unknown = null;
+    const light = (material: NodeMaterial) => {
+        const own = (material as any).userData?.lookColour;
+        if (!environment || !own) return material;
+        const room = roomLight(environment);
+        const look = (material as any).userData.look as string;
+        material.colorNode = own.mul(room.shade);
+        if (look === "glossy" || look === "metal")
+            (material as any).emissiveNode = room
+                .reflection(look === "metal" ? 0.3 : 0.12)
+                .mul(look === "metal" ? own.mul(0.8) : glossyFresnel);
+        material.needsUpdate = true;
+        return material;
+    };
     return {
+        /** Every surface, now and from now on, lit by the room. */
+        setEnvironment(texture: unknown) {
+            environment = texture;
+            entries.forEach((entry) => light(entry.material));
+        },
         take(spec: LookSpec) {
             const key = lookKey(spec);
             let entry = entries.get(key);
@@ -419,7 +509,7 @@ export function createLookCache() {
                 return this.takePlain(spec);
             }
             if (!entry) {
-                entry = { material: createLookMaterial(spec), users: 0 };
+                entry = { material: light(createLookMaterial(spec)), users: 0 };
                 entries.set(key, entry);
             }
             entry.users++;
@@ -429,7 +519,7 @@ export function createLookCache() {
             const key = "plain|" + spec.look;
             let entry = entries.get(key);
             if (!entry) {
-                entry = { material: createLookMaterial(spec), users: 0 };
+                entry = { material: light(createLookMaterial(spec)), users: 0 };
                 entries.set(key, entry);
             }
             entry.users++;

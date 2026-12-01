@@ -66,6 +66,15 @@ function fakeWorld() {
             });
             return 1;
         },
+        // A floor at y = 0 under everything.
+        ray(origin: Vec3) {
+            return origin[1] < 0
+                ? null
+                : {
+                      distance: origin[1],
+                      point: [origin[0], 0, origin[2]] as Vec3,
+                  };
+        },
         onContact(l: any) {
             listeners.push(l);
             return () => {};
@@ -239,4 +248,23 @@ test("the world's own floors, the visitor and what met", async () => {
         ["ball", "", 3.14],
         [PLAYER_BODY, "ball", 1],
     ]);
+});
+
+test("a falling body has a soft shadow on the floor, darker as it lands, gone with it", async () => {
+    const holder = new Group();
+    const { physics } = await setup({ holder: () => holder });
+    const crate = new Mesh(new BoxGeometry(1, 1, 1));
+    crate.position.set(2, 2.6, 0);
+    physics.set("crate", crate, { shape: "box", body: { type: "dynamic" } });
+    await settle();
+    physics.step(1 / 60);
+    const shadow = holder.getObjectByName("world-script:crate:shadow") as Mesh;
+    expect(shadow).toBeTruthy();
+    expect(shadow.position.x).toBeCloseTo(2);
+    expect(shadow.position.y).toBeCloseTo(0.005);
+    const high = (shadow.material as any).opacity;
+    physics.step(1 / 60);
+    expect((shadow.material as any).opacity).toBeGreaterThan(high);
+    physics.set("crate", crate, { shape: "box" });
+    expect(holder.getObjectByName("world-script:crate:shadow")).toBeFalsy();
 });

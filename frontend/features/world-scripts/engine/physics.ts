@@ -22,6 +22,7 @@
  * a sphere is a ball, a cylinder or a cone a cylinder, a capsule a capsule,
  * anything else the box around it.
  */
+import { createContactShadows } from "./contactShadows";
 import { Box3, Euler, Quaternion, Vector3, type Object3D } from "three";
 import {
     createPhysicsWorld,
@@ -63,6 +64,8 @@ interface Tracked {
     /** Where physics last put the object (or found it). */
     p: Vec3;
     q: Quat;
+    /** Its contact shadow has been laid at least once. */
+    shaded?: boolean;
 }
 
 export interface ScriptPhysicsOptions {
@@ -73,6 +76,8 @@ export interface ScriptPhysicsOptions {
     worldTriangles?: () => Float32Array | null;
     /** The visitor's feet and how tall they are drawn, or null. */
     player?: () => { position: Vec3; height: number } | null;
+    /** Where contact shadows hang (the scripts' group). */
+    holder?: () => Object3D | null;
 }
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
@@ -145,6 +150,13 @@ export function createScriptPhysics(options: ScriptPhysicsOptions = {}) {
     let report: Record<string, number[]> = {};
     const euler = new Euler();
     const quaternion = new Quaternion();
+    // A soft shadow under each dynamic body, in the scripts' group.
+    const shadows = createContactShadows(() => options.holder?.() ?? null);
+    const shadowRay = (origin: Vec3, direction: Vec3, length: number) =>
+        world ? world.ray(origin, direction, length) : null;
+    const shade = (t: Tracked) => {
+        if (options.holder) shadows.place(t.id, t.object, shadowRay);
+    };
 
     function start() {
         if (loading || disposed) return;
@@ -226,6 +238,7 @@ export function createScriptPhysics(options: ScriptPhysicsOptions = {}) {
         if (!old) return;
         world?.remove(old.handle);
         tracked.delete(id);
+        shadows.remove(id);
     }
 
     /** The world's own floors and walls, once they exist. */
@@ -353,6 +366,11 @@ export function createScriptPhysics(options: ScriptPhysicsOptions = {}) {
             world.advance(seconds);
             tracked.forEach((t) => {
                 if (t.body.type !== "dynamic" || !world) return;
+                // A body's first frame lays its shadow even at rest.
+                if (!t.shaded) {
+                    t.shaded = true;
+                    shade(t);
+                }
                 const p = world.position(t.handle);
                 const q = world.rotation(t.handle);
                 if (
@@ -377,6 +395,7 @@ export function createScriptPhysics(options: ScriptPhysicsOptions = {}) {
                 t.q = [r.x, r.y, r.z, r.w];
                 euler.setFromQuaternion(quaternion.set(r.x, r.y, r.z, r.w));
                 report[t.id] = [...t.p, euler.x + 0, euler.y + 0, euler.z + 0];
+                shade(t);
             });
         },
         /** What moved and what met since the last call, or null for nothing. */
@@ -390,6 +409,7 @@ export function createScriptPhysics(options: ScriptPhysicsOptions = {}) {
         },
         dispose() {
             disposed = true;
+            shadows.dispose();
             tracked.clear();
             waiting.clear();
             world?.dispose();

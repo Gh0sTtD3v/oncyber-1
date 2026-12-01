@@ -500,6 +500,23 @@ speed))`** hear contacts as they begin; `other` is a thing,
     capsule, a little wider than the one they walk with, shoves it on.
     `solid: false` lets them pass (small things that would trip them, like
     thrown balls). Its collider follows the body once a frame.
+-   **Shadow.** Each body has a soft contact shadow on whatever is below
+    it (the floor or another body), darker as it lands
+    (`engine/contactShadows.ts`).
+
+### Light
+
+Most rooms have their light baked into their textures, so a lit material
+finds next to no lights to catch and a crate came out one flat colour. A
+script's lit looks take their shading from the room itself
+(`engine/roomLight.ts`, `roomLight` in `looks.ts`): the light coming from
+where each face looks, against the room's average, so a face turned to a
+lit ceiling is brighter and warmer and one turned to a dark floor darker,
+at the brightness the scene already draws things at. Glossy and metal
+looks also mirror the room. The room's light is the environment the
+engine made for its reflections, else the space's own 360 (the one taken
+for portals and previews), else the room drawn all around where the
+things are. `?roomlight=0` turns it off, to compare.
 
 It is tumble, the engine the games and the multiplayer server use
 ([games/physics.md](games/physics.md)), stepped at 60 Hz in the world's
