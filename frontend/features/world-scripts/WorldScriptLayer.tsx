@@ -34,6 +34,7 @@ import {
 import { useScriptAccess } from "./useScriptAccess";
 import { followSafeArea } from "./safeArea";
 import { hudPieces } from "./hudText";
+import { gameKey } from "@styles/brand/game";
 
 const AiSidebar = dynamic(() => import("./AiSidebar"), { ssr: false });
 
@@ -334,22 +335,9 @@ const HudLine = styled.div`
 
 /* A key, as the visitor sees it on a pad or keyboard: a white disc. */
 const Key = styled.span`
-    display: inline-grid;
-    place-items: center;
-    min-width: ${gameTokens.key.size}px;
-    height: ${gameTokens.key.size}px;
+    ${gameKey}
     margin: 0 3px;
-    border-radius: ${gameTokens.radius.key}px;
-    background: ${gameTokens.color.keyFill};
-    color: ${gameTokens.color.keyInk};
-    font-size: ${gameTokens.font.size.key}px;
-    font-weight: ${gameTokens.font.weight.key};
-    line-height: 1;
-    text-shadow: none;
     vertical-align: middle;
-    &[data-wide] {
-        padding: 0 7px;
-    }
     &:first-child {
         margin-left: -3px;
     }
