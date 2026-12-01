@@ -165,6 +165,16 @@ export interface CastOutfit {
      * has not been made (it is then drawn whole).
      */
     level?(level: number): THREE.BufferAttribute | null | undefined;
+    /**
+     * Its colours as paint on the body it covers, for wearers drawn
+     * small (see `FigureCastOptions.paintUnder`): for each of the
+     * figure's body vertices, in the figure's own order, four numbers 0
+     * to 255, as `paintOf` gives them (clothPaint.ts). Asked for when a
+     * wearer is first drawn that small, and again each frame until it
+     * gives some: nothing means not yet, and its mesh is drawn meanwhile.
+     * Left out, it is drawn as its mesh at every size.
+     */
+    paint?(): Uint8Array | null | undefined;
 }
 
 /** A short name for a run of numbers: the same for the same numbers. */
@@ -377,6 +387,17 @@ export interface FigureCastOptions {
      * `FigureMaterialOptions.looksOnce`). Not unless asked.
      */
     looksOnce?: boolean;
+    /**
+     * Draw what a figure wears as paint on its body's own surface while
+     * the figure is under this many pixels tall, where everything it
+     * wears over its skin says how (`CastOutfit.paint`). The cloth's own
+     * mesh is then not drawn and no skin is left out, so a dressed
+     * figure drawn small is as light as a bare one, and bodies of a size
+     * are one draw whatever each wears. It is another look, not a
+     * coarser one (paint hangs nowhere: a wide sleeve is as narrow as
+     * the arm in it), so not unless asked.
+     */
+    paintUnder?: number;
 }
 
 /** Numbers each figure hands the meshes: itself, its shape, its arrival, its face. */
@@ -632,10 +653,53 @@ export function createFigureCast(
         },
     };
     const looksOnce = !!options.looksOnce;
+    // --- Paint: what figures drawn small wear, on their bodies' own
+    // surface. A layer of the table for each set of things worn so; the
+    // first is no paint at all, which every other body reads.
+    const paintUnder = options.paintUnder > 0 ? options.paintUnder : 0;
+    const paintRows = Math.ceil(meshOf.body.count / ACROSS);
+    const painted = (depth: number) => {
+        const table = new THREE.DataArrayTexture(
+            new Uint8Array(ACROSS * paintRows * depth * 4),
+            ACROSS,
+            paintRows,
+            depth
+        );
+        table.name = "figure-cast-paint";
+        table.format = THREE.RGBAFormat;
+        table.type = THREE.UnsignedByteType;
+        // Colours as a picture keeps them: the card turns them to light.
+        table.colorSpace = THREE.SRGBColorSpace;
+        table.minFilter = table.magFilter = THREE.NearestFilter;
+        table.generateMipmaps = false;
+        table.needsUpdate = true;
+        return table;
+    };
+    let paints = paintUnder ? painted(2) : null;
+    const paintRead = paints ? (texture(paints) as Node) : null;
+    /** Which layer of paint a body is drawn with: its own, by instance. */
+    const paintOn = attribute("figurePaint", "float");
+    const paint = paintRead
+        ? (() => {
+              const at = i32(vertexIndex);
+              const cell: Node = paintRead
+                  .load(
+                      ivec2(at.bitAnd(ACROSS - 1), at.shiftRight(ACROSS_BITS))
+                  )
+                  .depth(i32(paintOn.add(0.5)));
+              cell.updateMatrix = false;
+              cell.updateType = "none";
+              return {
+                  cloth: varying(cell.xyz) as Node,
+                  covered: varying(cell.w) as Node,
+              };
+          })()
+        : undefined;
     const materials = createFigureMaterials(figure.style, figure.frames, {
         looks,
         row: self,
         looksOnce,
+        paint,
         shapes: { table: frames, row: who },
         vertex: {
             body: { rest: varying(read.body[0].xyz) },
@@ -830,6 +894,12 @@ export function createFigureCast(
         under: string;
         /** What it is known by: see `fullKey`. */
         full: string;
+        /**
+         * What it wears as paint when drawn small: the keys of all that
+         * covers its skin, joined, if each of them can be painted and
+         * the cast paints at all; otherwise nothing.
+         */
+        paint: string;
         uses: number;
     }
     const cast: (Cast | null)[] = [];
@@ -1233,6 +1303,17 @@ export function createFigureCast(
         if (face) geometry.setAttribute("figureFace", filled.ownFace);
         return geometry;
     };
+    /** A body's geometry: where the cast paints, with each figure's paint. */
+    const bodyDrawing = (list: THREE.BufferAttribute, filled: Filled) => {
+        const geometry = drawing(meshOf.body.attributes, list, filled, false);
+        // Kept where a face keeps how it blinks: a body has no use for that.
+        if (paintUnder)
+            geometry.setAttribute(
+                "figurePaint",
+                new THREE.InterleavedBufferAttribute(filled.instances, 1, 4)
+            );
+        return geometry;
+    };
     const meshFor = (
         geometry: THREE.BufferGeometry,
         material: THREE.Material,
@@ -1317,7 +1398,7 @@ export function createFigureCast(
             body = {
                 filled,
                 mesh: meshFor(
-                    drawing(meshOf.body.attributes, list, filled, false),
+                    bodyDrawing(list, filled),
                     materials.body,
                     filled,
                     named(outfit ? `body-${outfit}` : "body", tier.level),
@@ -1472,6 +1553,8 @@ export function createFigureCast(
     const fronts = new Float32Array(capacity * 2);
     for (let i = 0; i < capacity; i++) fronts[i * 2] = ARRIVED;
     const chosen = new Uint8Array(capacity);
+    /** Whether each figure is drawn small enough for its clothes to be paint. */
+    const small = new Uint8Array(capacity);
     const showing = new Uint8Array(capacity).fill(1);
     let count = 0;
     const drawn = { figures: 0, triangles: 0, draws: 0 };
@@ -1542,6 +1625,7 @@ export function createFigureCast(
             for (let i = 0; i < count; i++)
                 if (playing[i] >= 0 && showing[i]) {
                     chosen[i] = 0;
+                    small[i] = 0;
                     order[shown++] = i;
                 }
             return;
@@ -1590,13 +1674,11 @@ export function createFigureCast(
                 STEPS - 1,
                 Math.log2(distance / NEAREST) * STEPS_A_DOUBLING
             );
-            chosen[i] =
-                pixels > 0
-                    ? levelFor(
-                          (pixels * pixelSize(camera, distance, view.height)) /
-                              scale
-                      )
-                    : 0;
+            const pixel = pixelSize(camera, distance, view.height);
+            chosen[i] = pixels > 0 ? levelFor((pixels * pixel) / scale) : 0;
+            // How tall it stands on screen: twice its middle's height.
+            small[i] =
+                paintUnder && (2 * MIDDLE * scale) / pixel < paintUnder ? 1 : 0;
             found[shown++] = i;
         }
         if (view.sort === false) {
@@ -1608,7 +1690,12 @@ export function createFigureCast(
         for (let at = 1; at < STEPS; at++) starts[at] += starts[at - 1];
         for (let n = 0; n < shown; n++) order[starts[stepOf[n]]++] = found[n];
     };
-    const fill = (filled: Filled, i: number) => {
+    /**
+     * Put figure `i` among those a mesh draws. A body's, where the cast
+     * paints, says which layer of paint it is drawn with (`layer`), in
+     * the place a face keeps what it blinks by.
+     */
+    const fill = (filled: Filled, i: number, layer?: number) => {
         const from = i * RECORD_SIZE;
         const at = filled.count++;
         for (let k = 0; k < 16; k++)
@@ -1618,8 +1705,58 @@ export function createFigureCast(
         own[at * INSTANCE_SIZE + 1] = cast[playing[i]].shape;
         own[at * INSTANCE_SIZE + 2] = fronts[i * 2];
         own[at * INSTANCE_SIZE + 3] = fronts[i * 2 + 1];
-        own[at * INSTANCE_SIZE + 4] = faces[i * 2];
+        own[at * INSTANCE_SIZE + 4] = layer ?? faces[i * 2];
         own[at * INSTANCE_SIZE + 5] = faces[i * 2 + 1];
+    };
+    /** The layers of paint there are, by what is worn so; and those free. */
+    const paintLayers = new Map<string, number>();
+    const paintUses = new Map<string, number>();
+    const paintFree: number[] = [];
+    /**
+     * The layer of paint for what is worn together, by its keys joined;
+     * 0 while any of it has yet to say how it is painted.
+     */
+    const paintLayerOf = (key: string): number => {
+        const known = paintLayers.get(key);
+        if (known !== undefined) return known;
+        const cells = meshOf.body.count * 4;
+        const parts: Uint8Array[] = [];
+        for (const worn of key.split("+")) {
+            const made = outfits.get(worn)?.outfit.paint?.();
+            if (!made || made.length !== cells) return 0;
+            parts.push(made);
+        }
+        let layer = paintFree.pop();
+        if (layer === undefined) layer = paintLayers.size + 1;
+        const depth = paints.image.depth;
+        if (layer >= depth) {
+            // More layers: as the tables of vertices grow.
+            const grown = painted(Math.max(layer + 1, depth * 2));
+            (grown.image.data as Uint8Array).set(
+                paints.image.data as Uint8Array
+            );
+            for (let at = 0; at < depth; at++) grown.addLayerUpdate(at);
+            paints.dispose();
+            paints = grown;
+            paintRead.value = grown;
+        }
+        // Each vertex where the cast keeps it; what is worn later in the
+        // list lies over what is worn before it.
+        const size = ACROSS * paintRows * 4;
+        const into = (paints.image.data as Uint8Array).subarray(
+            layer * size,
+            (layer + 1) * size
+        );
+        into.fill(0);
+        const { to } = meshOf.body;
+        for (const made of parts)
+            for (let v = 0; v < meshOf.body.count; v++)
+                if (made[v * 4 + 3])
+                    into.set(made.subarray(v * 4, v * 4 + 4), to[v] * 4);
+        paints.addLayerUpdate(layer);
+        paints.needsUpdate = true;
+        paintLayers.set(key, layer);
+        return layer;
     };
     const pack = () => {
         for (const tier of tiers.values()) {
@@ -1633,11 +1770,24 @@ export function createFigureCast(
             const tier = tierOf(chosen[i]);
             const one = cast[playing[i]];
             fill(tier.filled, i);
-            fill(bodyAt(tier, one.under).filled, i);
+            // Drawn small, what it wears is paint on a whole body, where
+            // its paint has come; otherwise cloth over what skin shows.
+            const layer = small[i] && one.paint ? paintLayerOf(one.paint) : 0;
+            if (layer) fill(bodyAt(tier, "").filled, i, layer);
+            else
+                fill(
+                    bodyAt(tier, one.under).filled,
+                    i,
+                    paintUnder ? 0 : undefined
+                );
             if (one.character.hair)
                 fill(hairAt(tier, one.character.hair.key).filled, i);
-            if (one.outfit) fill(outfitAt(tier, one.outfit).filled, i);
-            for (const key of one.also) fill(outfitAt(tier, key).filled, i);
+            // What is painted on is not drawn as a mesh as well.
+            if (one.outfit && !(layer && outfits.get(one.outfit).outfit.paint))
+                fill(outfitAt(tier, one.outfit).filled, i);
+            for (const key of one.also)
+                if (!(layer && outfits.get(key).outfit.paint))
+                    fill(outfitAt(tier, key).filled, i);
         }
         drawn.figures = shown;
         drawn.triangles = 0;
@@ -1815,7 +1965,15 @@ export function createFigureCast(
          * What it keeps in tables: each shape's vertices (a layer of each
          * mesh's) and measurements (a row), and each figure's look.
          */
-        tables: { vertices, frames, looks: lookTable },
+        tables: {
+            vertices,
+            frames,
+            looks: lookTable,
+            /** What small figures wear, as paint: where the cast paints. */
+            get paint() {
+                return paints;
+            },
+        },
         /** Where it keeps each of a mesh's vertices, by the figure's own. */
         placeOf: (key: "body" | "face" | "ink") => meshOf[key].to,
         /**
@@ -2025,6 +2183,19 @@ export function createFigureCast(
                 }
                 under.uses++;
             }
+            // Painted when drawn small, if all that covers its skin can be.
+            const hiding = wears.filter((worn) => worn.hides.length);
+            const paintKey =
+                paintUnder &&
+                hiding.length &&
+                hiding.every((worn) => worn.paint)
+                    ? wears
+                          .filter((worn) => worn.paint)
+                          .map((worn) => worn.key)
+                          .join("+")
+                    : "";
+            if (paintKey)
+                paintUses.set(paintKey, (paintUses.get(paintKey) ?? 0) + 1);
             let number = cast.indexOf(null);
             if (number < 0) number = cast.length;
             cast[number] = {
@@ -2034,6 +2205,7 @@ export function createFigureCast(
                 also: also.map((worn) => worn.key),
                 under: underKey,
                 full,
+                paint: paintKey,
                 uses: 1,
             };
             numbered.set(full, number);
@@ -2080,6 +2252,17 @@ export function createFigureCast(
                 outfits.delete(key);
                 rehearsed.delete(`worn-${key}`);
                 waiting.delete(`worn-${key}`);
+            }
+            if (held.paint) {
+                const left = paintUses.get(held.paint) - 1;
+                if (left > 0) paintUses.set(held.paint, left);
+                else {
+                    paintUses.delete(held.paint);
+                    // Its layer is the next set's to take.
+                    const freed = paintLayers.get(held.paint);
+                    if (freed !== undefined) paintFree.push(freed);
+                    paintLayers.delete(held.paint);
+                }
             }
             const under = held.under && unders.get(held.under);
             if (under && --under.uses === 0) {
@@ -2286,6 +2469,7 @@ export function createFigureCast(
             for (const worn of outfits.values()) worn.carriers.dispose();
             materials.dispose();
             for (const key of KEYS) vertices[key].dispose();
+            paints?.dispose();
             frames.dispose();
             posedAs.dispose();
         },

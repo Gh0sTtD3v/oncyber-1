@@ -6,6 +6,7 @@ import {
     readGrownHair,
     readLeanFolds,
     readLooksOnce,
+    readPaintUnder,
     readPacedGaits,
     readProceduralGait,
     readShoesForAll,
@@ -113,6 +114,14 @@ test("figure avatars are one crowd, in hair from files, at their own rule, unles
     expect(readLeanFolds()).toBe(true);
     history.replaceState(null, "", "/?folds=1");
     expect(readLeanFolds()).toBe(false);
+    // Cloth is cloth at every size unless a size is given to paint under.
+    expect(readPaintUnder()).toBeUndefined();
+    history.replaceState(null, "", "/?paint=120");
+    expect(readPaintUnder()).toBe(120);
+    history.replaceState(null, "", "/?paint=yes");
+    expect(readPaintUnder()).toBeUndefined();
+    history.replaceState(null, "", "/?paint=0");
+    expect(readPaintUnder()).toBeUndefined();
     // A figure's colours are read by each pixel unless asked.
     expect(readLooksOnce()).toBe(false);
     history.replaceState(null, "", "/?looks=vertex");

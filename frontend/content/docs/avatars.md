@@ -496,6 +496,17 @@ blended their light, and between three in a hundred and a quarter of a
 dressed figure's pixels (more the smaller it is drawn) come out a level or
 two of colour different, of 256: not seen, but not the same, so it is not
 done unless asked.
+
+A figure drawn small can wear its clothes as paint (`figure/clothPaint.ts`):
+its body's own surface in the cloth's colours, each vertex the colour of the
+cloth nearest it, with no mesh for the clothes and no skin left out.
+`?paint=120` does so for a visit, for avatars under 120 pixels tall. Every
+body of a size is then one draw whatever each wears: thirty visitors with
+looks of their own are 10 draws where cloth takes 40. It saves few
+triangles (a whole body is nearly as many as a body under clothes and the
+clothes), and it is another look, not a coarser one: paint hangs nowhere, so
+wide trousers are as narrow as the legs in them, a skirt is gone, and what is
+printed on a shirt is a smear. Not done unless asked.
 To see many at once when running locally, open the lobby with
 `?crowd=40`: a staged crowd, seen by you only, wearing a dozen variations.
 `?wear=figure` wears it for that visit without saving it.

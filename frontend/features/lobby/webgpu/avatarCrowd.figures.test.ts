@@ -203,6 +203,7 @@ test("every figure avatar, whatever it describes, is drawn from the one family",
         shoesForAll: false,
         leanFolds: false,
         looksOnce: false,
+        paintUnder: undefined,
     });
     expect(sources[0].bakeClip).toHaveBeenCalledTimes(1);
     expect(family.addClip).toHaveBeenCalledTimes(1);
