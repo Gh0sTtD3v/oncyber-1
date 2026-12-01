@@ -6,6 +6,32 @@
  */
 export const CONTENT_SANDBOX = "allow-scripts allow-pointer-lock";
 
+/**
+ * A published world on the awe.box player keeps its own sign-in in its own
+ * storage, and without an origin of its own it fails to start (black frame,
+ * a localStorage SecurityError). `allow-same-origin` gives it awe.box's
+ * origin, never the host's: the player is another site, and a frame on the
+ * host's own origin keeps the plain sandbox.
+ */
+export const PLAYER_SANDBOX = `${CONTENT_SANDBOX} allow-same-origin`;
+
+/** The sandbox for a frame of `runtime` on a page at `hostOrigin`. */
+export function sandboxFor(
+    runtime: { kind: string; url: string },
+    hostOrigin: string
+): string {
+    if (runtime.kind !== "awe-app") return CONTENT_SANDBOX;
+    let origin = "";
+    try {
+        origin = new URL(runtime.url).origin;
+    } catch {
+        return CONTENT_SANDBOX;
+    }
+    return origin && origin !== "null" && origin !== hostOrigin
+        ? PLAYER_SANDBOX
+        : CONTENT_SANDBOX;
+}
+
 /** Fullscreen stays host-owned so a game cannot cover the trusted controls. */
 export const CONTENT_PERMISSIONS = [
     "autoplay *",

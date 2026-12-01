@@ -6,7 +6,9 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { Simulate } from "react-dom/test-utils";
 import { UserContext } from "@components/context/UserContext";
-import EmbeddedExperience from "./EmbeddedExperience";
+import EmbeddedExperience, {
+    PLAYER_READY_GRACE_MS,
+} from "./EmbeddedExperience";
 import { publicFetch } from "@utils/net/publicFetch";
 import { getServerSideProps as aweRoute } from "../../pages/awe/[id]";
 import { CONTENT_BRIDGE_TAG } from "./protocol";
@@ -471,7 +473,7 @@ test("a player can require a fresh ready message on each document load", async (
     expect(lobbyDestinationPrepared).toHaveBeenCalledTimes(2);
 });
 
-test("loads the preserved AWE world from the configured player inside the guest sandbox", async () => {
+test("loads the preserved AWE world from the configured player inside its own-origin sandbox", async () => {
     const previous = nodeEnv.AWE_PLAYER_ORIGIN;
     try {
         nodeEnv.AWE_PLAYER_ORIGIN = "https://player.example";
@@ -484,7 +486,7 @@ test("loads the preserved AWE world from the configured player inside the guest 
             "https://player.example/play/one?draft=true&embed=oncyber"
         );
         expect(frame.getAttribute("sandbox")).toBe(
-            contentSecurity.CONTENT_SANDBOX
+            contentSecurity.PLAYER_SANDBOX
         );
         expect(
             post.mock.calls.find(([message]) => message.kind === "init")[0]
@@ -534,4 +536,39 @@ test("the AWE title lookup respects guest admission and falls back to the id on 
     expect(await aweRoute(context)).toEqual({ notFound: true });
     (publicFetch as jest.Mock).mockRejectedValueOnce(new Error("timeout"));
     expect((await aweRoute(context)).props?.title).toBe("flappybome");
+});
+
+test("a published awe.box world gets its own origin and shows without a ready message", async () => {
+    (lobbyDestinationPrepared as jest.Mock).mockClear();
+    await render({ kind: "awe-app", url: "https://awe.box/play/silent" });
+    loadFrame();
+    expect(frame.getAttribute("sandbox")).toBe(
+        `${contentSecurity.CONTENT_SANDBOX} allow-same-origin`
+    );
+    expect(lobbyDestinationPrepared).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(PLAYER_READY_GRACE_MS));
+    expect(lobbyDestinationPrepared).toHaveBeenCalledTimes(1);
+    expect(container.textContent).not.toContain("Loading world");
+});
+
+test("only a player on another site gets an origin of its own", () => {
+    const host = "https://oncyber.io";
+    expect(
+        contentSecurity.sandboxFor(
+            { kind: "awe-app", url: "https://awe.box/play/a" },
+            host
+        )
+    ).toBe(contentSecurity.PLAYER_SANDBOX);
+    expect(
+        contentSecurity.sandboxFor(
+            { kind: "awe-app", url: "https://oncyber.io/play/a" },
+            host
+        )
+    ).toBe(contentSecurity.CONTENT_SANDBOX);
+    expect(
+        contentSecurity.sandboxFor(
+            { kind: "web", url: "https://games.example.com/" },
+            host
+        )
+    ).toBe(contentSecurity.CONTENT_SANDBOX);
 });

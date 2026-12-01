@@ -36,7 +36,9 @@ Runtime kinds are `cyber` (also the default when absent), `web`, and
 `{"kind":"awe-app","url":"https://awe.box/play/WORLD_ID"}` on an existing space.
 The provider must serve its anonymous player for `embed=oncyber`. The host
 preserves an explicit public draft selection and waits for the player's
-`ready` message before revealing the space. Any `web` integration can opt
+`ready` message before revealing the space; a published world on a player
+that never sends it is revealed 4 seconds after it loads
+(`PLAYER_READY_GRACE_MS`). Any `web` integration can opt
 into the same handshake with `"readyOn":"message"`. Other web pages enter on
 document load. Records with any other kind are treated as unsupported. `engine` is descriptive; host code never imports
 the engine. Arbitrary same-origin documents, credential-bearing URLs,
@@ -67,6 +69,11 @@ Oncyber gate cannot make an independently public external URL private.
 Embedded content uses an opaque sandbox with only `allow-scripts` and
 `allow-pointer-lock`. No same-origin access, popups, top navigation, forms,
 downloads, fullscreen, camera, microphone, payment, clipboard, or device grants.
+The one exception is an `awe-app` player on another site (`sandboxFor` in
+`features/content-host/security.ts`): it also gets `allow-same-origin`, so
+it runs on its own origin with its own storage (the published player keeps
+its sign-in there and does not start without it). That is never the host's
+origin; a player URL on the host's own origin keeps the opaque sandbox.
 The frame fills the viewport beneath the host-owned transparent header and
 controls, matching native galleries. Host controls stay above the frame, and
 keeps an “External content” or “Unregistered preview” label visible after the
