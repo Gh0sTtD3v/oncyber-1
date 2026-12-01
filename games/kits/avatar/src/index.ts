@@ -24,6 +24,7 @@ import {
 } from "./rig.ts";
 import { createNameTag, type CanvasFactory, type NameTag } from "./tag.ts";
 import { loadVRM } from "./vrm.ts";
+import type { AvatarStyle } from "./style.ts";
 
 export * from "./arrival.ts";
 export * from "./facts.js";
@@ -70,6 +71,7 @@ export {
     type WalkerLike,
 } from "./traversal.ts";
 export { applyTraversal } from "./traverse.ts";
+export { applyStyle, type AvatarStyle } from "./style.ts";
 export {
     groundFromHeight,
     groundFromPhysics,
@@ -144,6 +146,12 @@ export interface AvatarKit {
     ): { x: number; y: number; z: number; h: number; a: number };
     /** Once a frame, before rendering. */
     update(seconds: number, camera: THREE.Camera): void;
+    /**
+     * The game's look on every avatar, the visitor's and everyone else's,
+     * now and as they arrive: toon bands, an outline, a tint, a glow, a
+     * scale. `null` puts the avatars back as they are.
+     */
+    style(style: AvatarStyle | null): void;
     /** Spread into the game's `inspect()`. */
     inspect(): AvatarFacts;
     dispose(): void;
@@ -180,6 +188,7 @@ export function createAvatarKit(options: AvatarKitOptions): AvatarKit {
     const worn = new Map<Avatar, string>();
     let wearing = 0,
         changes = 0;
+    let look: AvatarStyle | null = null;
 
     let motion: Promise<Clips | null> | null = null,
         emotes: Promise<Clips | null> | null = null;
@@ -280,6 +289,7 @@ export function createAvatarKit(options: AvatarKitOptions): AvatarKit {
 
     const addOther = (id: string): OtherPlayer => {
         const avatar = createAvatar({ height, color: colorFor(id) });
+        avatar.setStyle(look);
         const tag = createNameTag("…", { canvas: options.canvas });
         tag.object.position.y = height + 0.22;
         avatar.root.add(tag.object);
@@ -348,6 +358,11 @@ export function createAvatarKit(options: AvatarKitOptions): AvatarKit {
                 player.avatar.dispose();
                 others.delete(player.id);
             }
+        },
+        style(next) {
+            look = next ?? null;
+            self.setStyle(look);
+            for (const player of others.values()) player.avatar.setStyle(look);
         },
         emote(name) {
             self.motion = name ? { emote: name } : {};

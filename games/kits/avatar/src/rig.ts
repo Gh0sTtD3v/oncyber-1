@@ -12,6 +12,7 @@ import {
     type Side,
     type UpperBody,
 } from "./ik.ts";
+import { applyStyle, type AvatarStyle } from "./style.ts";
 import type { GroundProbe } from "../../../../frontend/features/lobby/proceduralRig.ts";
 
 /** What the kit needs from a loaded avatar; @pixiv/three-vrm's VRM fits, and so does a game's own reader. */
@@ -224,6 +225,8 @@ export interface Avatar {
     held(side: Side): THREE.Object3D | null;
     /** The upper body layer itself, once an avatar is attached. */
     readonly upper: UpperBody | null;
+    /** A game's look on this body (toon, outline, tint, glow, scale); null undoes it. */
+    setStyle(style: AvatarStyle | null): void;
     /** True when a mesh of this avatar was submitted to the renderer since the last call. */
     takeDrawn(): boolean;
     dispose(): void;
@@ -368,6 +371,18 @@ export function createAvatar(
         grip: { left: 0, right: 0 } as Record<Side, number>,
     };
     let ground: GroundProbe | null = null;
+    let style: AvatarStyle | null = null,
+        unstyle = () => {};
+    const restyle = () => {
+        unstyle();
+        unstyle = () => {};
+        const k = Math.max(0.2, Math.min(5, style?.scale ?? 1));
+        root.scale.setScalar(k);
+        if (rig) {
+            rig.holder.updateMatrixWorld(true);
+            unstyle = applyStyle(rig.vrm.scene, style);
+        }
+    };
     const replay = (upper: UpperBody) => {
         if (wish.look) upper.lookAt(...wish.look);
         for (const side of ["left", "right"] as Side[]) {
@@ -384,6 +399,8 @@ export function createAvatar(
         if (!rig) return;
         rig.lobby?.dispose();
         rig.upper?.dispose();
+        unstyle();
+        unstyle = () => {};
         rig.mixer.stopAllAction();
         root.remove(rig.holder);
         rig.holder.remove(rig.vrm.scene);
@@ -481,6 +498,7 @@ export function createAvatar(
                 standIn = null;
             }
             watch(vrm.scene);
+            restyle();
         },
         addClips(data) {
             if (!data || typeof data !== "object") return;
@@ -592,6 +610,10 @@ export function createAvatar(
         },
         get upper() {
             return rig?.upper ?? null;
+        },
+        setStyle(next) {
+            style = next ?? null;
+            restyle();
         },
         setGround(probe) {
             ground = typeof probe === "function" ? probe : null;

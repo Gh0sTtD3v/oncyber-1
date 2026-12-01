@@ -231,6 +231,14 @@ Promise.all([
 ])
     .then(async ([bytes, clips]) => {
         avatar.attach(await loadVRM(bytes));
+        // ?style=toon (cel bands and an ink line), night (tint and glow), small
+        const looks: Record<string, any> = {
+            toon: { toon: 3, outline: { color: 0x15171c, width: 0.01 } },
+            night: { tint: { color: 0x5a6cff, amount: 0.6 }, glow: 0.25 },
+            small: { scale: 0.6 },
+        };
+        const look = looks[params.get("style") ?? ""];
+        if (look) avatar.setStyle(look);
         avatar.addClips(clips);
     })
     .catch((error) => {
