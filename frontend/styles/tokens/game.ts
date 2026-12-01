@@ -44,6 +44,9 @@ export const gameTokens = {
         textShadow: "0 2px 18px #00000052, 0 1px 2px #00000040",
     },
     radius: { line: 12, key: 10 },
+    /** Side margin of HUD corners: the same line the chat and dock sit on
+     *  (content-host/experienceChrome.ts). */
+    edge: 24,
     key: { size: 20 },
     motion: {
         lineIn: "220ms cubic-bezier(0.2, 0.9, 0.3, 1.15)",
