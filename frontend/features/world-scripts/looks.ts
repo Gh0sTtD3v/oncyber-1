@@ -317,6 +317,9 @@ function buildExpr(expr: ShaderExpr, spec: LookSpec): Node {
     }
 }
 
+/** The room's light on a script's things, against the room itself. */
+export const ROOM_LIGHT_GAIN = 1.7;
+
 /** How much light a face turned to the floor keeps, against one facing up. */
 export const SHADE_BELOW = 0.7;
 
@@ -432,6 +435,10 @@ export function createLookCache() {
         // white ambient (baked rooms need none), which washed every face
         // to one colour.
         (material as any).lightsNode = noSceneLights;
+        // A baked room's walls show their light at full strength; the
+        // same light averaged over the whole room (dark floor included)
+        // left a white crate greyer than the white wall behind it.
+        (material as any).envMapIntensity = ROOM_LIGHT_GAIN;
         material.needsUpdate = true;
         return material;
     };
