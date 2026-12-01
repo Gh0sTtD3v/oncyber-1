@@ -141,7 +141,9 @@ export async function wearClothes(
     figure: StyledFigure,
     id: string | null,
     /** Another file to wear in place of the outfit's own, to try one on. */
-    fileName?: string
+    fileName?: string,
+    /** Keep a sewn outfit's texture at one byte a pixel: see `leanFolds`. */
+    lean = false
 ): Promise<THREE.SkinnedMesh | null> {
     const outfit = id ? OUTFIT_FILES[id] ?? SHOE_FILES[id] : undefined;
     if (!outfit) return null;
@@ -166,7 +168,13 @@ export async function wearClothes(
     }
     // A sewn garment says what its cloth is like, vertex by vertex.
     const sewn = geometry.hasAttribute("_cloth");
-    const material = createClothMaterial(outfit.stripes, file.map, sewn);
+    const material = createClothMaterial(
+        outfit.stripes,
+        file.map,
+        sewn,
+        undefined,
+        lean
+    );
     if (file.sheet) material.side = THREE.DoubleSide;
     const mesh = new THREE.SkinnedMesh(geometry, material);
     mesh.name = `Clothes_${id}`;

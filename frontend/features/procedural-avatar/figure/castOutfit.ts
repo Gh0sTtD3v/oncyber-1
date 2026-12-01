@@ -150,7 +150,9 @@ export function castOutfitOf(
     bones: string[],
     wearer: Pick<FigureCast["wearer"], "axes">,
     cutter?: TriangleCutter,
-    later: WhenIdle = whenIdle
+    later: WhenIdle = whenIdle,
+    /** Keep a sewn outfit's texture at one byte a pixel: see `leanFolds`. */
+    lean = false
 ): CastOutfit {
     const geometry = file.geometry.clone();
     // The file counts joints in the figure's own order; map by name in
@@ -170,7 +172,8 @@ export function castOutfitOf(
         outfit.stripes,
         file.map,
         sewn,
-        wearer.axes
+        wearer.axes,
+        lean
     );
     if (file.sheet) material.side = THREE.DoubleSide;
 
@@ -194,6 +197,11 @@ export interface CastOutfitOptions {
      * soften with the triangles that carried them.
      */
     levels?: boolean;
+    /**
+     * Whether to keep a sewn outfit's texture on the card at one byte a
+     * pixel, not four: see `leanFolds`. Not unless asked.
+     */
+    leanFolds?: boolean;
 }
 
 /**
@@ -220,5 +228,13 @@ export async function loadCastOutfit(
                   .catch(() => undefined)
             : undefined,
     ]);
-    return castOutfitOf(outfit, file, bones, wearer, cutter);
+    return castOutfitOf(
+        outfit,
+        file,
+        bones,
+        wearer,
+        cutter,
+        undefined,
+        options.leanFolds
+    );
 }

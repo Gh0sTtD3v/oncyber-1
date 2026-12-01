@@ -14,6 +14,7 @@ import {
 } from "@features/procedural-avatar/figure";
 import type { CastStage } from "@features/procedural-avatar/figure/cast";
 import type { LobbyAvatar, LobbyBakedClip } from "./avatarAdapter";
+import { castOutfitOf } from "@features/procedural-avatar/figure/castOutfit";
 import { FIGURE_PAGE_CAPACITY, createFigureFamily } from "./figureFamily";
 
 // A hair file is fetched; here it is a strip of four vertices a head's
@@ -57,6 +58,13 @@ jest.mock("@features/procedural-avatar/figure/wearClothes", () => ({
         };
     }),
 }));
+// An outfit is made for a cast as it is: only watched.
+jest.mock("@features/procedural-avatar/figure/castOutfit", () => {
+    const actual = jest.requireActual(
+        "@features/procedural-avatar/figure/castOutfit"
+    );
+    return { ...actual, castOutfitOf: jest.fn(actual.castOutfitOf) };
+});
 jest.mock("@features/procedural-avatar/figure/wearHair", () => ({
     hairFile: jest.fn(async () => {
         const THREE = require("three/webgpu");
@@ -421,6 +429,48 @@ describe("figure avatars drawn as a family", () => {
         family.dispose();
         expect(scene.children).not.toContain(page.cast.object);
         expect(() => family.newPage()).toThrow(/gone/);
+    });
+
+    it("keeps sewn outfits' folds lean on the card only where asked to", async () => {
+        const dressed = async (leanFolds?: boolean) => {
+            const bare = await avatarOf(BARE);
+            const { body } = bare.figure.meshes;
+            const family = await createFigureFamily(
+                {
+                    root: bare.root,
+                    figure: bare.figure,
+                    bakeParts: [
+                        {
+                            geometry: body.geometry,
+                            boneCount: body.skeleton.bones.length,
+                        },
+                    ],
+                } as unknown as LobbyAvatar,
+                new THREE.Scene(),
+                Promise.resolve(bytes()),
+                { leanFolds }
+            );
+            family.addClip({
+                ...clipOf(body.skeleton.bones.length, 1, 0),
+                parts: [clipOf(body.skeleton.bones.length, 1, 0).parts[1]],
+            });
+            (castOutfitOf as jest.Mock).mockClear();
+            family.newPage().add(
+                await family.wear({
+                    id: "figure",
+                    style: "stagehand",
+                    look: 0,
+                    hair: null,
+                    outfit: "street",
+                    shoes: null,
+                })
+            );
+            const [call] = (castOutfitOf as jest.Mock).mock.calls;
+            family.dispose();
+            return call[6];
+        };
+        expect(await dressed()).toBe(false);
+        expect(await dressed(true)).toBe(true);
     });
 
     it("has the card ready for a wearer before it is added, and holds what was made ready", async () => {

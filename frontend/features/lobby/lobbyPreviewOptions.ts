@@ -146,6 +146,16 @@ export const readGrownHair = () => readPreviewOption("cuts") === "grown";
 export const readShadersLate = () => readPreviewOption("shaders") === "late";
 
 /**
+ * How a sewn outfit's grey texture of folds lies on the card, while that
+ * is judged. For one visit:
+ *
+ *   ?folds=lean   at one byte a pixel, a quarter of what it takes: a
+ *                 shade different here and there (figure/shading.ts,
+ *                 `leanFolds`); left out, as a picture, four bytes
+ */
+export const readLeanFolds = () => readPreviewOption("folds") === "lean";
+
+/**
  * Shoes for figure avatars whose clothes have nothing on the feet, while
  * that is judged. For one visit:
  *

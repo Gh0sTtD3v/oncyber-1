@@ -471,6 +471,20 @@ far, `clothes/shoes.glb`, that model's shoes by themselves, made by
 pair is 540 triangles and hides 578 of the feet's, so a shod figure is a
 little lighter than a barefoot one, and in the family one pair serves
 everyone: a draw at each size. No one wears them unless asked.
+
+What an outfit's picture takes on the card is its size, not its file's: four
+bytes a pixel and a third as much again for its smaller copies, however
+small the file packs. A sewn outfit's folds are a grey picture of 1536 by
+768, 6.3 MB on the card; the painted outfit's sheet is 2048 square, 22 MB,
+four fifths of it used. `npm run clothes` writes only as much of the sheet
+as an outfit uses, to a power of two each way, so the shoes' is 1024 square
+(5.6 MB, where the whole sheet was 22). `?folds=lean` keeps the sewn outfits'
+folds at one byte a pixel for a visit (`leanFolds` in `figure/shading.ts`):
+1.6 MB an outfit. The card then blends the picture's stored values where it
+blended their light, and between three in a hundred and a quarter of a
+dressed figure's pixels (more the smaller it is drawn) come out a level or
+two of colour different, of 256: not seen, but not the same, so it is not
+done unless asked.
 To see many at once when running locally, open the lobby with
 `?crowd=40`: a staged crowd, seen by you only, wearing a dozen variations.
 `?wear=figure` wears it for that visit without saving it.

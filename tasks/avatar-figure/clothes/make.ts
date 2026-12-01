@@ -35,9 +35,14 @@ const need = createRequire(import.meta.url);
 // Next.js's image library, from the repository's install.
 const sharp = need(path.join(ROOT, "node_modules/sharp"));
 
-/** The texture every outfit's garments share, and where each sits on it. */
+/**
+ * The texture an outfit's garments share, and where each sits on it. A
+ * texture lies whole on the card, four bytes a pixel and a third as much
+ * again for its smaller copies, so only as much of the sheet is written
+ * as the outfit uses, to a power of two each way: one garment's is a
+ * quarter of the whole sheet's 22 MB.
+ */
 const ATLAS = 2048;
-const BLANK: [number, number] = [(ATLAS - 32) / ATLAS, (ATLAS - 32) / ATLAS];
 const TILES = [
     { x: 0, y: 0, size: 1024 },
     { x: 1024, y: 0, size: 1024 },
@@ -45,6 +50,34 @@ const TILES = [
     // The last spot holds the blank in its far corner.
     ...[0, 512, 1024].map((x) => ({ x, y: 1536, size: 512 })),
 ];
+/** A plain white spot, for pieces with no texture: this wide, in the far corner. */
+const SPOT = 64;
+
+/**
+ * How much of the sheet the first `tiles` tiles take, with room for the
+ * blank spot in its far corner if `blank`: a power of two each way.
+ */
+function sheetFor(tiles: number, blank: boolean) {
+    const used = TILES.slice(0, tiles);
+    const upTo = (most: number) => {
+        let size = SPOT;
+        while (size < most) size *= 2;
+        return size;
+    };
+    let width = upTo(Math.max(0, ...used.map((t) => t.x + t.size)));
+    let height = upTo(Math.max(0, ...used.map((t) => t.y + t.size)));
+    // The blank's corner must be no tile's.
+    const taken = () =>
+        used.some(
+            (t) => t.x + t.size > width - SPOT && t.y + t.size > height - SPOT
+        );
+    while (blank && taken()) {
+        if (width < ATLAS) width *= 2;
+        else if (height < ATLAS) height *= 2;
+        else throw new Error("No room on the sheet for its blank spot");
+    }
+    return { width, height };
+}
 
 async function decode(png: Uint8Array): Promise<Texture> {
     const { data, info } = await sharp(Buffer.from(png))
@@ -58,8 +91,9 @@ async function decode(png: Uint8Array): Promise<Texture> {
     };
 }
 
-async function atlas(cut: Cut[]) {
+async function atlas(cut: Cut[], blank: boolean) {
     if (cut.length > TILES.length) throw new Error("Too many textures");
+    const { width, height } = sheetFor(cut.length, blank);
     // The largest first, onto the largest tiles.
     const order = cut
         .map((c, i) => i)
@@ -82,24 +116,25 @@ async function atlas(cut: Cut[]) {
             top: TILES[tileOf.get(i)].y,
         }))
     );
-    layers.push({
-        input: await sharp({
-            create: {
-                width: 64,
-                height: 64,
-                channels: 4,
-                background: "#ffffff",
-            },
-        })
-            .png()
-            .toBuffer(),
-        left: ATLAS - 64,
-        top: ATLAS - 64,
-    });
+    if (blank)
+        layers.push({
+            input: await sharp({
+                create: {
+                    width: SPOT,
+                    height: SPOT,
+                    channels: 4,
+                    background: "#ffffff",
+                },
+            })
+                .png()
+                .toBuffer(),
+            left: width - SPOT,
+            top: height - SPOT,
+        });
     const webp: Buffer = await sharp({
         create: {
-            width: ATLAS,
-            height: ATLAS,
+            width,
+            height,
             channels: 4,
             background: { r: 0, g: 0, b: 0, alpha: 0 },
         },
@@ -111,11 +146,18 @@ async function atlas(cut: Cut[]) {
     garments.forEach((g, i) => {
         const t = TILES[tileOf.get(i)];
         for (let v = 0; v < g.uvs.length; v += 2) {
-            g.uvs[v] = (t.x + g.uvs[v] * t.size) / ATLAS;
-            g.uvs[v + 1] = (t.y + g.uvs[v + 1] * t.size) / ATLAS;
+            g.uvs[v] = (t.x + g.uvs[v] * t.size) / width;
+            g.uvs[v + 1] = (t.y + g.uvs[v + 1] * t.size) / height;
         }
     });
-    return new Uint8Array(webp);
+    return {
+        webp: new Uint8Array(webp),
+        /** The middle of the blank spot, for pieces with no texture. */
+        blank: [(width - SPOT / 2) / width, (height - SPOT / 2) / height] as [
+            number,
+            number
+        ],
+    };
 }
 
 /** Body triangles wholly below a height: the feet, inside shoes. */
@@ -393,7 +435,10 @@ for (const outfit of [stagehandOutfit(figure, body), shoesOutfit()]) {
             c.garment.joints = skin.joints;
             c.garment.weights = skin.weights;
         }
-    const webp = cut.length ? await atlas(cut) : undefined;
+    // Garments built here have no texture: they read the sheet's blank.
+    const sheet = cut.length
+        ? await atlas(cut, outfit.garments.length > 0)
+        : undefined;
     for (const { garment: g } of cut) {
         const count = g.positions.length / 3;
         pieces.push({
@@ -553,7 +598,7 @@ for (const outfit of [stagehandOutfit(figure, body), shoesOutfit()]) {
                 figure: figureHash.slice(0, 16),
             },
             MeshoptEncoder,
-            webp ? { webp, cutoff: 0.5, blank: BLANK } : undefined
+            sheet ? { ...sheet, cutoff: 0.5 } : undefined
         )
     );
     console.log(

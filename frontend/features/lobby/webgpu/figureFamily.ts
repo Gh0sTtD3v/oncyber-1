@@ -132,6 +132,11 @@ export async function createFigureFamily(
          * its own, whether or not their address asks for shoes.
          */
         shoesForAll?: boolean;
+        /**
+         * Keep each sewn outfit's texture of folds on the card at one
+         * byte a pixel, not four: see `leanFolds` in figure/shading.ts.
+         */
+        leanFolds?: boolean;
         /** For checking it: a maker in place of the family's own. */
         makerFor?: (figures: Figures) => FigureMaker;
     } = {}
@@ -335,7 +340,9 @@ export async function createFigureFamily(
                         worn.file,
                         names,
                         cast.wearer,
-                        cutter
+                        cutter,
+                        undefined,
+                        !!options.leanFolds
                     );
                     outfits.set(worn.entry.id, made);
                 }

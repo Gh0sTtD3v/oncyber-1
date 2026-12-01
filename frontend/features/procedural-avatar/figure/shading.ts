@@ -1664,6 +1664,50 @@ export function swayCloth(
 }
 
 /**
+ * A sewn garment's texture is grey: its folds and stitching, one number a
+ * pixel, kept as a picture's values are. As a picture it lies on the card
+ * at four bytes a pixel (6.3 MB for an outfit's, with its smaller
+ * copies). This is the same picture kept as one byte a pixel, a quarter
+ * of that: its red alone, as stored, for the shader to turn to light
+ * (`storedToLight`).
+ *
+ * The card then blends the stored values of neighbouring pixels where it
+ * blended their light, so where the texture is drawn larger or smaller
+ * than it is a pixel may come out a shade different. Each picture is
+ * made lean once, for all who read it so.
+ */
+const leanOf = new WeakMap<THREE.Texture, THREE.Texture>();
+export function leanFolds(map: THREE.Texture) {
+    let made = leanOf.get(map);
+    if (!made) {
+        made = new THREE.Texture(map.image);
+        made.name = `${map.name}-lean`;
+        made.format = THREE.RedFormat;
+        made.type = THREE.UnsignedByteType;
+        // Numbers as stored: nothing is to be made of them on the way.
+        made.colorSpace = THREE.NoColorSpace;
+        made.wrapS = map.wrapS;
+        made.wrapT = map.wrapT;
+        made.magFilter = map.magFilter;
+        made.minFilter = map.minFilter;
+        made.anisotropy = map.anisotropy;
+        made.generateMipmaps = map.generateMipmaps;
+        made.flipY = map.flipY;
+        made.premultiplyAlpha = map.premultiplyAlpha;
+        made.needsUpdate = true;
+        leanOf.set(map, made);
+    }
+    return made;
+}
+/** A picture's stored value as light: what a card makes of a picture's own. */
+const storedToLight = (stored: Node): Node =>
+    select(
+        stored.lessThanEqual(0.04045),
+        stored.mul(0.0773993808),
+        stored.mul(0.9478672986).add(0.0521327014).pow(2.4)
+    );
+
+/**
  * The material clothes are drawn with: lit by the same lights as the
  * figure's skin (they are fixed to the view, not taken from the scene),
  * so a dressed figure looks one piece wherever it stands. Colour and
@@ -1687,10 +1731,17 @@ export function createClothMaterial(
      * wearer of one mesh (a cast's): a value each of them has. Left out,
      * it is the material's own, `material.userData.axes.value` to set.
      */
-    wrapped?: Node
+    wrapped?: Node,
+    /**
+     * Keep a sewn garment's texture on the card at one byte a pixel, not
+     * four (`leanFolds`). Not unless asked: it is read a shade
+     * differently where it is drawn larger or smaller than it is.
+     */
+    lean = false
 ) {
     const material = new THREE.MeshBasicNodeMaterial();
     material.name = sewn ? "figure-fabric" : "figure-cloth";
+    const folds = lean && sewn && map ? leanFolds(map) : undefined;
     if (map) {
         // A sewn garment's texture cuts nothing away.
         if (!sewn) material.alphaTest = 0.5;
@@ -1711,10 +1762,16 @@ export function createClothMaterial(
         const s = surface();
         const kind = c.w;
         const albedo = c.xyz.toVar();
-        const painted = map ? texture(map, uv()) : vec4(1, 1, 1, 1);
+        const painted = map ? texture(folds ?? map, uv()) : vec4(1, 1, 1, 1);
         // A sewn garment's is its folds and stitching, in grey, which
         // may lighten as well as darken (see DETAIL_GAIN in the builder).
-        albedo.mulAssign(sewn && map ? painted.rgb.mul(1.25) : painted.rgb);
+        albedo.mulAssign(
+            sewn && map
+                ? (folds ? vec3(storedToLight(painted.r)) : painted.rgb).mul(
+                      1.25
+                  )
+                : painted.rgb
+        );
         // Stripes: by where the point is on the resting figure.
         const striped = smoothstep(0.6, 0.55, kind);
         const p = positionGeometry;

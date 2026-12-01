@@ -29,6 +29,7 @@ import {
 import { createMotionInertia } from "../motionInertia";
 import {
     readGrownHair,
+    readLeanFolds,
     readPacedGaits,
     readProceduralGait,
     readShoesForAll,
@@ -487,7 +488,14 @@ async function buildFigureAvatar(
         spec && !grown
             ? figures.wearHair(figure, spec.hair, style.brows.colour)
             : null,
-        spec ? figures.wearClothes(figure, spec.outfit) : null,
+        spec
+            ? figures.wearClothes(
+                  figure,
+                  spec.outfit,
+                  undefined,
+                  readLeanFolds()
+              )
+            : null,
         shoes ? figures.wearClothes(figure, shoes) : null,
     ]);
     // Sewn clothes swing on springs of their own (see wearClothes.ts).

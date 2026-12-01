@@ -4,6 +4,7 @@ import { vec4 } from "three/tsl";
 import { castOutfitOf, type TriangleCutter, type WhenIdle } from "./castOutfit";
 import { LEVEL_COUNT, levelTolerance } from "./levels";
 import { OUTFIT_FILES } from "./outfitFiles";
+import { leanFolds } from "./shading";
 import type { LoadedOutfit } from "./wearClothes";
 
 /** A strip of cloth: a row of squares, each two triangles. */
@@ -154,5 +155,118 @@ describe("an outfit for a cast", () => {
         );
         expect(same.level(4).count).toBe(12);
         expect(same.level(5)).toBe(same.level(4));
+    });
+
+    /** The pixel stage of what a mesh would be drawn with, as text. */
+    const fragmentOf = (mesh: THREE.Mesh) => {
+        const canvas = {
+            style: {},
+            width: 1,
+            height: 1,
+            addEventListener() {},
+            removeEventListener() {},
+            getContext: () => null,
+        };
+        const gpu = new THREE.WebGPURenderer({
+            canvas: canvas as unknown as HTMLCanvasElement,
+        });
+        gpu.hasFeature = () => false;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const backend = gpu.backend as any;
+        backend.device = { limits: { maxUniformBufferBindingSize: 65536 } };
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (gpu as any)._bindings = {
+            getSharedBindGroup: (group: unknown) => group,
+        };
+        backend.utils.getTextureSampleData = () => ({ primarySamples: 1 });
+        const builder = backend.createNodeBuilder(mesh, gpu);
+        builder.camera = new THREE.PerspectiveCamera();
+        builder.scene = new THREE.Scene();
+        builder.build();
+        return builder.fragmentShader as string;
+    };
+
+    it("keeps a sewn outfit's folds on the card at one byte a pixel, where asked to", () => {
+        // A sewn strip: its vertices say what their cloth is like, and
+        // its folds are painted in a picture.
+        const sewn = (): LoadedOutfit => {
+            const file = strip();
+            const count = file.geometry.getAttribute("position").count;
+            for (const [name, width] of [
+                ["_cloth", 4],
+                ["normal", 3],
+                ["uv", 2],
+            ] as const)
+                file.geometry.setAttribute(
+                    name,
+                    new THREE.Float32BufferAttribute(
+                        new Float32Array(count * width).fill(0.5),
+                        width
+                    )
+                );
+            const map = new THREE.Texture({
+                width: 8,
+                height: 4,
+            } as unknown as HTMLImageElement);
+            map.colorSpace = THREE.SRGBColorSpace;
+            map.wrapS = THREE.RepeatWrapping;
+            map.minFilter = THREE.LinearMipmapLinearFilter;
+            map.flipY = false;
+            return { ...file, map };
+        };
+        const file = sewn();
+        // The same picture, its red alone, as stored.
+        const lean = leanFolds(file.map);
+        expect(lean).not.toBe(file.map);
+        expect(lean.image).toBe(file.map.image);
+        expect(lean.format).toBe(THREE.RedFormat);
+        expect(lean.colorSpace).toBe(THREE.NoColorSpace);
+        expect([lean.wrapS, lean.minFilter, lean.flipY]).toEqual([
+            THREE.RepeatWrapping,
+            THREE.LinearMipmapLinearFilter,
+            false,
+        ]);
+        // Made once, for all who read it so.
+        expect(leanFolds(file.map)).toBe(lean);
+        const drawn = (asked: boolean) => {
+            const outfit = castOutfitOf(
+                OUTFIT_FILES.street,
+                file,
+                ["hips", "spine"],
+                wearer,
+                undefined,
+                undefined,
+                asked
+            );
+            return fragmentOf(new THREE.Mesh(outfit.geometry, outfit.material));
+        };
+        // Its stored value is turned to light in the shader: the curve a
+        // card applies to a picture's own values.
+        const TO_LIGHT = "0.9478672986";
+        expect(drawn(true)).toContain(TO_LIGHT);
+        // Not unless asked.
+        expect(drawn(false)).not.toContain(TO_LIGHT);
+        // A painted outfit's picture is its colours: it stays as it is.
+        const painted = strip();
+        painted.geometry.setAttribute(
+            "uv",
+            file.geometry.getAttribute("uv").clone()
+        );
+        painted.geometry.setAttribute(
+            "normal",
+            file.geometry.getAttribute("normal").clone()
+        );
+        const outfit = castOutfitOf(
+            OUTFIT_FILES.stagehand,
+            { ...painted, map: file.map },
+            ["hips", "spine"],
+            wearer,
+            undefined,
+            undefined,
+            true
+        );
+        expect(
+            fragmentOf(new THREE.Mesh(outfit.geometry, outfit.material))
+        ).not.toContain(TO_LIGHT);
     });
 });

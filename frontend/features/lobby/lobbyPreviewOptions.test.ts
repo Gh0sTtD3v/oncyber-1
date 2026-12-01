@@ -4,6 +4,7 @@ import {
     readFiguresApart,
     readGaitFeel,
     readGrownHair,
+    readLeanFolds,
     readPacedGaits,
     readProceduralGait,
     readShoesForAll,
@@ -105,6 +106,12 @@ test("figure avatars are one crowd, in hair from files, at their own rule, unles
     expect(readShoesForAll()).toBe(false);
     history.replaceState(null, "", "/?shoes=all");
     expect(readShoesForAll()).toBe(true);
+    // A sewn outfit's folds lie on the card as a picture unless asked.
+    expect(readLeanFolds()).toBe(false);
+    history.replaceState(null, "", "/?folds=lean");
+    expect(readLeanFolds()).toBe(true);
+    history.replaceState(null, "", "/?folds=1");
+    expect(readLeanFolds()).toBe(false);
     // Shaders are compiled ahead unless asked not to be.
     expect(readShadersLate()).toBe(false);
     history.replaceState(null, "", "/?shaders=late");
