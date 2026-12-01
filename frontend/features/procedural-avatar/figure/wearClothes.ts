@@ -2,7 +2,12 @@ import * as THREE from "three/webgpu";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type { StyledFigure } from "./createFigure";
-import { CLOTH_SWINGS, OUTFIT_FILES, outfitUrl } from "./outfitFiles";
+import {
+    CLOTH_SWINGS,
+    OUTFIT_FILES,
+    SHOE_FILES,
+    outfitUrl,
+} from "./outfitFiles";
 import { createClothMaterial, swayCloth } from "./shading";
 import { uniform, uniformArray } from "three/tsl";
 
@@ -129,6 +134,8 @@ export function outfitFile(id: string) {
  * Dress a figure: one mesh on the figure's skeleton, bound as the file
  * says, and the body's triangles under it left out (they would only show
  * through where the body bends). Its colours are its own. Null for none.
+ * Shoes are worn the same way, beside an outfit (`SHOE_FILES`): what is
+ * worn together hides what each covers.
  */
 export async function wearClothes(
     figure: StyledFigure,
@@ -136,10 +143,10 @@ export async function wearClothes(
     /** Another file to wear in place of the outfit's own, to try one on. */
     fileName?: string
 ): Promise<THREE.SkinnedMesh | null> {
-    if (!id || !OUTFIT_FILES[id]) return null;
+    const outfit = id ? OUTFIT_FILES[id] ?? SHOE_FILES[id] : undefined;
+    if (!outfit) return null;
     const body = figure.meshes.body;
     const skeleton = body.skeleton;
-    const outfit = OUTFIT_FILES[id];
     const file = await outfitFile(fileName ?? outfit.file);
     const geometry = file.geometry.clone();
     // The file counts joints in the body skeleton's own order; map by name
@@ -234,21 +241,32 @@ function drawSkinIn(geometry: THREE.BufferGeometry, shrink: number[]) {
     position.needsUpdate = true;
 }
 
-/** Leave the covered triangles out of the body's index. */
-function hideCovered(geometry: THREE.BufferGeometry, hides: number[]) {
-    const index = geometry.index;
-    if (!index || !hides.length) return;
+/**
+ * Leave the covered triangles out of the body's index. A file counts the
+ * body's triangles as the figure has them, so what was left out for
+ * something worn before is kept in mind, and the two are left out
+ * together.
+ */
+export function hideCovered(geometry: THREE.BufferGeometry, hides: number[]) {
+    if (!geometry.index || !hides.length) return;
+    const kept = geometry.userData as {
+        wholeIndex?: THREE.BufferAttribute;
+        hidden?: Uint8Array;
+    };
+    kept.wholeIndex ??= geometry.index;
+    const index = kept.wholeIndex;
     const triangles = index.count / 3;
-    const hidden = new Uint8Array(triangles);
+    kept.hidden ??= new Uint8Array(triangles);
+    const { hidden } = kept;
     for (let i = 0; i < hides.length; i += 2)
         hidden.fill(1, hides[i], Math.min(triangles, hides[i] + hides[i + 1]));
-    const kept: number[] = [];
+    const shown: number[] = [];
     for (let t = 0; t < triangles; t++)
         if (!hidden[t])
-            kept.push(
+            shown.push(
                 index.getX(t * 3),
                 index.getX(t * 3 + 1),
                 index.getX(t * 3 + 2)
             );
-    geometry.setIndex(kept);
+    geometry.setIndex(shown);
 }

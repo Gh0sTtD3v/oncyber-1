@@ -35,7 +35,8 @@ const CALM = ["stand", "easy", "look"];
  * `hairColour` (the hair's colour, six hex digits:
  * `?cut=curls&hairColour=7a4a2a`; worn hair takes the style's brow colour
  * unless it is given), `outfit` (clothes to wear: see
- * figure/wearClothes.ts), `muscle` and `fat` (each from 0 to 1, in place
+ * figure/wearClothes.ts), `shoes` (`shoes`: the pair there is, beside an
+ * outfit with nothing on the feet), `muscle` and `fat` (each from 0 to 1, in place
  * of what the style's build gives: `?muscle=0.6&fat=0.2`), `form=basic`
  * (the form a world draws: it blinks and opens its mouth, and has no
  * other expression), `expression` (one to hold, such as `happy` or `aa`;
@@ -190,6 +191,7 @@ export default function FigureAvatarFixture() {
                     scene.add(vrm.scene);
                     if (text("outfit"))
                         void wearClothes(figure, text("outfit"));
+                    if (text("shoes")) void wearClothes(figure, text("shoes"));
                     if (text("hair"))
                         void wearHair(
                             figure,

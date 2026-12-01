@@ -6,6 +6,7 @@ import {
     readGrownHair,
     readPacedGaits,
     readProceduralGait,
+    readShoesForAll,
     readWalkingVisit,
     readTransportStyle,
     readRevealStyle,
@@ -96,8 +97,12 @@ test("figure avatars are one crowd, in hair from files, at their own rule, unles
     // Whole meshes can be asked for; nonsense is not taken.
     history.replaceState(null, "", "/?detail=0");
     expect(readFigureDetail()).toBe(0);
-    history.replaceState(null, "", "/?detail=lots&cuts=1");
+    history.replaceState(null, "", "/?detail=lots&cuts=1&shoes=shoes");
     expect(readFigureDetail()).toBeUndefined();
     expect(readGrownHair()).toBe(false);
+    // One's own shoes are an avatar's business; `all` is everyone's.
+    expect(readShoesForAll()).toBe(false);
+    history.replaceState(null, "", "/?shoes=all");
+    expect(readShoesForAll()).toBe(true);
     history.replaceState(null, "", "/");
 });

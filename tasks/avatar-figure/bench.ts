@@ -79,9 +79,10 @@
  * It times getting them there (the figure's file, `--characters 8`
  * characters made on the page and made by workers, with how long the
  * page stood still for either, and their clothes) and then five ways of
- * drawing them: undressed as a crowd for each character and as one cast;
- * dressed with clothes whole, with clothes cut down by size as the lobby
- * draws, and that to within a pixel and a half. For each way it gives
+ * drawing them: undressed, with hair grown on them, as a crowd for each
+ * character and as one cast; dressed as the lobby has them, with hair
+ * from the hair files, all whole, then with clothes and hair cut down by
+ * size as the lobby draws, and that to within a pixel and a half. For each way it gives
  * the shaders written for its first picture and how long that took.
  * `--figures`, `--within`, `--frames`, `--rounds`, `--ways`, `--samples`
  * and `--renderer` are as above.
@@ -176,10 +177,12 @@ if (values.room) {
         ROOT,
         "frontend/public/models/figure_male.packed.vrm"
     );
-    const clothes = path.join(ROOT, "frontend/public/models/clothes");
-    for (const file of readdirSync(clothes))
-        if (file.endsWith(".glb"))
-            served[`/models/clothes/${file}`] = path.join(clothes, file);
+    for (const kind of ["clothes", "hair"]) {
+        const folder = path.join(ROOT, "frontend/public/models", kind);
+        for (const file of readdirSync(folder))
+            if (file.endsWith(".glb"))
+                served[`/models/${kind}/${file}`] = path.join(folder, file);
+    }
 }
 const outDir = path.resolve(values.out || path.join(HERE, "out/bench"));
 mkdirSync(outDir, { recursive: true });

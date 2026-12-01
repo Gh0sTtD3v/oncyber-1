@@ -598,7 +598,7 @@ describe("a cast, dressed", () => {
         const to = cast.placeOf("body");
         const per = CHARACTER_CELLS.body * 4;
         const data = cast.tables.vertices.body.image.data as Float32Array;
-        const layer = data.length / cast.room;
+        const layer = data.length / cast.tables.vertices.body.image.depth;
         for (const [vertex, tenths] of [
             [3, 20],
             [9, 50],
@@ -712,6 +712,47 @@ describe("a cast, dressed", () => {
         cast.update(0);
         expect(meshOf(cast, "figure-cast-worn-wig")).toBeUndefined();
         expect(cast.drawn.draws).toBe(4);
+    });
+
+    it("leaves out what an outfit and shoes beside it cover between them", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 3,
+            poses: posesOf(base),
+        });
+        const character = characterOf(base.figure);
+        const outfit = bandFor(base.figure);
+        // Shoes: they cover other triangles, some of them the outfit's too.
+        const shoes = {
+            ...bandFor(base.figure, "shoes"),
+            hides: [5, 10, 200, 4],
+            shrink: [],
+        };
+        const both = cast.add(character, outfit, [shoes]);
+        const shod = cast.add(character, null, [shoes]);
+        const dressed = cast.add(character, outfit);
+        [both, shod, dressed].forEach((who, i) =>
+            cast.set(i, { character: who, look: PLAIN_STYLE, pose: 0 })
+        );
+        cast.count = 3;
+        cast.update(0);
+        const whole = base.figure.levels.index("body", 0).count / 3;
+        const count = (name: string) =>
+            meshOf(cast, name).geometry.index.count / 3;
+        // The band covers 0 to 9 and 40 to 44; the shoes 5 to 14 and 200
+        // to 203.
+        expect(count("figure-cast-body-band")).toBe(whole - 15);
+        expect(count("figure-cast-body-shoes")).toBe(whole - 14);
+        expect(count("figure-cast-body-band+shoes")).toBe(whole - 24);
+        // One mesh of each for all who wear it.
+        expect(meshOf(cast, "figure-cast-worn-shoes").count).toBe(2);
+        expect(meshOf(cast, "figure-cast-worn-band").count).toBe(2);
+        // Only the band draws skin in: with or without shoes, one shape.
+        expect(cast.shapes).toBe(2);
+        cast.remove(both);
+        cast.update(0);
+        expect(meshOf(cast, "figure-cast-body-band+shoes")).toBeUndefined();
+        expect(meshOf(cast, "figure-cast-body-shoes").count).toBe(1);
     });
 
     it("gives an outfit back when no one wears it", async () => {
@@ -886,6 +927,53 @@ describe("a cast in a room", () => {
         cast.set(1, { reveal: null });
         cast.update(0);
         expect([own.getZ(1), own.getW(1)]).toEqual([1e5, 0]);
+    });
+
+    it("keeps its tables of vertices only as deep as its shapes need", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 8,
+            poses: posesOf(base),
+        });
+        const character = characterOf(base.figure);
+        const first = cast.add(character);
+        expect(cast.room).toBe(8);
+        expect(cast.tables.vertices.body.image.depth).toBe(4);
+        const per = CHARACTER_CELLS.body * 4;
+        const row = Array.from(
+            (cast.tables.vertices.body.image.data as Float32Array).subarray(
+                0,
+                per
+            )
+        );
+        // Shapes of its own: the same character with its skin drawn in
+        // under one thing and another.
+        const numbers = [first];
+        for (let i = 0; i < 5; i++)
+            numbers.push(
+                cast.add(character, {
+                    ...bandFor(base.figure, `band${i}`),
+                    shrink: [3, 10 + i],
+                })
+            );
+        expect(cast.shapes).toBe(6);
+        for (const key of ["body", "face", "ink"] as const)
+            expect(cast.tables.vertices[key].image.depth).toBe(8);
+        // What was there is there still, and the meshes read the new.
+        expect(
+            Array.from(
+                (cast.tables.vertices.body.image.data as Float32Array).subarray(
+                    0,
+                    per
+                )
+            )
+        ).toEqual(row);
+        numbers.forEach((who, i) =>
+            cast.set(i, { character: who, look: PLAIN_STYLE, pose: 0 })
+        );
+        cast.count = numbers.length;
+        cast.update(0);
+        expect(cast.drawn.figures).toBe(6);
     });
 
     it("keeps its table of poses only as long as its figures need", async () => {

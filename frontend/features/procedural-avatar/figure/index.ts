@@ -84,8 +84,11 @@ export { styleWearing } from "./wornCut";
 export { wearHair } from "./wearHair";
 export {
     DEFAULT_OUTFIT,
+    DEFAULT_SHOES,
     OUTFIT_FILES,
+    SHOE_FILES,
     outfitUrl,
+    takesShoes,
     type OutfitFile,
 } from "./outfitFiles";
 export { wearClothes } from "./wearClothes";

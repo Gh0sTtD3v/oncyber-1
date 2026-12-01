@@ -44,6 +44,9 @@ type Figures = typeof import("@features/procedural-avatar/figure");
 /** How many figures a page of the family holds: as a crowd's page does. */
 export const FIGURE_PAGE_CAPACITY = 256;
 
+/** How many addresses' wearers are kept at hand: see `wear`. */
+const KEPT_WEARERS = 256;
+
 /** The height every avatar is made, as avatars from files are. */
 const HEIGHT = 1.8;
 
@@ -52,6 +55,8 @@ export interface FigureWearer {
     character: FigureCharacter;
     look: FigureStyle;
     outfit: { entry: OutfitFile; file: LoadedOutfit } | null;
+    /** The shoes it wears beside an outfit that has none, if any. */
+    shoes: { entry: OutfitFile; file: LoadedOutfit } | null;
     /** The hair it wears from a file, if its hair is not grown on it. */
     hair: { id: string; geometry: THREE.BufferGeometry } | null;
     /** 0 to 1: what sets its blinks apart from the others'. */
@@ -102,6 +107,11 @@ export async function createFigureFamily(
     options: {
         /** Grow each character's hair on its own head: see above. */
         grownHair?: boolean;
+        /**
+         * Put the shoes there are on everyone whose outfit has none of
+         * its own, whether or not their address asks for shoes.
+         */
+        shoesForAll?: boolean;
         /** For checking it: a maker in place of the family's own. */
         makerFor?: (figures: Figures) => FigureMaker;
     } = {}
@@ -116,7 +126,7 @@ export async function createFigureFamily(
         throw new Error("Figure avatars need the figure they are made from");
     const [
         figures,
-        { OUTFIT_FILES },
+        { OUTFIT_FILES, SHOE_FILES, DEFAULT_SHOES, takesShoes },
         { outfitFile },
         { castOutfitOf },
         { hairFile },
@@ -169,6 +179,7 @@ export async function createFigureFamily(
     const measure = (
         character: FigureCharacter,
         outfit: LoadedOutfit | null,
+        shoes: LoadedOutfit | null,
         worn: THREE.BufferGeometry | null
     ) => {
         let low = Infinity;
@@ -186,7 +197,7 @@ export async function createFigureFamily(
         run(character.face, figures.CHARACTER_CELLS.face * 4);
         run(character.ink, figures.CHARACTER_CELLS.ink * 4);
         if (character.hair) run(character.hair.level(0).position, 3);
-        for (const geometry of [outfit?.geometry, worn]) {
+        for (const geometry of [outfit?.geometry, shoes?.geometry, worn]) {
             const places = geometry?.getAttribute("position");
             if (places)
                 for (let v = 0; v < places.count; v++)
@@ -225,9 +236,19 @@ export async function createFigureFamily(
             return poses.capacity * bones * 64;
         },
         wear(spec) {
-            const key = [spec.style, spec.look, spec.hair, spec.outfit].join(
-                "/"
-            );
+            // Shoes go beside an outfit that has none, where asked for.
+            const shod =
+                spec.shoes ??
+                (options.shoesForAll && takesShoes(spec.outfit)
+                    ? DEFAULT_SHOES
+                    : null);
+            const key = [
+                spec.style,
+                spec.look,
+                spec.hair,
+                spec.outfit,
+                shod,
+            ].join("/");
             let wearer = wearers.get(key);
             if (!wearer) {
                 const base =
@@ -243,20 +264,28 @@ export async function createFigureFamily(
                 const entry = spec.outfit
                     ? OUTFIT_FILES[spec.outfit]
                     : undefined;
+                const pair = shod ? SHOE_FILES[shod] : undefined;
                 wearer = Promise.all([
                     maker.make(look),
                     entry ? outfitFile(entry.file) : null,
+                    pair ? outfitFile(pair.file) : null,
                     filed ? hairFile(filed) : null,
-                ]).then(([character, worn, hair]) => ({
+                ]).then(([character, worn, shoes, hair]) => ({
                     character,
                     look,
                     outfit: entry && worn ? { entry, file: worn } : null,
+                    shoes: pair && shoes ? { entry: pair, file: shoes } : null,
                     hair: filed && hair ? { id: filed, geometry: hair } : null,
                     seed: (spec.look * 0.618) % 1,
-                    ...measure(character, worn, hair),
+                    ...measure(character, worn, shoes, hair),
                 }));
                 wearers.set(key, wearer);
                 wearer.catch(() => wearers.delete(key));
+                // What an address comes to is cheap to work out again
+                // (its character is the maker's to keep): only the last
+                // few hundred are kept at hand.
+                if (wearers.size > KEPT_WEARERS)
+                    wearers.delete(wearers.keys().next().value);
             }
             return wearer;
         },
@@ -282,22 +311,27 @@ export async function createFigureFamily(
                     while (playing.has(index)) index++;
                     if (index >= FIGURE_PAGE_CAPACITY)
                         throw new RangeError("This page is full");
-                    let outfit: CastOutfit | null = null;
-                    if (wearer.outfit) {
-                        const { entry, file } = wearer.outfit;
-                        outfit = outfits.get(entry.id);
-                        if (!outfit) {
-                            outfit = castOutfitOf(
-                                entry,
-                                file,
+                    const dressed = (
+                        worn: FigureWearer["outfit"]
+                    ): CastOutfit | null => {
+                        if (!worn) return null;
+                        let made = outfits.get(worn.entry.id);
+                        if (!made) {
+                            made = castOutfitOf(
+                                worn.entry,
+                                worn.file,
                                 names,
                                 cast.wearer,
                                 cutter
                             );
-                            outfits.set(entry.id, outfit);
+                            outfits.set(worn.entry.id, made);
                         }
-                    }
+                        return made;
+                    };
+                    const outfit = dressed(wearer.outfit);
                     const also: CastOutfit[] = [];
+                    const shoes = dressed(wearer.shoes);
+                    if (shoes) also.push(shoes);
                     if (wearer.hair) {
                         let hair = hairs.get(wearer.hair.id);
                         if (!hair) {

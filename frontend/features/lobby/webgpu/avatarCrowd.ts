@@ -38,6 +38,7 @@ import {
     readFigureDetail,
     readFiguresApart,
     readGrownHair,
+    readShoesForAll,
 } from "../lobbyPreviewOptions";
 import { createFarMesh, drawFar, type FarMesh } from "./crowdDetail";
 import {
@@ -466,7 +467,10 @@ export class LobbyAvatarCrowd {
                     import("@features/procedural-avatar/figure/load").then(
                         ({ FIGURE_URLS }) => avatarBytes(FIGURE_URLS.male)
                     ),
-                    { grownHair: readGrownHair() }
+                    {
+                        grownHair: readGrownHair(),
+                        shoesForAll: readShoesForAll(),
+                    }
                 );
                 if (this.disposed || model.disposed) {
                     model.family.dispose();

@@ -1164,3 +1164,20 @@ export function stagehandOutfit(figure: Figure, body: BodyField): Outfit {
     };
     void [shirt, collar, trousers, belt, shoes];
 }
+
+/**
+ * Shoes by themselves, for outfits that have nothing on the feet (the
+ * sewn ones): the pair the Stagehand's outfit wears, from the same model.
+ * Worn beside an outfit, so that one pair serves them all.
+ */
+export function shoesOutfit(): Outfit {
+    return {
+        id: "shoes",
+        donor: {
+            model: "Sakurada Fumiriya.vrm",
+            pick: /Shoes/,
+            feet: 0.075,
+        },
+        garments: [],
+    };
+}

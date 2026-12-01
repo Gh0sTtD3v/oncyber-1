@@ -31,6 +31,7 @@ import {
     readGrownHair,
     readPacedGaits,
     readProceduralGait,
+    readShoesForAll,
 } from "../lobbyPreviewOptions";
 import { createProceduralRig } from "../proceduralRig";
 import {
@@ -475,11 +476,19 @@ async function buildFigureAvatar(
     vrm.figure = figure;
     // Hair rides the head bone and the clothes the body's bones, one draw
     // each, so a crowd still bakes them.
+    // Shoes are worn beside an outfit that has none, where asked for.
+    const shoes =
+        spec &&
+        (spec.shoes ??
+            (readShoesForAll() && figures.takesShoes(spec.outfit)
+                ? figures.DEFAULT_SHOES
+                : null));
     const [, clothes] = await Promise.all([
         spec && !grown
             ? figures.wearHair(figure, spec.hair, style.brows.colour)
             : null,
         spec ? figures.wearClothes(figure, spec.outfit) : null,
+        shoes ? figures.wearClothes(figure, shoes) : null,
     ]);
     // Sewn clothes swing on springs of their own (see wearClothes.ts).
     const sway = clothes?.userData.sway as

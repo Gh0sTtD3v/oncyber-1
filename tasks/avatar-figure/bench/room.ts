@@ -4,6 +4,10 @@
  * them, and what it costs this machine to get them there and to draw
  * them. See ../bench.ts.
  *
+ * Undressed, a visitor is one of a few characters, each with a cut of
+ * hair grown on it. Dressed, visitors are as the lobby has them: bald
+ * characters in an outfit, their hair worn from the hair files.
+ *
  * Getting them there is timed stage by stage: the figure's file, the
  * characters made on the page and made by workers (with how long the
  * page stood still for either), their clothes, and the first picture of
@@ -23,11 +27,22 @@ import {
     createFigurePoses,
     loadFigure,
     standFigure,
+    styleWearing,
     variedLook,
     type FigureStyle,
 } from "../../../frontend/features/procedural-avatar/figure/index.ts";
-import { loadCastOutfit } from "../../../frontend/features/procedural-avatar/figure/castOutfit.ts";
+import type { CastOutfit } from "../../../frontend/features/procedural-avatar/figure/cast.ts";
+import { castHairOf } from "../../../frontend/features/procedural-avatar/figure/castHair.ts";
+import {
+    loadCastOutfit,
+    type TriangleCutter,
+} from "../../../frontend/features/procedural-avatar/figure/castOutfit.ts";
+import { HAIR_FILES } from "../../../frontend/features/procedural-avatar/figure/hairFiles.ts";
 import { OUTFIT_FILES } from "../../../frontend/features/procedural-avatar/figure/outfitFiles.ts";
+import { hairFile } from "../../../frontend/features/procedural-avatar/figure/wearHair.ts";
+import { avatarLighting } from "../../../frontend/features/lobby/webgpu/avatarLighting.ts";
+import { vec4 } from "three/tsl";
+import { MeshoptSimplifier } from "meshoptimizer";
 
 const params = new URLSearchParams(location.search);
 const state = window as unknown as { __bench?: Record<string, unknown> };
@@ -108,26 +123,26 @@ interface Way {
 const WAYS: Way[] = [
     {
         id: "apart",
-        name: "undressed, each character a crowd of its own",
+        name: "undressed, hair grown: each character a crowd of its own",
         by: "crowds",
         pixels: 0.25,
     },
     {
         id: "together",
-        name: "undressed, all one cast",
+        name: "undressed, hair grown: all one cast",
         by: "cast",
         pixels: 0.25,
     },
     {
         id: "dressed",
-        name: "dressed, one cast, clothes whole",
+        name: "dressed, hair from files: one cast, all of it whole",
         by: "cast",
         clothes: "whole",
         pixels: 0.25,
     },
     {
         id: "levels",
-        name: "dressed, one cast, clothes by size: as the lobby draws",
+        name: "dressed, clothes and hair by size: as the lobby draws",
         by: "cast",
         clothes: "levels",
         pixels: 0.25,
@@ -208,6 +223,7 @@ async function bench() {
         };
     });
     const outfitIds = [...Object.keys(OUTFIT_FILES), null];
+    const hairIds = Object.keys(HAIR_FILES);
 
     // --- Getting them there.
     const arriving: [string, number, number | null][] = [];
@@ -273,6 +289,19 @@ async function bench() {
         byWorkers.ms,
         byWorkers.still,
     ]);
+    // As the lobby has them: no hair grown, so the few shapes there are.
+    const bald = await stoodStill(() =>
+        Promise.all(
+            kinds.map((style) => maker.make(styleWearing(copy(style), null)))
+        )
+    );
+    arriving.push([
+        `the same without hair grown on them (${
+            new Set(bald.made).size
+        } shapes), by workers`,
+        bald.ms,
+        bald.still,
+    ]);
 
     // --- The ways of drawing them.
     const scene = new THREE.Scene();
@@ -309,6 +338,7 @@ async function bench() {
             kind,
             look: i < characters ? kinds[kind] : variedLook(kinds[kind], i),
             outfit: outfitIds[(i * 3 + Math.floor(i / 7)) % outfitIds.length],
+            hair: hairIds[(i + Math.floor(i / 5)) % hairIds.length],
             own: {
                 matrix: place.matrix.clone(),
                 pose:
@@ -392,11 +422,37 @@ async function bench() {
                             levels: clothes === "levels",
                         })
                     );
-        stands.forEach((stand, i) => {
-            const character = cast.add(
-                byWorkers.made[stand.kind],
-                (clothes && stand.outfit && outfits.get(stand.outfit)) || null
+        // Dressed, hair is worn from the files, lit as the lobby lights
+        // avatars: one mesh a file for all who wear it.
+        const hairs = new Map<string, CastOutfit>();
+        if (clothes) {
+            let cutter: TriangleCutter | undefined;
+            if (clothes === "levels") {
+                await MeshoptSimplifier.ready;
+                cutter = MeshoptSimplifier as TriangleCutter;
+            }
+            const head = boneNames.findIndex((name: string) =>
+                /_C_Head$/.test(name)
             );
+            for (const id of hairIds) {
+                const material = new THREE.MeshLambertNodeMaterial();
+                material.vertexColors = true;
+                material.colorNode = vec4(cast.wearer.brows, 1);
+                material.lightsNode = avatarLighting(Math.PI);
+                hairs.set(
+                    id,
+                    castHairOf(id, await hairFile(id), head, material, cutter)
+                );
+            }
+        }
+        stands.forEach((stand, i) => {
+            const character = clothes
+                ? cast.add(
+                      bald.made[stand.kind],
+                      (stand.outfit && outfits.get(stand.outfit)) || null,
+                      [hairs.get(stand.hair)]
+                  )
+                : cast.add(byWorkers.made[stand.kind]);
             cast.set(i, { ...stand.own, character, look: stand.look });
         });
         cast.count = count;
@@ -417,8 +473,9 @@ async function bench() {
             const made = await stoodStill(() => castFor(clothes));
             if (clothes === "whole")
                 arriving.push([
-                    `${outfitIds.length - 1} outfits fetched and read, and ` +
-                        "everyone dressed",
+                    `${outfitIds.length - 1} outfits and ${
+                        hairIds.length
+                    } heads of hair fetched and read, and everyone dressed`,
                     made.ms,
                     made.still,
                 ]);
@@ -593,15 +650,15 @@ function reading(results: Results) {
         );
     if (together?.frame && dressed?.frame)
         lines.push(
-            `Clothes, whole: ${many(
+            `Dressed, with hair from files, all whole: ${many(
                 dressed.triangles - together.triangles
-            )} more triangles and ${ms(
+            )} more triangles than undressed with grown hair, and ${ms(
                 dressed.frame - together.frame
             )} ms more a frame.`
         );
     if (dressed?.frame && levels?.frame)
         lines.push(
-            `Clothes cut down by size: ${many(
+            `Clothes and worn hair cut down by size: ${many(
                 dressed.triangles - levels.triangles
             )} fewer triangles and ${ms(
                 dressed.frame - levels.frame

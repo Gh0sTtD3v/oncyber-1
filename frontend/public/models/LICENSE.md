@@ -60,11 +60,14 @@ The shirt, trousers and shoes in `clothes/stagehand.glb` are taken from
 the same Sakurada model by `tasks/avatar-figure` (`npm run clothes`):
 fitted to the figure, the shirt given long sleeves and repainted white,
 the trousers widened, cropped and recoloured. The tie, badge,
-headphones and socks in that file are Oncyber's own.
+headphones and socks in that file are Oncyber's own. `clothes/shoes.glb`
+is that model's shoes by themselves, to wear beside an outfit that has
+nothing on the feet.
 
 | File | Taken from | Author (from metadata) | Declared license |
 | --- | --- | --- | --- |
 | `clothes/stagehand.glb` (shirt, trousers, shoes and their texture) | `Sakurada Fumiriya.vrm` (VRoid Hub), sha256 `a36e91b8…44b283f3` | VRoidプロジェクト | Redistribution and modification allowed; commercial use allowed; credit not required |
+| `clothes/shoes.glb` (the shoes and their texture) | `Sakurada Fumiriya.vrm` (VRoid Hub), sha256 `a36e91b8…44b283f3` | VRoidプロジェクト | Redistribution and modification allowed; commercial use allowed; credit not required |
 
 ## Used by Oncyber with permission
 

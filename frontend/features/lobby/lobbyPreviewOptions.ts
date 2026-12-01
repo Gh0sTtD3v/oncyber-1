@@ -136,6 +136,16 @@ export const readFiguresApart = () => readPreviewOption("figures") === "apart";
 export const readGrownHair = () => readPreviewOption("cuts") === "grown";
 
 /**
+ * Shoes for figure avatars whose clothes have nothing on the feet, while
+ * that is judged. For one visit:
+ *
+ *   ?shoes=all   everyone whose outfit has no shoes of its own wears the
+ *                pair there is; left out, only those whose own address
+ *                asks for shoes
+ */
+export const readShoesForAll = () => readPreviewOption("shoes") === "all";
+
+/**
  * How much of a pixel a figure avatar's mesh may be off by where it is
  * drawn small, while that is judged. For one visit:
  *

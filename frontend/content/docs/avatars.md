@@ -320,8 +320,9 @@ style and an outfit. The parts it is made from are shared.
     in 12 draws where those take 43. A character can wear more beside
     its outfit that covers none of its skin, each one mesh for all its
     wearers (`cast.add(character, outfit, [hair])`): hair from a file,
-    which takes its wearer's brow colour (`cast.wearer.brows`). Cloth can
-    be cut down by size too
+    which takes its wearer's brow colour (`cast.wearer.brows`), or
+    shoes, whose wearers' bodies leave out what outfit and shoes cover
+    between them. Cloth can be cut down by size too
     (`levels`), which is off unless asked for: it keeps to the figure's
     rule for where the surface is, but folds show by how they catch the
     light, and they soften. A figure stands between up to four poses
@@ -449,7 +450,14 @@ their own body; a `tailor` step trims, lengthens, widens and repaints them
 (the Stagehand's long white sleeves and cropped navy trousers come from
 Sakurada's short-sleeved shirt and trousers). Garments built here, such as
 the tie and badge, are coloured in the mesh. The figure as drawn wears
-Sakurada's hair; its variations take the others.
+Sakurada's hair; its variations take the others. The sewn outfits have
+nothing on the feet. Shoes can be worn beside them (`SHOE_FILES`: one pair so
+far, `clothes/shoes.glb`, that model's shoes by themselves, made by
+`npm run clothes -- <models> shoes`): `&shoes=shoes` in an avatar's URL, or
+`?shoes=all` for a visit to put them on everyone whose outfit has none. The
+pair is 540 triangles and hides 578 of the feet's, so a shod figure is a
+little lighter than a barefoot one, and in the family one pair serves
+everyone: a draw at each size. No one wears them unless asked.
 To see many at once when running locally, open the lobby with
 `?crowd=40`: a staged crowd, seen by you only, wearing a dozen variations.
 `?wear=figure` wears it for that visit without saving it.

@@ -18,6 +18,44 @@ import { FIGURE_PAGE_CAPACITY, createFigureFamily } from "./figureFamily";
 // A hair file is fetched; here it is a strip of four vertices a head's
 // height above the ground, reaching `mockHairTop`.
 let mockHairTop = 1.9;
+// An outfit's file is fetched too; here it is a pair of soles, two
+// centimetres under the bare feet, covering a few of the body's triangles.
+jest.mock("@features/procedural-avatar/figure/wearClothes", () => ({
+    wearClothes: jest.fn(),
+    outfitFile: jest.fn(async () => {
+        const THREE = require("three/webgpu");
+        const geometry = new THREE.BufferGeometry();
+        const at = [
+            -0.1, -0.02, 0, 0.1, -0.02, 0, -0.1, -0.02, 0.2, 0.1, -0.02, 0.2,
+        ];
+        const list = (name: string, width: number, values: number[]) =>
+            geometry.setAttribute(
+                name,
+                new THREE.Float32BufferAttribute(values, width)
+            );
+        list("position", 3, at);
+        list(
+            "normal",
+            3,
+            at.map((_, i) => (i % 3 === 1 ? -1 : 0))
+        );
+        list("color", 4, new Array(16).fill(1));
+        list("uv", 2, new Array(8).fill(0));
+        list("skinWeight", 4, [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
+        geometry.setAttribute(
+            "skinIndex",
+            new THREE.Uint16BufferAttribute(new Uint16Array(16), 4)
+        );
+        geometry.setIndex([0, 1, 2, 2, 1, 3]);
+        return {
+            geometry,
+            bones: ["Root"],
+            hides: [100, 20],
+            shrink: [],
+            sheet: false,
+        };
+    }),
+}));
 jest.mock("@features/procedural-avatar/figure/wearHair", () => ({
     hairFile: jest.fn(async () => {
         const THREE = require("three/webgpu");
@@ -94,7 +132,7 @@ const BARE: FigureStyle = {
     shape: { ...PLAIN_STYLE.shape, hair: undefined },
 };
 
-async function familyOf(grownHair = true) {
+async function familyOf(grownHair = true, shoesForAll = false) {
     const bare = await avatarOf(BARE);
     const { body } = bare.figure.meshes;
     const source = {
@@ -110,7 +148,7 @@ async function familyOf(grownHair = true) {
         source,
         scene,
         Promise.resolve(bytes()),
-        { grownHair }
+        { grownHair, shoesForAll }
     );
     return { bare, source, scene, family, bones: body.skeleton.bones.length };
 }
@@ -165,6 +203,7 @@ describe("figure avatars drawn as a family", () => {
             look: 0,
             hair: null,
             outfit: null,
+            shoes: null,
         });
         const index = page.add(wearer);
         page.cast.set(index, { pose: 4 });
@@ -188,6 +227,7 @@ describe("figure avatars drawn as a family", () => {
                 look: 0,
                 hair,
                 outfit: null,
+                shoes: null,
             });
             // The same character, set down by itself.
             const alone = await avatarOf(
@@ -209,6 +249,7 @@ describe("figure avatars drawn as a family", () => {
             style: "stagehand",
             hair: "sakurada",
             outfit: null,
+            shoes: null,
         };
         const [first, again, varied] = await Promise.all([
             family.wear({ ...spec, look: 0 }),
@@ -228,7 +269,12 @@ describe("figure avatars drawn as a family", () => {
     it("wears hair from a file unless told to grow it: one bald character a style, one mesh a file", async () => {
         const { bare, family, scene, bones } = await familyOf(false);
         family.addClip(clipOf(bones, 2, 0));
-        const spec = { id: "figure", style: "stagehand", outfit: null };
+        const spec = {
+            id: "figure",
+            style: "stagehand",
+            outfit: null,
+            shoes: null,
+        };
         mockHairTop = 1.9;
         const [first, varied, bobbed, bald] = await Promise.all([
             family.wear({ ...spec, look: 0, hair: "sakurada" }),
@@ -277,13 +323,71 @@ describe("figure avatars drawn as a family", () => {
         family.dispose();
     });
 
+    it("puts shoes on those who ask for them, or on everyone whose outfit has none", async () => {
+        const { family, scene, bones } = await familyOf(false);
+        family.addClip(clipOf(bones, 2, 0));
+        const spec = {
+            id: "figure",
+            style: "stagehand",
+            look: 0,
+            hair: null,
+            outfit: null,
+        };
+        const [bare, shod] = await Promise.all([
+            family.wear({ ...spec, shoes: null }),
+            family.wear({ ...spec, shoes: "shoes" }),
+        ]);
+        expect(bare.shoes).toBeNull();
+        expect(shod.shoes.entry.id).toBe("shoes");
+        // The same character; taller by its soles, so made a little
+        // smaller and stood that much higher.
+        expect(shod.character).toBe(bare.character);
+        expect(shod.scale).toBeLessThan(bare.scale);
+        expect(shod.lift - bare.lift).toBeCloseTo(0.02, 5);
+        const page = family.newPage();
+        page.add(bare);
+        page.add(shod);
+        page.cast.update(0);
+        const names = scene
+            .getObjectByName("lobby-figure-family")
+            .children.map((child) => child.name);
+        // One pair for all who wear it, and their bodies without what it
+        // covers, drawn apart from the bare ones.
+        expect(names).toContain("figure-cast-worn-shoes");
+        expect(names).toContain("figure-cast-body-shoes");
+        const whole = (scene.getObjectByName("figure-cast-body") as THREE.Mesh)
+            .geometry.index.count;
+        const under = (
+            scene.getObjectByName("figure-cast-body-shoes") as THREE.Mesh
+        ).geometry.index.count;
+        expect(whole - under).toBe(20 * 3);
+        family.dispose();
+        // Asked to, everyone whose outfit has nothing on the feet.
+        const all = await familyOf(false, true);
+        const anyone = await all.family.wear({ ...spec, shoes: null });
+        expect(anyone.shoes.entry.id).toBe("shoes");
+        const dressed = await all.family.wear({
+            ...spec,
+            outfit: "stagehand",
+            shoes: null,
+        });
+        // The Stagehand's outfit has shoes of its own.
+        expect(dressed.shoes).toBeNull();
+        all.family.dispose();
+    });
+
     it("draws a page of them as one cast, and gives figures back", async () => {
         const { family, scene, bones } = await familyOf();
         family.addClip(clipOf(bones, 2, 0));
         const page = family.newPage();
         expect(page.cast.capacity).toBe(FIGURE_PAGE_CAPACITY);
         expect(scene.children).toContain(page.cast.object);
-        const spec = { id: "figure", hair: "sakurada", outfit: null };
+        const spec = {
+            id: "figure",
+            hair: "sakurada",
+            outfit: null,
+            shoes: null,
+        };
         const hand = await family.wear({
             ...spec,
             style: "stagehand",

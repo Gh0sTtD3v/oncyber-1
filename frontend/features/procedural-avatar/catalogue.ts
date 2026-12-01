@@ -7,7 +7,12 @@
  * builds the avatar instead.
  */
 import { DEFAULT_HAIR, HAIR_FILES } from "./figure/hairFiles";
-import { DEFAULT_OUTFIT, OUTFIT_FILES } from "./figure/outfitFiles";
+import {
+    DEFAULT_OUTFIT,
+    OUTFIT_FILES,
+    SHOE_FILES,
+    takesShoes,
+} from "./figure/outfitFiles";
 
 export interface ProceduralAvatarEntry {
     id: string;
@@ -99,14 +104,17 @@ export function figureHairFor(look: number, own = DEFAULT_HAIR) {
  * drawn, any other whole number a look a little different from it (see
  * `figure/vary.ts`). `hair` names a cut (`figure/hairFiles.ts`) and
  * `outfit` the clothes (`figure/outfitFiles.ts`), either "none"; left
- * out, the look's own hair and the default outfit. The URL is the whole
- * description, so everyone who sees the avatar builds the same one.
+ * out, the look's own hair and the default outfit. `shoes` names shoes
+ * to wear beside an outfit that has nothing on the feet; left out, none.
+ * The URL is the whole description, so everyone who sees the avatar
+ * builds the same one.
  */
 export function figureAvatarUrl(
     id: string,
     look = 0,
     hair?: string,
-    outfit?: string
+    outfit?: string,
+    shoes?: string
 ) {
     const entry = PROCEDURAL_AVATARS.find((item) => item.id === id);
     if (!entry?.figure) return null;
@@ -116,14 +124,15 @@ export function figureAvatarUrl(
     if (hair && (hair === "none" || HAIR_FILES[hair])) query.set("hair", hair);
     if (outfit && (outfit === "none" || OUTFIT_FILES[outfit]))
         query.set("outfit", outfit);
+    if (shoes && SHOE_FILES[shoes]) query.set("shoes", shoes);
     const text = query.toString();
     return text ? `${entry.url}?${text}` : entry.url;
 }
 
 /**
  * What a URL says to build, if it stands for a figure avatar: the style,
- * the variation of it, the hair and the outfit (each null for none). Null
- * for any other URL.
+ * the variation of it, the hair, the outfit and the shoes beside it (each
+ * null for none). Null for any other URL.
  */
 export function figureAvatarOf(url: string | undefined | null) {
     const id = proceduralAvatarId(url);
@@ -132,12 +141,14 @@ export function figureAvatarOf(url: string | undefined | null) {
     let look = 0;
     let named: string | null = null;
     let dressed: string | null = null;
+    let shod: string | null = null;
     try {
         const query = new URL(url, "https://oncyber.invalid").searchParams;
         const n = Number(query.get("look"));
         if (Number.isInteger(n) && n > 0 && n <= FIGURE_LOOKS) look = n;
         named = query.get("hair");
         dressed = query.get("outfit");
+        shod = query.get("shoes");
     } catch {
         look = 0;
     }
@@ -153,14 +164,16 @@ export function figureAvatarOf(url: string | undefined | null) {
             : dressed && OUTFIT_FILES[dressed]
             ? dressed
             : entry.outfit || DEFAULT_OUTFIT;
-    return { id: entry.id, style: entry.figure, look, hair, outfit };
+    // Shoes go beside an outfit that has none of its own.
+    const shoes = shod && SHOE_FILES[shod] && takesShoes(outfit) ? shod : null;
+    return { id: entry.id, style: entry.figure, look, hair, outfit, shoes };
 }
 
 /**
- * A worn avatar's URL with the clothes and hair a page's link asks for:
- * `?outfit=street`, `?hair=bob`, either "none". Only a figure avatar can
- * be dressed; any other URL, and any name that is not listed, is left as
- * it is.
+ * A worn avatar's URL with the clothes, hair and shoes a page's link asks
+ * for: `?outfit=street`, `?hair=bob`, either "none", and `?shoes=shoes`.
+ * Only a figure avatar can be dressed; any other URL, and any name that
+ * is not listed, is left as it is.
  */
 export function dressedAvatarUrl(url: string, search: string) {
     const figure = figureAvatarOf(url);
@@ -168,14 +181,16 @@ export function dressedAvatarUrl(url: string, search: string) {
     const query = new URLSearchParams(search);
     const outfit = query.get("outfit") || undefined;
     const hair = query.get("hair") || undefined;
-    if (!outfit && !hair) return url;
+    const shoes = query.get("shoes") || undefined;
+    if (!outfit && !hair && !shoes) return url;
     const keep = new URL(url, "https://oncyber.invalid").searchParams;
     return (
         figureAvatarUrl(
             figure.id,
             figure.look,
             hair ?? keep.get("hair") ?? undefined,
-            outfit ?? keep.get("outfit") ?? undefined
+            outfit ?? keep.get("outfit") ?? undefined,
+            shoes ?? keep.get("shoes") ?? undefined
         ) || url
     );
 }

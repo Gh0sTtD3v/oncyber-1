@@ -66,6 +66,7 @@ test("a figure avatar's URL carries its variation", () => {
         look: 7,
         hair: figureHairFor(7),
         outfit: DEFAULT_OUTFIT,
+        shoes: null,
     });
     expect(
         figureAvatarOf("https://oncyber.io/avatars/procedural/figure?look=3")
@@ -75,6 +76,7 @@ test("a figure avatar's URL carries its variation", () => {
         look: 3,
         hair: figureHairFor(3),
         outfit: DEFAULT_OUTFIT,
+        shoes: null,
     });
     for (const look of ["-1", "1.5", "x", "100000"])
         expect(
@@ -130,6 +132,7 @@ test("the Usher wears its own cut and the wide-striped tie", () => {
         look: 0,
         hair: "short",
         outfit: "stagehand-wide",
+        shoes: null,
     });
 });
 
@@ -148,4 +151,41 @@ it("dresses a worn figure as the page's link asks", () => {
     expect(dressedAvatarUrl("/models/human.vrm", "?outfit=street")).toBe(
         "/models/human.vrm"
     );
+});
+
+test("a figure avatar's address can ask for shoes beside an outfit that has none", () => {
+    // None unless asked for.
+    expect(
+        figureAvatarOf(figureAvatarUrl("figure", 0, undefined, "street"))
+    ).toMatchObject({ outfit: "street", shoes: null });
+    const shod = figureAvatarUrl("figure", 4, "bob", "street", "shoes");
+    expect(shod).toBe(
+        "/avatars/procedural/figure?look=4&hair=bob&outfit=street&shoes=shoes"
+    );
+    expect(figureAvatarOf(shod)).toMatchObject({
+        outfit: "street",
+        shoes: "shoes",
+    });
+    // With no clothes at all, too.
+    expect(
+        figureAvatarOf("/avatars/procedural/figure?outfit=none&shoes=shoes")
+    ).toMatchObject({ outfit: null, shoes: "shoes" });
+    // Not beside an outfit with shoes of its own, and not a pair there
+    // is none of.
+    expect(
+        figureAvatarOf("/avatars/procedural/figure?shoes=shoes")
+    ).toMatchObject({ outfit: DEFAULT_OUTFIT, shoes: null });
+    expect(
+        figureAvatarOf("/avatars/procedural/figure?outfit=street&shoes=clogs")
+    ).toMatchObject({ shoes: null });
+    expect(figureAvatarUrl("figure", 0, undefined, "street", "clogs")).toBe(
+        "/avatars/procedural/figure?outfit=street"
+    );
+    // A page's link can put them on what is worn.
+    expect(
+        dressedAvatarUrl(
+            "/avatars/procedural/figure?look=2&outfit=summer",
+            "?shoes=shoes"
+        )
+    ).toBe("/avatars/procedural/figure?look=2&outfit=summer&shoes=shoes");
 });

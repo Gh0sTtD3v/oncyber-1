@@ -78,6 +78,26 @@ for (const [id, name, pieces] of SEWN)
 /** The outfit a figure wears unless told otherwise. */
 export const DEFAULT_OUTFIT = "stagehand";
 
+/**
+ * Shoes, worn beside an outfit that has nothing on the feet: a file made
+ * as an outfit's is (`npm run clothes -- <models> shoes`), one pair for
+ * everyone who wears it. Worn by no one unless asked for.
+ */
+export const SHOE_FILES: Record<string, OutfitFile> = {
+    shoes: {
+        id: "shoes",
+        name: "Shoes",
+        file: "shoes",
+        pieces: ["shoes"],
+        stripes: OUTFIT_FILES.stagehand.stripes,
+    },
+};
+export const DEFAULT_SHOES = "shoes";
+
+/** Whether shoes can be worn beside an outfit: with none, or a sewn one. */
+export const takesShoes = (outfit: string | null | undefined) =>
+    !outfit || SEWN.some(([id]) => id === outfit);
+
 /** Where an outfit's file is served from. */
 export const outfitUrl = (id: string) => `/models/clothes/${id}.glb`;
 

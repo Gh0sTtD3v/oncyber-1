@@ -18,7 +18,7 @@ import {
 } from "../../../frontend/features/procedural-avatar/figure/bake";
 import { bodyField } from "./bodyField";
 import { loadFigure, type Figure } from "./figure";
-import { stagehandOutfit, type Garment } from "./outfits";
+import { shoesOutfit, stagehandOutfit, type Garment } from "./outfits";
 import { writeGlb, type Piece } from "./glb";
 import { bind, coveredBy } from "./fit";
 import { donorClothes, type DonorGarment } from "./donor";
@@ -367,7 +367,7 @@ const figure = await loadFigure(FIGURE);
 const body = bodyField(figure);
 console.log(`figure and its field: ${time()}`);
 mkdirSync(OUT, { recursive: true });
-for (const outfit of [stagehandOutfit(figure, body)]) {
+for (const outfit of [stagehandOutfit(figure, body), shoesOutfit()]) {
     if (only && outfit.id !== only) continue;
     const pieces: Piece[] = [];
     const donated = outfit.donor
