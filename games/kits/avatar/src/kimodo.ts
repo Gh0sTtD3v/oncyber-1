@@ -524,6 +524,108 @@ export interface KimodoBeat {
     label?: string;
 }
 
+/**
+ * A stretch that must be one motion: from one beat to a later one, the
+ * joint keeps its speed up. A swing that slows to a near stop on the way
+ * (the generator settling into a pinned pose) reads as two moves.
+ */
+export interface KimodoSwing {
+    joint: KimodoPin["joint"];
+    /** Beat indices (into `beats`) the swing runs between. */
+    from: number;
+    to: number;
+    label?: string;
+}
+
+/** A point in the motion a game acts on: a release, a contact, a plant. */
+export interface KimodoMomentSpec {
+    name: string;
+    joint: KimodoPin["joint"];
+    /** Which frame of the stretch it is. */
+    pick: "fastest" | "lowest" | "highest";
+    /** The stretch to look in, as a share of the motion. Default all of it. */
+    from?: number;
+    to?: number;
+}
+
+export interface KimodoMoment {
+    name: string;
+    /** Seconds into the motion. */
+    time: number;
+    /** Where the joint is, relative to the hips on the ground (metres; x right, y up, z ahead). */
+    at: [number, number, number];
+    /** How it is moving, in the same frame (m/s). What it holds leaves with this. */
+    velocity: [number, number, number];
+}
+
+/**
+ * The moments a game syncs things to. A bowl's "release" is the hand at
+ * its fastest on the way through: the ball lets go then, with the hand's
+ * own velocity, so it leaves when and how the hand throws it.
+ */
+export function kimodoMoments(
+    npz: Record<string, NpyArray>,
+    specs: KimodoMomentSpec[],
+    fps = 30
+): KimodoMoment[] {
+    const pos = npz.posed_joints;
+    if (!pos) throw new Error("Needs posed_joints");
+    const [frames, joints] = pos.shape;
+    const names = joints === 77 ? SOMA77 : joints === 30 ? SOMA30 : null;
+    if (!names) throw new Error(`Unknown SOMA skeleton with ${joints} joints`);
+    const P = pos.data as Float32Array;
+    const p = (f: number, j: number, c: number) => P[(f * joints + j) * 3 + c];
+    const rot = npz.global_rot_mats?.data as Float32Array | undefined;
+    return specs.map((spec) => {
+        const j = names.indexOf(PIN_JOINTS[spec.joint]);
+        const first = Math.max(1, Math.floor((spec.from ?? 0) * (frames - 1)));
+        const last = Math.min(
+            frames - 2,
+            Math.ceil((spec.to ?? 1) * (frames - 1))
+        );
+        const v = (f: number, c: number) =>
+            ((p(f + 1, j, c) - p(f - 1, j, c)) * fps) / 2;
+        let best = first,
+            score = -Infinity;
+        for (let f = first; f <= last; f++) {
+            const value =
+                spec.pick === "fastest"
+                    ? Math.hypot(v(f, 0), v(f, 1), v(f, 2))
+                    : spec.pick === "lowest"
+                    ? -p(f, j, 1)
+                    : p(f, j, 1);
+            if (value > score) {
+                score = value;
+                best = f;
+            }
+        }
+        // The hips' flat facing at that frame: ahead (z) and right (x).
+        let fx = 0,
+            fz = 1;
+        if (rot) {
+            const o = best * joints * 9;
+            const l = Math.hypot(rot[o + 2], rot[o + 8]) || 1;
+            fx = rot[o + 2] / l;
+            fz = rot[o + 8] / l;
+        }
+        const local = (
+            x: number,
+            y: number,
+            z: number
+        ): [number, number, number] => [x * fz - z * fx, y, x * fx + z * fz];
+        return {
+            name: spec.name,
+            time: best / fps,
+            at: local(
+                p(best, j, 0) - p(best, 0, 0),
+                p(best, j, 1),
+                p(best, j, 2) - p(best, 0, 2)
+            ),
+            velocity: local(v(best, 0), v(best, 1), v(best, 2)),
+        };
+    });
+}
+
 export interface KimodoReport {
     ok: boolean;
     /** What failed, in words a person or a model can act on. */
@@ -538,6 +640,11 @@ export interface KimodoReport {
     pinMiss: number;
     /** Seconds at which each beat was met, in order; null where it was not. */
     beats: Array<number | null>;
+    /**
+     * For each swing, how far its speed falls on the way: the lowest speed
+     * after its first peak, as a share of that peak (1 never slows, 0 stops).
+     */
+    swings: number[];
 }
 
 const PIN_JOINTS = {
@@ -559,11 +666,14 @@ export function checkKimodo(
         fps?: number;
         pins?: KimodoPin[];
         beats?: KimodoBeat[];
+        swings?: KimodoSwing[];
         limits?: Partial<{
             footSlide: number;
             underFloor: number;
             snap: number;
             pinMiss: number;
+            /** A swing may not fall under this share of its speed. Default 0.55. */
+            swing: number;
         }>;
     } = {}
 ): KimodoReport {
@@ -580,6 +690,7 @@ export function checkKimodo(
         underFloor: 0.04,
         snap: 20,
         pinMiss: 0.06,
+        swing: 0.55,
         ...options.limits,
     };
 
@@ -691,7 +802,49 @@ export function checkKimodo(
         if (met !== null) after = met + 1;
     }
 
-    const problems: string[] = [];
+    // One motion between two beats: once up to speed, it stays there.
+    const swings: number[] = [];
+    const hesitations: string[] = [];
+    for (const swing of options.swings ?? []) {
+        const a = beats[swing.from],
+            b = beats[swing.to];
+        if (a == null || b == null) {
+            swings.push(0);
+            continue;
+        }
+        const j = names.indexOf(PIN_JOINTS[swing.joint]);
+        const first = Math.max(1, Math.round(a * fps)),
+            last = Math.min(frames - 1, Math.round(b * fps));
+        let peak = 0,
+            worst = 1,
+            at = first;
+        for (let f = first; f <= last; f++) {
+            const speed =
+                Math.hypot(
+                    p(f, j, 0) - p(f - 1, j, 0),
+                    p(f, j, 1) - p(f - 1, j, 1),
+                    p(f, j, 2) - p(f - 1, j, 2)
+                ) * fps;
+            peak = Math.max(peak, speed);
+            // Slow at the start is the turn at the top; slow after it has
+            // got going is a hesitation.
+            if (peak > 1 && speed / peak < worst) {
+                worst = speed / peak;
+                at = f;
+            }
+        }
+        swings.push(worst);
+        if (worst < limits.swing)
+            hesitations.push(
+                `The ${swing.label ?? "swing"} hesitates: at ${(
+                    at / fps
+                ).toFixed(2)} s the ${swing.joint} is down to ${Math.round(
+                    worst * 100
+                )}% of its speed (limit ${Math.round(limits.swing * 100)}%).`
+            );
+    }
+
+    const problems: string[] = [...hesitations];
     (options.beats ?? []).forEach((beat, i) => {
         if (beats[i] === null)
             problems.push(
@@ -735,5 +888,6 @@ export function checkKimodo(
         snap,
         pinMiss,
         beats,
+        swings,
     };
 }

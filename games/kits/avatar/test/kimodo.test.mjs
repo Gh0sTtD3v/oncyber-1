@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
     checkKimodo,
     kimodoClip,
+    kimodoMoments,
     readNpz,
     CANONICAL_HIPS_CM,
 } from "../src/kimodo.ts";
@@ -114,4 +115,58 @@ test("beats say whether it is the move that was asked for", () => {
         beats: [reach[0], { ...reach[0], from: 0.999, ahead: 2 }],
     });
     assert.deepEqual([late.beats[0] !== null, late.beats[1]], [true, null]);
+});
+
+// A made-up underarm swing: the right hand (joint 19 of 30) goes from
+// behind the hips, down and through to the front; `speed(t)` shapes it.
+function swing(speed) {
+    const frames = 31,
+        joints = 30;
+    const data = new Float32Array(frames * joints * 3);
+    let phase = 0;
+    for (let f = 0; f < frames; f++) {
+        phase += speed(f / (frames - 1));
+        for (let j = 0; j < joints; j++) data[(f * joints + j) * 3 + 1] = 1;
+        const a = -1 + phase; // radians from straight back
+        data[(f * joints + 19) * 3 + 1] = 1.4 - 0.7 * Math.cos(a * 0.9);
+        data[(f * joints + 19) * 3 + 2] = 0.7 * Math.sin(a * 0.9);
+    }
+    return { posed_joints: { shape: [frames, joints, 3], data } };
+}
+const bowl = {
+    beats: [
+        { joint: "rightHand", behind: 0.4, label: "backswing" },
+        { joint: "rightHand", ahead: 0.3, label: "release" },
+    ],
+    swings: [{ joint: "rightHand", from: 0, to: 1, label: "delivery" }],
+};
+
+test("a swing that pauses on its way to the release is refused; one motion passes", () => {
+    const smooth = checkKimodo(
+        swing((t) => 0.02 + 0.12 * Math.sin(Math.PI * Math.min(1, t * 1.2))),
+        bowl
+    );
+    assert.ok(smooth.ok, smooth.problems.join(" "));
+    assert.ok(smooth.swings[0] > 0.55);
+    // The same swing, stalling halfway (settling into a pinned pose).
+    const stalled = checkKimodo(
+        swing((t) => (t > 0.35 && t < 0.5 ? 0.004 : 0.09)),
+        bowl
+    );
+    assert.ok(!stalled.ok);
+    assert.match(
+        stalled.problems[0],
+        /delivery hesitates: at 0\.\d+ s the rightHand is down to \d+% of its speed/
+    );
+});
+
+test("moments: the release is the hand at its fastest, with the velocity a ball leaves at", () => {
+    const [release] = kimodoMoments(
+        swing((t) => 0.02 + 0.12 * Math.sin(Math.PI * t)),
+        [{ name: "release", joint: "rightHand", pick: "fastest" }]
+    );
+    // Fastest mid-swing, low, moving forward.
+    assert.ok(release.time > 0.3 && release.time < 0.7, `time ${release.time}`);
+    assert.ok(release.at[1] < 0.9, `height ${release.at[1]}`);
+    assert.ok(release.velocity[2] > 1.5, `forward ${release.velocity[2]}`);
 });

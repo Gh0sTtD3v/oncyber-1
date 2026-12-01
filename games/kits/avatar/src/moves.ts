@@ -13,10 +13,14 @@ import type { ClipData } from "./rig.ts";
 import {
     checkKimodo,
     kimodoClip,
+    kimodoMoments,
     readNpz,
     type KimodoBeat,
     type KimodoContacts,
+    type KimodoMoment,
+    type KimodoMomentSpec,
     type KimodoPin,
+    type KimodoSwing,
 } from "./kimodo.ts";
 
 /** What a game asks for. */
@@ -36,6 +40,13 @@ export interface MoveRequest {
      * is refused.
      */
     beats?: KimodoBeat[];
+    /** Stretches between beats that must be one motion, with no pause. */
+    swings?: KimodoSwing[];
+    /**
+     * Points in the move the game acts on (let go of the ball at
+     * "release"). Each comes back with its time and the hand's velocity.
+     */
+    moments?: KimodoMomentSpec[];
     /** The kind of game or setting: "bowling", "sports", "traversal". */
     tags?: string[];
 }
@@ -206,6 +217,8 @@ export interface LoadedMove {
     name: string;
     clip: ClipData;
     contacts: KimodoContacts;
+    /** The request's moments, found in this clip, by name. */
+    moments: Record<string, KimodoMoment>;
     /** The library move it came from. */
     id: string;
     /** How close it was to what the game asked for (1 when made for it). */
@@ -264,6 +277,7 @@ export function createMoves(options: MovesOptions): Moves {
         const report = checkKimodo(npz, {
             pins: exact ? request.pins : undefined,
             beats: fresh ? request.beats : undefined,
+            swings: fresh ? request.swings : undefined,
         });
         if (!report.ok) {
             console.warn(`Move ${entry.id}: ${report.problems.join(" ")}`);
@@ -274,6 +288,12 @@ export function createMoves(options: MovesOptions): Moves {
             name: request.name,
             clip: made.clip,
             contacts: made.contacts,
+            moments: Object.fromEntries(
+                kimodoMoments(npz, request.moments ?? [], made.fps).map((m) => [
+                    m.name,
+                    m,
+                ])
+            ),
             id: entry.id,
             score,
             exact,

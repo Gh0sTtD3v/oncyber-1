@@ -82,9 +82,13 @@ export { applyTraversal } from "./traverse.ts";
 export {
     checkKimodo,
     kimodoClip,
+    kimodoMoments,
     readNpz,
     type KimodoBeat,
     type KimodoClip,
+    type KimodoMoment,
+    type KimodoMomentSpec,
+    type KimodoSwing,
     type KimodoPin,
     type KimodoReport,
     type KimodoContacts,

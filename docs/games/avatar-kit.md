@@ -320,6 +320,17 @@ hold and the feet's ground probe work on top as they do on any clip.
     `{ joint: "rightHand", behind: 0.2, label: "backswing" }`, then
     `{ joint: "rightHand", ahead: 0.2, below: 0.5, label: "release" }`. A
     made move that misses a beat is refused, and the report names it.
+-   A fast move is one motion. Pin a whole-body pose only where the body
+    is nearly still (the top of a backswing, the end of a follow-through);
+    a pose pinned at the release makes the swing stop there. Say so with
+    `swings: [{ joint: "rightHand", from: 0, to: 1 }]` (beat to beat): a
+    made move whose hand falls under 55% of its speed on the way is
+    refused.
+-   Sync things to the move's own moments, never to a guessed time:
+    `moments: [{ name: "release", joint: "rightHand", pick: "fastest" }]`
+    comes back on the move as `move.moments.release` with its `time`, where
+    the hand is and its `velocity`. Let go of the ball at that time, with
+    that velocity (turned to the avatar's heading, scaled to its height).
 
 -   Try one in the lab: `?clip=run-leap` (the fixtures in
     `games/kits/avatar/test/fixtures/kimodo/`), or `?clip=<url of an .npz>`.
