@@ -1,0 +1,918 @@
+/**
+ * Getting around a world that isn't flat: steps, drops, walls, ledges and
+ * gaps. Pure numbers and rays: no renderer, so a game's simulation, a bot
+ * and the tests run it the same.
+ *
+ * The walker (the locomotion kit) keeps walking, running and jumping as
+ * the lobby does, with its height above "the ground". This file says
+ * where the ground is, stops the walker at walls, lands it on what it
+ * jumps onto, and when the visitor heads into something they could get
+ * over, takes the body through it:
+ *
+ * | Mode     | When                                                           |
+ * | -------- | -------------------------------------------------------------- |
+ * | `walk`   | On the ground: steps up to `stepHeight` are walked up          |
+ * | `air`    | Jumping or falling; lands on whatever is under the feet        |
+ * | `vault`  | A low, thin obstacle (a fence, a bench) is jumped at           |
+ * | `mantle` | A low, deep one (a ledge, a crate) is jumped or pushed against |
+ * | `leap`   | Up to a ledge too high to step on, to hang from it             |
+ * | `hang`   | Hanging from a ledge: shimmy sideways, climb up, or drop       |
+ * | `climb`  | From hanging, up onto the top                                  |
+ * | `jump`   | `jumpTo(point)`: an arc to a chosen spot                       |
+ *
+ * The output says where the body is and where hands and feet go; the
+ * avatar's IK puts them there (`applyTraversal`). The transitions live in
+ * `step()`, one place, as docs/state-machines.md asks.
+ */
+import type { GroundProbe } from "../../../../frontend/features/lobby/proceduralRig.ts";
+import type { RayWorld } from "./ground.ts";
+
+export interface Vec {
+    x: number;
+    y: number;
+    z: number;
+}
+export type TraversalMode =
+    | "walk"
+    | "air"
+    | "vault"
+    | "mantle"
+    | "leap"
+    | "hang"
+    | "climb"
+    | "jump";
+
+/** A ledge in front of the body. */
+export interface Ledge {
+    /** On the top surface, at the wall's edge, in front of the body. */
+    edge: Vec;
+    /** Horizontal, out of the wall toward the body. */
+    normal: Vec;
+    /** Along the wall, to the body's left as it faces the wall. */
+    along: Vec;
+    /** Top over the feet. */
+    height: number;
+    /** How far the top goes back from the edge (capped at `deep`). */
+    depth: number;
+    /** Where the feet land beyond a thin obstacle, when there is ground there. */
+    beyond: Vec | null;
+    /** Room over the top to stand (or crouch) on it. */
+    room: number;
+}
+
+export interface TraversalOptions {
+    /** Rays into the world. The physics kit's world fits. */
+    world: RayWorld;
+    /** Bodies that are not ground or wall (the player's own body, a ball). */
+    skip?: (handle: number) => boolean;
+    /** The avatar's height, metres. Default 1.75. */
+    height?: number;
+    /** Walked up without a jump. Default 0.42. */
+    stepHeight?: number;
+    /** The body's radius against walls. Default 0.28. */
+    radius?: number;
+}
+
+export interface TraversalInput {
+    /** Where the walker has the feet (its `x`, `z`) and its height over the ground (`y`). */
+    x: number;
+    z: number;
+    lift: number;
+    /** Vertical speed, m/s (the walker's `vy` times its scale). */
+    vy: number;
+    /** Ground velocity, m/s. */
+    vx: number;
+    vz: number;
+    /** The way the body faces: radians, 0 faces +z. */
+    heading: number;
+    /** The way the stick points, in the world (length 0..1). */
+    intent: { x: number; z: number };
+    /** Jump pressed this frame (not held). */
+    jump: boolean;
+}
+
+export interface TraversalOutput {
+    mode: TraversalMode;
+    /** Where to draw the feet (the avatar's root). */
+    position: Vec;
+    heading: number;
+    /** True while traversal moves the body, not the walker. */
+    driving: boolean;
+    /** IK goals, world positions, or null to leave a limb to the clips. */
+    hands: { left: Vec | null; right: Vec | null };
+    feet: { left: Vec | null; right: Vec | null };
+    /** 0 standing .. 1 tucked. */
+    crouch: number;
+    /** Where the eyes go, or null. */
+    look: Vec | null;
+    /** The clip family to play: on the ground, in the air, or hanging still. */
+    motion: "ground" | "air" | "hang";
+    /** Set once when an action ends: put the walker here with this velocity. */
+    release: null | {
+        x: number;
+        z: number;
+        lift: number;
+        vx: number;
+        vy: number;
+        vz: number;
+    };
+    /** The ground under the feet, world y (what the walker's `y` is over). */
+    base: number;
+}
+
+const v = (x = 0, y = 0, z = 0): Vec => ({ x, y, z });
+const add = (a: Vec, b: Vec, k = 1): Vec =>
+    v(a.x + b.x * k, a.y + b.y * k, a.z + b.z * k);
+const lerp = (a: Vec, b: Vec, t: number): Vec =>
+    v(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
+const clamp = (x: number, lo: number, hi: number) =>
+    Math.max(lo, Math.min(hi, x));
+const smooth = (t: number) => {
+    t = clamp(t, 0, 1);
+    return t * t * (3 - 2 * t);
+};
+const flatLength = (a: { x: number; z: number }) => Math.hypot(a.x, a.z);
+/** Quadratic Bézier: a start, a control and an end. */
+const curve = (a: Vec, c: Vec, b: Vec, t: number) =>
+    lerp(lerp(a, c, t), lerp(c, b, t), t);
+
+/**
+ * The ledge in front of `feet` along `forward`, between `min` and `max`
+ * over the feet and within `reach`, or null.
+ */
+export function findLedge(
+    ray: (o: Vec, d: Vec, length: number) => Vec | null,
+    feet: Vec,
+    forward: Vec,
+    options: {
+        min: number;
+        max: number;
+        reach?: number;
+        deep?: number;
+    }
+): Ledge | null {
+    const reach = options.reach ?? 0.8;
+    const deep = options.deep ?? 1.4;
+    const f = norm(v(forward.x, 0, forward.z));
+    if (!f) return null;
+    // The lowest part of the wall, rising until something is in the way.
+    let wall: Vec | null = null;
+    for (let h = 0.15; h <= options.max + 1e-6; h += 0.12) {
+        const hit = ray(v(feet.x, feet.y + h, feet.z), f, reach);
+        if (hit) {
+            wall = hit;
+            break;
+        }
+    }
+    if (!wall) return null;
+    // The wall's face from two rays beside the first.
+    const side = v(-f.z, 0, f.x);
+    const left = ray(
+        add(v(feet.x, wall.y, feet.z), side, -0.12),
+        f,
+        reach + 0.3
+    );
+    const right = ray(
+        add(v(feet.x, wall.y, feet.z), side, 0.12),
+        f,
+        reach + 0.3
+    );
+    let normal = v(-f.x, 0, -f.z);
+    if (left && right) {
+        const along = v(right.x - left.x, 0, right.z - left.z);
+        const n = norm(v(along.z, 0, -along.x));
+        if (n) normal = n.x * f.x + n.z * f.z > 0 ? v(-n.x, 0, -n.z) : n;
+    }
+    const inward = v(-normal.x, 0, -normal.z);
+    // The top: straight down just past the face.
+    const above = feet.y + options.max + 0.35;
+    const topHit = ray(
+        add(v(wall.x, above, wall.z), inward, 0.1),
+        v(0, -1, 0),
+        above - (feet.y + options.min) + 0.02
+    );
+    if (!topHit) return null;
+    const height = topHit.y - feet.y;
+    if (height < options.min || height > options.max) return null;
+    // Room to get onto it.
+    const roomHit = ray(add(topHit, v(0, 0.02, 0)), v(0, 1, 0), 2.2);
+    const room = roomHit ? roomHit.y - topHit.y : 2.2;
+    // How deep the top goes: until it drops away.
+    let depth = deep;
+    for (let d = 0.25; d <= deep + 1e-6; d += 0.2) {
+        const p = add(v(wall.x, topHit.y + 0.3, wall.z), inward, d);
+        const down = ray(p, v(0, -1, 0), 0.6);
+        if (!down || down.y < topHit.y - 0.25) {
+            depth = d;
+            break;
+        }
+    }
+    let beyond: Vec | null = null;
+    if (depth < deep) {
+        const p = add(v(wall.x, topHit.y + 0.3, wall.z), inward, depth + 0.45);
+        const down = ray(p, v(0, -1, 0), height + 1.6);
+        if (down && down.y <= topHit.y - 0.1) beyond = down;
+    }
+    return {
+        edge: v(wall.x, topHit.y, wall.z),
+        normal,
+        along: v(-normal.z, 0, normal.x),
+        height,
+        depth,
+        beyond,
+        room,
+    };
+}
+
+function norm(a: Vec): Vec | null {
+    const l = Math.hypot(a.x, a.y, a.z);
+    return l > 1e-9 ? v(a.x / l, a.y / l, a.z / l) : null;
+}
+
+export function createTraversal(options: TraversalOptions) {
+    const height = options.height ?? 1.75;
+    const stepHeight = options.stepHeight ?? 0.42;
+    const radius = options.radius ?? 0.28;
+    const k = height / 1.75;
+    // Feet to fingertips with the arms straight up.
+    const armsUp = 2.05 * k;
+
+    const ray = (o: Vec, d: Vec, length: number): Vec | null => {
+        let from = o;
+        for (let tries = 0; tries < 3; tries++) {
+            const hit = options.world.ray(
+                [from.x, from.y, from.z],
+                [d.x, d.y, d.z],
+                length
+            );
+            if (!hit) return null;
+            const p = v(hit.point[0], hit.point[1], hit.point[2]);
+            if (
+                options.skip &&
+                typeof hit.handle === "number" &&
+                options.skip(hit.handle)
+            ) {
+                length -= Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z);
+                from = add(p, d, 0.02);
+                continue;
+            }
+            return p;
+        }
+        return null;
+    };
+    const groundAt = (x: number, z: number, top: number, depth = 4) => {
+        const hit = ray(v(x, top, z), v(0, -1, 0), depth);
+        return hit ? hit.y : null;
+    };
+    /** For the feet: the ground probe the avatar's rig takes. */
+    const ground: GroundProbe = (x, z, top) => groundAt(x, z, top, 3);
+
+    let mode: TraversalMode = "walk";
+    let base = 0,
+        started = false,
+        time = 0,
+        duration = 0,
+        heading = 0,
+        pushing = 0;
+    let ledge: Ledge | null = null;
+    let from = v(),
+        to = v(),
+        control = v(),
+        hangAt = v(),
+        velocity = v();
+    let target: Vec | null = null;
+    let shimmyPhase = 0,
+        drawY = NaN;
+    const output: TraversalOutput = {
+        mode,
+        position: v(),
+        heading: 0,
+        driving: false,
+        hands: { left: null, right: null },
+        feet: { left: null, right: null },
+        crouch: 0,
+        look: null,
+        motion: "ground",
+        release: null,
+        base: 0,
+    };
+
+    const forwardOf = (h: number) => v(Math.sin(h), 0, Math.cos(h));
+    const headingOf = (d: Vec) => Math.atan2(d.x, d.z);
+
+    function begin(next: TraversalMode, seconds: number) {
+        mode = next;
+        time = 0;
+        duration = seconds;
+    }
+    /** Where the hands hold a ledge: either side of the body's line. */
+    const grips = (l: Ledge, at: Vec, spread = 0.2 * k) => {
+        // The point on the edge nearest `at`, then out along the wall.
+        const rel = v(at.x - l.edge.x, 0, at.z - l.edge.z);
+        const s = rel.x * l.along.x + rel.z * l.along.z;
+        const centre = add(l.edge, l.along, s);
+        const hold = add(centre, l.normal, -0.03);
+        hold.y = l.edge.y + 0.02;
+        return {
+            // Facing the wall, the body's left is +along.
+            left: add(hold, l.along, spread),
+            right: add(hold, l.along, -spread),
+            centre,
+        };
+    };
+    const hangFeet = (l: Ledge, edgeAt: Vec) =>
+        add(v(edgeAt.x, l.edge.y - armsUp + 0.04, edgeAt.z), l.normal, 0.3 * k);
+
+    function startVault(l: Ledge, at: Vec, speed: number) {
+        ledge = l;
+        heading = headingOf(v(-l.normal.x, 0, -l.normal.z));
+        from = v(at.x, at.y, at.z);
+        const land = l.beyond
+            ? add(v(l.beyond.x, l.beyond.y, l.beyond.z), l.normal, -0.25)
+            : add(l.edge, l.normal, -(l.depth + 0.7));
+        to = land;
+        const over = add(l.edge, l.normal, -l.depth * 0.5);
+        control = v(over.x, l.edge.y + 0.55 * k, over.z);
+        begin("vault", clamp(0.75 - speed * 0.05, 0.5, 0.75));
+    }
+    function startMantle(l: Ledge, at: Vec) {
+        ledge = l;
+        heading = headingOf(v(-l.normal.x, 0, -l.normal.z));
+        from = v(at.x, at.y, at.z);
+        const g = grips(l, at);
+        to = add(v(g.centre.x, l.edge.y, g.centre.z), l.normal, -0.45 * k);
+        begin("mantle", 0.55 + l.height * 0.35);
+    }
+    function startLeap(l: Ledge, at: Vec, y: number) {
+        ledge = l;
+        heading = headingOf(v(-l.normal.x, 0, -l.normal.z));
+        from = v(at.x, y, at.z);
+        const g = grips(l, at);
+        hangAt = hangFeet(l, g.centre);
+        to = hangAt;
+        begin("leap", clamp(0.25 + Math.abs(hangAt.y - y) * 0.12, 0.2, 0.45));
+    }
+
+    // The heart of it: one frame of transitions.
+    function step(seconds: number, input: TraversalInput): TraversalOutput {
+        const dt = clamp(Number.isFinite(seconds) ? seconds : 0, 0, 0.1);
+        output.release = null;
+        if (!started) {
+            started = true;
+            base = groundAt(input.x, input.z, input.lift + 50, 200) ?? 0;
+            heading = input.heading;
+        }
+        const feet = v(input.x, base + input.lift, input.z);
+        const intent = flatLength(input.intent) > 0.2 ? input.intent : null;
+        const towards = intent ? norm(v(intent.x, 0, intent.z)) : null;
+
+        if (mode === "walk" || mode === "air") {
+            heading = input.heading;
+            // What is under the feet now.
+            const under = groundAt(
+                feet.x,
+                feet.z,
+                feet.y + stepHeight + 0.05,
+                stepHeight + 6
+            );
+            if (mode === "walk") {
+                if (under === null || under < base - stepHeight) {
+                    mode = "air"; // walked off an edge
+                    output.release = {
+                        x: feet.x,
+                        z: feet.z,
+                        lift: base - (under ?? base - 30),
+                        vx: input.vx,
+                        vy: 0,
+                        vz: input.vz,
+                    };
+                    base = under ?? base - 30;
+                } else base = under;
+                if (input.lift > 0.01 || input.vy > 0.01) mode = "air";
+            } else {
+                // In the air: land on what comes up under the feet, fall
+                // past edges.
+                if (under !== null && input.vy <= 0 && feet.y <= under + 0.02) {
+                    base = under;
+                    mode = "walk";
+                    output.release = {
+                        x: feet.x,
+                        z: feet.z,
+                        lift: 0,
+                        vx: input.vx,
+                        vy: 0,
+                        vz: input.vz,
+                    };
+                } else if (under !== null && under !== base) {
+                    const y = feet.y;
+                    base = under;
+                    output.release = {
+                        x: feet.x,
+                        z: feet.z,
+                        lift: Math.max(0, y - base),
+                        vx: input.vx,
+                        vy: input.vy,
+                        vz: input.vz,
+                    };
+                }
+                // Catch a ledge on the way: hands at its edge.
+                if (input.vy < 2.5 && towards) {
+                    const l = findLedge(ray, feet, towards, {
+                        min: armsUp - 0.55 * k,
+                        max: armsUp + 0.25 * k,
+                        reach: radius + 0.35,
+                    });
+                    if (l) startLeap(l, feet, feet.y);
+                }
+            }
+            // Something to get over, straight ahead.
+            if ((mode === "walk" || mode === "air") && towards) {
+                const facing = forwardOf(input.heading);
+                const aligned =
+                    towards.x * facing.x + towards.z * facing.z > 0.5;
+                const speed = flatLength({ x: input.vx, z: input.vz });
+                const l = aligned
+                    ? findLedge(ray, feet, towards, {
+                          min: mode === "walk" ? stepHeight : 0.15,
+                          max: armsUp + 0.2 * k,
+                          reach: radius + 0.35 + speed * 0.22,
+                      })
+                    : null;
+                const near = l
+                    ? Math.hypot(l.edge.x - feet.x, l.edge.z - feet.z)
+                    : Infinity;
+                // Pushed against it for a moment, jumped at it, or flying
+                // into it: over it goes.
+                pushing =
+                    l && mode === "walk" && near < radius + 0.2
+                        ? pushing + dt
+                        : 0;
+                const low = !!l && l.height <= 1.25 * k && l.room > 0.9 * k;
+                if (
+                    l &&
+                    (input.jump ||
+                        pushing > 0.3 ||
+                        (mode === "air" && near < radius + 0.3))
+                ) {
+                    pushing = 0;
+                    if (low && (mode === "walk" || l.height <= 0.95 * k)) {
+                        if (l.depth < 0.6 && l.beyond && speed > 1.2)
+                            startVault(l, feet, speed);
+                        else startMantle(l, feet);
+                    } else if (
+                        (mode === "walk" && input.jump && !low) ||
+                        (mode === "air" && l.height > 0.95 * k)
+                    )
+                        startLeap(l, feet, feet.y);
+                }
+            } else pushing = 0;
+        }
+
+        // The actions move the body along their path.
+        const acted = mode !== "walk" && mode !== "air";
+        if (acted) {
+            time += dt;
+            const t = duration > 0 ? clamp(time / duration, 0, 1) : 1;
+            const l = ledge as Ledge;
+            const g = l
+                ? grips(l, mode === "hang" ? hangAt : from)
+                : { left: from, right: from, centre: from };
+            output.hands.left = output.hands.right = null;
+            output.feet.left = output.feet.right = null;
+            output.look = null;
+            output.crouch = 0;
+            output.motion = "ground";
+            if (mode === "vault") {
+                const p = curve(from, control, to, smooth(t * 1.05));
+                output.position = p;
+                // The lead hand on the top while the body passes over it.
+                if (t > 0.12 && t < 0.62) output.hands.left = g.centre;
+                output.crouch = Math.sin(Math.PI * t) * 0.85;
+                output.motion = "air";
+                if (t >= 1) {
+                    finish(to, v(0, 0, 0), forwardOf(heading), 2.2);
+                }
+            } else if (mode === "mantle") {
+                // Hands go to the edge, the body rises, then steps onto the top.
+                const rise = smooth(t / 0.55);
+                const over = smooth((t - 0.35) / 0.55);
+                const p = v(
+                    from.x + (to.x - from.x) * over,
+                    from.y + (to.y - from.y) * rise,
+                    from.z + (to.z - from.z) * over
+                );
+                output.position = p;
+                if (t < 0.75) {
+                    output.hands.left = g.left;
+                    output.hands.right = g.right;
+                }
+                output.crouch = Math.sin(Math.PI * clamp(t * 1.15, 0, 1)) * 0.9;
+                output.look = add(l.edge, l.normal, -0.6);
+                if (t >= 1) finish(to, v(0, 0, 0), null, 0);
+            } else if (mode === "leap") {
+                const c = v(
+                    (from.x + to.x) / 2,
+                    Math.max(from.y, to.y) + 0.25,
+                    (from.z + to.z) / 2
+                );
+                output.position = curve(from, c, to, smooth(t));
+                const hold = grips(l, to);
+                if (t > 0.4) {
+                    output.hands.left = hold.left;
+                    output.hands.right = hold.right;
+                }
+                output.motion = "air";
+                output.look = l.edge;
+                if (t >= 1) {
+                    hangAt = to;
+                    begin("hang", 0);
+                }
+            } else if (mode === "hang") {
+                output.motion = "hang";
+                // Shimmy along the wall while the ledge goes on.
+                const side = towards
+                    ? towards.x * l.along.x + towards.z * l.along.z
+                    : 0;
+                const up = towards
+                    ? -(towards.x * l.normal.x + towards.z * l.normal.z)
+                    : 0;
+                if (Math.abs(side) > 0.5 && Math.abs(side) > Math.abs(up)) {
+                    const dir = Math.sign(side);
+                    const next = add(hangAt, l.along, dir * 0.9 * k * dt);
+                    const probe = add(
+                        add(
+                            v(next.x, l.edge.y + 0.3, next.z),
+                            l.along,
+                            dir * 0.3
+                        ),
+                        l.normal,
+                        -(0.3 * k + 0.12)
+                    );
+                    const top = groundAt(probe.x, probe.z, probe.y, 0.5);
+                    const wallThere = ray(
+                        add(
+                            v(next.x, l.edge.y - 0.15, next.z),
+                            l.along,
+                            dir * 0.3
+                        ),
+                        v(-l.normal.x, 0, -l.normal.z),
+                        0.3 * k + 0.4
+                    );
+                    if (
+                        top !== null &&
+                        Math.abs(top - l.edge.y) < 0.12 &&
+                        wallThere
+                    ) {
+                        hangAt = next;
+                        shimmyPhase += dt * 3.2;
+                    }
+                }
+                const hold = grips(l, hangAt);
+                // Hands take turns while shimmying.
+                const lift =
+                    Math.max(0, Math.sin(shimmyPhase * Math.PI)) * 0.06;
+                output.hands.left = add(hold.left, v(0, 1, 0), lift);
+                output.hands.right = add(
+                    hold.right,
+                    v(0, 1, 0),
+                    Math.max(0, -Math.sin(shimmyPhase * Math.PI)) * 0.06
+                );
+                // Feet against the wall.
+                const wallFoot = (s: number) =>
+                    add(
+                        add(
+                            v(hangAt.x, hangAt.y + 0.42 * k, hangAt.z),
+                            l.along,
+                            s * 0.13 * k
+                        ),
+                        l.normal,
+                        -0.24 * k
+                    );
+                output.feet.left = wallFoot(1);
+                output.feet.right = wallFoot(-1);
+                output.crouch = 0.25;
+                output.position = hangAt;
+                output.look = add(l.edge, l.normal, -0.5);
+                if (input.jump && up > -0.5 && l.room > 0.9 * k) {
+                    from = hangAt;
+                    to = add(
+                        v(hold.centre.x, l.edge.y, hold.centre.z),
+                        l.normal,
+                        -0.45 * k
+                    );
+                    begin("climb", 0.95);
+                } else if (up < -0.6 || (input.jump && up <= -0.5)) {
+                    // Let go: fall from here, a little away from the wall.
+                    const at = add(hangAt, l.normal, 0.08);
+                    finish(
+                        at,
+                        v(l.normal.x * 1.2, 0, l.normal.z * 1.2),
+                        null,
+                        0,
+                        true
+                    );
+                }
+            } else if (mode === "climb") {
+                const rise = smooth(t / 0.6);
+                const over = smooth((t - 0.45) / 0.5);
+                output.position = v(
+                    from.x + (to.x - from.x) * over,
+                    from.y + (to.y - from.y) * rise,
+                    from.z + (to.z - from.z) * over
+                );
+                const hold = grips(l, from);
+                if (t < 0.8) {
+                    output.hands.left = hold.left;
+                    output.hands.right = hold.right;
+                }
+                if (t < 0.4) {
+                    output.feet.left = add(
+                        add(output.position, v(0, 0.45 * k, 0)),
+                        l.normal,
+                        -0.26 * k
+                    );
+                    output.feet.right = add(
+                        add(output.position, v(0, 0.3 * k, 0)),
+                        l.normal,
+                        -0.26 * k
+                    );
+                }
+                output.crouch =
+                    Math.sin(Math.PI * clamp(0.25 + t * 0.85, 0, 1)) * 0.9;
+                output.look = add(l.edge, l.normal, -0.8);
+                if (t >= 1) finish(to, v(0, 0, 0), null, 0);
+            } else if (mode === "jump") {
+                output.position = curve(from, control, to, t);
+                output.motion = "air";
+                output.crouch = Math.sin(Math.PI * t) * 0.35;
+                output.look = to;
+                if (t >= 1) finish(to, velocity, null, 0);
+            }
+            output.heading = heading;
+            const now = mode as TraversalMode; // finish() may have handed back
+            output.driving = now !== "walk" && now !== "air";
+        } else {
+            output.position = feet;
+            output.heading = input.heading;
+            output.driving = false;
+            output.hands.left = output.hands.right = null;
+            output.feet.left = output.feet.right = null;
+            output.crouch = 0;
+            output.look = null;
+            output.motion = mode === "air" ? "air" : "ground";
+        }
+        // Steps lift the body over a few frames rather than in one: the
+        // feet's IK has the step already, so the hips glide up after them.
+        if (mode === "walk" && !output.driving && !acted) {
+            if (!Number.isFinite(drawY)) drawY = feet.y;
+            drawY += (feet.y - drawY) * Math.min(1, 18 * dt);
+            drawY = clamp(drawY, feet.y - 0.3, feet.y + 0.3);
+            output.position = v(feet.x, drawY, feet.z);
+        } else drawY = output.position.y;
+        output.mode = mode;
+        output.base = base;
+        return output;
+    }
+
+    /** End an action: the walker takes over from here. */
+    function finish(
+        at: Vec,
+        vel: Vec,
+        push: Vec | null,
+        speed: number,
+        falling = false
+    ) {
+        const under = groundAt(at.x, at.z, at.y + 0.3, 30);
+        base = under ?? at.y;
+        const lift = Math.max(0, at.y - base);
+        const kick = push ? v(push.x * speed, 0, push.z * speed) : v();
+        output.release = {
+            x: at.x,
+            z: at.z,
+            lift,
+            vx: vel.x + kick.x,
+            vy: vel.y,
+            vz: vel.z + kick.z,
+        };
+        mode = lift > 0.02 || falling ? "air" : "walk";
+        ledge = null;
+        lastReal = { x: at.x, z: at.z };
+        output.position = at;
+        output.driving = false;
+    }
+
+    /**
+     * Keep the walker out of walls: give it as its `constrain`. Steps up to
+     * `stepHeight` are fine; anything taller stops the body at `radius`.
+     */
+    const seen = new WeakMap<object, { x: number; z: number }>();
+    let lastReal: { x: number; z: number } | null = null;
+    function constrain(
+        state: { x: number; z: number; y: number },
+        given?: { x: number; z: number }
+    ) {
+        // The walker calls this for its own state each step, and for a
+        // copy it draws between steps: both start from where the state was.
+        const known = seen.get(state);
+        const previous = given ?? known ?? lastReal;
+        if (previous) blockWalls(state, previous);
+        const p = { x: state.x, z: state.z };
+        if (known || given) lastReal = p;
+        if (!given) seen.set(state, p);
+        if (!lastReal) lastReal = p;
+    }
+    function blockWalls(
+        state: { x: number; z: number; y: number },
+        previous: { x: number; z: number }
+    ) {
+        if (mode !== "walk" && mode !== "air") {
+            state.x = previous.x;
+            state.z = previous.z;
+            return;
+        }
+        const dx = state.x - previous.x,
+            dz = state.z - previous.z;
+        const moved = Math.hypot(dx, dz);
+        if (moved < 1e-6) return;
+        const dir = v(dx / moved, 0, dz / moved);
+        const feetY = base + state.y;
+        // A wall is anything the knees, waist or head would meet.
+        for (const h of [stepHeight + 0.05, 0.9 * k, 1.6 * k]) {
+            const hit = ray(
+                v(previous.x, feetY + h, previous.z),
+                dir,
+                moved + radius
+            );
+            if (hit) {
+                const keep = Math.max(
+                    0,
+                    Math.hypot(hit.x - previous.x, hit.z - previous.z) - radius
+                );
+                // Slide along it: keep the part of the move across the wall.
+                const across = v(-dir.z, 0, dir.x);
+                const slide = dx * across.x + dz * across.z;
+                const sx = previous.x + dir.x * keep + across.x * slide * 0.85;
+                const sz = previous.z + dir.z * keep + across.z * slide * 0.85;
+                const blocked = ray(
+                    v(previous.x, feetY + h, previous.z),
+                    norm(v(sx - previous.x, 0, sz - previous.z)) ?? dir,
+                    Math.hypot(sx - previous.x, sz - previous.z) + radius
+                );
+                if (blocked) {
+                    state.x = previous.x + dir.x * keep;
+                    state.z = previous.z + dir.z * keep;
+                } else {
+                    state.x = sx;
+                    state.z = sz;
+                }
+                return;
+            }
+        }
+    }
+
+    return {
+        step,
+        constrain,
+        /** The ground probe for the avatar's feet (`avatar.setGround`). */
+        ground,
+        findLedge: (feet: Vec, forward: Vec, min: number, max: number) =>
+            findLedge(ray, feet, forward, { min, max }),
+        /**
+         * Jump to a spot: an arc over whatever is between, `apex` metres
+         * over the higher end. For games that place where to go (a
+         * stepping stone, a rooftop).
+         */
+        jumpTo(point: Vec, current: Vec, apex = 0.8) {
+            from = { ...current };
+            to = { ...point };
+            const top = Math.max(from.y, to.y) + apex * k;
+            // A quadratic's control point sits twice as high as its peak.
+            control = v(
+                (from.x + to.x) / 2,
+                2 * top - (from.y + to.y) / 2,
+                (from.z + to.z) / 2
+            );
+            const distance = Math.hypot(to.x - from.x, to.z - from.z);
+            heading = headingOf(v(to.x - from.x, 0, to.z - from.z));
+            velocity = v(0, 0, 0);
+            begin("jump", clamp(0.45 + distance * 0.09, 0.5, 1.3));
+        },
+        get mode() {
+            return mode;
+        },
+        get base() {
+            return base;
+        },
+        get ledge() {
+            return ledge;
+        },
+        /** Put the body somewhere, on the ground under it. */
+        place(x: number, z: number, top = 50) {
+            base = groundAt(x, z, top, 200) ?? 0;
+            lastReal = { x, z };
+            mode = "walk";
+            ledge = null;
+            started = true;
+        },
+    };
+}
+
+export type Traversal = ReturnType<typeof createTraversal>;
+
+/** What `walkTraversal` needs of the locomotion kit's walker. */
+export interface WalkerLike {
+    readonly state: {
+        x: number;
+        y: number;
+        z: number;
+        rotation: number;
+        vx: number;
+        vy: number;
+        vz: number;
+        floor: boolean;
+        jumpCount: number;
+    };
+    scale: number;
+    advance(
+        seconds: number,
+        input: {
+            strafe: number;
+            forward: number;
+            yaw: number;
+            running: boolean;
+            jump: boolean;
+        }
+    ): {
+        x: number;
+        y: number;
+        z: number;
+        rotation: number;
+        vx: number;
+        vy: number;
+        vz: number;
+        floor: boolean;
+    };
+}
+
+/**
+ * The walker and traversal together, once a frame: the walker walks,
+ * traversal says where the ground is and takes over for a vault, a climb
+ * or a hang, then hands the walker back. Give the walker
+ * `traversal.constrain` as its `constrain` so walls stop it.
+ */
+export function walkTraversal(walker: WalkerLike, traversal: Traversal) {
+    let jumpWas = false;
+    const toWorld = (yaw: number, x: number, z: number) => ({
+        x: Math.cos(yaw) * x + Math.sin(yaw) * z,
+        z: -Math.sin(yaw) * x + Math.cos(yaw) * z,
+    });
+    const toCamera = (yaw: number, x: number, z: number) => ({
+        x: Math.cos(yaw) * x - Math.sin(yaw) * z,
+        z: Math.sin(yaw) * x + Math.cos(yaw) * z,
+    });
+    return function update(
+        seconds: number,
+        input: {
+            strafe: number;
+            forward: number;
+            yaw: number;
+            running: boolean;
+            jump: boolean;
+        }
+    ): TraversalOutput {
+        const pressed = input.jump && !jumpWas;
+        jumpWas = input.jump;
+        const driving = traversal.mode !== "walk" && traversal.mode !== "air";
+        const scale = walker.scale || 1;
+        // While an action moves the body, the walker holds still.
+        const shown = driving ? walker.state : walker.advance(seconds, input);
+        const velocity = toWorld(input.yaw, shown.vx * scale, shown.vz * scale);
+        const intent = toWorld(input.yaw, input.strafe, input.forward);
+        const out = traversal.step(seconds, {
+            x: shown.x,
+            z: shown.z,
+            lift: shown.y,
+            vy: shown.vy * scale,
+            vx: velocity.x,
+            vz: velocity.z,
+            heading: shown.rotation + Math.PI,
+            intent,
+            jump: pressed,
+        });
+        if (out.release) {
+            const s = walker.state;
+            const local = toCamera(input.yaw, out.release.vx, out.release.vz);
+            s.x = out.release.x;
+            s.z = out.release.z;
+            s.y = out.release.lift;
+            s.vx = local.x / scale;
+            s.vz = local.z / scale;
+            s.vy = out.release.vy / scale;
+            s.floor = s.y === 0 && s.vy <= 0;
+            if (!s.floor) s.jumpCount = Math.max(1, s.jumpCount);
+            if (out.mode !== "air" || driving)
+                s.rotation = out.heading - Math.PI;
+        }
+        return out;
+    };
+}
