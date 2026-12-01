@@ -78,11 +78,13 @@ export {
     type TraversalOutput,
     type WalkerLike,
 } from "./traversal.ts";
-export { applyTraversal } from "./traverse.ts";
+export { applyTraversal, type TraversalMoves } from "./traverse.ts";
 export {
     checkKimodo,
     kimodoClip,
     kimodoMoments,
+    fitMove,
+    type FittedMove,
     readNpz,
     type KimodoBeat,
     type KimodoClip,

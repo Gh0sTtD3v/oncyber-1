@@ -469,8 +469,10 @@ export function paceMove(
             ],
         };
     }
+    // Contacts are shares of the move (0 its start .. 1 its end).
+    const share = (x: number) => at(x * duration) / table[count];
     const ranges = (list: Array<[number, number]>) =>
-        list.map(([a, b]) => [at(a), at(b)] as [number, number]);
+        list.map(([a, b]) => [share(a), share(b)] as [number, number]);
     return {
         clip: {
             name: options.name ?? move.clip.name,

@@ -166,7 +166,7 @@ test("paceMove plays each stretch at its own speed and moves the moments with it
             duration: 2,
             tracks: [{ name: "a.quaternion", times, values: [] }],
         },
-        contacts: { left: [[0, 0.5]], right: [[1.5, 2]] },
+        contacts: { left: [[0, 0.25]], right: [[0.75, 1]] },
         moments: {
             top: {
                 name: "top",
@@ -195,8 +195,8 @@ test("paceMove plays each stretch at its own speed and moves the moments with it
     near(hard.clip.duration, 2);
     near(hard.at(1.25), 1.375);
     assert.deepEqual(
-        hard.contacts.left.map((r) => r.map((t) => +t.toFixed(3))),
-        [[0, 0.625]]
+        hard.contacts.left.map((r) => r.map((t) => +t.toFixed(2))),
+        [[0, 0.31]]
     );
     // Key times stay in order, one per key, the values untouched.
     const t = hard.clip.tracks[0].times;

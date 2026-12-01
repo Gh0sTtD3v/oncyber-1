@@ -343,6 +343,24 @@ hold and the feet's ground probe work on top as they do on any clip.
     beat comes after `leadIn` seconds (default 1) or whose body travels
     more than `travel` metres (default 1.5) is refused; raise `travel`
     only for a move meant to cover ground (a vault, a running leap).
+-   A made vault, leap or climb is made over nothing, so fit it to the
+    obstacle the avatar meets: `fitMove(npz, { name, duration })` keeps
+    only the time off the ground, measures the hips from the feet (the
+    world gives the rise, not the move) and makes it last as long as the
+    action does. Give them to the traversal and the kit does the rest,
+    hands on the real ledge included:
+
+    ```js
+    const moves = {
+        vault: (seconds) =>
+            fitMove(vaultNpz, { name: "vault", duration: seconds }).clip,
+    };
+    applyTraversal(avatar, out, seconds, { moves });
+    ```
+
+    Never play a made traversal move as it comes: it floats over a fence
+    that is not there.
+
 -   Play a move at the strength the game needs with `paceMove`, never by
     making it again: each stretch, up to a moment or a time, gets its own
     speed, and the speed eases between them.

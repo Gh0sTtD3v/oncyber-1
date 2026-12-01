@@ -472,6 +472,122 @@ export function kimodoClip(
     };
 }
 
+/** A made move cut and sized for an action the traversal drives. */
+export interface FittedMove {
+    clip: ClipData;
+    /** The stretch of the source that was kept (seconds). */
+    window: [number, number];
+    /** How high the feet leave the ground in the source (metres). */
+    lift: number;
+}
+
+/**
+ * Fit a made move to an action in the world. A generated vault, leap or
+ * climb is made over nothing: its own fence, its own gap. Here the world
+ * says where the body goes (the traversal moves the avatar's root, which
+ * is where the feet are, over the real obstacle) and the move gives the
+ * body its shape on the way:
+ *
+ * - only the action is kept: from just before the feet leave the ground
+ *   to just after they land (or the `window` given, in seconds),
+ * - the hips are measured from the lower foot, not from the floor the
+ *   move was made on, so the move's own rise is not added to the world's,
+ * - it lasts as long as the action does (`duration`).
+ *
+ * The hands and feet are then put on the real ledge by the kit's IK
+ * (`applyTraversal` does both).
+ */
+export function fitMove(
+    npz: Record<string, NpyArray>,
+    options: {
+        name: string;
+        fps?: number;
+        /** Seconds the action takes in the world. Default: the window's own length. */
+        duration?: number;
+        /** The stretch to keep, in seconds. Default: the time off the ground. */
+        window?: [number, number];
+        /** Seconds kept either side of the time off the ground. Default 0.12. */
+        margin?: number;
+    }
+): FittedMove {
+    const made = kimodoClip(npz, { name: options.name, fps: options.fps });
+    const pos = npz.posed_joints;
+    const [frames, joints] = pos.shape;
+    const names = joints === 77 ? SOMA77 : SOMA30;
+    const P = pos.data as Float32Array;
+    const y = (f: number, name: string) =>
+        P[(f * joints + names.indexOf(name)) * 3 + 1];
+    const fps = made.fps;
+    const total = made.clip.duration;
+    // The lower foot over where it stands at rest.
+    const low = Array.from({ length: frames }, (_, f) =>
+        Math.min(y(f, "LeftFoot"), y(f, "RightFoot"))
+    );
+    const floor = Math.min(...low);
+    let window = options.window;
+    if (!window) {
+        // The longest stretch with neither foot planted.
+        const planted = new Uint8Array(frames);
+        for (const side of [made.contacts.left, made.contacts.right])
+            for (const [a, b] of side)
+                for (
+                    let f = Math.round(a * (frames - 1));
+                    f <= Math.round(b * (frames - 1));
+                    f++
+                )
+                    planted[f] = 1;
+        let best: [number, number] | null = null;
+        for (let f = 0, start = -1; f <= frames; f++) {
+            const air = f < frames && !planted[f];
+            if (air && start < 0) start = f;
+            if (!air && start >= 0) {
+                if (!best || f - start > best[1] - best[0]) best = [start, f];
+                start = -1;
+            }
+        }
+        const margin = options.margin ?? 0.12;
+        window = best
+            ? [
+                  Math.max(0, best[0] / fps - margin),
+                  Math.min(total, best[1] / fps + margin),
+              ]
+            : [0, total];
+    }
+    const first = Math.max(0, Math.floor(window[0] * fps)),
+        last = Math.min(frames - 1, Math.ceil(window[1] * fps));
+    const length = Math.max(1, last - first) / fps;
+    const rate = (options.duration ?? length) / length;
+    const hipsTrack = made.clip.tracks.find(
+        (t) => t.name === "mixamorigHips.position"
+    )!;
+    // The clip's units over the source's metres.
+    const hipsIndex = names.indexOf("Hips");
+    const scale = hipsTrack.values[1] / P[hipsIndex * 3 + 1];
+    let lift = 0;
+    const tracks = made.clip.tracks.map((track) => {
+        const size = track.values.length / track.times.length;
+        const values = track.values.slice(first * size, (last + 1) * size);
+        if (track === hipsTrack)
+            for (let f = first; f <= last; f++) {
+                const up = low[f] - floor;
+                lift = Math.max(lift, up);
+                values[(f - first) * 3 + 1] -= up * scale;
+            }
+        return {
+            name: track.name,
+            times: track.times
+                .slice(first, last + 1)
+                .map((t) => (t - first / fps) * rate),
+            values,
+        };
+    });
+    return {
+        clip: { name: options.name, duration: length * rate, tracks },
+        window: [first / fps, last / fps],
+        lift,
+    };
+}
+
 function mulQ(a: number[], b: number[]) {
     const [ax, ay, az, aw] = a,
         [bx, by, bz, bw] = b;

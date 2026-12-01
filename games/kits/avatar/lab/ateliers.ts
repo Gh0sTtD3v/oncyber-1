@@ -17,6 +17,7 @@ import {
     checkKimodo,
     createAvatar,
     createTraversal,
+    fitMove,
     kimodoClip,
     kimodoMoments,
     lobbyMotionSource,
@@ -26,6 +27,7 @@ import {
     walkerMotion,
     type KimodoMoment,
     type LoadedMove,
+    type TraversalMoves,
 } from "@oncyber/avatar-kit";
 import locomotionUrl from "@oncyber/avatar-kit/motion/locomotion.json?url";
 import coreUrl from "@oncyber/avatar-kit/motion/lobby-core.lcp?url";
@@ -153,6 +155,8 @@ interface Bot {
     carried: { x: number; z: number; heading: number } | null;
     arrived: boolean;
     mode: string;
+    /** Made moves the bot plays through its traversal actions. */
+    moves: TraversalMoves | null;
     update(seconds: number): void;
     /** Stand it somewhere, facing `heading` (0 faces +z). */
     place(x: number, z: number, heading: number): void;
@@ -209,6 +213,7 @@ function makeBot(x: number, z: number, heading = 0): Bot {
         carried: null,
         arrived: true,
         mode: "walk",
+        moves: null,
         place(px, pz, h) {
             walker.place({ x: px, z: pz, rotation: h - Math.PI });
             traversal.place(px, pz);
@@ -245,7 +250,9 @@ function makeBot(x: number, z: number, heading = 0): Bot {
             }
             const out = move(seconds, input);
             bot.mode = out.mode;
-            applyTraversal(avatar, out, seconds);
+            applyTraversal(avatar, out, seconds, {
+                moves: bot.moves ?? undefined,
+            });
             if (!out.driving)
                 avatar.motion = bot.emote
                     ? { emote: bot.emote }
@@ -889,12 +896,35 @@ shotAtelier({
         const bot = makeBot(p.x + (i > 1 ? 0.8 : 0), p.z, Math.PI);
         return { bot, route, next: (start + 1) % route.length, stuck: 0 };
     });
+    // A made move for each action, fitted to the obstacle as it is met.
+    // Without generated ones, the kit's leap stands in over the fence.
+    const fitted: TraversalMoves = {};
+    const sources: string[] = [];
+    for (const mode of ["vault", "mantle", "climb", "leap", "jump"] as const) {
+        const source =
+            made.find((m) => m.atelier === "traversal" && m.role === mode) ??
+            (mode === "vault" || mode === "jump"
+                ? standIns.find((m) => m.id === "run-leap")
+                : undefined);
+        if (!source) continue;
+        sources.push(
+            `${mode}: ${source.id}${source.standIn ? " (stand-in)" : ""}`
+        );
+        fitted[mode] = (duration) =>
+            fitMove(source.npz, { name: mode, duration }).clip;
+    }
     const atelier: Atelier = {
         name: "Traversal",
         about: "Vault a fence, climb a crate, hang from a wall and pull up, take stairs with the feet on each step. Jumps start the climbs; walking never does.",
         at,
         params: [
             { key: "running", label: "Running", toggle: true, value: true },
+            {
+                key: "made",
+                label: "Made moves on the obstacles",
+                toggle: true,
+                value: true,
+            },
             {
                 key: "feet",
                 label: "Feet find the ground",
@@ -909,12 +939,16 @@ shotAtelier({
                         value(atelier, "feet") ? r.bot.traversal.ground : null
                     );
         },
-        status: () => runners.map((r) => r.bot.mode).join(" · "),
+        status: () =>
+            `${runners.map((r) => r.bot.mode).join(" · ")}. ${sources.join(
+                ", "
+            )}`,
         update(seconds) {
             for (const r of runners) {
                 const point = r.route[r.next] as any;
                 const state = r.bot.walker.state;
                 r.bot.running = value(atelier, "running");
+                r.bot.moves = value(atelier, "made") ? fitted : null;
                 send(r.bot, point);
                 const prev = r.route[
                     (r.next + r.route.length - 1) % r.route.length

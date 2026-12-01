@@ -9,7 +9,16 @@
 import * as THREE from "three";
 import type { Avatar } from "./rig.ts";
 import type { Side } from "./ik.ts";
-import type { TraversalOutput } from "./traversal.ts";
+import type { ClipData } from "./rig.ts";
+import type { TraversalMode, TraversalOutput } from "./traversal.ts";
+
+/**
+ * Made moves for the actions: given how long the action lasts in the
+ * world, the clip to play through it (`fitMove(npz, { duration })`).
+ */
+export type TraversalMoves = Partial<
+    Record<TraversalMode, (seconds: number) => ClipData | null>
+>;
 
 interface Binding {
     hands: Record<Side, THREE.Vector3 | null>;
@@ -17,6 +26,10 @@ interface Binding {
     look: THREE.Vector3 | null;
     before: unknown;
     crouch: number;
+    /** The action a made move is playing for, and the clip's name. */
+    acting: TraversalMode | null;
+    emote: string | null;
+    fitted: Map<string, Record<string, ClipData> | null>;
 }
 const bindings = new WeakMap<Avatar, Binding>();
 const SIDES: Side[] = ["left", "right"];
@@ -25,7 +38,7 @@ export function applyTraversal(
     avatar: Avatar,
     out: TraversalOutput,
     seconds = 1 / 60,
-    options: { look?: boolean } = {}
+    options: { look?: boolean; moves?: TraversalMoves } = {}
 ) {
     let b = bindings.get(avatar);
     if (!b) {
@@ -35,6 +48,9 @@ export function applyTraversal(
             look: null,
             before: null,
             crouch: 0,
+            acting: null,
+            emote: null,
+            fitted: new Map(),
         };
         bindings.set(avatar, b);
     }
@@ -79,6 +95,41 @@ export function applyTraversal(
             avatar.lookAt(b.before as any);
             b.before = null;
         }
+    }
+    // A made move for this action: fitted to how long the action takes
+    // here, it gives the body its shape while the traversal carries it and
+    // the IK above keeps the hands on the real ledge.
+    const acting = out.action ? out.mode : null;
+    if (acting !== b.acting) {
+        b.acting = acting;
+        b.emote = null;
+        const make = acting ? options.moves?.[acting] : null;
+        if (acting && make) {
+            // To the twentieth of a second: the same few clips come back.
+            const seconds = Math.max(
+                0.1,
+                Math.round(out.action!.duration * 20) / 20
+            );
+            const name = `TRAVERSAL_${acting.toUpperCase()}`;
+            const key = `${name}:${seconds}`;
+            let data = b.fitted.get(key);
+            if (data === undefined) {
+                const clip = make(seconds);
+                data = clip ? { [name]: { ...clip, name } } : null;
+                b.fitted.set(key, data);
+            }
+            if (data) {
+                b.emote = name;
+                avatar.addClips(data);
+            }
+        }
+    }
+    if (b.emote) {
+        // The move has its own tuck; the stand-in crouch would add to it.
+        b.crouch += (0 - b.crouch) * Math.min(1, 14 * seconds);
+        avatar.crouch = b.crouch < 0.005 ? 0 : b.crouch;
+        avatar.motion = { emote: b.emote };
+        return;
     }
     b.crouch += (out.crouch - b.crouch) * Math.min(1, 14 * seconds);
     avatar.crouch = b.crouch < 0.005 ? 0 : b.crouch;

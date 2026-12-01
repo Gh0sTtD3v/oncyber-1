@@ -118,6 +118,11 @@ export interface TraversalOutput {
     };
     /** The ground under the feet, world y (what the walker's `y` is over). */
     base: number;
+    /**
+     * The action under way (a vault, a mantle, a climb, a leap, a jump):
+     * seconds into it and how long it lasts. Null while walking or hanging.
+     */
+    action: null | { time: number; duration: number };
 }
 
 const v = (x = 0, y = 0, z = 0): Vec => ({ x, y, z });
@@ -302,6 +307,7 @@ export function createTraversal(options: TraversalOptions) {
         motion: "ground",
         release: null,
         base: 0,
+        action: null,
     };
 
     const forwardOf = (h: number) => v(Math.sin(h), 0, Math.cos(h));
@@ -716,10 +722,15 @@ export function createTraversal(options: TraversalOptions) {
             output.heading = heading;
             const now = mode as TraversalMode; // finish() may have handed back
             output.driving = now !== "walk" && now !== "air";
+            output.action =
+                output.driving && now !== "hang" && duration > 0
+                    ? { time, duration }
+                    : null;
         } else {
             output.position = feet;
             output.heading = input.heading;
             output.driving = false;
+            output.action = null;
             output.hands.left = output.hands.right = null;
             output.feet.left = output.feet.right = null;
             output.crouch = 0;

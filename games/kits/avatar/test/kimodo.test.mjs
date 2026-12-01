@@ -5,6 +5,7 @@ import {
     checkKimodo,
     kimodoClip,
     kimodoMoments,
+    fitMove,
     readNpz,
     CANONICAL_HIPS_CM,
 } from "../src/kimodo.ts";
@@ -192,4 +193,34 @@ test("moments find the top of a backswing: the hand furthest behind the hips", (
         { name: "front", joint: "rightHand", pick: "foremost" },
     ]);
     assert.ok(front.at[2] > back.at[2] + 0.2, `${front.at} / ${back.at}`);
+});
+
+test("a made leap is fitted to an action: only the time off the ground, the hips over the feet, as long as the world says", () => {
+    const npz = load("run-leap");
+    const whole = kimodoClip(npz, { name: "LEAP" });
+    const fitted = fitMove(npz, { name: "LEAP", duration: 0.6 });
+    assert.ok(Math.abs(fitted.clip.duration - 0.6) < 1e-6);
+    assert.ok(
+        fitted.window[1] - fitted.window[0] < whole.clip.duration * 0.8,
+        `window ${fitted.window}`
+    );
+    assert.ok(fitted.lift > 0.05, `the feet leave the ground (${fitted.lift})`);
+    const hips = (clip) =>
+        clip.tracks
+            .find((t) => t.name === "mixamorigHips.position")
+            .values.filter((_, i) => i % 3 === 1);
+    // What the feet rise is taken off the hips: the world gives the rise.
+    const first = Math.round(fitted.window[0] * 30);
+    const before = hips(whole.clip).slice(
+        first,
+        first + hips(fitted.clip).length
+    );
+    const after = hips(fitted.clip);
+    assert.ok(after.every((y, i) => y <= before[i] + 1e-6));
+    assert.ok(Math.max(...before.map((y, i) => y - after[i])) > 5);
+    const t = fitted.clip.tracks[0].times;
+    assert.ok(t[0] === 0 && Math.abs(t.at(-1) - 0.6) < 1e-6);
+    // A stretch chosen by hand, at its own length.
+    const cut = fitMove(npz, { name: "LEAP", window: [0.5, 1] });
+    assert.ok(Math.abs(cut.clip.duration - 0.5) < 0.04);
 });
