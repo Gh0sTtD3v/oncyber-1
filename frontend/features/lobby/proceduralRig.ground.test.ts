@@ -212,3 +212,20 @@ test("standing still, the feet stand on steps next to each other, not two apart"
     expect(left.y).toBeCloseTo(0.44, 2);
     expect(right.y).toBeCloseTo(0.27, 2);
 });
+
+test("an idle's sway doesn't flip a still foot between two treads", () => {
+    // A riser right where the choice between onto it and back off it lies.
+    const r = rig((_x, z) => (z > 0.105 ? 0.17 : 0));
+    const zs: number[] = [];
+    for (let i = 0; i < 240; i++) {
+        const sway = Math.sin(i / 9) * 0.03;
+        r.bones.leftUpperLeg.position.z = r.bones.rightUpperLeg.position.z =
+            sway;
+        r.root.updateMatrixWorld(true);
+        r.controller.restore();
+        r.controller.update(1 / 60, still);
+        r.root.updateMatrixWorld(true);
+        if (i >= 120) zs.push(at(r.bones.leftFoot).z - sway);
+    }
+    expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(0.02);
+});

@@ -172,7 +172,10 @@ export function createProceduralRig(
      * stairs that puts the lead foot on the next step.
      */
     const stance = { lead: -1, weight: 0 };
-    let settleWeight = 0;
+    let settleWeight = 0,
+        stillFor = 0;
+    /** Once the stop has played out, where the feet sit stays decided. */
+    let seated: { wanted: number[]; heights: number[] } | null = null;
     const facing = v(),
         edge = v();
     let applied = false;
@@ -199,6 +202,8 @@ export function createProceduralRig(
         stance.lead = -1;
         stance.weight = 0;
         settleWeight = 0;
+        stillFor = 0;
+        seated = null;
         for (const leg of legs) leg.settle = leg.settleY = 0;
     }
     function worldRotate(node: THREE.Object3D, rotation: THREE.Quaternion) {
@@ -632,7 +637,14 @@ export function createProceduralRig(
                         ? y
                         : null;
                 };
-                if (settleWeight > 0) {
+                stillFor = idle ? stillFor + step : 0;
+                if (!idle) seated = null;
+                if (settleWeight > 0 && seated) {
+                    wanted[0] = seated.wanted[0];
+                    wanted[1] = seated.wanted[1];
+                    heights[0] = seated.heights[0];
+                    heights[1] = seated.heights[1];
+                } else if (settleWeight > 0) {
                     // A foot at `start` along the way it faces, moved off
                     // any riser it stands across: onto the step when mostly
                     // over it, else back until the toe clears it.
@@ -716,6 +728,15 @@ export function createProceduralRig(
                             }
                         }
                     }
+                    // Decided once the stop has played out, so the idle's
+                    // sway can't flip a foot between two treads.
+                    if (stillFor > 0.6)
+                        seated = {
+                            wanted: [...wanted],
+                            heights: [...heights],
+                        };
+                }
+                if (settleWeight > 0) {
                     legs.forEach((leg, i) => {
                         // The ground the foot has now, before settling.
                         const length = lengthOf(leg);
