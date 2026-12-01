@@ -640,10 +640,14 @@ export function createProceduralRig(
                 stillFor = idle ? stillFor + step : 0;
                 if (!idle) seated = null;
                 if (settleWeight > 0 && seated) {
-                    wanted[0] = seated.wanted[0];
-                    wanted[1] = seated.wanted[1];
-                    heights[0] = seated.heights[0];
-                    heights[1] = seated.heights[1];
+                    // Where along stays decided; the height is always the
+                    // ground under where the foot is now.
+                    legs.forEach((leg, i) => {
+                        wanted[i] = seated!.wanted[i];
+                        heights[i] =
+                            groundAt(leg, wanted[i], lengthOf(leg)) ??
+                            seated!.heights[i];
+                    });
                 } else if (settleWeight > 0) {
                     // A foot at `start` along the way it faces, moved off
                     // any riser it stands across: onto the step when mostly
