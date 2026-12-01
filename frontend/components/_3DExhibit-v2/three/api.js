@@ -101,6 +101,8 @@ import { getResolutionScale, setResolutionScale } from './utils/resizer'
 
 import { setLeanUi, shouldLeanUi } from './utils/leanUi'
 
+import { lowBatteryCapped } from './utils/batteryCap'
+
 import { RenderDemand } from './utils/renderDemand'
 
 import Confetti from './external/confetti'
@@ -284,6 +286,8 @@ export default class Api extends EditorApi {
             quality: QUALITY,
 
             capFps: Mediator.frameCap?.maxFps ?? 0,
+
+            browserCapped: lowBatteryCapped,
         })
 
         this._governorConsumer = ( frameMs ) => {
