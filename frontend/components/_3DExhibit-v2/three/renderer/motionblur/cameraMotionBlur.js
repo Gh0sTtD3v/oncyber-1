@@ -29,6 +29,7 @@ import {
 	int,
 	Loop,
 	If,
+	ceil,
 	clamp,
 	max,
 	min,
@@ -68,7 +69,7 @@ import { isCameraCut, tileSize } from "./settings"
  */
 export class CameraMotionBlur {
 
-	constructor({ shutter = 1, samples = 16, edges = 1, move = 0.35 } = {}) {
+	constructor({ shutter = 0.6, samples = 12, edges = 1, move = 0.35 } = {}) {
 
 		this.shutter = shutter
 
@@ -405,10 +406,17 @@ export class CameraMotionBlur {
 
 				const stepUv = vN.div( u.resolution )
 
-				Loop( { start: int( 0 ), end: int( samples ), name: "i" }, ( { i } ) => {
+				// Taps grow with the blur: about one per 3 px of streak, at
+				// least 4, at most `samples`. Short streaks (the crisp middle,
+				// slow turns) cost a few taps instead of all of them.
+				const taps = int( clamp( ceil( lenN.div( 3 ) ), 4, samples ) ).toVar()
+
+				const tapSpan = float( taps ).add( 1 )
+
+				Loop( { start: int( 0 ), end: taps, type: "int", condition: "<", name: "i" }, ( { i } ) => {
 
 					// Taps on both sides, never on the centre: t in (-1, 1).
-					const t = mix( float( -1 ), float( 1 ), float( i ).add( jitter ).add( 1 ).div( samples + 1 ) )
+					const t = mix( float( -1 ), float( 1 ), float( i ).add( jitter ).add( 1 ).div( tapSpan ) )
 
 					const Y = clamp( X.add( stepUv.mul( t ) ), vec2( 0 ), vec2( 1 ) )
 
@@ -614,7 +622,7 @@ export class CameraMotionBlur {
 
 		u.centre.value = 1 - 0.85 * this.edges
 
-		u.edge.value = 1 + this.edges
+		u.edge.value = 1 + 0.5 * this.edges
 
 		this.updateAnchor( camera, time )
 
