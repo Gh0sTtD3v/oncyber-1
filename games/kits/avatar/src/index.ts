@@ -79,6 +79,13 @@ export {
     type WalkerLike,
 } from "./traversal.ts";
 export { applyTraversal } from "./traverse.ts";
+export {
+    kimodoClip,
+    readNpz,
+    type KimodoClip,
+    type KimodoContacts,
+    type KimodoOptions,
+} from "./kimodo.ts";
 export { applyStyle, type AvatarStyle } from "./style.ts";
 export {
     INTENT_KIND,

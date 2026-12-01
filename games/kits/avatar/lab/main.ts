@@ -11,7 +11,9 @@ import {
     applyTraversal,
     createAvatar,
     createTraversal,
+    kimodoClip,
     lobbyMotionSource,
+    readNpz,
     loadVRM,
     walkTraversal,
     walkerMotion,
@@ -33,6 +35,11 @@ import {
 } from "@oncyber/kit-locomotion";
 
 const params = new URLSearchParams(location.search);
+const kimodoFixtures = import.meta.glob("../test/fixtures/kimodo/*.npz", {
+    query: "?url",
+    import: "default",
+}) as Record<string, () => Promise<string>>;
+let showClip = false;
 const HEIGHT = 1.75;
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -243,6 +250,24 @@ Promise.all([
         const look = looks[params.get("style") ?? ""];
         if (look) avatar.setStyle(look);
         avatar.addClips(clips);
+        // ?clip=run-leap plays a generated motion (test/fixtures/kimodo, or
+        // any .npz URL) on a loop, standing in place, to judge the retarget.
+        const clip = params.get("clip");
+        if (clip) {
+            const url = clip.includes("/")
+                ? clip
+                : await kimodoFixtures[
+                      `../test/fixtures/kimodo/${clip}.npz`
+                  ]?.();
+            if (!url) throw new Error(`No generated clip ${clip}`);
+            const made = kimodoClip(
+                readNpz(await (await fetch(url as string)).arrayBuffer()),
+                { name: "GENERATED" }
+            );
+            avatar.addClips({ GENERATED: made.clip });
+            showClip = true;
+            console.log("generated clip", made.contacts, made.fkError);
+        }
     })
     .catch((error) => {
         console.error(error);
@@ -372,7 +397,7 @@ function frame() {
     applyTraversal(avatar, out, seconds);
     if (!out.driving) {
         const motion = walkerMotion(walker.state, input);
-        avatar.motion = motion;
+        avatar.motion = showClip ? { emote: "GENERATED" } : motion;
     }
     physics.advance(seconds);
     sync.update();

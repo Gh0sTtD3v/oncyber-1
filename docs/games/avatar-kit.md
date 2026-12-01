@@ -278,6 +278,22 @@ stepping stones, a racket, a ball and a lever, all physics bodies
 (`games/kits/avatar/lab/`). `?vrm=<file in frontend/public/models>`,
 `?style=toon|night|small`, `?slow=0.2` and `?at=x,z` help look closely.
 
+## Generated motion
+
+A move the lobby's clips don't have (a bowling release, a vault, a serve) can
+be generated. `kimodoClip(readNpz(bytes), { name })` turns a motion from
+Kimodo (NVIDIA's open motion model; its `.npz` output) into a clip for
+`addClips`, on the same bones and scale as the lobby's packs, with the
+model's own foot contacts. Play it with `motion.emote = name`; look, reach,
+hold and the feet's ground probe work on top as they do on any clip.
+
+-   Clips play in place: the game or the traversal moves the body. Pass
+    `keepTravel: true` only for a move whose path is part of it.
+-   `fkError` is how far the clip, rebuilt from its tracks, is from the
+    source joints. Over 5 mm means the source skeleton changed: don't ship it.
+-   Try one in the lab: `?clip=run-leap` (the fixtures in
+    `games/kits/avatar/test/fixtures/kimodo/`), or `?clip=<url of an .npz>`.
+
 ## Changing avatar
 
 The picker is the page's: the lobby's, with the visitor's own avatars, for
