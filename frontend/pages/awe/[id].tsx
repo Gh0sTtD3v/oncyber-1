@@ -23,7 +23,7 @@ export default function AweWorld({
     return (
         <>
             <Head>
-                <title>{title} · Oncyber</title>
+                <title>{`${title} · Oncyber`}</title>
             </Head>
             <EmbeddedExperience runtime={runtime} title={title} />
         </>
