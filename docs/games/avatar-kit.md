@@ -144,6 +144,120 @@ cannot tell from the black frame; the check's main visit sends no avatar,
 so a game that shows the stand-in there fails `DEPARTURE_MISMATCH` (Padel
 gives a visitor without an avatar its house avatar instead).
 
+## Moving through the world: feet, hands, look, traversal
+
+The clips are the base; inverse kinematics (IK) on top puts hands and feet
+where the world is. Everything here eases in and out, is undone before the
+next frame's clips, and works on any avatar the page vouches for.
+
+```js
+import {
+    applyTraversal,
+    createTraversal,
+    walkTraversal,
+} from "@oncyber/avatar-kit";
+
+// Feet on steps and slopes, hips lowered so the lower foot reaches, soles
+// tilted to the surface. A physics ray answers where the ground is.
+const traversal = createTraversal({ world: physics, height: 1.75 });
+kit.self.setGround(traversal.ground);
+
+// The head and eyes, the hands, the fingers.
+kit.self.lookAt(ball); // a Vector3 or an Object3D; null lets go
+kit.self.hold("right", racket); // in the palm, fingers closed; null lets go
+kit.self.reach("left", leverHandle); // a two-bone reach, the elbow down
+kit.self.reachFoot("left", rung); // the knee forward
+kit.self.grip("left", 1); // a fist, holding nothing
+```
+
+-   **Held objects** sit in the palm with their own size whatever the
+    avatar's scale. Model one standing up, its grip at the origin (`grip:
+"handle"`, the default: a racket, a sword, a torch), or resting on the
+    palm (`grip: "palm"`). Letting go puts it back where it came from, at
+    the place it is in the world.
+-   **Ground.** `setGround((x, z, top) => y | null)`; `traversal.ground` or
+    `groundFromPhysics(physics, { skip })` from a physics world.
+    Without it the feet stand on a flat floor at the avatar's root, as in
+    the lobby. The rig behind it is the lobby's own
+    (`frontend/features/lobby/proceduralRig.ts`), so a fix reaches the
+    lobby, spaces and games.
+
+### Traversal
+
+`createTraversal` is a pure state machine over rays (`src/traversal.ts`,
+listed in [docs/state-machines.md](../state-machines.md)). The walker keeps
+walking as the lobby does; traversal says where the ground is, stops the
+walker at walls with a slide, lands it on what it jumps onto, and when the
+visitor heads into something they can get over, takes the body through it.
+
+| Mode     | When                                                                        |
+| -------- | --------------------------------------------------------------------------- |
+| `walk`   | On the ground. Steps up to 0.42 m are walked up                             |
+| `air`    | Jumping or falling. Lands on whatever comes up under the feet               |
+| `vault`  | Running at a low, thin obstacle (a fence) and jumping, or flying into it    |
+| `mantle` | A low, deep one (a crate, a ledge): jump at it, or push against it          |
+| `leap`   | Jumping at a ledge too high to step on, or catching one in the air          |
+| `hang`   | Hanging: sideways shimmies while the ledge goes on, jump climbs, back drops |
+| `climb`  | From hanging, up onto the top                                               |
+| `jump`   | `traversal.jumpTo(point, from)`: an arc to a spot the game chose            |
+
+```js
+const walker = createWalker(start, {
+    scale: 1.75 / 1.8,
+    constrain: (state) => traversal.constrain(state), // walls
+});
+const move = walkTraversal(walker, traversal);
+
+// Every frame:
+const out = move(seconds, controls.read(seconds));
+applyTraversal(kit.self, out, seconds); // root, hands, feet, look, tuck
+if (!out.driving) kit.self.motion = walkerMotion(walker.state, input);
+```
+
+`out` says where the body is (`position`, `heading`), where hands and feet
+go, how tucked it is and which clips go under it; a game that draws its own
+body reads that instead of calling `applyTraversal`.
+
+### Other players
+
+Bones never travel. The room's pose carries position, heading and the
+clip; the rest is intent, a few numbers in the game's own `net` packets:
+
+```js
+const packet = kit.intent(); // null when nothing changed
+if (packet) room.send(packet);
+room.on((from, data) =>
+    kit.applyIntent(from, data, (id, player) => racketOf(player))
+);
+```
+
+Their avatars then look, reach, hold, climb and tuck the same, with the IK
+run on this device. Name a held object with `object.userData.netId`.
+
+### Style
+
+A game's look on every avatar, the visitor's and everyone else's, now and
+as they arrive, without touching the avatar files:
+
+```js
+kit.style({
+    toon: 3, // cel shading in three bands, keeping colours and textures
+    outline: { color: 0x15171c, width: 0.01 }, // an ink line, metres
+    tint: { color: 0x5a6cff, amount: 0.6 },
+    glow: 0.25, // lit from within, for dark worlds
+    scale: 0.6, // drawn size against the game's avatar height
+});
+kit.style(null); // as they were
+```
+
+### Try it
+
+`npm run lab` in `games/kits/avatar` opens the IK lab at
+`http://127.0.0.1:14800`: stairs, a slope, a fence, a crate, a high wall,
+stepping stones, a racket, a ball and a lever, all physics bodies
+(`games/kits/avatar/lab/`). `?vrm=<file in frontend/public/models>`,
+`?style=toon|night|small`, `?slow=0.2` and `?at=x,z` help look closely.
+
 ## Changing avatar
 
 The picker is the page's: the lobby's, with the visitor's own avatars, for

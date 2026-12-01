@@ -234,6 +234,23 @@ avatars.on((avatar) => kit.wear(avatar.url)); // swapped in place
     (`AVATAR_CHANGE`).
 -   Worked example: the Avatar button in `games/lantern-tag/src/host.js`.
 
+Moving through the world (optional, on top of the clips):
+
+```js
+const traversal = createTraversal({ world: physics, height: 1.75 });
+kit.self.setGround(traversal.ground); // feet on steps and slopes
+const move = walkTraversal(walker, traversal); // walker's constrain: traversal.constrain
+const out = move(seconds, input); // vault, mantle, hang, climb, jumpTo(point)
+applyTraversal(kit.self, out, seconds);
+kit.self.lookAt(ball); // and hold(side, object), reach(side, target), reachFoot, grip
+kit.style({ toon: 3, outline: { width: 0.01 } }); // the game's look on every avatar
+const packet = kit.intent(); // look, hands, feet to other players; kit.applyIntent(from, packet)
+```
+
+-   Never send bones: send `kit.intent()` in `net` packets and let each
+    device run the IK.
+-   Try it in the IK lab: `npm run lab` in `games/kits/avatar`.
+
 Page: `docs/games/avatar-kit.md`.
 
 ### Animations
