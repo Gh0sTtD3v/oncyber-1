@@ -2,18 +2,16 @@ import { useEffect, useRef } from "react";
 import { Box3, Vector3 } from "three";
 import styled from "styled-components";
 import Camera from "@3/three/camera";
-import { useCyberTranslation } from "@components/context/I18nContext";
 import { useWorld } from "@components/_3DExhibit-v2/hooks/useWorld";
-import { gameCard, gameKey } from "@styles/brand/game";
 import { gameTokens } from "@styles/tokens";
 import useArtworkInfoBulle from "../useArtworkInfoBulle";
-import { placeLabel, screenRect, shortDescription } from "./placeLabel";
+import { placeLabel, screenRect } from "./placeLabel";
 
 /**
- * The artwork label in the world: a small soft-glass card beside the
- * artwork's bottom-right corner, like a gallery label, with the title,
- * the artist, a line of description and the key that opens the details.
- * It follows the artwork on screen every frame.
+ * The artwork prompt in the world: beside the artwork's bottom-right
+ * corner, the E key, the info icon and the title, straight on the world
+ * with a soft halo behind. It follows the artwork on screen every frame;
+ * E (useArtworkInfoBulle) or a click opens the details.
  */
 export default function InWorldArtworkInfoBulle({
     artwork,
@@ -23,8 +21,7 @@ export default function InWorldArtworkInfoBulle({
     showArtworkInfo,
 }) {
     const world = useWorld();
-    const { t } = useCyberTranslation();
-    const { assetType, creator, moreDetails } = useArtworkInfoBulle({
+    const { assetType, moreDetails } = useArtworkInfoBulle({
         exhibit,
         artwork,
         toggleArtworkInfo,
@@ -99,92 +96,101 @@ export default function InWorldArtworkInfoBulle({
         (artwork?.collection?.name
             ? `${artwork.collection.name} #${artwork.token_id}`
             : "");
-    const byline =
-        assetType === "Youtube" ? artwork?.collection?.name : creator || "";
-    const description = shortDescription(artwork?.description);
+    // Only an NFT has details to open; anything else shows just its title.
     const details = assetType === "Nft";
-    if (!title && !byline && !description) return null;
+    if (!title) return null;
 
     return (
-        <Label ref={ref} className="artwork-info-bulle-container in-world">
-            {title && <p className="title">{title}</p>}
-            {byline && <p className="byline">{byline}</p>}
-            {description && <p className="description">{description}</p>}
+        <Prompt
+            ref={ref}
+            className="artwork-info-bulle-container in-world"
+            data-action={details || undefined}
+            onClick={details ? () => moreDetails() : undefined}
+            title={title}
+        >
             {details && (
-                <button
-                    type="button"
-                    className="action"
-                    data-artwork=""
-                    onClick={() => moreDetails()}
-                >
-                    <span className="key">E</span>
-                    <span>{t`FOR_DETAILS`}</span>
-                </button>
+                <span className="key" aria-hidden="true">
+                    E
+                </span>
             )}
-        </Label>
+            <svg
+                className="info"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+            >
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 16v-4M12 8h.01" />
+            </svg>
+            <span className="title">{title}</span>
+        </Prompt>
     );
 }
 
-const L = gameTokens.artLabel;
+const P = gameTokens.prompt;
 
-const Label = styled.div`
-    ${gameCard}
+const Prompt = styled.div`
     position: fixed;
     left: 0;
     top: 0;
     z-index: 5;
-    box-sizing: border-box;
-    width: max-content;
-    max-width: ${L.width}px;
-    padding: ${L.padding};
+    display: flex;
+    align-items: center;
+    gap: ${P.gap}px;
+    padding: 6px 10px;
+    color: ${gameTokens.color.ink};
+    font-family: ${gameTokens.font.sans};
+    text-shadow: ${P.textShadow};
     opacity: 0;
     pointer-events: none;
     transition: opacity 160ms ease;
     will-change: transform;
-    p {
-        margin: 0;
-        overflow-wrap: anywhere;
-    }
-    .title {
-        font-size: ${L.title}px;
-        font-weight: ${gameTokens.font.weight.key};
-        line-height: 1.3;
-    }
-    .byline,
-    .description {
-        font-size: ${L.meta}px;
-        font-weight: ${gameTokens.font.weight.line};
-        line-height: 1.4;
-        opacity: ${L.metaOpacity};
-    }
-    .byline {
-        margin-top: 1px;
-    }
-    .description {
-        margin-top: 6px;
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-    }
-    .action {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        margin-top: 8px;
-        padding: 0;
-        border: 0;
-        background: none;
-        color: inherit;
-        font: inherit;
-        font-size: ${gameTokens.font.size.line}px;
-        font-weight: ${gameTokens.font.weight.line};
-        text-transform: capitalize;
-        cursor: pointer;
+    &[data-action] {
         pointer-events: auto;
+        cursor: pointer;
+    }
+    /* The soft dark halo behind the line, with no edge. */
+    &::before {
+        content: "";
+        position: absolute;
+        inset: -14px -24px;
+        z-index: -1;
+        background: ${P.halo};
+        pointer-events: none;
     }
     .key {
-        ${gameKey}
+        flex: 0 0 auto;
+        display: grid;
+        place-items: center;
+        box-sizing: border-box;
+        width: ${P.keySize}px;
+        height: ${P.keySize}px;
+        border-radius: 50%;
+        background: ${P.keyFill};
+        box-shadow: inset 0 0 0 1.5px ${P.keyRing}, ${P.keyShadow};
+        font-size: ${gameTokens.font.size.line}px;
+        font-weight: ${gameTokens.font.weight.key};
+        line-height: 1;
+        text-shadow: none;
+    }
+    .info {
+        flex: 0 0 auto;
+        width: ${P.iconSize}px;
+        height: ${P.iconSize}px;
+        filter: ${P.iconShadow};
+    }
+    .title {
+        max-width: ${P.titleWidth}px;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        font-size: ${P.titleSize}px;
+        font-weight: ${P.titleWeight};
+        letter-spacing: 0.01em;
+        line-height: 1.2;
     }
     @media (prefers-reduced-motion: reduce) {
         transition: none;

@@ -1,4 +1,4 @@
-import { placeLabel, screenRect, shortDescription } from "./placeLabel";
+import { placeLabel, screenRect } from "./placeLabel";
 
 const view = { width: 1440, height: 900 };
 const label = { width: 260, height: 90 };
@@ -31,15 +31,4 @@ test("projects corners to a screen box; behind the eye is null", () => {
         )
     ).toEqual({ left: 250, top: 200, right: 750, bottom: 600 });
     expect(screenRect([{ x: 0, y: 0, z: 1.2 }], view)).toBeNull();
-});
-
-test("short description drops markdown and cuts at a word", () => {
-    expect(shortDescription("A **bold** [link](http://x) piece")).toBe(
-        "A bold link piece"
-    );
-    const long = "word ".repeat(60);
-    const cut = shortDescription(long, 40);
-    expect(cut.endsWith("…")).toBe(true);
-    expect(cut.length).toBeLessThanOrEqual(41);
-    expect(shortDescription(undefined)).toBe("");
 });

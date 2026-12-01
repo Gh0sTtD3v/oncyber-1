@@ -53,18 +53,3 @@ export function screenRect(
     }
     return { left, top, right, bottom };
 }
-
-/** A description cut to a short line or two, without markdown marks. */
-export function shortDescription(text: unknown, max = 110) {
-    if (typeof text !== "string") return "";
-    const plain = text
-        .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-        .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-        .replace(/[*_`#>]+/g, "")
-        .replace(/\s+/g, " ")
-        .trim();
-    if (plain.length <= max) return plain;
-    const cut = plain.slice(0, max);
-    const space = cut.lastIndexOf(" ");
-    return (space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd() + "…";
-}

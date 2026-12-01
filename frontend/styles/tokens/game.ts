@@ -44,13 +44,24 @@ export const gameTokens = {
         textShadow: "0 2px 18px #00000052, 0 1px 2px #00000040",
     },
     radius: { line: 12, key: 10 },
-    /** The label beside an artwork's bottom-right corner. */
-    artLabel: {
-        width: 260,
-        title: 14,
-        meta: 12,
-        metaOpacity: 0.72,
-        padding: "10px 12px 11px",
+    /**
+     * A prompt sitting straight on the world, beside the thing it acts on
+     * (an artwork's bottom-right): a detailed key disc, an icon, a title.
+     * No panel; a soft dark halo behind keeps it readable on any wall.
+     */
+    prompt: {
+        keySize: 26,
+        keyFill: "#1b1b1ad9",
+        keyRing: "#ffffffeb",
+        keyShadow: "0 1px 6px #00000073",
+        iconSize: 18,
+        titleSize: 14,
+        titleWeight: 700,
+        titleWidth: 240,
+        gap: 8,
+        halo: "radial-gradient(closest-side, #00000052, #00000000)",
+        textShadow: "0 1px 3px #000000a6, 0 0 12px #00000066",
+        iconShadow: "drop-shadow(0 1px 2px #00000080)",
     },
     /** Side margin of HUD corners: the same line the chat and dock sit on
      *  (content-host/experienceChrome.ts). */
