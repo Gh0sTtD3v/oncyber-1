@@ -1,6 +1,7 @@
 jest.mock("./facade", () => ({
     worldScene: () => null,
     roomEnvironment: () => null,
+    describeRoomEnvironment: () => "",
     roomPanorama: () => null,
     panoramaLight: async () => null,
     worldRenderer: async () => null,

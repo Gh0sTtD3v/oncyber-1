@@ -80,6 +80,16 @@ export function worldScene(): Object3D | null {
  * room's environment picture, or the room drawn all around once when it
  * loaded (`space.cubeMap`, a PMREM texture). Null while there is none.
  */
+export function describeRoomEnvironment(): string {
+    const space = (CURRENT_SPACE as any)?.space;
+    const map = space?.cubeMap;
+    return `space=${
+        space ? Object.keys(space).slice(0, 14).join("|") : "none"
+    } cubeMap=${
+        map ? map.constructor?.name + (map.isTexture ? ":texture" : "") : "none"
+    }`;
+}
+
 export function roomEnvironment(): unknown {
     const map = (CURRENT_SPACE as any)?.space?.cubeMap;
     const texture = map?.isTexture ? map : map?.texture;

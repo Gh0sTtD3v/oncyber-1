@@ -18,6 +18,7 @@ import { CubeCamera, HalfFloatType, type Object3D } from "three";
 import * as WebGPU from "three/webgpu";
 import { pmremTexture } from "three/tsl";
 import {
+    describeRoomEnvironment,
     panoramaLight,
     roomEnvironment,
     roomPanorama,
@@ -26,6 +27,15 @@ import {
 } from "./facade";
 
 type Vec3 = [number, number, number];
+
+/** What the engine holds for the room's light, for the preview's report. */
+function describeRoom(): string {
+    try {
+        return describeRoomEnvironment();
+    } catch {
+        return "";
+    }
+}
 
 /** A mark for a preview's load report (features/worlds/loadReport). */
 function mark(name: string) {
@@ -95,6 +105,11 @@ export function createRoomLight({
     /** The room's environment or the space's 360. False: neither. */
     async function fromPicture(): Promise<boolean> {
         const map = from.room();
+        mark(
+            `world:room light sources room=${map ? "yes" : "no"} 360=${
+                from.panorama() ? "yes" : "no"
+            } ${describeRoom()}`
+        );
         if (map) {
             if (map !== room) {
                 room = map;
