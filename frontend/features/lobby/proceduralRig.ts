@@ -162,6 +162,22 @@ export function createProceduralRig(
         ahead = v();
     let hipsDrop = 0,
         loweredBy = 0;
+    /**
+     * Standing on stairs: one foot steps up (or down) onto the next step,
+     * the other stays, like a person stopping halfway up. The lead is the
+     * foot that was ahead when the walk stopped, so either can lead.
+     */
+    const stance = {
+        lead: -1,
+        weight: 0,
+        /** The step the lead foot stands on: how far ahead and how high. */
+        reach: 0,
+        rise: 0,
+        height: 0,
+        aim: v(),
+    };
+    const facing = v(),
+        edge = v();
     let applied = false;
     let tracked = false;
     let oldScale = 0;
@@ -183,6 +199,9 @@ export function createProceduralRig(
             leg.tilt.identity();
         }
         hipsDrop = 0;
+        stance.lead = -1;
+        stance.weight = 0;
+        stance.reach = 0;
     }
     function worldRotate(node: THREE.Object3D, rotation: THREE.Quaternion) {
         node.getWorldQuaternion(world);
@@ -348,7 +367,12 @@ export function createProceduralRig(
                         leg.animated.z + ahead.z,
                         top
                     );
-                    const found = [heel, toe].filter(
+                    // Standing still, the foot stands where its heel is: a
+                    // toe over the next step's edge mustn't float it up.
+                    const still =
+                        (motion.speed || 0) <= 0.04 &&
+                        Math.abs(motion.turnRate || 0) <= 0.25;
+                    const found = (still ? [heel] : [heel, toe]).filter(
                         (y) =>
                             typeof y === "number" &&
                             Number.isFinite(y) &&
@@ -496,6 +520,87 @@ export function createProceduralRig(
                 leg.target.lerp(leg.anchor, leg.weight);
                 leg.previous.copy(leg.animated);
                 leg.initialized = true;
+            }
+            if (ground && legs.length === 2) {
+                // Which way the body faces, flat.
+                facing.set(0, 0, 0);
+                for (const leg of legs) facing.add(leg.forward);
+                facing.y = 0;
+                if (facing.lengthSq() < 1e-8) facing.set(0, 0, -1);
+                facing.normalize().applyQuaternion(rootRotation);
+                facing.y = 0;
+                facing.normalize();
+                const idle =
+                    (motion.speed || 0) <= 0.04 &&
+                    Math.abs(motion.turnRate || 0) <= 0.25;
+                if (!idle) {
+                    // The foot further ahead leads when the walk stops.
+                    const [a, b] = legs;
+                    const ahead =
+                        a.animated.dot(facing) - b.animated.dot(facing);
+                    if (Math.abs(ahead) > 0.02 * unit)
+                        stance.lead = ahead > 0 ? 0 : 1;
+                    stance.weight = Math.max(0, stance.weight - step / 0.15);
+                    if (stance.weight === 0) stance.reach = 0;
+                } else {
+                    if (stance.lead < 0) stance.lead = 0;
+                    const leg = legs[stance.lead];
+                    leg.upper.getWorldPosition(hip);
+                    leg.lower.getWorldPosition(knee);
+                    const length =
+                        hip.distanceTo(knee) + knee.distanceTo(leg.animated);
+                    if (stance.reach === 0) {
+                        // Along the way it faces, the next step's edge.
+                        const top = Math.max(origin.y, leg.animated.y) + length;
+                        const under = ground(
+                            leg.animated.x,
+                            leg.animated.z,
+                            top
+                        );
+                        stance.reach = -1;
+                        if (typeof under === "number") {
+                            for (let d = 0.04; d <= 0.36; d += 0.04) {
+                                edge.copy(leg.animated).addScaledVector(
+                                    facing,
+                                    d * length
+                                );
+                                const there = ground(edge.x, edge.z, top);
+                                if (typeof there !== "number") break;
+                                const rise = there - under;
+                                if (Math.abs(rise) < 0.06 * length) continue;
+                                if (Math.abs(rise) > 0.42 * length) break;
+                                // Onto the step, a foot's length past its edge.
+                                stance.reach = (d + 0.14) * length;
+                                stance.rise = rise;
+                                stance.height = there - origin.y;
+                                break;
+                            }
+                        }
+                    }
+                    if (stance.reach > 0) {
+                        stance.weight = Math.min(
+                            1,
+                            stance.weight + step / 0.35
+                        );
+                        stance.aim
+                            .copy(leg.animated)
+                            .addScaledVector(facing, stance.reach);
+                        // On the step's top, as high over it as the clip
+                        // holds the foot over its own ground.
+                        stance.aim.y += stance.height - leg.lift;
+                    }
+                }
+                if (stance.lead >= 0 && stance.weight > 0 && stance.reach > 0) {
+                    const leg = legs[stance.lead];
+                    const w = stance.weight;
+                    const t = w * w * (3 - 2 * w);
+                    leg.target.lerp(stance.aim, t);
+                    // The foot lifts on the way, as a step does.
+                    leg.target.y +=
+                        Math.sin(Math.PI * t) *
+                        (Math.max(0, stance.rise) + 0.05 * unit) *
+                        0.6;
+                }
             }
             // The hips lower so the lower foot can reach its ground.
             let drop = 0,

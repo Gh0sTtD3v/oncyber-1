@@ -141,3 +141,37 @@ test("setGround(null) returns to the flat floor", () => {
     r.settle();
     expect(Math.abs(at(r.bones.leftFoot).y - base)).toBeLessThan(0.005);
 });
+
+test("standing still before a step, one foot steps up onto it and the other stays", () => {
+    // A step 0.17 m up starting 0.15 m ahead of the feet (+z is forward).
+    const r = rig((_x, z) => (z > 0.15 ? 0.17 : 0));
+    const before = {
+        left: at(r.bones.leftFoot),
+        right: at(r.bones.rightFoot),
+    };
+    r.settle(60);
+    const left = at(r.bones.leftFoot),
+        right = at(r.bones.rightFoot);
+    // With no walk before it, the left foot leads.
+    expect(left.y - before.left.y).toBeCloseTo(0.17, 2);
+    expect(left.z).toBeGreaterThan(0.15);
+    expect(right.distanceTo(before.right)).toBeLessThan(0.01);
+    // Walking again hands the foot back to the clip (its toe is over
+    // the step, so it stays up for the next stride).
+    for (let i = 0; i < 30; i++) {
+        r.controller.restore();
+        r.controller.update(1 / 60, { ...still, speed: 1 });
+    }
+    r.root.updateMatrixWorld(true);
+    expect(Math.abs(at(r.bones.leftFoot).z - before.left.z)).toBeLessThan(0.02);
+});
+
+test("on flat ground, standing still keeps both feet where the clip has them", () => {
+    const flat = rig(null);
+    const probed = rig(() => 0);
+    flat.settle(60);
+    probed.settle(60);
+    expect(
+        at(probed.bones.leftFoot).distanceTo(at(flat.bones.leftFoot))
+    ).toBeLessThan(0.002);
+});
