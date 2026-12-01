@@ -142,28 +142,30 @@ test("setGround(null) returns to the flat floor", () => {
     expect(Math.abs(at(r.bones.leftFoot).y - base)).toBeLessThan(0.005);
 });
 
-test("standing still before a step, one foot steps up onto it and the other stays", () => {
-    // A step 0.17 m up starting 0.15 m ahead of the feet (+z is forward).
-    const r = rig((_x, z) => (z > 0.15 ? 0.17 : 0));
-    const before = {
-        left: at(r.bones.leftFoot),
-        right: at(r.bones.rightFoot),
+test("the foot that was ahead when the walk stopped stays ahead, on its step", () => {
+    // A step 0.17 m up from z = 0.05 (+z is forward).
+    const r = rig((_x, z) => (z > 0.05 ? 0.17 : 0));
+    const stagger = (left: number) => {
+        r.bones.leftUpperLeg.position.z = left;
+        r.bones.rightUpperLeg.position.z = -left;
+        r.root.updateMatrixWorld(true);
     };
-    r.settle(60);
-    const left = at(r.bones.leftFoot),
-        right = at(r.bones.rightFoot);
-    // With no walk before it, the left foot leads.
-    expect(left.y - before.left.y).toBeCloseTo(0.17, 2);
-    expect(left.z).toBeGreaterThan(0.15);
-    expect(right.distanceTo(before.right)).toBeLessThan(0.01);
-    // Walking again hands the foot back to the clip (its toe is over
-    // the step, so it stays up for the next stride).
-    for (let i = 0; i < 30; i++) {
+    // Walking with the right foot ahead...
+    stagger(-0.15);
+    for (let i = 0; i < 20; i++) {
         r.controller.restore();
         r.controller.update(1 / 60, { ...still, speed: 1 });
     }
-    r.root.updateMatrixWorld(true);
-    expect(Math.abs(at(r.bones.leftFoot).z - before.left.z)).toBeLessThan(0.02);
+    // ...then an idle that stands with the left foot ahead.
+    stagger(0.15);
+    r.settle(60);
+    const left = at(r.bones.leftFoot),
+        right = at(r.bones.rightFoot);
+    expect(right.z).toBeGreaterThan(0.1);
+    expect(left.z).toBeLessThan(-0.1);
+    // Each on its own ground: the right up on the step.
+    expect(right.y).toBeCloseTo(0.1 + 0.17, 2);
+    expect(left.y).toBeCloseTo(0.1, 2);
 });
 
 test("on flat ground, standing still keeps both feet where the clip has them", () => {

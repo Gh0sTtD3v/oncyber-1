@@ -213,10 +213,11 @@ A few rules keep stairs and edges from surprising the visitor:
     it, not when brushing past its side.
 -   On stairs the body follows the ground averaged a little behind and
     ahead, so the hips rise steadily, also when stopping and starting.
--   Stopping on stairs, one foot steps onto the next step (up or down)
-    and the other stays, like a person pausing halfway. The foot that was
-    ahead when the walk stopped leads, so either can. This lives in the
-    lobby's foot rig, so the lobby and spaces stand the same way.
+-   Standing still, the foot that was ahead when the walk stopped stays
+    ahead: the idle stands with either leg forward. On stairs that puts
+    the lead foot on the next step (up or down) and the other on the step
+    behind. Each foot stands where its heel is. This lives in the lobby's
+    foot rig, so the lobby and spaces stand the same way.
 
 ```js
 const walker = createWalker(start, {

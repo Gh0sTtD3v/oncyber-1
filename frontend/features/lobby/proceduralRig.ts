@@ -163,19 +163,12 @@ export function createProceduralRig(
     let hipsDrop = 0,
         loweredBy = 0;
     /**
-     * Standing on stairs: one foot steps up (or down) onto the next step,
-     * the other stays, like a person stopping halfway up. The lead is the
-     * foot that was ahead when the walk stopped, so either can lead.
+     * The idle with its legs either way round: the idle clip stands with
+     * one foot ahead, and the foot that was ahead when the walk stopped
+     * stays ahead (the feet swap places when it isn't the clip's). On
+     * stairs that puts the lead foot on the next step.
      */
-    const stance = {
-        lead: -1,
-        weight: 0,
-        /** The step the lead foot stands on: how far ahead and how high. */
-        reach: 0,
-        rise: 0,
-        height: 0,
-        aim: v(),
-    };
+    const stance = { lead: -1, weight: 0 };
     const facing = v(),
         edge = v();
     let applied = false;
@@ -201,7 +194,6 @@ export function createProceduralRig(
         hipsDrop = 0;
         stance.lead = -1;
         stance.weight = 0;
-        stance.reach = 0;
     }
     function worldRotate(node: THREE.Object3D, rotation: THREE.Quaternion) {
         node.getWorldQuaternion(world);
@@ -533,73 +525,53 @@ export function createProceduralRig(
                 const idle =
                     (motion.speed || 0) <= 0.04 &&
                     Math.abs(motion.turnRate || 0) <= 0.25;
+                // How far the first foot is ahead of the second in the clip.
+                const gap =
+                    legs[0].animated.dot(facing) - legs[1].animated.dot(facing);
+                let swap = false;
                 if (!idle) {
                     // The foot further ahead leads when the walk stops.
-                    const [a, b] = legs;
-                    const ahead =
-                        a.animated.dot(facing) - b.animated.dot(facing);
-                    if (Math.abs(ahead) > 0.02 * unit)
-                        stance.lead = ahead > 0 ? 0 : 1;
-                    stance.weight = Math.max(0, stance.weight - step / 0.15);
-                    if (stance.weight === 0) stance.reach = 0;
-                } else {
-                    if (stance.lead < 0) stance.lead = 0;
-                    const leg = legs[stance.lead];
-                    leg.upper.getWorldPosition(hip);
-                    leg.lower.getWorldPosition(knee);
-                    const length =
-                        hip.distanceTo(knee) + knee.distanceTo(leg.animated);
-                    if (stance.reach === 0) {
-                        // Along the way it faces, the next step's edge.
-                        const top = Math.max(origin.y, leg.animated.y) + length;
-                        const under = ground(
-                            leg.animated.x,
-                            leg.animated.z,
-                            top
-                        );
-                        stance.reach = -1;
-                        if (typeof under === "number") {
-                            for (let d = 0.04; d <= 0.36; d += 0.04) {
-                                edge.copy(leg.animated).addScaledVector(
-                                    facing,
-                                    d * length
-                                );
-                                const there = ground(edge.x, edge.z, top);
-                                if (typeof there !== "number") break;
-                                const rise = there - under;
-                                if (Math.abs(rise) < 0.06 * length) continue;
-                                if (Math.abs(rise) > 0.42 * length) break;
-                                // Onto the step, a foot's length past its edge.
-                                stance.reach = (d + 0.14) * length;
-                                stance.rise = rise;
-                                stance.height = there - origin.y;
-                                break;
-                            }
-                        }
-                    }
-                    if (stance.reach > 0) {
-                        stance.weight = Math.min(
-                            1,
-                            stance.weight + step / 0.35
-                        );
-                        stance.aim
-                            .copy(leg.animated)
-                            .addScaledVector(facing, stance.reach);
-                        // On the step's top, as high over it as the clip
-                        // holds the foot over its own ground.
-                        stance.aim.y += stance.height - leg.lift;
-                    }
-                }
-                if (stance.lead >= 0 && stance.weight > 0 && stance.reach > 0) {
-                    const leg = legs[stance.lead];
+                    if (Math.abs(gap) > 0.02 * unit)
+                        stance.lead = gap > 0 ? 0 : 1;
+                } else
+                    swap =
+                        stance.lead >= 0 &&
+                        Math.abs(gap) > 0.06 * unit &&
+                        (gap > 0 ? 0 : 1) !== stance.lead;
+                stance.weight = swap
+                    ? Math.min(1, stance.weight + step / 0.35)
+                    : Math.max(0, stance.weight - step / 0.2);
+                if (stance.weight > 0) {
+                    // The idle with its legs the other way round: each foot
+                    // takes the other's place along the way the body faces,
+                    // on whatever ground is there.
                     const w = stance.weight;
                     const t = w * w * (3 - 2 * w);
-                    leg.target.lerp(stance.aim, t);
-                    // The foot lifts on the way, as a step does.
-                    leg.target.y +=
-                        Math.sin(Math.PI * t) *
-                        (Math.max(0, stance.rise) + 0.05 * unit) *
-                        0.6;
+                    legs.forEach((leg, i) => {
+                        const shift = (i === 0 ? -gap : gap) * t;
+                        leg.upper.getWorldPosition(hip);
+                        leg.lower.getWorldPosition(knee);
+                        const length =
+                            hip.distanceTo(knee) +
+                            knee.distanceTo(leg.animated);
+                        edge.copy(leg.target).addScaledVector(facing, shift);
+                        const top = Math.max(origin.y, leg.target.y) + length;
+                        const there = ground(edge.x, edge.z, top);
+                        const rise =
+                            typeof there === "number" &&
+                            Number.isFinite(there) &&
+                            Math.abs(there - origin.y) < length * 0.6
+                                ? there - (origin.y + leg.lift)
+                                : 0;
+                        // On the step's top, and lifted on the way there.
+                        edge.y +=
+                            rise +
+                            (w < 1
+                                ? Math.sin(Math.PI * t) *
+                                  (0.05 * unit + Math.max(0, rise))
+                                : 0);
+                        leg.target.copy(edge);
+                    });
                 }
             }
             // The hips lower so the lower foot can reach its ground.

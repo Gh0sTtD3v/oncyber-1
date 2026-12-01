@@ -217,6 +217,9 @@ const follow = createFollowCamera({ scale: HEIGHT / 1.8 });
 const yaw = Number(params.get("yaw"));
 if (Number.isFinite(yaw) && params.has("yaw"))
     follow.yaw = follow.targetYaw = yaw;
+const pitch = Number(params.get("pitch"));
+if (params.has("pitch") && Number.isFinite(pitch))
+    follow.pitch = follow.targetPitch = pitch;
 const zoom = Number(params.get("zoom"));
 if (zoom > 0) follow.distance *= zoom;
 const controls = bindControls({ view: renderer.domElement, camera: follow });
