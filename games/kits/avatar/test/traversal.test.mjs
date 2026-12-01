@@ -322,3 +322,17 @@ test("wandering on and off the stairs without jumping never leaps or hangs", () 
         assert.ok(out.position.y >= out.base - 0.31, `y ${out.position.y}`);
     }
 });
+
+test("jumping up the stairs lands on the steps instead of climbing them", () => {
+    const { modes, out } = run(STAIRS, {
+        frames: 400,
+        input: (i, last) => ({
+            forward: -1,
+            jump: !!last && last.mode === "walk" && i % 25 === 0,
+        }),
+    });
+    assert.ok(modes.has("air"), [...modes].join());
+    for (const m of ["mantle", "vault", "leap", "hang"])
+        assert.ok(!modes.has(m), [...modes].join());
+    assert.ok(out.base > 1.3 || out.position.z < -4.5, `base ${out.base}`);
+});

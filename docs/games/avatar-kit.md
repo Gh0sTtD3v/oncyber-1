@@ -201,6 +201,19 @@ visitor heads into something they can get over, takes the body through it.
 | `climb`  | From hanging, up onto the top                                               |
 | `jump`   | `traversal.jumpTo(point, from)`: an arc to a spot the game chose            |
 
+A few rules keep stairs and edges from surprising the visitor:
+
+-   Only a jump reaches for ledges by itself. Stepping off the side of a
+    stair and turning back toward it falls to the ground; it never grabs.
+-   A jump lands on steps it could walk up (up to 0.42 m) instead of
+    climbing onto them.
+-   The body hangs only where its feet clear the ground under the ledge.
+    A ledge lower than that is climbed onto.
+-   Pushing climbs onto something only when the visitor heads straight at
+    it, not when brushing past its side.
+-   On stairs the body follows the ground averaged a little behind and
+    ahead, so the hips rise steadily, also when stopping and starting.
+
 ```js
 const walker = createWalker(start, {
     scale: 1.75 / 1.8,

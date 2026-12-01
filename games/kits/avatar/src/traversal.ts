@@ -467,7 +467,8 @@ export function createTraversal(options: TraversalOptions) {
                 const speed = flatLength({ x: input.vx, z: input.vz });
                 const l = aligned
                     ? findLedge(ray, feet, towards, {
-                          min: mode === "walk" ? stepHeight : 0.15,
+                          // A jump lands on steps it could walk up; taller things are climbed.
+                          min: stepHeight,
                           max: armsUp + 0.2 * k,
                           reach: radius + 0.35 + speed * 0.22,
                       })
