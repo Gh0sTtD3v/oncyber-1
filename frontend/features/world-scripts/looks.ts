@@ -42,6 +42,7 @@ import {
     float as tslFloat,
     fract,
     length,
+    lights,
     mix,
     mx_fractal_noise_float,
     mx_noise_float,
@@ -419,6 +420,7 @@ export function createLookCache() {
         string,
         { material: NodeMaterial; users: number }
     >();
+    const noSceneLights = lights([]);
     // The room's own light (engine/roomLight), once it has been taken.
     let environment: any = null;
     const light = (material: NodeMaterial) => {
@@ -426,6 +428,10 @@ export function createLookCache() {
         if (!environment || material instanceof MeshBasicNodeMaterial)
             return material;
         (material as any).envNode = environment;
+        // The room is the whole light: the scene's own lights are a flat
+        // white ambient (baked rooms need none), which washed every face
+        // to one colour.
+        (material as any).lightsNode = noSceneLights;
         material.needsUpdate = true;
         return material;
     };
