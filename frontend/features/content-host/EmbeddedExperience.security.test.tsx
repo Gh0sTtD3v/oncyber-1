@@ -120,11 +120,12 @@ const request = (
         source?: MessageEventSource;
         session?: string;
         ports?: Port[];
+        origin?: string;
     } = {}
 ) => {
     const event = new MessageEvent("message", {
         source: options.source || frame.contentWindow,
-        origin: "null",
+        origin: options.origin || "null",
         data: {
             tag: CONTENT_BRIDGE_TAG,
             v: 1,
@@ -530,7 +531,7 @@ test("the AWE route uses the published provider world without claiming its root 
     loadFrame();
     expect(frame.src).toBe("https://awe.box/play/Gallery_42?embed=oncyber");
     expect(post.mock.calls[0][0].capabilities).toEqual([]);
-    request("ready");
+    request("ready", makePort(), { origin: "https://awe.box" });
     expect(container.querySelector('[data-testid="status"]').textContent).toBe(
         "External content"
     );
@@ -595,15 +596,45 @@ test("a world that says it is loading is waited for under the host's stars, past
     await render({ kind: "awe-app", url: "https://awe.box/play/speaks" });
     loadFrame();
     expect(container.querySelector("[data-world-cover]")).not.toBeNull();
-    request("loading");
+    const player = { origin: "https://awe.box" };
+    request("loading", makePort(), player);
     act(() => jest.advanceTimersByTime(PLAYER_READY_GRACE_MS * 3));
     expect(lobbyDestinationPrepared).not.toHaveBeenCalled();
     expect(container.textContent).toContain("Loading world");
-    request("ready");
+    request("ready", makePort(), player);
     expect(lobbyDestinationPrepared).toHaveBeenCalledTimes(1);
     expect(
         container
             .querySelector("[data-world-cover]")
             ?.getAttribute("data-world-cover") ?? "leaving"
     ).toBe("leaving");
+});
+
+test("a player with its own origin is heard from that origin and no other", async () => {
+    (lobbyDestinationPrepared as jest.Mock).mockClear();
+    await render({ kind: "awe-app", url: "https://awe.box/play/origin" });
+    loadFrame();
+    // The opaque origin, or a page the frame took itself to, is not the
+    // player: neither holds the stars nor ends them.
+    request("ready", makePort(), { origin: "null" });
+    request("ready", makePort(), { origin: "https://elsewhere.example" });
+    expect(lobbyDestinationPrepared).not.toHaveBeenCalled();
+    request("ready", makePort(), { origin: "https://awe.box" });
+    expect(lobbyDestinationPrepared).toHaveBeenCalledTimes(1);
+});
+
+test("a frame speaks from its own origin only where the sandbox gives it one", () => {
+    const host = "https://oncyber.io";
+    expect(
+        contentSecurity.frameOrigin(
+            { kind: "awe-app", url: "https://awe.box/play/a" },
+            host
+        )
+    ).toBe("https://awe.box");
+    expect(
+        contentSecurity.frameOrigin(
+            { kind: "web", url: "https://games.example.com/" },
+            host
+        )
+    ).toBe("null");
 });

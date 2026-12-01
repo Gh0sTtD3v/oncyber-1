@@ -27,7 +27,9 @@ export function createContentSession(): string {
     // Do not fall back to Math.random: unavailable secure randomness fails shut.
     const bytes = new Uint8Array(24);
     globalThis.crypto.getRandomValues(bytes);
-    return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+    return Array.from(bytes, (value) =>
+        value.toString(16).padStart(2, "0")
+    ).join("");
 }
 
 /** No host credentials, account information or providers belong in this init. */
@@ -65,9 +67,16 @@ export class ContentMessageGate {
     private seen = new Set<string>();
     private arrivals: number[] = [];
 
+    /**
+     * `origin` is where this frame's messages come from: "null" for the
+     * opaque sandbox, the player's own origin for a frame that has one
+     * (./security.ts, `sandboxFor`). Anything else, such as a document the
+     * frame navigated itself to, is not heard.
+     */
     constructor(
         private session: string,
-        private now: () => number = Date.now
+        private now: () => number = Date.now,
+        private origin: string = "null"
     ) {}
 
     read(
@@ -77,7 +86,7 @@ export class ContentMessageGate {
         if (
             !expectedSource ||
             event.source !== expectedSource ||
-            event.origin !== "null"
+            event.origin !== this.origin
         ) {
             return null;
         }
@@ -104,10 +113,7 @@ export class ContentMessageGate {
         } catch {
             return null;
         }
-        if (
-            this.seen.has(value.id) ||
-            this.seen.size >= MAX_SESSION_REQUESTS
-        ) {
+        if (this.seen.has(value.id) || this.seen.size >= MAX_SESSION_REQUESTS) {
             return null;
         }
         const now = this.now();

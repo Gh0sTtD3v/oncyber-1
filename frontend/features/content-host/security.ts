@@ -15,6 +15,19 @@ export const CONTENT_SANDBOX = "allow-scripts allow-pointer-lock";
  */
 export const PLAYER_SANDBOX = `${CONTENT_SANDBOX} allow-same-origin`;
 
+/**
+ * The origin a frame of `runtime` speaks from: its own where the sandbox
+ * gives it one, "null" in the opaque sandbox.
+ */
+export function frameOrigin(
+    runtime: { kind: string; url: string },
+    hostOrigin: string
+): string {
+    return sandboxFor(runtime, hostOrigin) === PLAYER_SANDBOX
+        ? new URL(runtime.url).origin
+        : "null";
+}
+
 /** The sandbox for a frame of `runtime` on a page at `hostOrigin`. */
 export function sandboxFor(
     runtime: { kind: string; url: string },

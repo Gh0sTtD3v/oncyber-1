@@ -24,6 +24,7 @@ import { WorldStars } from "@features/worlds/WorldStars";
 import {
     CONTENT_SANDBOX,
     sandboxFor,
+    frameOrigin,
     CONTENT_PERMISSIONS,
     ConnectPermissionStore,
     isTrustedContentHostWindow,
@@ -401,7 +402,11 @@ function ContentDocument({
         setPending(null);
         setMenuOpen(false);
         session.current = createContentSession();
-        gate.current = new ContentMessageGate(session.current);
+        gate.current = new ContentMessageGate(
+            session.current,
+            Date.now,
+            runtime ? frameOrigin(runtime, window.location.origin) : "null"
+        );
         const waitForMessage = runtime?.readyOn === "message";
         spoke.current = false;
         setLoaded(!waitForMessage);
