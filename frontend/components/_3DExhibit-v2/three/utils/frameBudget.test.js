@@ -82,6 +82,28 @@ describe("resolution governor", () => {
         );
     });
 
+    test("a browser's steady 30 fps cap on low battery is not slow", () => {
+        const capped = createResolutionGovernor({
+            graceMs: 0,
+            browserCapped: () => true,
+        });
+        expect(run(capped, 33.4, 6)).toEqual([]);
+        // Plugged in, the same frames are a slow device.
+        const plugged = createResolutionGovernor({ graceMs: 0 });
+        expect(run(plugged, 34, 2)).toEqual([0.9]);
+        // Slower than the cap still counts while capped.
+        expect(
+            run(
+                createResolutionGovernor({
+                    graceMs: 0,
+                    browserCapped: () => true,
+                }),
+                45,
+                2
+            )
+        ).toEqual([0.9]);
+    });
+
     test("one slow window is not enough (a hitch, an artwork upload)", () => {
         const governor = createResolutionGovernor({ graceMs: 0 });
         expect(run(governor, 40, 1)).toEqual([]);

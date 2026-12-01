@@ -13,7 +13,7 @@
  *
  * Loaded only when a space has scripts and the feature is on.
  */
-import { Group } from "three";
+import { BoxGeometry, Group, Mesh } from "three";
 import type { WorldScriptSink } from "./host";
 import type { HudCorner, SoundName } from "./protocol";
 import { playSound } from "./sounds";
@@ -25,6 +25,7 @@ import { createDoors } from "./engine/doors";
 import {
     addToScene,
     collisionWorld,
+    compileForScene,
     drawEveryFrame,
     mainPlayer,
     onUpdate,
@@ -80,7 +81,17 @@ export function createEngineSink(
     initialStyle: WorldStyle = NEUTRAL_STYLE
 ) {
     let style = initialStyle;
-    const looks = createLookCache();
+    // A surface first used mid-play (a thrown ball's) has its shader built
+    // off the frame; until then it wears a plain stand-in (thingLooks).
+    const prepareMesh = new Mesh(new BoxGeometry(0.1, 0.1, 0.1));
+    prepareMesh.frustumCulled = false;
+    const looks = createLookCache({
+        prepare: (material) => {
+            const mesh = prepareMesh.clone();
+            mesh.material = material;
+            return compileForScene(mesh);
+        },
+    });
     const group = new Group();
     group.name = "world-scripts";
     addToScene(group);
@@ -89,7 +100,7 @@ export function createEngineSink(
     const openings = createOpenings(holes);
     const doors = createDoors();
     const glides = createGlides();
-    const thingLooks = createThingLooks(looks);
+    const thingLooks = createThingLooks(looks, { prepare: compileForScene });
     // The room's own light on the script's things (most rooms are baked,
     // with no lights for a lit material to catch).
     const roomLight = createRoomLight({ hide: group });

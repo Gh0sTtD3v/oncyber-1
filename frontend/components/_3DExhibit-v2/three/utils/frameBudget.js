@@ -72,6 +72,12 @@ export const QUALITY_RESOLUTION_MULTIPLIER = {
     low: LOW_RESOLUTION_MULTIPLIER,
 };
 
+/** Chrome's battery saver holds pages to 30 fps. */
+export const BROWSER_CAP_MS = 1000 / 30;
+
+/** A window whose frames vary less than this is held by a cap. */
+export const STEADY_SPREAD_MS = 4;
+
 /** How long after arrival the resolution governor starts counting. */
 export const ARRIVAL_GRACE_MS = 6000;
 
@@ -95,6 +101,10 @@ export const ARRIVAL_GRACE_MS = 6000;
  * - a step up that is followed by a step down sets a ceiling: the governor
  *   does not try that size again, so it cannot keep swinging between two.
  *
+ * - a window held steadily at 30 fps while `browserCapped()` says the
+ *   browser may be capping frames (on battery, low: Chrome's battery
+ *   saver) is not slow. The cap would hold a smaller canvas to 30 fps too.
+ *
  * - the first `graceMs` of frames after it starts are not counted. Arrival
  *   is the slowest stretch of a visit and says nothing of the device: the
  *   world's first shaders and uploads, a script starting, and in a framed
@@ -116,6 +126,7 @@ export function createResolutionGovernor({
     step = 0.1,
     maxGapMs = MAX_FRAME_GAP_MS,
     graceMs = ARRIVAL_GRACE_MS,
+    browserCapped = /** @type {() => boolean} */ (() => false),
 } = {}) {
     // A capped frame lands on the cap's interval, give or take the jitter
     // the cap itself tolerates (utils/frameCap.ts).
@@ -131,6 +142,8 @@ export function createResolutionGovernor({
     );
     let scale = 1;
     let measured = 0;
+    let shortest = Infinity;
+    let longest = 0;
     let frames = 0;
     let slow = 0;
     let fast = 0;
@@ -155,15 +168,26 @@ export function createResolutionGovernor({
             if (frameMs > maxGapMs) return null;
             measured += frameMs;
             frames++;
+            shortest = Math.min(shortest, frameMs);
+            longest = Math.max(longest, frameMs);
             if (measured < windowMs) return null;
             const average = measured / frames;
+            const steady = longest - shortest < STEADY_SPREAD_MS;
             measured = 0;
             frames = 0;
+            shortest = Infinity;
+            longest = 0;
             if (settling) {
                 settling = false;
                 return null;
             }
-            slow = average > slowMs ? slow + 1 : 0;
+            // The browser holding every frame to 30 fps (Chrome's battery
+            // saver) is not a slow device: a smaller canvas only blurs it.
+            const capped =
+                steady &&
+                Math.abs(average - BROWSER_CAP_MS) < 2 &&
+                browserCapped();
+            slow = average > slowMs && !capped ? slow + 1 : 0;
             fast = average < fastMs ? fast + 1 : 0;
             let next = scale;
             if (slow >= slowWindows && scale > minScale)
