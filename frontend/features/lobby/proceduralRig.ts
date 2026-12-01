@@ -171,7 +171,11 @@ export function createProceduralRig(
      * stays ahead (the feet swap places when it isn't the clip's). On
      * stairs that puts the lead foot on the next step.
      */
-    const stance = { lead: -1, weight: 0 };
+    const stance = {
+        lead: -1,
+        weight: 0,
+        swap: null as boolean | null,
+    };
     let settleWeight = 0,
         stillFor = 0;
     /** Once the stop has played out, where the feet sit stays decided. */
@@ -201,6 +205,7 @@ export function createProceduralRig(
         hipsDrop = 0;
         stance.lead = -1;
         stance.weight = 0;
+        stance.swap = null;
         settleWeight = 0;
         stillFor = 0;
         seated = null;
@@ -560,16 +565,20 @@ export function createProceduralRig(
                 // How far the first foot is ahead of the second in the clip.
                 const gap =
                     legs[0].animated.dot(facing) - legs[1].animated.dot(facing);
-                let swap = false;
                 if (!idle) {
                     // The foot further ahead leads when the walk stops.
                     if (Math.abs(gap) > 0.02 * unit)
                         stance.lead = gap > 0 ? 0 : 1;
-                } else
-                    swap =
-                        stance.lead >= 0 &&
-                        Math.abs(gap) > 0.06 * unit &&
-                        (gap > 0 ? 0 : 1) !== stance.lead;
+                    stance.swap = null;
+                } else if (
+                    stance.swap === null &&
+                    stance.lead >= 0 &&
+                    Math.abs(gap) > 0.06 * unit
+                )
+                    // Decided once per stop: the idle's sway mustn't stop a
+                    // swap halfway, with a foot in the air.
+                    stance.swap = (gap > 0 ? 0 : 1) !== stance.lead;
+                const swap = idle && stance.swap === true;
                 stance.weight = swap
                     ? Math.min(1, stance.weight + step / 0.35)
                     : Math.max(0, stance.weight - step / 0.2);
@@ -760,6 +769,19 @@ export function createProceduralRig(
                     }
                 });
             }
+            // Lean first, so the hip drop below measures from where the
+            // hip joints end up.
+            const residualTurn = 1 - (sampled?.turnWeight || 0);
+            if (hips) {
+                rotate(hips, 1, 0, 0, pose.pitch * 0.3);
+                rotate(hips, 0, 0, 1, pose.roll * 0.4 * residualTurn);
+                rotate(hips, 0, 1, 0, -pose.twist * 0.3 * residualTurn);
+            }
+            if (chest) {
+                rotate(chest, 1, 0, 0, pose.pitch * 0.7);
+                rotate(chest, 0, 0, 1, pose.roll * 0.6 * residualTurn);
+                rotate(chest, 0, 1, 0, pose.twist * 1.3 * residualTurn);
+            }
             // The hips lower so the lower foot can reach its ground.
             let drop = 0,
                 longest = 0;
@@ -769,7 +791,7 @@ export function createProceduralRig(
                     leg.lower.getWorldPosition(knee);
                     leg.ankle.getWorldPosition(foot);
                     const reach =
-                        (hip.distanceTo(knee) + knee.distanceTo(foot)) * 0.985;
+                        (hip.distanceTo(knee) + knee.distanceTo(foot)) * 0.97;
                     longest = Math.max(longest, reach);
                     const dx = leg.target.x - hip.x,
                         dz = leg.target.z - hip.z;
@@ -788,17 +810,6 @@ export function createProceduralRig(
                 loweredBy = hipsDrop / (parentScale || 1);
                 hips.position.y -= loweredBy;
                 hips.updateWorldMatrix(false, true);
-            }
-            const residualTurn = 1 - (sampled?.turnWeight || 0);
-            if (hips) {
-                rotate(hips, 1, 0, 0, pose.pitch * 0.3);
-                rotate(hips, 0, 0, 1, pose.roll * 0.4 * residualTurn);
-                rotate(hips, 0, 1, 0, -pose.twist * 0.3 * residualTurn);
-            }
-            if (chest) {
-                rotate(chest, 1, 0, 0, pose.pitch * 0.7);
-                rotate(chest, 0, 0, 1, pose.roll * 0.6 * residualTurn);
-                rotate(chest, 0, 1, 0, pose.twist * 1.3 * residualTurn);
             }
             for (const leg of legs)
                 if (
