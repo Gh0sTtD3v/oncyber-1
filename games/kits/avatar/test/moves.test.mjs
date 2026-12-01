@@ -152,3 +152,65 @@ test("a made move that misses the game's pins is refused; a move with no match i
     assert.deepEqual(seen, ["pick-up"]);
     assert.deepEqual(moves.missing, ["SWIM"]);
 });
+
+test("paceMove plays each stretch at its own speed and moves the moments with it", async () => {
+    const { paceMove } = await import("../src/moves.ts");
+    const times = Array.from({ length: 61 }, (_, i) => i / 30); // 2 s
+    const move = {
+        clip: {
+            name: "BOWL",
+            duration: 2,
+            tracks: [{ name: "a.quaternion", times, values: [] }],
+        },
+        contacts: { left: [[0, 0.5]], right: [[1.5, 2]] },
+        moments: {
+            top: {
+                name: "top",
+                time: 1,
+                at: [0, 1, -0.4],
+                velocity: [0, 0, 0],
+            },
+            release: {
+                name: "release",
+                time: 1.5,
+                at: [0.2, 0.3, 0.4],
+                velocity: [0, 1, 6],
+            },
+        },
+    };
+    // A hard bowl: a slower wind-up, then the swing at twice the speed.
+    const hard = paceMove(
+        move,
+        [{ to: "top", speed: 0.8 }, { to: "release", speed: 2 }, { speed: 1 }],
+        { blend: 0 }
+    );
+    const near = (a, b, e = 1e-3) =>
+        assert.ok(Math.abs(a - b) < e, `${a} ~ ${b}`);
+    near(hard.moments.top.time, 1.25);
+    near(hard.moments.release.time, 1.5);
+    near(hard.clip.duration, 2);
+    near(hard.at(1.25), 1.375);
+    assert.deepEqual(
+        hard.contacts.left.map((r) => r.map((t) => +t.toFixed(3))),
+        [[0, 0.625]]
+    );
+    // Key times stay in order, one per key, the values untouched.
+    const t = hard.clip.tracks[0].times;
+    assert.equal(t.length, 61);
+    for (let i = 1; i < t.length; i++) assert.ok(t[i] > t[i - 1]);
+    // The ball leaves faster on a faster swing.
+    const eased = paceMove(move, [
+        { to: "top", speed: 1 },
+        { to: 1.8, speed: 2 },
+        { speed: 1 },
+    ]);
+    near(eased.moments.release.velocity[2], 12);
+    // The speed eases between stretches: no key interval jumps in length.
+    const e = eased.clip.tracks[0].times;
+    const steps = e.slice(1).map((x, i) => x - e[i]);
+    for (let i = 1; i < steps.length; i++)
+        assert.ok(
+            steps[i - 1] / steps[i] < 1.5 && steps[i] / steps[i - 1] < 1.5
+        );
+    assert.throws(() => paceMove(move, [{ to: "impact", speed: 2 }]), /impact/);
+});

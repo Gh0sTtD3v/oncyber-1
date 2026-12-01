@@ -355,3 +355,122 @@ export function createMoves(options: MovesOptions): Moves {
         },
     };
 }
+
+/** One stretch of a move and how fast to play it. */
+export interface MovePace {
+    /**
+     * Where the stretch ends: one of the move's moments by name
+     * ("release"), or seconds into the move. Leave it out on the last
+     * stretch: it runs to the end.
+     */
+    to?: string | number;
+    /** 1 as made, 2 twice as fast, 0.5 half speed. */
+    speed: number;
+}
+
+export interface PacedMove {
+    clip: ClipData;
+    contacts: KimodoContacts;
+    /** The moments at their new times, velocities scaled by the pace there. */
+    moments: Record<string, KimodoMoment>;
+    /** A time in the move as made, in the paced move. */
+    at(time: number): number;
+}
+
+/**
+ * The same move at the pace the game needs: a hard bowl swings through
+ * faster than a soft one, a big serve takes longer to wind up and then
+ * whips. Each stretch plays at its own speed, the speed easing from one
+ * to the next (over `blend` seconds, default 0.12) so the body never
+ * jolts. The moments move with it: let go at `moments.release.time`, with
+ * its `velocity`, and a faster swing throws a faster ball.
+ */
+export function paceMove(
+    move: Pick<LoadedMove, "clip" | "contacts" | "moments">,
+    paces: MovePace[],
+    options: { name?: string; blend?: number } = {}
+): PacedMove {
+    const duration = move.clip.duration;
+    const blend = Math.max(0, options.blend ?? 0.12);
+    // Stretch ends in the move's own time, in order.
+    const ends: number[] = [];
+    const speeds: number[] = [];
+    for (const pace of paces) {
+        let end = duration;
+        if (typeof pace.to === "number") end = pace.to;
+        else if (typeof pace.to === "string") {
+            const moment = move.moments[pace.to];
+            if (!moment)
+                throw new Error(`paceMove: the move has no "${pace.to}".`);
+            end = moment.time;
+        }
+        end = Math.min(duration, Math.max(ends.at(-1) ?? 0, end));
+        ends.push(end);
+        speeds.push(Math.min(8, Math.max(0.1, pace.speed || 1)));
+    }
+    if (!ends.length || ends.at(-1)! < duration) {
+        ends.push(duration);
+        speeds.push(1);
+    }
+    const speedAt = (t: number) => {
+        let i = 0;
+        while (i < ends.length - 1 && t >= ends[i]) i++;
+        let speed = speeds[i];
+        // Ease across the nearer boundary, half the blend on each side.
+        const half = blend / 2;
+        if (half > 0) {
+            if (i > 0 && t - ends[i - 1] < half) {
+                const k = 0.5 + (t - ends[i - 1]) / blend;
+                speed = speeds[i - 1] + (speeds[i] - speeds[i - 1]) * k;
+            } else if (i < ends.length - 1 && ends[i] - t < half) {
+                const k = 0.5 - (ends[i] - t) / blend;
+                speed = speeds[i] + (speeds[i + 1] - speeds[i]) * k;
+            }
+        }
+        return speed;
+    };
+    // New time = the time spent getting there: the sum of dt / speed.
+    const STEP = 1 / 240;
+    const count = Math.max(1, Math.ceil(duration / STEP));
+    const dt = duration / count;
+    const table = new Float64Array(count + 1);
+    for (let i = 0; i < count; i++)
+        table[i + 1] = table[i] + dt / speedAt((i + 0.5) * dt);
+    const at = (time: number) => {
+        const x = Math.min(count, Math.max(0, time / dt));
+        const i = Math.min(count - 1, Math.floor(x));
+        return table[i] + (table[i + 1] - table[i]) * (x - i);
+    };
+    const moments: Record<string, KimodoMoment> = {};
+    for (const [name, m] of Object.entries(move.moments)) {
+        const speed = speedAt(m.time);
+        moments[name] = {
+            ...m,
+            time: at(m.time),
+            velocity: [
+                m.velocity[0] * speed,
+                m.velocity[1] * speed,
+                m.velocity[2] * speed,
+            ],
+        };
+    }
+    const ranges = (list: Array<[number, number]>) =>
+        list.map(([a, b]) => [at(a), at(b)] as [number, number]);
+    return {
+        clip: {
+            name: options.name ?? move.clip.name,
+            duration: table[count],
+            tracks: move.clip.tracks.map((track) => ({
+                name: track.name,
+                times: track.times.map(at),
+                values: track.values,
+            })),
+        },
+        contacts: {
+            left: ranges(move.contacts.left),
+            right: ranges(move.contacts.right),
+        },
+        moments,
+        at,
+    };
+}

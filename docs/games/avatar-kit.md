@@ -336,6 +336,25 @@ hold and the feet's ground probe work on top as they do on any clip.
     the hand is and its `velocity`. Let go of the ball at that time, with
     that velocity (turned to the avatar's heading, scaled to its height).
 
+-   Play a move at the strength the game needs with `paceMove`, never by
+    making it again: each stretch, up to a moment or a time, gets its own
+    speed, and the speed eases between them.
+
+    ```js
+    // power 0 soft .. 1 as hard as it goes
+    const bowl = paceMove(move, [
+        { to: "top", speed: 1 - 0.25 * power }, // a longer wind-up
+        { to: "release", speed: 0.8 + 1.2 * power }, // a faster swing
+        { speed: 1 },
+    ]);
+    kit.self.addClips({ BOWL: bowl.clip });
+    ```
+
+    The moments come back at their new times, their velocities scaled, so
+    the ball let go at `bowl.moments.release` leaves faster on a harder
+    bowl. A tennis shot is the same: slow the take-back, speed the stretch
+    up to "impact".
+
 -   Try one in the lab: `?clip=run-leap` (the fixtures in
     `games/kits/avatar/test/fixtures/kimodo/`), or `?clip=<url of an .npz>`.
 
