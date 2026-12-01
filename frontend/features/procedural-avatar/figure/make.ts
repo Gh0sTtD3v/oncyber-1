@@ -1,4 +1,5 @@
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { characterOf, type FigureCharacter, type HairLevelData } from "./cast";
 import { styleFigure, type StyledFigure } from "./createFigure";
@@ -105,7 +106,8 @@ export async function styleFile(
     file: ArrayBuffer,
     style: FigureStyle
 ): Promise<StyledFile> {
-    const loader = new GLTFLoader();
+    // (A figure packed for the wire is unpacked by the loader.)
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     loader.register(
         (parser) => new VRMLoaderPlugin(parser, { autoUpdateHumanBones: true })
     );

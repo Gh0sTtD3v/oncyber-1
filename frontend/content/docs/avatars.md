@@ -107,7 +107,15 @@ style and an outfit. The parts it is made from are shared.
     expressions, and none of its images: about 11,350 triangles in three
     draw calls, 578 kB. Twelve of the expressions are exact sums of
     others (a blink is each eye's own); the file holds their parts, and
-    what drives them is given those. What a texture would have held is stored on the
+    what drives them is given those. The app loads a packed copy,
+    `figure_male.packed.vrm`, 377 kB (`npm run pack` in
+    `tasks/avatar-figure` makes it): every list coded by meshopt, which
+    the loader unpacks to the same numbers, so a character made from it
+    is the same to the bit. Rounding the file's numbers first
+    (`--round`) packs it to 304 kB, and is not done: no vertex moves a
+    hundredth of a millimetre, but hair grows a hair differently and
+    about one pixel in seventy of a figure changes by a level or two.
+    What a texture would have held is stored on the
     vertices (how open each point is to the light, what stands between it
     and the light from above, how sharply the surface turns, how thin the
     flesh is), and the rest is drawn per pixel by `figure/shading.ts`:
@@ -339,7 +347,14 @@ view)`): anything costing under a quarter of a pixel is left out, so a
     as the lobby would see them, draws them whole, by size, only those
     in the picture, in the lobby's larger picture and with next to no
     pixels, and says how long a frame of each takes there and what the
-    pixels and the vertices each cost.
+    pixels and the vertices each cost. `bench -- --room` measures a
+    room as a lobby has one, visitors each with a look, a cut of hair
+    and clothes of their own: how long it takes to get them there (the
+    file, the characters made on the page and by workers and how long
+    the page stood still for either, their clothes, each way's first
+    picture and the shaders written for it) and a frame of them
+    undressed as crowds and as one cast, dressed with clothes whole and
+    cut down by size, and to within a pixel and a half.
 -   **From a picture to a character.** A style is fitted to a picture of
     the character with `tasks/avatar-figure`'s `compare` command. It
     draws the styled figure from fixed views and sets it beside the

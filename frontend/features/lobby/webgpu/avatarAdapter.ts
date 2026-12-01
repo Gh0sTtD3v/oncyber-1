@@ -39,6 +39,7 @@ import { VRMLoaderPlugin } from "@pixiv/three-vrm";
 import { disposeAvatarGraph } from "./avatarResources";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { MeshBasicNodeMaterial } from "three/webgpu";
 import mixamoRigMap from "@components/_3DExhibit-v2/three/factory/player/instanceavatarvrm/baker/rigmap";
 import mixamoRig from "@components/_3DExhibit-v2/three/factory/player/instanceavatarvrm/baker/baserig.json";
@@ -162,6 +163,7 @@ interface ModernVRM {
 interface ModernAvatarLoader {
     setCrossOrigin(value: string): ModernAvatarLoader;
     setDRACOLoader(loader: DRACOLoader): ModernAvatarLoader;
+    setMeshoptDecoder(decoder: typeof MeshoptDecoder): ModernAvatarLoader;
     register(
         factory: (
             parser: ConstructorParameters<typeof VRMLoaderPlugin>[0]
@@ -388,7 +390,9 @@ async function parseAvatarFile(url: string): Promise<ModernVRM> {
     const draco = new DRACOLoader().setDecoderPath("/draco/");
     const loader = (new GLTFLoader() as unknown as ModernAvatarLoader)
         .setCrossOrigin("anonymous")
-        .setDRACOLoader(draco);
+        .setDRACOLoader(draco)
+        // The figure's own file comes packed (see figure/load.ts).
+        .setMeshoptDecoder(MeshoptDecoder);
     loader.register((parser) => {
         const plugin = new VRMLoaderPlugin(parser, {
             autoUpdateHumanBones: true,

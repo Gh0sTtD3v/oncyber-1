@@ -74,6 +74,18 @@
  * a page measured is printed here, whichever browser opened it, and
  * written to `out/bench/` (`--out` for another folder).
  *
+ * `--room` measures a room instead (bench/room.ts): visitors each with
+ * a look, a cut of hair and clothes of their own, as a lobby has them.
+ * It times getting them there (the figure's file, `--characters 8`
+ * characters made on the page and made by workers, with how long the
+ * page stood still for either, and their clothes) and then five ways of
+ * drawing them: undressed as a crowd for each character and as one cast;
+ * dressed with clothes whole, with clothes cut down by size as the lobby
+ * draws, and that to within a pixel and a half. For each way it gives
+ * the shaders written for its first picture and how long that took.
+ * `--figures`, `--within`, `--frames`, `--rounds`, `--ways`, `--samples`
+ * and `--renderer` are as above.
+ *
  * `--software` runs it in a browser with no card, drawing in software:
  * that checks the tool, and its times say nothing about a card. Such a
  * browser cannot show WebGPU on a page, so through WebGPU it draws into
@@ -82,7 +94,7 @@
  */
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -102,6 +114,8 @@ const { values } = parseArgs({
         live: { type: "string" },
         ways: { type: "string" },
         card: { type: "string" },
+        room: { type: "boolean", default: false },
+        characters: { type: "string" },
         samples: { type: "string", default: "4,1" },
         renderer: { type: "string", default: "webgpu" },
         size: { type: "string", default: "1920x1080" },
@@ -114,10 +128,16 @@ const { values } = parseArgs({
     },
 });
 
-const bundle = await bundlePage(
-    path.join(HERE, "bench/page.ts"),
-    path.join(HERE, "out", "bench.js")
-);
+const bundle = values.room
+    ? await bundlePage(
+          path.join(HERE, "bench/room.ts"),
+          path.join(HERE, "out", "bench-room.js"),
+          path.join(HERE, "bench/makerWorker.ts")
+      )
+    : await bundlePage(
+          path.join(HERE, "bench/page.ts"),
+          path.join(HERE, "out", "bench.js")
+      );
 const SHELL =
     '<!doctype html><meta charset="utf-8"><meta name="viewport" ' +
     'content="width=device-width,initial-scale=1"><title>Figures: what a ' +
@@ -142,6 +162,25 @@ const served: Record<string, string> = {
     "/page.js": bundle,
     "/figure.vrm": FIGURE,
 };
+if (values.room) {
+    // A room needs the worker that makes characters, the figure as the
+    // app loads it, and the clothes.
+    served["/maker.js"] = await bundlePage(
+        path.join(
+            ROOT,
+            "frontend/features/procedural-avatar/figure/makeWorker.ts"
+        ),
+        path.join(HERE, "out", "bench-maker.js")
+    );
+    served["/figure.packed.vrm"] = path.join(
+        ROOT,
+        "frontend/public/models/figure_male.packed.vrm"
+    );
+    const clothes = path.join(ROOT, "frontend/public/models/clothes");
+    for (const file of readdirSync(clothes))
+        if (file.endsWith(".glb"))
+            served[`/models/clothes/${file}`] = path.join(clothes, file);
+}
 const outDir = path.resolve(values.out || path.join(HERE, "out/bench"));
 mkdirSync(outDir, { recursive: true });
 
@@ -235,6 +274,8 @@ const server = createServer((request, response) => {
         response.end();
         return;
     }
+    if (file.endsWith(".js"))
+        response.setHeader("content-type", "text/javascript");
     response.end(readFileSync(file));
 });
 // With `--run` the page is this command's own: any free port will do.
@@ -261,6 +302,7 @@ const queryOf = (renderer: string, samples: string) => {
         "live",
         "ways",
         "card",
+        "characters",
     ] as const)
         if (values[name] !== undefined) query.set(name, values[name]);
     // A browser with no card cannot show WebGPU on a page.

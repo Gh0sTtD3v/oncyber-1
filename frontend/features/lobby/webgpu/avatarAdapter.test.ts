@@ -79,6 +79,9 @@ jest.mock("three/examples/jsm/loaders/GLTFLoader.js", () => ({
         setDRACOLoader() {
             return this;
         }
+        setMeshoptDecoder() {
+            return this;
+        }
         register() {
             return this;
         }
