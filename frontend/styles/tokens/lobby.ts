@@ -2,8 +2,9 @@ import { baseTokens as base } from "./base";
 
 /**
  * Lobby UI that floats over the 3D scene: glass panels, the experience dock,
- * curved card pickers and chat. Cooler greys than the landing so text stays
- * readable over moving world backgrounds.
+ * curved card pickers and chat. Warm, soft glass (December 2026), shared
+ * with the game HUD (./game.ts): tinted enough to read over moving worlds
+ * without a blur behind it, since blurring a live canvas costs every frame.
  */
 export const lobbyTokens = {
     color: {
@@ -20,8 +21,8 @@ export const lobbyTokens = {
         metaSoft: "#9ba4b2",
     },
     glass: {
-        fallback: "#16191f",
-        tint: "rgba(10, 13, 18, 0.66)",
+        fallback: "#2a2622",
+        tint: "rgba(42, 38, 34, 0.6)",
         sheen: "linear-gradient(135deg, #ffffff0e, #ffffff02 38%, transparent 62%, #bddbff08)",
         blur: 8,
         panelBlur: 4,
@@ -56,12 +57,12 @@ export const lobbyTokens = {
      */
     nameTag: {
         ink: base.color.ink,
-        fill: "#14161bb8",
+        fill: "#2a2622b3",
         border: base.color.line.soft,
         /** The pill's 1.5 px rim as the DOM draws it (speech bubbles). */
         rim: "#ffffff4d",
         shadow: "0 1px 6px #00000052",
-        photoFill: "#2a2d35",
+        photoFill: "#3a3530",
         /** Text height in world metres, before the screen clamp below. */
         fontMetres: 0.081,
         minPx: 11,
@@ -75,17 +76,17 @@ export const lobbyTokens = {
         size: 40,
         touchSize: 36,
         radius: base.radius.control,
-        background: "#14161bcc",
-        hover: "#22252de6",
-        pressed: "#292d36",
-        dockPressed: "#2b2f38e6",
+        background: "#2a2622a6",
+        hover: "#3a3530bf",
+        pressed: "#46403ad9",
+        dockPressed: "#46403ad9",
         border: base.color.line.soft,
         hoverBorder: "#ffffff2b",
         pressedBorder: "#ffffff38",
         dockPressedBorder: "#ffffff45",
-        tooltip: "#14161bf2",
-        chip: "#16191fcc",
-        notice: "#15181eed",
+        tooltip: "#2a2622f2",
+        chip: "#2a2622b3",
+        notice: "#2a2622e6",
     },
     panel: {
         width: 656,
