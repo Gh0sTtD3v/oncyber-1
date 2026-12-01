@@ -12,8 +12,8 @@
  *
  * It stands 200 figures of a style at random within 24 metres of a
  * visitor, each in a stance and a look of its own, looks at them as the
- * lobby's camera looks at its visitor, and draws them twelve ways, each
- * several times round:
+ * lobby's camera looks at its visitor, and draws them thirteen ways,
+ * each several times round:
  *
  * - every figure whole, in the lobby's larger picture (the lobby starts
  *   by drawing more pixels than the screen has and scaling down): what
@@ -22,8 +22,10 @@
  * - every figure whole;
  * - every figure as fine as its size can show (figure/levels.ts);
  * - only the figures in the picture, as fine as their size can show;
- * - the same nearest first, which is how a crowd draws when it is told
- *   who is looking (figure/crowd.ts);
+ * - the same nearest first;
+ * - the same from a copy of the figure's vertices in which each size's
+ *   lie in a run from the start, which with the last two is how a crowd
+ *   draws when it is told who is looking (figure/crowd.ts);
  * - that with each figure's two poses made one for the whole figure and
  *   not by every vertex for itself, which a crowd does when asked;
  * - a crowd's own way to within a whole pixel instead of a quarter of
@@ -39,8 +41,9 @@
  * with nothing waiting on the screen; and the card's own count of its
  * drawing, where the browser gives one. Under the table it reads the
  * differences: what the pixels cost and what the vertices cost, and what
- * levels, leaving out unseen figures, drawing nearest first, posing a
- * figure once and the larger picture are worth here. Last it draws two of the ways once for each beat of the screen
+ * levels, leaving out unseen figures, drawing nearest first, keeping a
+ * size's vertices together, posing a figure once and the larger picture
+ * are worth here. Last it draws two of the ways once for each beat of the screen
  * for a few seconds, as a visitor would have them.
  *
  * A time is this machine's, in this browser. Without `--run` the page is

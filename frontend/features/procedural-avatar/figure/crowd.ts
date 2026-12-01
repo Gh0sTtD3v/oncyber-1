@@ -48,6 +48,13 @@ import {
  * instead makes them one for the whole figure each time it is shown, in
  * a row of a table of its own, three cells a bone, and a vertex reads
  * three cells a bone: less for the card to do, more for the page.
+ *
+ * A crowd draws from a copy of the figure's vertices that is in the
+ * order of the size they go at, those in every size first, so that each
+ * size's meshes use a run of vertices from the start of it. The figure's
+ * own are in the order their triangles come, and a coarser size's are
+ * scattered all through them; there are cards, phones' above all, that
+ * place every vertex between the first and the last a draw names.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -197,6 +204,11 @@ export interface FigureCrowdOptions {
      * differs in a dozen pixels, by a hundredth of full brightness.
      */
     blend?: "figure" | "vertex";
+    /**
+     * `false` draws from the figure's own vertices, as they are, and
+     * copies nothing: see the note above. The same picture either way.
+     */
+    packed?: boolean;
 }
 
 /** Who is looking at a crowd: what decides how fine each figure is drawn. */
@@ -484,6 +496,83 @@ export function createFigureCrowd(
         return at;
     };
 
+    // The figure's vertices in the order of the size they go at: counted
+    // into their places, which leaves each lot in the order it was in.
+    const packed = options.packed !== false && figure.levels.known;
+    type Vertices = Record<
+        string,
+        THREE.BufferAttribute | THREE.InterleavedBufferAttribute
+    >;
+    const inOrder = (key: (typeof keys)[number]) => {
+        const gone = figure.levels.gone(key);
+        const starts = new Uint32Array(LEVEL_COUNT + 2);
+        for (let v = 0; v < gone.length; v++)
+            starts[LEVEL_COUNT - gone[v] + 1]++;
+        for (let at = 1; at <= LEVEL_COUNT; at++) starts[at] += starts[at - 1];
+        const to = new Uint32Array(gone.length);
+        for (let v = 0; v < gone.length; v++)
+            to[v] = starts[LEVEL_COUNT - gone[v]]++;
+        const move = (
+            from: ArrayLike<number>,
+            into: { [at: number]: number },
+            width: number
+        ) => {
+            for (let v = 0; v < gone.length; v++)
+                for (let k = 0; k < width; k++)
+                    into[to[v] * width + k] = from[v * width + k];
+        };
+        const attributes: Vertices = {};
+        // What shares a buffer on the figure shares one here.
+        const moved = new Map<
+            THREE.InterleavedBuffer,
+            THREE.InterleavedBuffer
+        >();
+        for (const [name, data] of Object.entries(
+            figure.meshes[key].geometry.attributes as Vertices
+        )) {
+            const shared = data as THREE.InterleavedBufferAttribute;
+            if (!shared.isInterleavedBufferAttribute) {
+                attributes[name] = (data as THREE.BufferAttribute).clone();
+                move(data.array, attributes[name].array, data.itemSize);
+                continue;
+            }
+            let buffer = moved.get(shared.data);
+            if (!buffer) {
+                const { array, stride } = shared.data;
+                buffer = new THREE.InterleavedBuffer(
+                    (array as Uint8Array).slice(),
+                    stride
+                );
+                move(array, buffer.array, stride);
+                moved.set(shared.data, buffer);
+            }
+            attributes[name] = new THREE.InterleavedBufferAttribute(
+                buffer,
+                shared.itemSize,
+                shared.offset,
+                shared.normalized
+            );
+        }
+        // Each size's triangles, naming the vertices where they now are.
+        const lists = new Map<number, THREE.BufferAttribute>();
+        const index = (level: number) => {
+            let list = lists.get(level);
+            if (!list) {
+                const { array } = figure.levels.index(key, level);
+                list = new THREE.BufferAttribute(
+                    (array as Uint16Array).map((v) => to[v]),
+                    1
+                );
+                lists.set(level, list);
+            }
+            return list;
+        };
+        return { attributes, index };
+    };
+    const ordered = packed
+        ? { body: inOrder("body"), face: inOrder("face"), ink: inOrder("ink") }
+        : null;
+
     const object = new THREE.Group();
     object.name = "figure-crowd";
     /** The figures drawn at one level: three meshes and what fills them. */
@@ -501,17 +590,29 @@ export function createFigureCrowd(
             16
         ).setUsage(THREE.DynamicDrawUsage);
         const make = (key: (typeof keys)[number] | "hair") => {
-            // The figure's own vertex data, shared, with the crowd's
+            // One set of vertex data for every level, with the crowd's
             // beside and this level's triangles. Its hair is another
             // mesh at each level, not other triangles of the one.
-            const source =
-                key === "hair" ? hair.at(level) : figure.meshes[key].geometry;
             const geometry = new THREE.BufferGeometry();
-            geometry.setIndex(
-                key === "hair" ? source.index : figure.levels.index(key, level)
-            );
-            for (const [name, data] of Object.entries(source.attributes))
-                geometry.setAttribute(name, data);
+            if (key === "hair") {
+                geometry.setIndex(hair.at(level).index);
+                for (const [name, data] of Object.entries(
+                    hair.at(level).attributes
+                ))
+                    geometry.setAttribute(name, data);
+            } else {
+                geometry.setIndex(
+                    ordered
+                        ? ordered[key].index(level)
+                        : figure.levels.index(key, level)
+                );
+                for (const [name, data] of Object.entries(
+                    ordered
+                        ? ordered[key].attributes
+                        : figure.meshes[key].geometry.attributes
+                ))
+                    geometry.setAttribute(name, data);
+            }
             geometry.setAttribute("figureInstance", own);
             geometry.setAttribute("figureFace", ownFace);
             const mesh = new THREE.InstancedMesh(
@@ -814,6 +915,8 @@ export function createFigureCrowd(
         object,
         /** Where a figure's two poses are made one: see the options. */
         blend,
+        /** Whether it draws from its own copy of the vertices, in order. */
+        packed,
         /** Each figure's pose as it is drawn from, if they are made one. */
         posed: posedAs,
         /** The meshes that draw figures whole; coarser ones join them. */

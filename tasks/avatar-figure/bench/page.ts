@@ -58,10 +58,12 @@ interface Way {
     /** Whether those in the picture are drawn nearest first. */
     nearest?: boolean;
     /**
-     * Whether each figure's two poses are made one for the whole figure,
-     * not by every vertex for itself (figure/crowd.ts).
+     * Which crowd draws them (figure/crowd.ts): one that draws from the
+     * figure's own vertices, each size's scattered through them, as a
+     * crowd did; one that also makes each figure's two poses one for the
+     * whole figure; or, left out, a crowd as it is made unless asked.
      */
-    posedOnce?: boolean;
+    crowd?: "loose" | "posed";
     /**
      * How much of a pixel a figure's mesh may be off by: 0 draws every
      * figure whole, a great many draws each at its coarsest.
@@ -78,6 +80,7 @@ interface Way {
 const WAYS: Way[] = [
     {
         id: "lobby",
+        crowd: "loose",
         name: "all figures whole, the lobby's larger picture",
         figures: "all",
         pixels: 0,
@@ -85,6 +88,7 @@ const WAYS: Way[] = [
     },
     {
         id: "whole",
+        crowd: "loose",
         name: "all figures whole",
         figures: "all",
         pixels: 0,
@@ -92,6 +96,7 @@ const WAYS: Way[] = [
     },
     {
         id: "levels",
+        crowd: "loose",
         name: "all figures, each as fine as its size shows",
         figures: "all",
         pixels: 0.25,
@@ -99,6 +104,7 @@ const WAYS: Way[] = [
     },
     {
         id: "seen",
+        crowd: "loose",
         name: "figures in the picture, as fine as their size shows",
         figures: "seen",
         pixels: 0.25,
@@ -106,7 +112,16 @@ const WAYS: Way[] = [
     },
     {
         id: "nearest",
-        name: "the same, nearest first: as a crowd now draws",
+        crowd: "loose",
+        name: "the same, nearest first",
+        figures: "seen",
+        nearest: true,
+        pixels: 0.25,
+        ratio: SCREEN,
+    },
+    {
+        id: "runs",
+        name: "the same, each size's vertices in a run: as a crowd now draws",
         figures: "seen",
         nearest: true,
         pixels: 0.25,
@@ -114,10 +129,10 @@ const WAYS: Way[] = [
     },
     {
         id: "posed",
+        crowd: "posed",
         name: "as a crowd draws, each figure's two poses made one for it",
         figures: "seen",
         nearest: true,
-        posedOnce: true,
         pixels: 0.25,
         ratio: SCREEN,
     },
@@ -282,11 +297,16 @@ async function bench() {
         standFigure(vrm, stance, figure.frames.forwardZ);
         poses.capture(row);
     });
-    // Two crowds of the same figures, one for each way of making one
-    // pose of a figure's two; one of them shows at a time.
+    // Three crowds of the same figures, for the ways a crowd can be
+    // made; one of them shows at a time.
     const crowds = {
-        vertex: createFigureCrowd(figure, { capacity: count, poses }),
-        figure: createFigureCrowd(figure, {
+        now: createFigureCrowd(figure, { capacity: count, poses }),
+        loose: createFigureCrowd(figure, {
+            capacity: count,
+            poses,
+            packed: false,
+        }),
+        posed: createFigureCrowd(figure, {
             capacity: count,
             poses,
             blend: "figure",
@@ -294,7 +314,7 @@ async function bench() {
     };
     const both = Object.values(crowds);
     for (const one of both) scene.add(one.object);
-    let crowd = crowds.vertex;
+    let crowd = crowds.now;
 
     const camera = new THREE.PerspectiveCamera(
         LOBBY.fov,
@@ -386,7 +406,7 @@ async function bench() {
         ] as const;
         if (kept) kept.setSize(...size);
         else renderer.setSize(...size, false);
-        crowd = way.posedOnce ? crowds.figure : crowds.vertex;
+        crowd = crowds[way.crowd ?? "now"];
         for (const one of both) one.object.visible = one === crowd;
         crowd.count = way.figures === "none" ? 0 : count;
         // A crowd shown to nobody draws every figure whole.
@@ -504,7 +524,7 @@ async function bench() {
     if (live > 0 && !kept) {
         say("Counting the beats of the screen");
         beat = under(await beats(null, 0.7), 0.5);
-        for (const id of ["lobby", "nearest"]) {
+        for (const id of ["lobby", "runs"]) {
             const way = ways.find((one) => one.id === id);
             if (!way) continue;
             say(`For ${live} s as a visitor has it: ${way.name}`);
@@ -524,7 +544,7 @@ async function bench() {
         }
     }
     // Left as most would see it.
-    const rest = ways.find((way) => way.id === "nearest") || ways[0];
+    const rest = ways.find((way) => way.id === "runs") || ways[0];
     crowd.update(clock, set(rest));
     renderer.render(scene, camera);
 
@@ -554,7 +574,7 @@ async function bench() {
         figures: count,
         within,
         seen:
-            taken.get("nearest")?.drawn.figures ??
+            taken.get("runs")?.drawn.figures ??
             taken.get("seen")?.drawn.figures ??
             null,
         trianglesEach: crowd.trianglesEach,
@@ -659,10 +679,7 @@ function reading(results: Results) {
     // screen's size and at a tenth of it, where there is next to nothing
     // to shade: the second is the vertices and the draws, and the rest
     // of the first is the pixels.
-    const [full, small] = [
-        less("nearest", "none"),
-        less("small", "none-small"),
-    ];
+    const [full, small] = [less("runs", "none"), less("small", "none-small")];
     tell(
         full === null || small === null ? null : full - small,
         (gap) => `Shading the figures' pixels costs ${gap}.`
@@ -688,6 +705,11 @@ function reading(results: Results) {
         (gap) => `Drawing them nearest first saves ${gap}.`,
         (gap) => `Drawing them nearest first costs ${gap} here.`
     );
+    tell(
+        less("nearest", "runs"),
+        (gap) => `Keeping each size's vertices in a run saves ${gap}.`,
+        (gap) => `Keeping each size's vertices in a run costs ${gap} here.`
+    );
     const page = (id: string) => {
         const row = results.rows.find((one) => one.id === id);
         return row && row.update !== null && row.send !== null
@@ -695,12 +717,12 @@ function reading(results: Results) {
             : null;
     };
     const pages =
-        page("nearest") === null || page("posed") === null
+        page("runs") === null || page("posed") === null
             ? "."
-            : `; the page's own work goes from ${ms(page("nearest"))} to ` +
+            : `; the page's own work goes from ${ms(page("runs"))} to ` +
               `${ms(page("posed"))} ms.`;
     tell(
-        less("nearest", "posed"),
+        less("runs", "posed"),
         (gap) =>
             `Making one pose of each figure's two for the whole figure, ` +
             `not at every vertex, saves ${gap}${pages}`,
@@ -709,12 +731,12 @@ function reading(results: Results) {
             `not at every vertex, costs ${gap} here${pages}`
     );
     tell(
-        less("nearest", "pixel"),
+        less("runs", "pixel"),
         (gap) =>
             `Letting a mesh be a whole pixel off, not a quarter, saves ${gap}.`
     );
     tell(
-        less("seen-larger", "nearest"),
+        less("seen-larger", "runs"),
         (gap) => `The lobby's larger picture costs ${gap}.`
     );
     for (const way of results.lived)

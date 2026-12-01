@@ -76,6 +76,11 @@ export interface FigureLevels {
     index(mesh: FigureMesh, level: number): THREE.BufferAttribute;
     /** Triangles in the whole figure at a level. */
     triangles(level: number): number;
+    /**
+     * The first level each vertex of a mesh is left out at: `LEVEL_COUNT`
+     * for one that is in them all.
+     */
+    gone(mesh: FigureMesh): Uint8Array;
 }
 
 /**
@@ -124,11 +129,30 @@ export function createFigureLevels(
         }
         return list;
     };
+    const goneAt = new Map<FigureMesh, Uint8Array>();
+    const gone = (mesh: FigureMesh) => {
+        let list = goneAt.get(mesh);
+        if (!list) {
+            const { cost } = of[mesh];
+            list = new Uint8Array(
+                meshes[mesh].geometry.getAttribute("position").count
+            ).fill(LEVEL_COUNT);
+            if (cost)
+                for (let level = LEVEL_COUNT - 1; level > 0; level--) {
+                    const most = affordable(levelTolerance(level));
+                    for (let v = 0; v < list.length; v++)
+                        if (cost[v] <= most) list[v] = level;
+                }
+            goneAt.set(mesh, list);
+        }
+        return list;
+    };
     return {
         get known() {
             return known;
         },
         index,
+        gone,
         triangles: (level) =>
             (index("body", level).count +
                 index("face", level).count +

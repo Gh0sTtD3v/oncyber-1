@@ -293,7 +293,12 @@ view)`): anything costing under a quarter of a pixel is left out, so a
     figure half the screen high keeps nearly all of its mesh and one a
     tenth as high about a third. The coarser meshes are other lists of
     triangles over the same vertices, so nothing else is stored or
-    loaded for them. What a crowd costs on a given machine is measured
+    loaded for them. In the file a coarser mesh's vertices lie all
+    through the others (a mesh of a quarter of them still names the
+    first and the last), and there are cards, phones' above all, that
+    place every vertex between the first and the last a draw names; so
+    a crowd draws from a copy of the vertices put in the order of the
+    size they go at, where each size's are a run from the start. What a crowd costs on a given machine is measured
     with `tasks/avatar-figure`'s `bench` command: it stands 200 figures
     as the lobby would see them, draws them whole, by size, only those
     in the picture, in the lobby's larger picture and with next to no

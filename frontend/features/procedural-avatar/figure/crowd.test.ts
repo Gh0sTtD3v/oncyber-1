@@ -433,10 +433,15 @@ describe("a crowd", () => {
         );
     });
 
-    it("draws every figure with three meshes that share the figure's vertices", async () => {
+    it("can draw every figure with three meshes that share the figure's vertices", async () => {
         const { figure } = await basic();
         const poses = createFigurePoses(figure, 2);
-        const crowd = createFigureCrowd(figure, { capacity: 40, poses });
+        const crowd = createFigureCrowd(figure, {
+            capacity: 40,
+            poses,
+            packed: false,
+        });
+        expect(crowd.packed).toBe(false);
         expect(crowd.object.children).toHaveLength(3);
         expect(crowd.trianglesEach).toBe(11348);
         for (const key of ["body", "face", "ink"] as const) {
@@ -480,6 +485,99 @@ describe("a crowd", () => {
         crowd.update(0);
         expect(crowd.meshes.ink.count).toBe(40);
         expect(() => (crowd.count = 41)).toThrow(RangeError);
+        crowd.dispose();
+    });
+
+    it("draws from the figure's vertices in the order of the size they go at", async () => {
+        const { figure } = await basic();
+        const poses = createFigurePoses(figure, 1);
+        poses.capture(0);
+        const crowd = createFigureCrowd(figure, { capacity: 6, poses });
+        expect(crowd.packed).toBe(true);
+        // Figures from arm's length to down the street, for a tier each.
+        const far = [1, 6, 12, 25, 60, 300];
+        far.forEach((z, i) =>
+            crowd.set(i, {
+                matrix: new THREE.Matrix4().makeTranslation(0, 0, -z),
+            })
+        );
+        crowd.count = far.length;
+        const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 500);
+        camera.position.set(0, 0.9, 0);
+        camera.updateMatrixWorld(true);
+        crowd.update(0, { camera, height: 1080 });
+        const levels = crowd.levels.map(({ level }) => level);
+        expect(levels.length).toBeGreaterThan(4);
+        for (const key of ["body", "face", "ink"] as const) {
+            const own = figure.meshes[key].geometry;
+            const mine = crowd.meshes[key].geometry;
+            // Where each vertex now is: those in every size first, and
+            // each lot in the order it was in.
+            const gone = figure.levels.gone(key);
+            const order = Array.from(gone.keys()).sort(
+                (a, b) => gone[b] - gone[a] || a - b
+            );
+            const to = new Uint32Array(gone.length);
+            order.forEach((v, at) => (to[v] = at));
+            expect(order.some((v, at) => v !== at)).toBe(true);
+            // Every vertex is there once, with all it had.
+            for (const [name, had] of Object.entries(own.attributes)) {
+                const has = mine.getAttribute(name);
+                expect(has).not.toBe(had);
+                expect(has.count).toBe(had.count);
+                expect(has.itemSize).toBe(had.itemSize);
+                expect(has.normalized).toBe(had.normalized);
+                expect(has.array.constructor).toBe(had.array.constructor);
+                for (let v = 0; v < had.count; v += 3)
+                    for (let k = 0; k < had.itemSize; k++)
+                        expect(has.getComponent(to[v], k)).toBe(
+                            had.getComponent(v, k)
+                        );
+            }
+            // What shared a buffer on the figure shares one here, and
+            // nothing else does.
+            const bufferOf = (
+                one: THREE.BufferAttribute | THREE.InterleavedBufferAttribute
+            ) => (one as THREE.InterleavedBufferAttribute).data || one;
+            const names = Object.keys(own.attributes);
+            for (const first of names)
+                for (const second of names)
+                    expect(
+                        bufferOf(mine.getAttribute(first)) ===
+                            bufferOf(mine.getAttribute(second))
+                    ).toBe(
+                        bufferOf(own.getAttribute(first)) ===
+                            bufferOf(own.getAttribute(second))
+                    );
+            // The same triangles, in the same order.
+            expect(Array.from(mine.index.array)).toEqual(
+                Array.from(own.index.array, (v) => to[v])
+            );
+            // Each size's meshes draw from the one copy, and use a run
+            // of it from the start: every vertex the size keeps and
+            // none beyond.
+            for (const level of levels) {
+                const tier = crowd.object.getObjectByName(
+                    `figure-crowd-${key}${level ? `-${level}` : ""}`
+                ) as THREE.InstancedMesh;
+                for (const name of Object.keys(own.attributes))
+                    expect(tier.geometry.getAttribute(name)).toBe(
+                        mine.getAttribute(name)
+                    );
+                const used = new Set<number>(
+                    tier.geometry.index.array as unknown as number[]
+                );
+                const kept = gone.filter((at) => at > level).length;
+                expect(Math.max(...used) + 1).toBeLessThanOrEqual(kept);
+                expect(used.size).toBeGreaterThan(kept * 0.97);
+                // On the figure's own they lie all through the buffer.
+                const scattered = figure.levels.index(key, level).array;
+                if (kept < gone.length * 0.7)
+                    expect(
+                        Math.max(...(scattered as unknown as number[])) + 1
+                    ).toBeGreaterThan(kept * 1.2);
+            }
+        }
         crowd.dispose();
     });
 
@@ -708,7 +806,7 @@ describe("a crowd", () => {
         ) as THREE.InstancedMesh;
         expect(coarsest.count).toBe(1);
         expect(coarsest.geometry.getAttribute("position")).toBe(
-            figure.meshes.body.geometry.getAttribute("position")
+            crowd.meshes.body.geometry.getAttribute("position")
         );
         expect(coarsest.geometry.index.count).toBeLessThan(
             figure.meshes.body.geometry.index.count / 2

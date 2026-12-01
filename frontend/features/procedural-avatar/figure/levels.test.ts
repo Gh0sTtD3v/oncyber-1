@@ -130,6 +130,35 @@ describe("the levels a figure is drawn at", () => {
             ).toBe(3);
     });
 
+    it("say at which level each vertex is first left out", async () => {
+        const vrm = await load();
+        const { levels, meshes } = styleFigure(vrm, BALD);
+        for (const key of ["body", "face", "ink"] as const) {
+            const gone = levels.gone(key);
+            expect(gone).toHaveLength(
+                meshes[key].geometry.getAttribute("position").count
+            );
+            // The same list each time.
+            expect(levels.gone(key)).toBe(gone);
+            // Some are in every level, and something goes at most.
+            expect(
+                gone.filter((at) => at === LEVEL_COUNT).length
+            ).toBeGreaterThan(0);
+            expect(new Set(gone).size).toBeGreaterThan(4);
+            for (let level = 0; level < LEVEL_COUNT; level++) {
+                // A level's triangles name only vertices still in it,
+                // and nearly all of those.
+                const used = new Set(
+                    Array.from(levels.index(key, level).array)
+                );
+                for (const v of used) expect(gone[v]).toBeGreaterThan(level);
+                expect(used.size).toBeGreaterThan(
+                    gone.filter((at) => at > level).length * 0.97
+                );
+            }
+        }
+    });
+
     it("can be set on a figure by itself", async () => {
         const figure = styleFigure(await load(), BALD);
         const whole = figure.meshes.body.geometry.index;
