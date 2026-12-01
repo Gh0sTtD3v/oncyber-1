@@ -547,8 +547,9 @@ export function createTraversal(options: TraversalOptions) {
                 }
             } else if (mode === "mantle") {
                 // Hands go to the edge, the body rises, then steps onto the top.
+                // Up first; over the top only once the feet clear it.
                 const rise = smooth(t / 0.55);
-                const over = smooth((t - 0.35) / 0.55);
+                const over = smooth((t - 0.5) / 0.5);
                 const p = v(
                     from.x + (to.x - from.x) * over,
                     from.y + (to.y - from.y) * rise,
@@ -666,8 +667,9 @@ export function createTraversal(options: TraversalOptions) {
                     );
                 }
             } else if (mode === "climb") {
+                // Up first; over the top only once the feet clear it.
                 const rise = smooth(t / 0.6);
-                const over = smooth((t - 0.45) / 0.5);
+                const over = smooth((t - 0.6) / 0.4);
                 output.position = v(
                     from.x + (to.x - from.x) * over,
                     from.y + (to.y - from.y) * rise,

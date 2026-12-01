@@ -336,3 +336,36 @@ test("jumping up the stairs lands on the steps instead of climbing them", () => 
         assert.ok(!modes.has(m), [...modes].join());
     assert.ok(out.base > 1.3 || out.position.z < -4.5, `base ${out.base}`);
 });
+
+test("climbing up from a hang and onto a crate, the feet never go into the box", () => {
+    // Wall face at z = -2.5, top at 2.1 (hang) and 1.1 (crate).
+    for (const [top, hang] of [
+        [2.1, true],
+        [1.1, false],
+    ]) {
+        let hung = null,
+            inside = 0;
+        const { modes } = run([[-3, 0, -8, 3, top, -2.5]], {
+            frames: 300,
+            input: (i, last) => {
+                if (!hang) return {};
+                if (last?.mode === "hang" && hung === null) hung = i;
+                const climb = hung !== null && i === hung + 20;
+                return {
+                    forward: hung !== null && i < hung + 20 ? 0 : -1,
+                    jump:
+                        (hung === null && !!last && last.position.z < -1.7) ||
+                        climb,
+                };
+            },
+            setup: (i, o) => {
+                // Feet below the top while over the box (a sole's margin).
+                // The knees and chest sit up to a quarter metre ahead of the feet.
+                const over = o.position.z < -2.5 + 0.25 && o.position.z > -7.98;
+                if (o.position.y < top - 0.02 && over) inside++;
+            },
+        });
+        assert.ok(modes.has(hang ? "climb" : "mantle"), [...modes].join());
+        assert.equal(inside, 0, `top ${top}: ${inside} frames inside`);
+    }
+});
