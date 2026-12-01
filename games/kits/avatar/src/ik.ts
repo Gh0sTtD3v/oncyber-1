@@ -35,7 +35,13 @@ export interface HoldOptions {
      * ball barely curls them, a tennis ball nearly makes a fist.
      */
     grip?: "handle" | "palm" | "ball";
-    /** The ball's radius in world metres (`grip: "ball"`). Default 0.05. */
+    /**
+     * The ball's radius in world metres (`grip: "ball"`, default 0.05), or
+     * the handle's (`grip: "handle"`): given one, the handle lies against
+     * the palm and each finger wraps it until it touches, so a thick bat
+     * and a thin racket handle are both held, not passed through. Without
+     * it a handle is held in a plain fist.
+     */
     radius?: number;
     /** Extra placement in the grip's frame (metres, radians). */
     offset?: THREE.Vector3;
@@ -230,6 +236,8 @@ export function createUpperBody(options: {
             closureGoal: number;
             /** A held ball's radius in world metres (0: not a ball). */
             ball: number;
+            /** True when that radius is a handle's: a cylinder along the grip. */
+            handle: boolean;
         }
     >;
     for (const side of ["left", "right"] as Side[]) {
@@ -252,6 +260,7 @@ export function createUpperBody(options: {
             closure: 0,
             closureGoal: 0,
             ball: 0,
+            handle: false,
         };
     }
     const legs = {} as Record<
@@ -308,7 +317,8 @@ export function createUpperBody(options: {
         CURL_Y = new THREE.Vector3(0, 1, 0);
     /** Skin over the bone: a fingertip's bone stops this far off a surface. */
     const SKIN = 0.008;
-    const ballCentre = v(),
+    const handleAxis = v(),
+        ballCentre = v(),
         joint = v(),
         step3 = v(),
         chainTurn = q();
@@ -324,6 +334,10 @@ export function createUpperBody(options: {
         return {
             centre: ballCentre,
             radius: (arm.ball + SKIN) * arm.grip.scale.x,
+            // A handle runs along the grip's +y.
+            along: arm.handle
+                ? handleAxis.set(0, 1, 0).applyQuaternion(arm.grip.quaternion)
+                : null,
         };
     };
     /**
@@ -333,7 +347,11 @@ export function createUpperBody(options: {
      */
     const touch = (
         chain: THREE.Object3D[],
-        ball: { centre: THREE.Vector3; radius: number },
+        ball: {
+            centre: THREE.Vector3;
+            radius: number;
+            along: THREE.Vector3 | null;
+        },
         curl: number[],
         about: THREE.Vector3,
         sign: number,
@@ -360,7 +378,10 @@ export function createUpperBody(options: {
                 if (next) step3.copy(next.position);
                 else step3.copy(chain[i].position).multiplyScalar(0.8);
                 joint.add(step3.applyQuaternion(chainTurn));
-                nearest = Math.min(nearest, joint.distanceTo(ball.centre));
+                step3.copy(joint).sub(ball.centre);
+                if (ball.along)
+                    step3.addScaledVector(ball.along, -step3.dot(ball.along));
+                nearest = Math.min(nearest, step3.length());
             }
             return nearest - ball.radius;
         };
@@ -479,6 +500,14 @@ export function createUpperBody(options: {
                 // finger then closes until it lies on the ball (update).
                 arm.ball = Math.max(0.005, opts.radius ?? 0.05);
                 object.position.y += arm.ball;
+            }
+            arm.handle = false;
+            if ((opts.grip ?? "handle") === "handle" && opts.radius) {
+                // The handle's side on the palm (the grip's +z is out of
+                // the palm), the fingers wrapped round it.
+                arm.ball = Math.max(0.004, opts.radius);
+                arm.handle = true;
+                object.position.z += arm.ball;
             }
         },
         /** Close (1) or open (0) a hand, holding nothing. */

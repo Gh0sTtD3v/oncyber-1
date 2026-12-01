@@ -197,6 +197,37 @@ test("a ball sits on the palm, not in the hand, and each finger closes until it 
     assert.ok(hold(0.108, 2) > bowling + 0.1);
 });
 
+test("a handle with a radius lies on the palm and the fingers wrap it without going through", () => {
+    const wrap = (radius) => {
+        const { bones, upper, frame, root } = body();
+        const scene = new THREE.Scene();
+        scene.add(root);
+        const bat = new THREE.Object3D();
+        scene.add(bat);
+        upper.hold("right", bat, { radius });
+        frame(60);
+        const origin = at(bat);
+        const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(
+            bat.getWorldQuaternion(new THREE.Quaternion())
+        );
+        const off = (o) => {
+            const d = at(o).sub(origin);
+            return d.addScaledVector(axis, -d.dot(axis)).length();
+        };
+        for (const f of ["Index", "Middle", "Ring", "Little"])
+            for (const p of ["Proximal", "Intermediate", "Distal"])
+                assert.ok(
+                    off(bones[`right${f}${p}`]) >= radius,
+                    `${f}${p} inside a ${radius} handle`
+                );
+        return bones.rightIndexProximal.quaternion.angleTo(
+            new THREE.Quaternion()
+        );
+    };
+    // A thin racket handle closes the hand further than a thick bat.
+    assert.ok(wrap(0.016) > wrap(0.035) + 0.1);
+});
+
 test("groundFromPhysics looks past bodies it is told to skip", async () => {
     const { groundFromPhysics } = await import("../src/ground.ts");
     // A ball at 1 m over a floor at 0.2 m.

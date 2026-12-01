@@ -177,7 +177,8 @@ kit.self.grip("left", 1); // a fist, holding nothing
     metres: its surface rests against the palm and each finger closes
     only until it touches, so no hand is ever inside the ball, whatever
     the ball's size or the avatar's. Don't parent a ball to the wrist
-    yourself. Letting go puts it back where it came from, at the place it
+    yourself. Give a handle its `radius` too (`{ radius: 0.017 }` for a
+    racket) and the fingers wrap it the same way. Letting go puts it back where it came from, at the place it
     is in the world.
 -   **Ground.** `setGround((x, z, top) => y | null)`; `traversal.ground` or
     `groundFromPhysics(physics, { skip })` from a physics world.

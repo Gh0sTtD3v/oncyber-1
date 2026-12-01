@@ -322,7 +322,7 @@ addEventListener("keydown", (event) => {
     keys.add(event.code);
     if (event.code === "KeyR") {
         holding = !holding;
-        avatar.hold("right", holding ? racket : null);
+        avatar.hold("right", holding ? racket : null, { radius: 0.017 });
         if (!holding) racket.position.set(1.2, 0.9, 4.6);
         if (!holding) racket.quaternion.identity();
     }
