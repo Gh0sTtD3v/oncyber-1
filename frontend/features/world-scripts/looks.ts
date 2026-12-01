@@ -356,6 +356,17 @@ export function roomLight(texture: unknown) {
     };
 }
 
+/**
+ * How much of the room a glossy surface mirrors: little head on, more at
+ * a grazing angle, as varnish does. The same amount everywhere made
+ * glossy colours milky.
+ */
+const glossyFresnel = mix(
+    0.03,
+    0.45,
+    pow(tslFloat(1).sub(saturate(dot(normalView, positionViewDirection))), 4)
+);
+
 /** The darkest and brightest a face gets from the room's light. */
 export const ROOM_SHADE_MIN = 0.35;
 export const ROOM_SHADE_MAX = 1.6;
@@ -478,7 +489,7 @@ export function createLookCache() {
         if (look === "glossy" || look === "metal")
             (material as any).emissiveNode = room
                 .reflection(look === "metal" ? 0.3 : 0.12)
-                .mul(look === "metal" ? own.mul(0.8) : 0.22);
+                .mul(look === "metal" ? own.mul(0.8) : glossyFresnel);
         material.needsUpdate = true;
         return material;
     };
