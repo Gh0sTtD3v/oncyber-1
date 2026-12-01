@@ -9,6 +9,23 @@ import { createLobbyPosture } from "./lobbyPosture";
 type MathLibrary = Pick<typeof THREE, "Vector3" | "Quaternion">;
 type BoneLookup = (name: string) => THREE.Object3D | null;
 
+/**
+ * The height of the ground under a point of the world, looking down from
+ * `top`, or null where there is none. In world units, like the avatar's
+ * root. A game answers it with a physics ray; a space with its collider.
+ */
+export type GroundProbe = (x: number, z: number, top: number) => number | null;
+
+export interface ProceduralRigOptions {
+    /**
+     * Where the ground is under each foot. Without it the rig takes the
+     * floor to be flat at the root's height, as the lobby's floor is; with
+     * it, feet stand on steps and slopes, the hips lower so the lower foot
+     * reaches, and each sole tilts to the surface under it.
+     */
+    ground?: GroundProbe | null;
+}
+
 /** Small instance-transform offsets preserve the shared crowd atlas and draw calls. */
 export function createCrowdPosture(math: MathLibrary, root: THREE.Object3D) {
     const posture = createLobbyPosture();
@@ -43,7 +60,8 @@ export function createCrowdPosture(math: MathLibrary, root: THREE.Object3D) {
 }
 
 /**
- * Flat-floor, bounded two-bone IK on normalized VRM bones. Constructor injection
+ * Bounded two-bone IK on normalized VRM bones: flat floor by default, any
+ * ground with `options.ground`. Constructor injection
  * keeps legacy and modern Three isolated. All scratch objects are allocated once.
  * Call restore BEFORE animation sampling; update AFTER sampling, BEFORE vrm.update.
  */
@@ -51,8 +69,10 @@ export function createProceduralRig(
     math: MathLibrary,
     root: THREE.Object3D,
     bone: BoneLookup,
-    clips: Record<string, LobbyClipMetadata> = {}
+    clips: Record<string, LobbyClipMetadata> = {},
+    options: ProceduralRigOptions = {}
 ) {
+    let ground = options.ground || null;
     const posture = createLobbyPosture();
     const hips = bone("hips");
     const chestCandidate = bone("chest") || bone("spine");
@@ -120,6 +140,10 @@ export function createProceduralRig(
                 locked: false,
                 initialized: false,
                 releaseTime: 0,
+                /** Ground height under this foot over the root's, smoothed. */
+                lift: 0,
+                normal: v().set(0, 1, 0),
+                tilt: q(),
             },
         ];
     });
@@ -132,6 +156,12 @@ export function createProceduralRig(
         nodes.add(leg.ankle);
     }
     const bases = Array.from(nodes, (node) => ({ node, rotation: q() }));
+    const up = v().set(0, 1, 0),
+        probeAt = v(),
+        side = v(),
+        ahead = v();
+    let hipsDrop = 0,
+        loweredBy = 0;
     let applied = false;
     let tracked = false;
     let oldScale = 0;
@@ -139,6 +169,8 @@ export function createProceduralRig(
     function restore() {
         if (!applied) return;
         for (const base of bases) base.node.quaternion.copy(base.rotation);
+        if (hips && loweredBy) hips.position.y += loweredBy;
+        loweredBy = 0;
         applied = false;
     }
     function release() {
@@ -146,7 +178,11 @@ export function createProceduralRig(
         for (const leg of legs) {
             leg.locked = leg.initialized = false;
             leg.weight = leg.releaseTime = 0;
+            leg.lift = 0;
+            leg.normal.set(0, 1, 0);
+            leg.tilt.identity();
         }
+        hipsDrop = 0;
     }
     function worldRotate(node: THREE.Object3D, rotation: THREE.Quaternion) {
         node.getWorldQuaternion(world);
@@ -188,7 +224,8 @@ export function createProceduralRig(
         leg.ankle.getWorldPosition(foot);
         leg.ankle
             .getWorldQuaternion(footRotation)
-            .slerp(leg.orientation, leg.weight);
+            .slerp(leg.orientation, leg.weight)
+            .premultiply(leg.tilt);
         const upperLength = hip.distanceTo(knee);
         const lowerLength = knee.distanceTo(foot);
         if (Math.min(upperLength, lowerLength) < 1e-5) return;
@@ -238,6 +275,11 @@ export function createProceduralRig(
     return {
         restore,
         reset: release,
+        /** Swap the ground probe (null: a flat floor at the root's height). */
+        setGround(probe: GroundProbe | null) {
+            ground = probe || null;
+            if (!ground) release();
+        },
         update(
             dt: number,
             motion?: LobbyMotionInput,
@@ -291,7 +333,60 @@ export function createProceduralRig(
                 leg.lower.getWorldPosition(knee);
                 const length =
                     hip.distanceTo(knee) + knee.distanceTo(leg.animated);
-                const floor = origin.y + leg.sole * unit;
+                if (ground) {
+                    // The clip's foot moves with the ground under it: up a
+                    // step, down a slope. Heel and toe both count, so a
+                    // swinging foot rises before it reaches a step's edge.
+                    const top = Math.max(origin.y, leg.animated.y) + length;
+                    ahead
+                        .copy(leg.forward)
+                        .applyQuaternion(rootRotation)
+                        .multiplyScalar(length * 0.3);
+                    const heel = ground(leg.animated.x, leg.animated.z, top);
+                    const toe = ground(
+                        leg.animated.x + ahead.x,
+                        leg.animated.z + ahead.z,
+                        top
+                    );
+                    const found = [heel, toe].filter(
+                        (y) =>
+                            typeof y === "number" &&
+                            Number.isFinite(y) &&
+                            Math.abs(y - origin.y) < length * 0.6
+                    ) as number[];
+                    const want = found.length
+                        ? Math.max(...found) - origin.y
+                        : 0;
+                    // Rises fast (a toe must clear a step), settles slower.
+                    const rate = want > leg.lift ? 30 : 16;
+                    leg.lift += (want - leg.lift) * Math.min(1, rate * step);
+                    // The surface's slope from two short probes across the foot.
+                    side.set(-ahead.z, 0, ahead.x);
+                    const across = ground(
+                        leg.animated.x + side.x,
+                        leg.animated.z + side.z,
+                        top
+                    );
+                    if (
+                        typeof heel === "number" &&
+                        typeof toe === "number" &&
+                        typeof across === "number" &&
+                        Math.abs(toe - heel) < length * 0.25 &&
+                        Math.abs(across - heel) < length * 0.25
+                    ) {
+                        from.set(ahead.x, toe - heel, ahead.z);
+                        to.set(side.x, across - heel, side.z);
+                        probeAt.crossVectors(to, from).normalize();
+                        if (probeAt.y < 0) probeAt.negate();
+                    } else probeAt.set(0, 1, 0);
+                    leg.normal.lerp(probeAt, Math.min(1, 14 * step));
+                    leg.normal.normalize();
+                    leg.tilt.setFromUnitVectors(up, leg.normal);
+                    // A sole tilts at most ~30 degrees; past that it's a wall.
+                    if (leg.tilt.w < 0.966) leg.tilt.identity();
+                    leg.animated.y += leg.lift;
+                }
+                const floor = origin.y + leg.lift + leg.sole * unit;
                 const clearance = leg.animated.y - floor;
                 const rising = leg.initialized
                     ? (leg.animated.y - leg.previous.y) / step
@@ -402,6 +497,35 @@ export function createProceduralRig(
                 leg.previous.copy(leg.animated);
                 leg.initialized = true;
             }
+            // The hips lower so the lower foot can reach its ground.
+            let drop = 0,
+                longest = 0;
+            if (ground && hips) {
+                for (const leg of legs) {
+                    leg.upper.getWorldPosition(hip);
+                    leg.lower.getWorldPosition(knee);
+                    leg.ankle.getWorldPosition(foot);
+                    const reach =
+                        (hip.distanceTo(knee) + knee.distanceTo(foot)) * 0.985;
+                    longest = Math.max(longest, reach);
+                    const dx = leg.target.x - hip.x,
+                        dz = leg.target.z - hip.z;
+                    const level = -Math.sqrt(
+                        Math.max(0, reach * reach - dx * dx - dz * dz)
+                    );
+                    drop = Math.max(drop, level - (leg.target.y - hip.y));
+                }
+                drop = Math.min(drop, longest * 0.4);
+            }
+            hipsDrop += (drop - hipsDrop) * Math.min(1, 14 * step);
+            if (hips && hipsDrop > 1e-5) {
+                const parentScale = hips.parent
+                    ? hips.parent.getWorldScale(probeAt).y
+                    : 1;
+                loweredBy = hipsDrop / (parentScale || 1);
+                hips.position.y -= loweredBy;
+                hips.updateWorldMatrix(false, true);
+            }
             const residualTurn = 1 - (sampled?.turnWeight || 0);
             if (hips) {
                 rotate(hips, 1, 0, 0, pose.pitch * 0.3);
@@ -416,6 +540,7 @@ export function createProceduralRig(
             for (const leg of legs)
                 if (
                     leg.weight > 0 ||
+                    ground ||
                     (motion.warping && sampled && motion.speed > 0.04)
                 )
                     solve(leg);
