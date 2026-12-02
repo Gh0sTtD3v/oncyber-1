@@ -96,7 +96,25 @@ export {
     type KimodoReport,
     type KimodoContacts,
     type KimodoOptions,
+    somaNames,
 } from "./kimodo.ts";
+export {
+    compareMoves,
+    trackFromKimodo,
+    TRACK_JOINTS,
+    type MotionTrack,
+    type MoveComparison,
+    type MoveTraits,
+    type TrackJoint,
+} from "./compare.ts";
+export {
+    bodyCapsules,
+    clearance,
+    heldSegment,
+    segmentDistance,
+    type Capsule,
+    type Clearance,
+} from "./clearance.ts";
 export {
     createMoves,
     matchMoves,

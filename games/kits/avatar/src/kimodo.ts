@@ -192,6 +192,13 @@ const SOMA77 = [
     "RightToeEnd",
 ];
 
+/** Kimodo's joint names for a skeleton of this many joints. */
+export function somaNames(count: number): readonly string[] {
+    if (count === 77) return SOMA77;
+    if (count === 30) return SOMA30;
+    throw new Error(`Unknown SOMA skeleton with ${count} joints`);
+}
+
 /**
  * SOMA joint to the lobby's (Mixamo-named) bone, with the SOMA joint whose
  * world rotation is that bone's parent. Neck2 has no bone of its own: the

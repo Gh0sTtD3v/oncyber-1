@@ -49,6 +49,13 @@ export interface HoldOptions {
      * it a handle is held in a plain fist.
      */
     radius?: number;
+    /**
+     * How far a handle leans from straight across the fist toward the
+     * fingers (radians). A racket or a bat lies diagonally across the
+     * palm, about 0.7; a sword or a torch straight across, 0 (default).
+     * Held straight across, a racket stands up in front of the face.
+     */
+    lean?: number;
     /** Extra placement in the grip's frame (metres, radians). */
     offset?: THREE.Vector3;
     rotation?: THREE.Euler;
@@ -248,6 +255,11 @@ export function createUpperBody(options: {
             ball: number;
             /** True when that radius is a handle's: a cylinder along the grip. */
             handle: boolean;
+            /**
+             * Set on the hand that helps the other hold its handle: the
+             * holder's grip, and how far up it this hand takes it.
+             */
+            supporting: { grip: THREE.Object3D; at: number } | null;
         }
     >;
     for (const side of ["left", "right"] as Side[]) {
@@ -272,6 +284,7 @@ export function createUpperBody(options: {
             closureGoal: 0,
             ball: 0,
             handle: false,
+            supporting: null,
         };
     }
     const legs = {} as Record<
@@ -557,6 +570,44 @@ export function createUpperBody(options: {
         return arm.grip;
     };
 
+    const gripAt = v(),
+        gripTurn = q(),
+        handTurn = q(),
+        wrist = v();
+    /**
+     * Put a hand on the other's handle: its grip lined up with the
+     * holder's, `at` up the handle, the wrist where that grip needs it.
+     */
+    const support = (arm: (typeof arms)[Side], side: Side, weight: number) => {
+        const { grip: holder, at } = arm.supporting!;
+        const own = gripFrame(side, "handle");
+        if (!own || !arm.upper || !arm.lower || !arm.hand) return;
+        holder.updateWorldMatrix(true, false);
+        holder.localToWorld(gripAt.set(0, at, 0));
+        holder.getWorldQuaternion(gripTurn);
+        // The hand turned so its grip faces as the holder's does.
+        handTurn.copy(gripTurn).multiply(turn.copy(own.quaternion).invert());
+        hint.set(side === "left" ? 0.45 : -0.45, -1, -0.35)
+            .applyQuaternion(rootRotation)
+            .normalize();
+        for (let pass = 0; pass < 2; pass++) {
+            // Where the wrist goes for the grip to land on the handle.
+            arm.hand.updateWorldMatrix(true, false);
+            arm.hand.getWorldScale(local);
+            wrist
+                .copy(own.position)
+                .multiply(local)
+                .applyQuaternion(handTurn)
+                .negate()
+                .add(gripAt);
+            solveTwoBone(arm.upper, arm.lower, arm.hand, wrist, hint, weight);
+            arm.hand.parent!.getWorldQuaternion(palmParent);
+            arm.hand.getWorldQuaternion(turn);
+            turn.slerp(handTurn, weight);
+            arm.hand.quaternion.copy(palmParent.invert().multiply(turn));
+        }
+    };
+
     const layer = {
         /** Look at a point or an object (null: look where the clips look). */
         lookAt(aim: Aim, opts: LookOptions = {}) {
@@ -601,6 +652,7 @@ export function createUpperBody(options: {
             opts: HoldOptions = {}
         ) {
             const arm = arms[side];
+            if (arm.held !== object) layer.support(side, null);
             if (arm.held && arm.held !== object) {
                 const was = arm.held;
                 (arm.heldFrom ?? root.parent ?? root).attach(was);
@@ -621,6 +673,24 @@ export function createUpperBody(options: {
             object.position.copy(opts.offset ?? local.set(0, 0, 0));
             if (opts.rotation) object.quaternion.setFromEuler(opts.rotation);
             else object.quaternion.identity();
+            if (opts.lean && arm.hand) {
+                // Toward the fingers, in the grip's own plane: the
+                // knuckles' direction seen from the grip.
+                const knuckle = bone(`${side}MiddleProximal`);
+                if (knuckle && knuckle.parent === arm.hand)
+                    local.copy(knuckle.position);
+                else local.set((side === "left" ? 1 : -1) * flip, 0, 0);
+                local.applyQuaternion(turn.copy(grip.quaternion).invert());
+                local.z = 0;
+                if (local.lengthSq() > 1e-10) {
+                    local.normalize();
+                    // +y turns about the palm's normal toward the fingers.
+                    const angle = -Math.sign(local.x || 1) * opts.lean;
+                    object.quaternion.premultiply(
+                        turn.setFromAxisAngle(axis.set(0, 0, 1), angle)
+                    );
+                }
+            }
             arm.closureGoal = opts.grip === "palm" ? 0.25 : 1;
             arm.ball = 0;
             if (opts.grip === "ball") {
@@ -643,6 +713,32 @@ export function createUpperBody(options: {
         /** Close (1) or open (0) a hand, holding nothing. */
         grip(side: Side, amount: number) {
             arms[side].closureGoal = clamp(amount, 0, 1);
+        },
+        /**
+         * The other hand takes the handle that `side` holds too, `at`
+         * metres up it (a two-handed backhand, a bat, an axe); null lets
+         * go. It lines up with the holding hand's grip and closes on the
+         * handle, wherever the clip took the holding hand.
+         */
+        support(side: Side, at: number | null, opts: { ease?: number } = {}) {
+            const other = arms[side === "left" ? "right" : "left"];
+            const r = other.reach;
+            if (at === null || at === undefined || !arms[side].held) {
+                if (other.supporting) {
+                    other.supporting = null;
+                    r.goal = 0;
+                    other.closureGoal = 0;
+                }
+                return;
+            }
+            const grip = arms[side].grip;
+            if (!grip) return;
+            other.supporting = { grip, at };
+            r.aim = null;
+            r.palm = null;
+            r.goal = 1;
+            r.ease = opts.ease ?? 0.15;
+            other.closureGoal = 0.9;
         },
         held(side: Side) {
             return arms[side].held;
@@ -790,12 +886,29 @@ export function createUpperBody(options: {
                 }
             }
 
-            // Arms reach; the elbow bends down and out.
-            for (const side of ["left", "right"] as Side[]) {
+            // Arms reach; the elbow bends down and out. A hand that helps
+            // hold the other's handle goes last, once the handle is where
+            // the holding hand put it.
+            for (const side of (arms.left.supporting
+                ? ["right", "left"]
+                : ["left", "right"]) as Side[]) {
                 const arm = arms[side];
                 const r = arm.reach;
                 if (r.aim) pointAt(r.aim, r.point);
-                if (r.weight > 1e-4 && arm.upper && arm.lower && arm.hand) {
+                if (
+                    arm.supporting &&
+                    r.weight > 1e-4 &&
+                    arm.upper &&
+                    arm.lower &&
+                    arm.hand
+                )
+                    support(arm, side, smooth(r.weight));
+                else if (
+                    r.weight > 1e-4 &&
+                    arm.upper &&
+                    arm.lower &&
+                    arm.hand
+                ) {
                     hint.set(side === "left" ? 0.45 : -0.45, -1, -0.35)
                         .applyQuaternion(rootRotation)
                         .normalize();

@@ -180,6 +180,20 @@ kit.self.grip("left", 1); // a fist, holding nothing
     yourself. Give a handle its `radius` too (`{ radius: 0.017 }` for a
     racket) and the fingers wrap it the same way. Letting go puts it back where it came from, at the place it
     is in the world.
+-   **Rackets and bats** lie diagonally across the palm: `lean: 0.7`
+    with the handle's `radius`. Held straight across the fist, a racket
+    stands up in front of the face whenever the forearm rises.
+-   **Two hands on one handle** (a two-handed backhand, a bat, an axe):
+    `support("right", 0.1)` puts the left hand on the handle the right
+    holds, 10 cm up it, lined up with the right hand's grip, wherever the
+    clip takes the right hand. `support("right", null)` lets go. A
+    two-handed stroke played with one hand on the racket reads as a
+    broken one-hander.
+-   **Nothing through the body.** `clearance(a, b, radius, bodyCapsules(bone))`
+    measures how near a held thing's length (`heldSegment(racket)`) comes
+    to the head, neck, trunk and legs, in metres, negative when inside.
+    A side view hides a racket through the head; this number doesn't.
+    The racket atelier reports it for every shot.
 -   **Carrying.** A walk swings the arms, and what the hand holds swings
     with them. To carry something on the way, reach the holding hand to a
     point that moves with the body (an `Object3D` under `avatar.root`,
@@ -321,6 +335,14 @@ hold and the feet's ground probe work on top as they do on any clip.
     planted feet that slide, joints under the floor, snaps, and hands or
     feet that miss where the game pinned them. A motion that fails is
     generated again, not shipped.
+-   `compareMoves(trackFromKimodo(made), trackFromKimodo(library))`
+    holds a made move up to the library's version of it: placed, sized
+    and timed alike, tried mirrored, it scores how close the pose comes
+    (0 to 1) and says how it differs ("the left knee bends 40° less", "it
+    takes 1.6× as long"). Generation is tuned this way: make the same
+    move several ways, rank them with `npm run rank -- library.npz
+made/*.npz` in `games/kits/avatar`, keep the settings that come
+    closest.
 -   A game asks for moves in words and plays what the library has:
 
     ```js

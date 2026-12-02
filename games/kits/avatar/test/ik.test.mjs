@@ -161,6 +161,59 @@ test("hold puts the object in the palm at its own size, fingers closed; letting 
     assert.ok(upper.idle);
 });
 
+test("a racket lies diagonally across the palm: leaning toward the fingers, not straight up out of the fist", () => {
+    const { upper, frame, root } = body();
+    const scene = new THREE.Scene();
+    scene.add(root);
+    const racket = new THREE.Object3D();
+    scene.add(racket);
+    upper.hold("right", racket, { radius: 0.017, lean: 0.7 });
+    frame(30);
+    const handle = new THREE.Vector3(0, 1, 0).applyQuaternion(
+        racket.getWorldQuaternion(new THREE.Quaternion())
+    );
+    // T-pose: the right hand's fingers point along -x, the thumb +z.
+    assert.ok(handle.x < -0.55 && handle.z > 0.7, `handle ${handle.toArray()}`);
+    assert.ok(Math.abs(handle.y) < 0.05, `handle ${handle.toArray()}`);
+});
+
+test("the other hand takes the handle too, lined up with the holding hand, and lets go", () => {
+    const { bones, upper, frame, root } = body();
+    const scene = new THREE.Scene();
+    scene.add(root);
+    const racket = new THREE.Object3D();
+    scene.add(racket);
+    // The holding hand somewhere in front, as a clip would put it.
+    upper.reach("right", new THREE.Vector3(0.02, 1.3, 0.3));
+    upper.hold("right", racket, { radius: 0.017 });
+    upper.support("right", 0.1);
+    frame(60);
+    const grip = racket.parent;
+    const want = grip.localToWorld(new THREE.Vector3(0, 0.1, 0));
+    const left = root.getObjectByName("left-grip");
+    assert.ok(left, "a grip frame on the left hand");
+    const got = at(left);
+    assert.ok(
+        got.distanceTo(want) < 0.01,
+        `left grip ${got.distanceTo(want)} off the handle`
+    );
+    // Facing as the holding grip does: the same way up the handle.
+    const up = (o) =>
+        new THREE.Vector3(0, 1, 0).applyQuaternion(
+            o.getWorldQuaternion(new THREE.Quaternion())
+        );
+    assert.ok(up(left).dot(up(grip)) > 0.98);
+    assert.ok(
+        bones.leftIndexProximal.quaternion.angleTo(new THREE.Quaternion()) > 0.6
+    );
+    upper.support("right", null);
+    frame(60);
+    upper.reach("right", null);
+    upper.hold("right", null);
+    frame(60);
+    assert.ok(upper.idle);
+});
+
 test("a ball sits on the palm, not in the hand, and each finger closes until it touches", () => {
     const hold = (radius, scale = 1) => {
         const { bones, upper, frame, root } = body();

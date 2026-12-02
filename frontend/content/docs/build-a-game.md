@@ -258,6 +258,8 @@ const out = move(seconds, input); // vault, mantle, hang, climb, jumpTo(point)
 applyTraversal(kit.self, out, seconds);
 kit.self.lookAt(ball); // and hold(side, object), reach(side, target), reachFoot, grip
 kit.self.hold("right", ball, { grip: "ball", radius: 0.108 }); // palm on its surface, fingers closed to it
+kit.self.hold("right", racket, { radius: 0.017, lean: 0.7 }); // diagonally across the palm
+kit.self.support("right", 0.1); // the left hand on the same handle, 10 cm up (two-handed); null lets go
 kit.style({ toon: 3, outline: { width: 0.01 } }); // the game's look on every avatar
 const packet = kit.intent(); // look, hands, feet to other players; kit.applyIntent(from, packet)
 ```

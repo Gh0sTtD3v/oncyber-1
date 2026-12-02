@@ -233,6 +233,11 @@ export interface Avatar {
     ): void;
     /** Close (1) or open (0) a hand that holds nothing. */
     grip(side: Side, amount: number): void;
+    /**
+     * The other hand takes the handle `side` holds too, `at` metres up it
+     * (a two-handed backhand, a bat); null lets go.
+     */
+    support(side: Side, at: number | null): void;
     held(side: Side): THREE.Object3D | null;
     /** The upper body layer itself, once an avatar is attached. */
     readonly upper: UpperBody | null;
@@ -412,6 +417,7 @@ export function createAvatar(
             null | [THREE.Object3D, HoldOptions | undefined]
         >,
         grip: { left: 0, right: 0 } as Record<Side, number>,
+        support: null as null | [Side, number],
     };
     let ground: GroundProbe | null = null;
     let style: AvatarStyle | null = null,
@@ -437,6 +443,7 @@ export function createAvatar(
             if (hold) upper.hold(side, ...hold);
             else upper.grip(side, wish.grip[side]);
         }
+        if (wish.support) upper.support(...wish.support);
     };
     const release = () => {
         if (!rig) return;
@@ -739,6 +746,10 @@ export function createAvatar(
         grip(side, amount) {
             wish.grip[side] = amount;
             rig?.upper?.grip(side, amount);
+        },
+        support(side, at) {
+            wish.support = at === null ? null : [side, at];
+            rig?.upper?.support(side, at);
         },
         held(side) {
             return rig?.upper?.held(side) ?? wish.hold[side]?.[0] ?? null;

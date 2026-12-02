@@ -15,6 +15,9 @@ import wasm from "tumble.js/tumble.wasm?url";
 import {
     applyTraversal,
     checkKimodo,
+    bodyCapsules,
+    clearance,
+    heldSegment,
     createAvatar,
     createTraversal,
     fitMove,
@@ -661,7 +664,12 @@ function shotAtelier(config: {
             head.position.y = 0.42;
             racket.add(handle, throat, head);
             scene.add(racket);
-            bot.avatar.hold("right", racket, { radius: 0.017 });
+            // Diagonally across the palm, as a racket is held: straight
+            // across the fist it stands up in front of the face.
+            bot.avatar.hold("right", racket, {
+                radius: 0.017,
+                lean: Number(params.get("lean") ?? 0.7),
+            });
         }
         // Where the hand carries what it holds on the walk: in front of
         // the hip, so the walk's arm swing doesn't swing a bowling ball.
@@ -752,6 +760,8 @@ function shotAtelier(config: {
             },
             /** Where the racket met the ball last time, from the feet. */
             met: new THREE.Vector3(0.1, 2.3, -0.35),
+            /** Nearest the racket came to the body this shot. */
+            nearest: null as null | { gap: number; part: string; t: number },
         };
     });
     type Station = (typeof stations)[number];
@@ -852,6 +862,17 @@ function shotAtelier(config: {
                     ? `Lane 1: release at ${s.paced.moments.release.time.toFixed(
                           2
                       )} s, ball ${s.speed.toFixed(1)} m/s`
+                    : "") +
+                (s.nearest
+                    ? s.nearest.gap < 0
+                        ? `. The racket goes ${(-s.nearest.gap * 100).toFixed(
+                              0
+                          )} cm into the ${
+                              s.nearest.part
+                          } at ${s.nearest.t.toFixed(2)} s`
+                        : `. The racket stays ${(s.nearest.gap * 100).toFixed(
+                              0
+                          )} cm clear of the body`
                     : "")
             );
         },
@@ -891,6 +912,11 @@ function shotAtelier(config: {
                         bot.emote = NAME;
                         // The move has the arm from here.
                         bot.avatar.reach("right", null, { ease: 0.2 });
+                        // A two-handed stroke: the left hand takes the
+                        // handle above the right.
+                        if (config.racket && /2h|two/i.test(s.source.id))
+                            bot.avatar.support("right", 0.1);
+                        s.nearest = null;
                         s.released = false;
                         s.phase = "shot";
                         s.clock = 0;
@@ -918,6 +944,28 @@ function shotAtelier(config: {
                     }
                 } else if (s.phase === "shot") {
                     const paced = s.paced!;
+                    if (s.racket) {
+                        // Seen from one side a racket can pass through the
+                        // head unnoticed; measured, it can't.
+                        const humanoid = bot.avatar.vrm?.humanoid;
+                        const bone = (n: string) =>
+                            humanoid?.getRawBoneNode?.(n) ??
+                            humanoid?.getNormalizedBoneNode(n) ??
+                            null;
+                        const [a, b] = heldSegment(s.racket);
+                        const two = /2h|two/i.test(s.source.id);
+                        const c = clearance(
+                            a,
+                            b,
+                            0.03,
+                            bodyCapsules(bone, {
+                                skip: two ? ["left", "right"] : ["right"],
+                                height: bot.avatar.height,
+                            })
+                        );
+                        if (!s.nearest || c.gap < s.nearest.gap)
+                            s.nearest = { ...c, t: s.clock };
+                    }
                     // The move plays in place; its own travel carries the
                     // body, so the feet don't slide and nothing pops.
                     const share = Math.min(1, s.clock / paced.clip.duration);
@@ -975,6 +1023,12 @@ function shotAtelier(config: {
                         paced.moments.release.time + AFTER
                     );
                     if (s.clock >= over) {
+                        if (s.racket) {
+                            bot.avatar.support("right", null);
+                            const log = ((globalThis as any).racketClearance ??=
+                                []);
+                            log.push({ id: s.source.id, ...s.nearest });
+                        }
                         bot.place(bot.carried.x, bot.carried.z, Math.PI);
                         bot.carried = null;
                         bot.emote = null;

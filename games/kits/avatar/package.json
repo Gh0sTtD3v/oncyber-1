@@ -17,7 +17,8 @@
     "scripts": {
         "test": "node --experimental-strip-types --import ./test/lobby-resolve.mjs --test test/*.test.mjs",
         "motion": "node scripts/sync-motion.mjs",
-        "lab": "vite --config lab/vite.config.js"
+        "lab": "vite --config lab/vite.config.js",
+        "rank": "node --experimental-strip-types --import ./test/lobby-resolve.mjs scripts/rank-moves.mjs"
     },
     "peerDependencies": {
         "@pixiv/three-vrm": "^3.0.0",
