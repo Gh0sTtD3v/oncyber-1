@@ -29,9 +29,15 @@ export const HEADING_MIN_SPEED = 0.1 * SPACE_UNITS_PER_METRE;
 const REST_SPEED = 0.05;
 /** The ordinary third-person pace as a fraction of the space's authored
  * speed. Authored speeds run (the default 100 is about 5.8 m/s for a lobby
- * sized avatar), so visitors walk (about 1.7 m/s) and Shift brings back the
- * authored pace as a jog. First person keeps the authored pace. */
-export const WALK_PACE = 0.3;
+ * sized avatar), so visitors walk briskly (about 2.3 m/s) and Shift brings
+ * back the authored pace as a jog. First person keeps the authored pace. */
+export const WALK_PACE = 0.4;
+/** Spaces walk faster than the lobby before the gait blends toward the run
+ * (m/s, lobby-sized avatar). Kept just above the walk pace. */
+export const SPACE_WALK_CEILING = 2.4;
+/** Diagonal key input adds a forward and a sideways push (the sideways one at
+ * 1/1.2); scale both so a diagonal travels at the straight pace. */
+export const DIAGONAL_SCALE = 1 / Math.hypot(1, 1 / 1.2);
 
 /** `?walk=` overrides the walk pace (0.1 to 1) for tuning; 1 turns it off. */
 export function walkPaceFrom(search) {

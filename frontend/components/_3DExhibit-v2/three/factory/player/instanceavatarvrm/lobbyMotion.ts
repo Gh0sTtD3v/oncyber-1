@@ -14,7 +14,10 @@ import {
     POSSIBLE_ACTIONS,
 } from "./constants";
 
-import { GROUND_BRAKE } from "../../../camera/controls/physics/groundMotion";
+import {
+    GROUND_BRAKE,
+    SPACE_WALK_CEILING,
+} from "../../../camera/controls/physics/groundMotion";
 import * as THREE from "three";
 import { createProceduralRig } from "@features/lobby/proceduralRig";
 import { createMotionInertia } from "@features/lobby/motionInertia";
@@ -83,6 +86,7 @@ export function createNativeLobbyMotion(
         grounded: true,
         verticalVelocity: 0,
         turnRate: 0,
+        walkCeiling: SPACE_WALK_CEILING,
     };
     const animations = [0, 0, 0, -1];
     let active = false;

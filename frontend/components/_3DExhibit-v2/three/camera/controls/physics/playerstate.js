@@ -12,7 +12,12 @@ import Players from "@components/_3DExhibit-v2/three/factory/player";
 
 // import Camera from '@3camera'
 
-import { AIR_CONTROL, advanceHeading, walkPaceFrom } from "./groundMotion";
+import {
+    AIR_CONTROL,
+    DIAGONAL_SCALE,
+    advanceHeading,
+    walkPaceFrom,
+} from "./groundMotion";
 
 const STILL = { x: 0, z: 0 };
 
@@ -217,7 +222,14 @@ export class PlayerState {
         }
 
         // Air control follows the space's own speed (the default 100 keeps 20).
-        const speed =  this.playerOnFloor ? this.currentSpeed : this.speed * AIR_CONTROL
+        const ahead = !!(this.keyStates["KeyW"] || this.keyStates["ArrowUp"]) !==
+            !!(this.keyStates["KeyS"] || this.keyStates["ArrowDown"])
+        const aside = !!this.keyStates["KeyA"] !== !!this.keyStates["KeyD"]
+        // A diagonal travels at the straight pace, so it never tips a walk
+        // into a jog.
+        const diagonal = ahead && aside ? DIAGONAL_SCALE : 1
+        const speed = diagonal *
+            (this.playerOnFloor ? this.currentSpeed : this.speed * AIR_CONTROL)
 
 
         // console.log(speed)
