@@ -749,5 +749,12 @@
     "Frame shape": "Forma del marco",
     "Image ratio": "Proporción de la imagen",
     "Square fill": "Cuadrado relleno",
-    "Rounded corners": "Esquinas redondeadas"
+    "Rounded corners": "Esquinas redondeadas",
+    "Artwork details": "Detalles de la obra",
+    "Website link": "Enlace web",
+    "Technique": "Técnica",
+    "Open Website": "Abrir sitio web",
+    "Artist": "Artista",
+    "Enter a web address, like site.com": "Escribe una dirección web, como sitio.com",
+    "Give the artwork a title or fill in Artwork details to show a label.": "Dale un título a la obra o completa sus detalles para mostrar una cartela."
 }

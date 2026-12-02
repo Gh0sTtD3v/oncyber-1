@@ -10,13 +10,16 @@ import { ShareButton } from "../components/ShareButton";
 import { Ownership } from "../components/Ownership";
 import { ArtworkInfoProps } from "../../types";
 import { useArtworkInfo } from "../ArtworkContext";
+import { ArtworkCredit } from "../components/ArtworkCredit";
+import { artworkCredit } from "@components/_3DExhibit-v2/three/factory/border/galleryFrame";
 
 export function ArtworkInfoDesktop({
     toggle,
 }: Pick<ArtworkInfoProps, "toggle"> & Partial<ArtworkInfoProps>) {
     const ref = useRef<HTMLDivElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
-    const { marketplace } = useArtworkInfo();
+    const { marketplace, asset } = useArtworkInfo();
+    const credit = artworkCredit(asset);
     useEffect(() => {
         const previous = document.activeElement as HTMLElement;
         closeRef.current?.focus({ preventScroll: true });
@@ -63,6 +66,11 @@ export function ArtworkInfoDesktop({
                     <ArtworkDescription />
                     <Ownership />
                 </div>
+                {!marketplace && credit && (
+                    <div className="center">
+                        <ArtworkCredit credit={credit} />
+                    </div>
+                )}
                 {marketplace && (
                     <>
                         <div className="center">
