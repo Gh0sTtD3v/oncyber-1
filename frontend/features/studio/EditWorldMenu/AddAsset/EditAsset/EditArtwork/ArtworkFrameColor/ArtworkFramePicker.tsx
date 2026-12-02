@@ -1,9 +1,8 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import styled, { css } from "styled-components";
 import { Field } from "@features/studio/styles/Field";
 import { Label } from "@features/studio/styles/Label";
 import Slider from "@features/studio/styles/Slider";
-import { TextInput } from "@features/studio/styles/Input";
 import { Toggle } from "@features/studio/components/Toggle";
 import { studioAction } from "@features/studio/styles/primitives";
 import { studioTokens as studio } from "@styles/tokens";
@@ -11,12 +10,9 @@ import { tx } from "@components/context/I18nContext";
 import {
     ArtworkFrame,
     FRAME_STYLES,
-    GALLERY_CREDIT_MAX,
-    GalleryCredit,
     GALLERY_FRAME_COLORS,
     GALLERY_FRAME_LIMITS,
     GALLERY_PADDING_COLORS,
-    normalizeCredit,
 } from "@components/_3DExhibit-v2/three/factory/border/galleryFrame";
 import {
     FrameEditorEffect,
@@ -113,10 +109,7 @@ export function ArtworkFramePicker({
         else onFrameChange?.(effect.frame, effect.color);
     }, [effect, onChange, onFrameChange, onFramePreview]);
 
-    // Artist details are opt-in: the switch only opens the fields, and the
-    // credit is saved once a field is filled in.
     const shown = shownFrame(state);
-    const [creditOpen, setCreditOpen] = useState(() => !!shown?.credit);
 
     const picked = pickedStyle(state);
     const color = state.color;
@@ -325,46 +318,10 @@ export function ArtworkFramePicker({
                                     }
                                 />
                             </Row>
-                            <Row>
-                                <Label className="component-label">
-                                    {tx("Artist details")}
-                                </Label>
-                                <Toggle
-                                    label={tx("Artist details")}
-                                    value={creditOpen}
-                                    disabled={disabled}
-                                    onChange={(open) => {
-                                        setCreditOpen(open);
-                                        if (!open && shown.credit)
-                                            dispatch({
-                                                type: "set",
-                                                patch: { credit: null },
-                                            });
-                                    }}
-                                />
-                            </Row>
-                            {creditOpen ? (
-                                <CreditFields
-                                    key={JSON.stringify(shown.credit ?? null)}
-                                    credit={shown.credit ?? null}
-                                    disabled={disabled}
-                                    onPreview={(credit) =>
-                                        dispatch({
-                                            type: "previewCredit",
-                                            credit,
-                                        })
-                                    }
-                                    onSave={(credit) =>
-                                        dispatch({
-                                            type: "set",
-                                            patch: { credit },
-                                        })
-                                    }
-                                />
-                            ) : !hasLabelText ? (
+                            {!hasLabelText ? (
                                 <Hint>
                                     {tx(
-                                        "Give the artwork a title or add artist details to show a label."
+                                        "Give the artwork a title or fill in Artwork details to show a label."
                                     )}
                                 </Hint>
                             ) : null}
@@ -431,112 +388,6 @@ function Swatches({
         </BorderWrapper>
     );
 }
-
-const CREDIT_INPUTS: {
-    key: keyof GalleryCredit;
-    label: string;
-    placeholder: string;
-}[] = [
-    { key: "artist", label: "Artist name", placeholder: "eg. Jarlan Perez" },
-    { key: "location", label: "Location", placeholder: "eg. New York" },
-    { key: "title", label: "Artwork title", placeholder: "eg. Onward" },
-    { key: "year", label: "Year", placeholder: "eg. 2024" },
-    { key: "medium", label: "Medium", placeholder: "eg. Oil on canvas" },
-    {
-        key: "description",
-        label: "Label description",
-        placeholder: "eg. Painted over one winter in the studio",
-    },
-    { key: "x", label: "X handle", placeholder: "eg. @jarlanperez" },
-    {
-        key: "instagram",
-        label: "Instagram handle",
-        placeholder: "eg. @jarlanperez",
-    },
-    { key: "website", label: "Website", placeholder: "eg. jarlanperez.com" },
-];
-
-/**
- * The artist's own gallery credit. Typing previews on the label; a field is
- * saved when it loses focus or on Enter, so each edit is one undo step.
- * `credit` is the saved credit, not the preview, so a save sees the change.
- */
-function CreditFields({
-    credit,
-    disabled,
-    onPreview,
-    onSave,
-}: {
-    credit: GalleryCredit | null;
-    disabled: boolean;
-    onPreview: (credit: GalleryCredit | null) => void;
-    onSave: (credit: GalleryCredit | null) => void;
-}) {
-    const [values, setValues] = useState<GalleryCredit>(() => ({
-        ...(credit || {}),
-        x: credit?.x ? "@" + credit.x : "",
-        instagram: credit?.instagram ? "@" + credit.instagram : "",
-    }));
-
-    const save = () => {
-        const next = normalizeCredit(values);
-        if (JSON.stringify(next) !== JSON.stringify(credit ?? null)) {
-            onSave(next);
-        }
-    };
-
-    return (
-        <CreditGrid>
-            {CREDIT_INPUTS.map(({ key, label, placeholder }) => (
-                <CreditField key={key}>
-                    <Label className="component-label" id={`credit-${key}`}>
-                        {tx(label)}
-                    </Label>
-                    <TextInput
-                        aria-labelledby={`credit-${key}`}
-                        value={values[key] || ""}
-                        maxLength={
-                            GALLERY_CREDIT_MAX[key] +
-                            (key === "x" || key === "instagram" ? 1 : 0)
-                        }
-                        placeholder={placeholder}
-                        disabled={disabled}
-                        autoComplete="off"
-                        spellCheck={
-                            key === "artist" ||
-                            key === "title" ||
-                            key === "description"
-                        }
-                        onChange={(event) => {
-                            const next = {
-                                ...values,
-                                [key]: event.target.value,
-                            };
-                            setValues(next);
-                            onPreview(normalizeCredit(next));
-                        }}
-                        onBlur={save}
-                        onKeyDown={(event) => {
-                            if (!event.repeat && event.key === "Enter") save();
-                        }}
-                    />
-                </CreditField>
-            ))}
-        </CreditGrid>
-    );
-}
-
-const CreditGrid = styled.div`
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-`;
-
-const CreditField = styled.div`
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-`;
 
 const Segmented = styled.div`
     display: grid;

@@ -8,6 +8,9 @@ import {
     squareSide,
     normalizeFrame,
     storedFrame,
+    artworkCredit,
+    creditWebsiteUrl,
+    creditSocialUrl,
     FRAME_STYLES,
     FRAME_STYLE_DEFAULTS,
     referenceSide,
@@ -596,5 +599,54 @@ describe("one frame model for every style", () => {
         );
         // The box stands well proud of the art.
         expect(frameFront - depth / 2).toBeGreaterThan(0.1);
+    });
+});
+
+describe("artwork details", () => {
+    it("reads the artwork's own credit, then the first frames' credit", () => {
+        expect(artworkCredit({ credit: { artist: "Ana" } })).toEqual({
+            artist: "Ana",
+        });
+        expect(
+            artworkCredit({
+                frame: { style: "gallery", credit: { year: "2020" } },
+            })
+        ).toEqual({ year: "2020" });
+        // cleared on the artwork: the old frame credit stays hidden
+        expect(
+            artworkCredit({
+                credit: null,
+                frame: { style: "gallery", credit: { year: "2020" } },
+            })
+        ).toBeNull();
+        expect(artworkCredit({})).toBeNull();
+    });
+
+    it("keeps a full link and opens it over https", () => {
+        const credit = normalizeCredit({
+            website: "https://www.shop.example/items/42?ref=space",
+        });
+        expect(credit.website).toBe("shop.example/items/42?ref=space");
+        expect(creditWebsiteUrl(credit)).toBe(
+            "https://shop.example/items/42?ref=space"
+        );
+        // the wall label prints only the site
+        expect(galleryLabelText({ name: "A" }, credit).links.website).toBe(
+            "shop.example"
+        );
+    });
+
+    it("refuses things that are not web addresses", () => {
+        for (const website of ["javascript:alert(1)", "localhost", "a b"])
+            expect(creditWebsiteUrl(normalizeCredit({ website }))).toBeNull();
+        expect(creditWebsiteUrl(null)).toBeNull();
+    });
+
+    it("links handles to their profiles", () => {
+        expect(creditSocialUrl("x", "ana")).toBe("https://x.com/ana");
+        expect(creditSocialUrl("instagram", "ana.r")).toBe(
+            "https://www.instagram.com/ana.r/"
+        );
+        expect(creditSocialUrl("x", undefined)).toBeNull();
     });
 });

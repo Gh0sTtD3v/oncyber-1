@@ -102,7 +102,7 @@ export const GALLERY_CREDIT_MAX: Record<keyof GalleryCredit, number> = {
     medium: 60,
     x: 15,
     instagram: 30,
-    website: 60,
+    website: 200,
     description: 240,
 };
 
@@ -266,6 +266,39 @@ function cleanWebsite(value: string) {
         .replace(/^www\./i, "")
         .replace(/\/+$/, "")
         .replace(/\s+/g, "");
+}
+
+/**
+ * The artwork's own details (`data.credit`, edited in Studio's Artwork
+ * details), or the credit the first gallery frames kept on the frame.
+ * A saved `credit: null` means the details were cleared.
+ */
+export function artworkCredit(data: any): GalleryCredit | null {
+    if (data && data.credit !== undefined) return normalizeCredit(data.credit);
+    return normalizeFrame(data?.frame)?.credit ?? null;
+}
+
+/** The credit's website as a link to open, or null when it isn't one. */
+export function creditWebsiteUrl(credit: GalleryCredit | null): string | null {
+    const website = credit?.website;
+    if (!website) return null;
+    try {
+        const url = new URL("https://" + website);
+        return url.hostname.includes(".") ? url.href : null;
+    } catch {
+        return null;
+    }
+}
+
+/** A profile link for a credit handle. */
+export function creditSocialUrl(
+    network: "x" | "instagram",
+    handle: string | undefined
+): string | null {
+    if (!handle) return null;
+    return network === "x"
+        ? `https://x.com/${encodeURIComponent(handle)}`
+        : `https://www.instagram.com/${encodeURIComponent(handle)}/`;
 }
 
 /**
@@ -856,7 +889,7 @@ export function galleryLabelText(
         out.links = {};
         if (c.x) out.links.x = c.x;
         if (c.instagram) out.links.instagram = c.instagram;
-        if (c.website) out.links.website = c.website;
+        if (c.website) out.links.website = c.website.split(/[/?#]/)[0];
     }
     return out;
 }

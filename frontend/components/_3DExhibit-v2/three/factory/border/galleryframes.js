@@ -35,6 +35,7 @@ import {
 
     galleryFrameLayout,
     galleryLabelText,
+    artworkCredit,
     galleryMouldingColor,
 
 } from "./galleryFrame"
@@ -149,7 +150,7 @@ export class GalleryFrames {
 
         const artworkData = artwork.artworkData || {}
 
-        const labelText = frame.label ? galleryLabelText(artworkData, frame.credit) : null
+        const labelText = frame.label ? galleryLabelText(artworkData, artworkCredit(artworkData)) : null
 
         const layout = galleryFrameLayout({
             width,

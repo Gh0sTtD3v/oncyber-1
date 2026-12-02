@@ -6,6 +6,7 @@ import { amplitude_logAnalyticsEvent } from "@utils/analytics";
 import { logEvent } from "@utils/saveToDb";
 import { useContext, useEffect } from "react";
 import { getMime } from "@utils/formatAssets";
+import { artworkCredit } from "@components/_3DExhibit-v2/three/factory/border/galleryFrame";
 
 import { useProfile } from "@components/hooks/useProfile";
 type AssetType = "Nft" | "Youtube" | "Website" | "Unknown" | "Text" | "Upload";
@@ -30,7 +31,9 @@ export default function useArtworkInfoBulle({
 
     const owner =
         artwork?.owner?.user?.username ||
-        artwork?.owner?.address?.slice(0, 9) + "...";
+        (artwork?.owner?.address
+            ? artwork.owner.address.slice(0, 9) + "..."
+            : null);
 
     const ownerImg =
         artwork?.owner?.user?.profile_img_url || "/images/opensea-black.png";
@@ -48,6 +51,11 @@ export default function useArtworkInfoBulle({
             : artwork.mime_type === "cyber/text"
             ? "Text"
             : "Unknown";
+
+    // Artwork details written in Studio: E opens them for any artwork.
+    const credit = assetType !== "Nft" ? artworkCredit(artwork) : null;
+    const hasDetails = credit != null;
+    const title = credit?.title || null;
 
     const assetMimeType = getMime(artwork);
 
@@ -117,7 +125,7 @@ export default function useArtworkInfoBulle({
         }
 
         //Checking if the artwork is not a minted nft but an uploaded artwork
-        if (assetType === "Nft") {
+        if (assetType === "Nft" || hasDetails) {
             toggleArtworkInfo(true);
         } else if (assetType === "Youtube") {
             // const videoId = artwork.animation_url;
@@ -176,6 +184,8 @@ export default function useArtworkInfoBulle({
     }, [artwork]);
 
     return {
+        hasDetails,
+        title,
         assetType,
         assetIcon,
         creator,
