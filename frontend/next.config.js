@@ -129,6 +129,15 @@ const nextConfig = {
         NEXT_PUBLIC_LOAD_STAGES:
             process.env.NEXT_PUBLIC_LOAD_STAGES ||
             (process.env.VERCEL_ENV === "preview" ? "1" : ""),
+        // Games before launch, in the browser too (features/games/
+        // gamesPreview.ts): where GAMES_PREVIEW=1, and on every preview of
+        // the games-dev branch so its lobby lists and travels to games.
+        NEXT_PUBLIC_GAMES_PREVIEW:
+            process.env.GAMES_PREVIEW === "1" ||
+            (process.env.VERCEL_ENV === "preview" &&
+                process.env.VERCEL_GIT_COMMIT_REF === "games-dev")
+                ? "1"
+                : "",
         NEXT_PUBLIC_AWE_PLAYER_ORIGIN:
             process.env.NEXT_PUBLIC_AWE_PLAYER_ORIGIN ||
             (process.env.VERCEL_ENV === "preview" &&
