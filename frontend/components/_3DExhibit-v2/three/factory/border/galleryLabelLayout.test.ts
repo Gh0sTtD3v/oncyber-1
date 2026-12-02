@@ -96,12 +96,12 @@ test("prints the description and links small, links on one row when they fit", (
     expect(out.icons[0].y).toBe(out.icons[1].y);
 });
 
-test("keeps the card's centre height but never drops below the frame", () => {
-    const rect = { x: 1, y: -0.2, z: 0.02, w: 0.4, h: 0.2, floor: -0.5 };
+test("grows upward from the frame's bottom edge", () => {
+    const rect = { x: 1, y: -0.4, z: 0.02, w: 0.4, h: 0.2, bottom: -0.5 };
     const tall = fitPlacardRect(rect, { width: 640, height: 640 });
     expect(tall.h).toBeCloseTo(0.4);
-    expect(tall.y).toBeCloseTo(-0.2);
+    expect(tall.y - tall.h / 2).toBeCloseTo(-0.5);
     expect(tall.z).toBeCloseTo(0.02 + 0.2 * LABEL_DEPTH);
-    const taller = fitPlacardRect(rect, { width: 640, height: 1280 });
-    expect(taller.y - taller.h / 2).toBeCloseTo(-0.5);
+    const short = fitPlacardRect(rect, { width: 640, height: 160 });
+    expect(short.y - short.h / 2).toBeCloseTo(-0.5);
 });

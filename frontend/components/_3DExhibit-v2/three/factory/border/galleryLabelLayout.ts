@@ -217,8 +217,8 @@ export function layoutGalleryLabel(
 }
 
 /**
- * Match the face to the measured lines. The card keeps its centre height
- * and its wall plane, but its bottom never drops below `floor`.
+ * Match the face to the measured lines, keeping the card's bottom edge
+ * (level with the frame's) and its wall plane.
  */
 export function fitPlacardRect<
     T extends {
@@ -227,12 +227,13 @@ export function fitPlacardRect<
         z: number;
         w: number;
         h: number;
-        floor?: number;
+        bottom?: number;
     }
 >(rect: T, layout: Pick<LabelLayout, "width" | "height">): T {
     const h = (rect.w * layout.height) / layout.width;
-    const y =
-        rect.floor == null ? rect.y : Math.max(rect.y, rect.floor + h / 2);
+    // The card grows or shrinks upward: its bottom edge stays put.
+    const bottom = rect.bottom ?? rect.y - rect.h / 2;
+    const y = bottom + h / 2;
     return {
         ...rect,
         h,

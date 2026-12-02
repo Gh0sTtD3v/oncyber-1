@@ -53,7 +53,7 @@ type Rect = {
     z: number;
     w: number;
     h: number;
-    floor?: number;
+    bottom?: number;
 };
 type Artwork = THREE.Object3D;
 type Glyph = {
