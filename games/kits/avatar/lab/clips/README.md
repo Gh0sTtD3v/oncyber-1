@@ -33,7 +33,8 @@ raw output: `posed_joints`, `global_rot_mats`, `foot_contacts`).
 
 The page finds each move's moments itself: the top of the wind-up is the
 right hand furthest behind the hips, the release (or impact) is the hand at
-its fastest after that.
+its fastest after that, and a serve's toss leaves the left hand at its
+highest before that.
 
 When the maker knows a moment (a stroke made from footage has its contact
 frame), say it in seconds and the page uses it instead:

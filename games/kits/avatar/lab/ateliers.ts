@@ -329,7 +329,16 @@ async function readMade(
             ...(given(entry.moments?.release) ?? { from }),
         },
     ]);
-    const moments: Record<string, KimodoMoment> = { top, release };
+    // A serve's toss leaves the other hand at its highest before contact.
+    const [toss] = kimodoMoments(npz, [
+        {
+            name: "toss",
+            joint: "leftHand",
+            pick: "highest",
+            to: Math.min(1, release.time / made.clip.duration),
+        },
+    ]);
+    const moments: Record<string, KimodoMoment> = { top, release, toss };
     return {
         id: entry.id,
         role: entry.role ?? "move",
@@ -718,8 +727,13 @@ function shotAtelier(config: {
         };
     });
     type Station = (typeof stations)[number];
-    /** A toss is in the air this long, falling at this rate (m/s²). */
-    const TOSS = 0.85,
+    /**
+     * A shot is over this long after the ball has gone: the body eases to
+     * standing from its follow-through, before a generated clip's tail.
+     */
+    const AFTER = 0.25;
+    /** A toss is in the air at least this long, falling at this rate (m/s²). */
+    const TOSS = 0.3,
         TOSS_FALL = 9.8;
     const hand = new THREE.Vector3();
     const takeBall = (s: Station) => {
@@ -855,8 +869,14 @@ function shotAtelier(config: {
                         // A serve starts with the ball in the other hand.
                         if (config.racket && /serve/i.test(s.source.id)) {
                             const release = s.paced.moments.release.time;
+                            const up = s.paced.moments.toss?.time ?? 0;
                             s.toss = {
-                                at: Math.max(0.05, release - TOSS),
+                                // No sooner than the hand is up, and in
+                                // the air long enough to be seen.
+                                at: Math.max(
+                                    0.05,
+                                    Math.min(up, release - TOSS)
+                                ),
                                 from: null,
                                 velocity: new THREE.Vector3(),
                             };
@@ -920,12 +940,11 @@ function shotAtelier(config: {
                         s.released = true;
                         letGo(s);
                     }
-                    // The move is over half a second after the ball has gone
-                    // (or where the clip's maker says): what a generated
-                    // clip does after its follow-through is not part of it.
+                    // What a generated clip does after its follow-through
+                    // is not part of the move.
                     const over = Math.min(
                         paced.clip.duration - 0.06,
-                        paced.moments.release.time + 0.5
+                        paced.moments.release.time + AFTER
                     );
                     if (s.clock >= over) {
                         bot.place(bot.carried.x, bot.carried.z, Math.PI);

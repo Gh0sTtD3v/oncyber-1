@@ -618,7 +618,12 @@ export function createAvatar(
                     seconds
                 );
                 clip.action.setEffectiveWeight(clip.weight);
-                clip.action.timeScale = clipRate(name, speed);
+                // An emote that is handing the body back holds its pose:
+                // played on, it would run off its end and start again.
+                clip.action.timeScale =
+                    name === lastEmote && !want[name]
+                        ? 0
+                        : clipRate(name, speed);
                 if (clip.weight > top) {
                     top = clip.weight;
                     playing = name;

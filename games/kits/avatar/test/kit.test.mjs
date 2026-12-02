@@ -621,3 +621,45 @@ test("with the lobby's packs, a made move still moves the body (one mixer slot p
     );
     assert.ok(lobby[0].distanceTo(lobby[3]) > 0.1, "and it is moving");
 });
+
+test("a made move that ends hands the body back without a snap", async () => {
+    const { decodeLobbyMotion, kimodoClip } = await import("../src/index.ts");
+    const { readNpz } = await import("../src/kimodo.ts");
+    const packs = ["lobby-core.lcp", "lobby-air.lcp"].map((name) =>
+        readFileSync(file(`../motion/${name}`))
+    );
+    const fx = readFileSync(file("./fixtures/kimodo/run-leap.npz"));
+    const clip = kimodoClip(
+        readNpz(fx.buffer.slice(fx.byteOffset, fx.byteOffset + fx.byteLength)),
+        { name: "SHOT" }
+    ).clip;
+    const avatar = createAvatar({ height: 1.75 });
+    avatar.attach(await loadVRM(bytes()));
+    avatar.addClips({ ...locomotion, ...decodeLobbyMotion(packs) });
+    for (let i = 0; i < 200 && !avatar.lobbyMotion; i++)
+        await new Promise((resolve) => setTimeout(resolve, 5));
+    settle(avatar);
+    avatar.addClips({ SHOT: clip });
+    const hand = () =>
+        avatar.vrm.humanoid
+            .getRawBoneNode("rightHand")
+            .getWorldPosition(new THREE.Vector3());
+    // To three frames from the move's end, then the game lets go of it:
+    // played on while it fades, it would run off its end and start again.
+    avatar.motion = { emote: "SHOT" };
+    const frames = Math.floor(clip.duration * 60) - 3;
+    for (let i = 0; i < frames; i++) avatar.drive(1 / 60);
+    avatar.root.updateMatrixWorld(true);
+    let last = hand(),
+        worst = 0;
+    avatar.motion = { speed: 0 };
+    for (let i = 0; i < 60; i++) {
+        avatar.drive(1 / 60);
+        avatar.root.updateMatrixWorld(true);
+        const now = hand();
+        worst = Math.max(worst, now.distanceTo(last));
+        last = now;
+    }
+    assert.ok(worst < 0.02, `the hand moved ${worst.toFixed(3)} m in a frame`);
+    avatar.dispose();
+});
