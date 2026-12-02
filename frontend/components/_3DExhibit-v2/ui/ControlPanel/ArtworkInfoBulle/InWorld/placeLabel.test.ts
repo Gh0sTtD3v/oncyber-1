@@ -1,4 +1,11 @@
-import { isFlat, placeLabel, reachAlong, screenRect } from "./placeLabel";
+import {
+    captionTurn,
+    isFlat,
+    placeCaption,
+    placeLabel,
+    reachAlong,
+    screenRect,
+} from "./placeLabel";
 
 const view = { width: 1440, height: 900 };
 const label = { width: 260, height: 90 };
@@ -57,4 +64,25 @@ test("on a picture: just under its bottom-left, 1% out", () => {
         x: 400,
         y: 604,
     });
+});
+
+test("a caption moves off the visitor's avatar", () => {
+    const art = { left: 400, top: 200, right: 800, bottom: 600 };
+    expect(placeCaption(art, label, view, null)).toEqual({ x: 400, y: 604 });
+    // The avatar stands under the picture's left half.
+    const avatar = { left: 380, top: 560, right: 520, bottom: 900 };
+    expect(placeCaption(art, label, view, avatar)).toEqual({
+        x: 540,
+        y: 604,
+    });
+    // ...and under all of it: over the picture's top-left.
+    const wide = { left: 300, top: 560, right: 900, bottom: 900 };
+    expect(placeCaption(art, label, view, wide)).toEqual({ x: 400, y: 106 });
+});
+
+test("a caption faces you within the limit, then turns with the wall", () => {
+    expect(captionTurn(0)).toBe(0);
+    expect(captionTurn(15)).toBe(0);
+    expect(captionTurn(50)).toBe(30);
+    expect(captionTurn(-50)).toBe(-30);
 });

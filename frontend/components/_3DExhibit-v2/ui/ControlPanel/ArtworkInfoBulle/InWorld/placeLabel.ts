@@ -89,3 +89,73 @@ export function isFlat(size: Vec) {
     const sides = [size.x, size.y, size.z].sort((a, b) => a - b);
     return sides[0] <= sides[2] * 0.08;
 }
+
+/** Two screen boxes overlap (with `pad` px of air between them). */
+export function overlaps(a: ScreenRect, b: ScreenRect, pad = 6) {
+    return (
+        a.left < b.right + pad &&
+        a.right > b.left - pad &&
+        a.top < b.bottom + pad &&
+        a.bottom > b.top - pad
+    );
+}
+
+/**
+ * Where a picture's caption goes: under its bottom-left (1% out), else
+ * under its bottom-right, else over its top-left, whichever first keeps
+ * clear of `avoid` (the visitor's own avatar). Each is kept on screen.
+ */
+export function placeCaption(
+    art: ScreenRect,
+    label: { width: number; height: number },
+    view: { width: number; height: number },
+    avoid: ScreenRect | null,
+    { margin = 24, bottomClear = 96 } = {}
+) {
+    const out = (art.bottom - art.top) * PICTURE_OUTSET;
+    const spots = [
+        { x: art.left, y: art.bottom + out },
+        { x: art.right - label.width, y: art.bottom + out },
+        { x: art.left, y: art.top - out - label.height },
+    ].map(({ x, y }) => ({
+        x: Math.round(
+            Math.max(margin, Math.min(view.width - margin - label.width, x))
+        ),
+        y: Math.round(
+            Math.max(
+                margin,
+                Math.min(view.height - bottomClear - label.height, y)
+            )
+        ),
+    }));
+    if (!avoid) return spots[0];
+    const clear = spots.find(
+        (spot) =>
+            !overlaps(
+                {
+                    left: spot.x,
+                    top: spot.y,
+                    right: spot.x + label.width,
+                    bottom: spot.y + label.height,
+                },
+                avoid
+            )
+    );
+    return clear || spots[0];
+}
+
+/**
+ * How far a caption turns with its picture, in degrees, given how far the
+ * picture is turned from facing the camera. It faces the camera while the
+ * picture is within `limit`; past that it turns the rest of the way with
+ * the picture, so it reads as part of the wall.
+ */
+export function captionTurn(pictureTurn: number, limit = CAPTION_FACING_LIMIT) {
+    return pictureTurn - Math.max(-limit, Math.min(limit, pictureTurn));
+}
+
+/** Within this many degrees of facing a picture, its caption faces you. */
+export const CAPTION_FACING_LIMIT = 20;
+
+/** Past this angle from a picture's front, its caption is not shown. */
+export const CAPTION_HIDE_ANGLE = 72;

@@ -62,6 +62,14 @@ export const gameTokens = {
         halo: "radial-gradient(closest-side, #00000052, #00000000)",
         textShadow: "0 1px 3px #000000a6, 0 0 12px #00000066",
         iconShadow: "drop-shadow(0 1px 2px #00000080)",
+        /** Fades in and out, never pops. */
+        fadeMs: 220,
+        /** Stays this long after the look leaves the artwork. */
+        lingerMs: 260,
+        /** Drifts this far down as it fades out. */
+        slidePx: 4,
+        /** Share of the way to its new spot it moves each frame. */
+        follow: 0.25,
     },
     /** Side margin of HUD corners: the same line the chat and dock sit on
      *  (content-host/experienceChrome.ts). */

@@ -1,18 +1,103 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box3, Vector3 } from "three";
 import styled from "styled-components";
 import Camera from "@3/three/camera";
+import Players from "@3/three/factory/player";
 import ExperienceControlIcon from "@ui/components/ExperienceControlIcon";
 import { useWorld } from "@components/_3DExhibit-v2/hooks/useWorld";
 import { gameTokens } from "@styles/tokens";
+import { Mode, usePanel } from "../../context/PanelProvider";
 import useArtworkInfoBulle from "../useArtworkInfoBulle";
-import { isFlat, placeLabel, reachAlong, screenRect } from "./placeLabel";
+import {
+    CAPTION_HIDE_ANGLE,
+    captionTurn,
+    isFlat,
+    placeCaption,
+    placeLabel,
+    reachAlong,
+    screenRect,
+    type ScreenRect,
+} from "./placeLabel";
+
+const DEG = 180 / Math.PI;
 
 /**
- * The artwork prompt in the world: beside the artwork's bottom-right
- * corner, the E key, the info icon and the title, straight on the world
- * with a soft halo behind. It follows the artwork on screen every frame;
- * E (useArtworkInfoBulle) or a click opens the details.
+ * Whether an artwork gets this prompt: on desktop and mid widths outside
+ * the virtual tour; an artwork to mint keeps its bubble with the mint
+ * button, phones theirs, and trigger zones and streams show none.
+ */
+export function usesInWorldPrompt(
+    artwork: any,
+    bulle: string,
+    mode: Mode
+): boolean {
+    if (!artwork || artwork.mintable) return false;
+    if (
+        artwork.mime_type === "cyber/triggerzone" ||
+        artwork.mime_type === "cyber/globalstream"
+    )
+        return false;
+    return (
+        (bulle === "basic" || bulle === "helper") && mode !== Mode.VIRTUAL_TOUR
+    );
+}
+
+/**
+ * Keeps the prompt of the artwork being looked at, and the last one for a
+ * moment after the look leaves it, so it fades instead of vanishing (and
+ * a glance that slips off for a frame doesn't make it blink).
+ */
+export function InWorldArtworkPrompt(props: {
+    artwork: any;
+    exhibit: any;
+    toggleArtworkInfo: any;
+    isPlaying: boolean;
+    showArtworkInfo: boolean;
+}) {
+    const { activeArtworkInfoBulle, selectedMode } = usePanel();
+    const artwork = usesInWorldPrompt(
+        props.artwork,
+        activeArtworkInfoBulle,
+        selectedMode
+    )
+        ? props.artwork
+        : null;
+    const [held, setHeld] = useState<any>(artwork);
+    const [leaving, setLeaving] = useState(false);
+    useEffect(() => {
+        if (artwork) {
+            setHeld(artwork);
+            setLeaving(false);
+            return;
+        }
+        const linger = setTimeout(() => setLeaving(true), P.lingerMs);
+        const gone = setTimeout(
+            () => setHeld(null),
+            P.lingerMs + P.fadeMs + 40
+        );
+        return () => {
+            clearTimeout(linger);
+            clearTimeout(gone);
+        };
+    }, [artwork]);
+    if (!held) return null;
+    return (
+        <InWorldArtworkInfoBulle
+            key={held.id}
+            {...props}
+            artwork={held}
+            leaving={leaving}
+        />
+    );
+}
+
+/**
+ * The artwork prompt in the world: the E key, the info icon and the
+ * title, straight on the world with a soft halo behind. A picture's sits
+ * just under its bottom-left, turning with the wall once you look at it
+ * from more than a little to the side; a 3D artwork's sits beside its
+ * bottom-right. It keeps clear of your own avatar, follows the artwork
+ * every frame, and E (useArtworkInfoBulle) or a click opens the details.
  */
 export default function InWorldArtworkInfoBulle({
     artwork,
@@ -20,6 +105,7 @@ export default function InWorldArtworkInfoBulle({
     toggleArtworkInfo,
     isPlaying,
     showArtworkInfo,
+    leaving = false,
 }) {
     const world = useWorld();
     const { assetType, moreDetails } = useArtworkInfoBulle({
@@ -28,16 +114,16 @@ export default function InWorldArtworkInfoBulle({
         toggleArtworkInfo,
     });
     const ref = useRef<HTMLDivElement>(null);
+    const leavingRef = useRef(leaving);
+    leavingRef.current = leaving;
     const shown = !!artwork && isPlaying && !showArtworkInfo;
 
     useEffect(() => {
         if (!shown) return;
-        // A flat artwork: its face's corners, in its own space; the prompt
-        // sits just under the picture's bottom-left, like a wall caption.
-        // A 3D one: the box of what is drawn of it, seen as a card facing
-        // the camera
-        // at its centre, so its sides are where the eye sees them from
-        // here (a box's own corners project far past a statue's feet).
+        // A flat artwork: its face's corners, in its own space. A 3D one:
+        // the box of what is drawn of it, seen as a card facing the camera
+        // at its centre (a box's own corners project far past a statue's
+        // feet).
         const box = new Box3();
         const part = new Box3();
         const centre = new Vector3();
@@ -45,6 +131,7 @@ export default function InWorldArtworkInfoBulle({
         const right = new Vector3();
         const up = new Vector3();
         const corner = new Vector3();
+        const normal = new Vector3();
         const corners = Array.from({ length: 8 }, () => ({
             x: 0,
             y: 0,
@@ -54,6 +141,8 @@ export default function InWorldArtworkInfoBulle({
         let face: any = null;
         let frame = 0;
         let raf = 0;
+        // Where it is drawn, eased toward where it should be.
+        let at: { x: number; y: number } | null = null;
         const measure = () => {
             art = world.current
                 ?.getArtworks?.()
@@ -82,6 +171,55 @@ export default function InWorldArtworkInfoBulle({
                 box.union(part);
             });
         };
+        const project = (point: Vector3, i: number) => {
+            point.project(Camera.current as any);
+            corners[i].x = point.x;
+            corners[i].y = point.y;
+            corners[i].z = point.z;
+        };
+        // A camera-facing card around a world box, as two corners.
+        const card = (around: Box3, camera: any) => {
+            around.getCenter(centre);
+            around.getSize(half).multiplyScalar(0.5);
+            right.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+            up.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+            const across = reachAlong(half, right);
+            const tall = reachAlong(half, up);
+            for (let i = 0; i < 2; i++) {
+                const s = i ? 1 : -1;
+                corner
+                    .copy(centre)
+                    .addScaledVector(right, s * across)
+                    .addScaledVector(up, -s * tall);
+                project(corner, i);
+            }
+        };
+        const avatarBox = new Box3();
+        const avatarPoint = new Vector3();
+        // Your own avatar on screen, in third person; null in first.
+        const avatarRect = (
+            camera: any,
+            view: { width: number; height: number }
+        ): ScreenRect | null => {
+            const main: any = (Players as any).main;
+            const p = main?.position;
+            if (!p || main.visible === false) return null;
+            const scale = main.modelScale || 1;
+            avatarPoint.set(p.x, p.y, p.z);
+            if (avatarPoint.distanceTo(camera.position) < 0.9 * scale)
+                return null;
+            avatarBox.min.set(p.x - 0.35 * scale, p.y, p.z - 0.35 * scale);
+            avatarBox.max.set(
+                p.x + 0.35 * scale,
+                p.y + 1.85 * scale,
+                p.z + 0.35 * scale
+            );
+            card(avatarBox, camera);
+            return screenRect(corners.slice(0, 2), view);
+        };
+        const hide = (el: HTMLDivElement) => {
+            el.style.opacity = "0";
+        };
         const tick = () => {
             raf = requestAnimationFrame(tick);
             const el = ref.current;
@@ -89,12 +227,33 @@ export default function InWorldArtworkInfoBulle({
             if (!el || !camera) return;
             // Found again now and then: an artwork may finish loading late.
             if (!art || frame++ % 30 === 0) measure();
-            if (!art || box.isEmpty()) {
-                el.style.opacity = "0";
-                return;
-            }
-            let count = 8;
+            if (!art || box.isEmpty()) return hide(el);
+            const view = {
+                width: window.innerWidth,
+                height: window.innerHeight,
+            };
+            const label = { width: el.offsetWidth, height: el.offsetHeight };
+            let target: { x: number; y: number };
+            let turnY = 0;
+            let turnX = 0;
             if (face) {
+                // How far the picture is turned from facing the camera.
+                normal
+                    .set(0, 0, 1)
+                    .transformDirection(face.matrixWorld)
+                    .transformDirection(camera.matrixWorldInverse);
+                // Whichever side of the plane the picture is drawn on.
+                if (normal.z < 0) normal.negate();
+                const yaw = Math.atan2(normal.x, normal.z) * DEG;
+                const pitch =
+                    Math.atan2(normal.y, Math.hypot(normal.x, normal.z)) * DEG;
+                if (
+                    Math.abs(yaw) > CAPTION_HIDE_ANGLE ||
+                    Math.abs(pitch) > CAPTION_HIDE_ANGLE
+                )
+                    return hide(el);
+                turnY = captionTurn(yaw);
+                turnX = captionTurn(pitch);
                 for (let i = 0; i < 8; i++) {
                     corner
                         .set(
@@ -102,49 +261,36 @@ export default function InWorldArtworkInfoBulle({
                             i & 2 ? box.max.y : box.min.y,
                             i & 4 ? box.max.z : box.min.z
                         )
-                        .applyMatrix4(face.matrixWorld)
-                        .project(camera);
-                    corners[i].x = corner.x;
-                    corners[i].y = corner.y;
-                    corners[i].z = corner.z;
+                        .applyMatrix4(face.matrixWorld);
+                    project(corner, i);
                 }
+                const rect = screenRect(corners, view);
+                if (!rect) return hide(el);
+                const avoid = avatarRect(camera, view);
+                target = placeCaption(rect, label, view, avoid);
             } else {
-                box.getCenter(centre);
-                box.getSize(half).multiplyScalar(0.5);
-                right.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
-                up.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
-                const across = reachAlong(half, right);
-                const tall = reachAlong(half, up);
-                for (let i = 0; i < 2; i++) {
-                    const s = i ? 1 : -1;
-                    corner
-                        .copy(centre)
-                        .addScaledVector(right, s * across)
-                        .addScaledVector(up, -s * tall)
-                        .project(camera);
-                    corners[i].x = corner.x;
-                    corners[i].y = corner.y;
-                    corners[i].z = corner.z;
-                }
-                count = 2;
+                card(box, camera);
+                const rect = screenRect(corners.slice(0, 2), view);
+                if (!rect) return hide(el);
+                target = placeLabel(rect, label, view);
             }
-            const view = {
-                width: window.innerWidth,
-                height: window.innerHeight,
-            };
-            const rect = screenRect(corners.slice(0, count), view);
-            if (!rect) {
-                el.style.opacity = "0";
-                return;
+            // Ease toward the spot, so a change of side glides.
+            if (!at || el.style.opacity !== "1") at = { ...target };
+            else {
+                at.x += (target.x - at.x) * P.follow;
+                at.y += (target.y - at.y) * P.follow;
             }
-            const at = placeLabel(
-                rect,
-                { width: el.offsetWidth, height: el.offsetHeight },
-                view,
-                { onPicture: !!face }
-            );
-            el.style.transform = `translate3d(${at.x}px, ${at.y}px, 0)`;
-            el.style.opacity = "1";
+            // Its own perspective, about the camera's, for the turn.
+            const fov = (camera.fov || 60) / DEG / 2;
+            const depth = Math.round(view.height / 2 / Math.tan(fov));
+            const rise = leavingRef.current ? P.slidePx : 0;
+            el.style.transform =
+                `translate3d(${Math.round(at.x)}px, ${Math.round(
+                    at.y + rise
+                )}px, 0) perspective(${depth}px)` +
+                ` rotateY(${turnY.toFixed(1)}deg)` +
+                ` rotateX(${turnX.toFixed(1)}deg)`;
+            el.style.opacity = leavingRef.current ? "0" : "1";
         };
         tick();
         return () => cancelAnimationFrame(raf);
@@ -164,8 +310,8 @@ export default function InWorldArtworkInfoBulle({
         <Prompt
             ref={ref}
             className="artwork-info-bulle-container in-world"
-            data-action={details || undefined}
-            onClick={details ? () => moreDetails() : undefined}
+            data-action={(details && !leaving) || undefined}
+            onClick={details && !leaving ? () => moreDetails() : undefined}
             title={title}
         >
             {details && (
@@ -199,8 +345,9 @@ const Prompt = styled.div`
     text-shadow: ${P.textShadow};
     opacity: 0;
     pointer-events: none;
-    transition: opacity 160ms ease;
-    will-change: transform;
+    transform-origin: left center;
+    transition: opacity ${P.fadeMs}ms ease;
+    will-change: transform, opacity;
     &[data-action] {
         pointer-events: auto;
         cursor: pointer;
