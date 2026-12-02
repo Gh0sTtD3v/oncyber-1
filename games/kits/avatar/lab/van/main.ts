@@ -78,7 +78,7 @@ const people: Person[] = [
         scene,
         {
             name: "Ines",
-            lean: 0.22,
+            lean: 0.32,
             shirt: PAINT.yellow,
             seed: 3,
             hair: "bob",
@@ -99,7 +99,7 @@ const people: Person[] = [
         scene,
         {
             name: "Theo",
-            lean: 0.18,
+            lean: 0.3,
             shirt: 0xffffff,
             seed: 8,
             hair: "short",
@@ -242,12 +242,13 @@ addEventListener("keydown", (e) => {
 go((params.get("view") as keyof typeof VIEWS) || "inside");
 
 // --------------------------------------------------------------- loop
-const clock = new THREE.Clock();
+const timer = new THREE.Timer();
 let t = 0;
 const focus = new THREE.Vector3();
 (window as any).van = { scene, camera, people, van, go, controls };
 renderer.setAnimationLoop(() => {
-    const dt = Math.min(0.05, clock.getDelta());
+    timer.update();
+    const dt = Math.min(0.05, timer.getDelta());
     t += dt;
     van.update(t);
     talk.update(t);

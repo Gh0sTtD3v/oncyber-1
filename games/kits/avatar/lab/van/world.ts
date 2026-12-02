@@ -168,7 +168,7 @@ export function buildVan(scene: THREE.Scene): Van {
     side(RX, "-x", -0.35, 0.95, 2.3, ROOF, cream);
     // Floor and roof.
     slab(
-        [2 * HALF, 0.17, BACK - FRONT],
+        [2 * HALF - 0.012, 0.17, BACK - FRONT],
         [0, FLOOR - 0.085, (FRONT + BACK) / 2],
         "+y",
         mat(PAINT.floor, {
