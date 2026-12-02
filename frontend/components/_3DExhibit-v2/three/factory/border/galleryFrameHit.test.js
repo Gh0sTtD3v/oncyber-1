@@ -47,3 +47,26 @@ test("a click on the moulding or the label picks the artwork", () => {
     // Nothing past the label.
     expect(hits(artwork, screen, 2.2, 0)).toHaveLength(0);
 });
+
+test("a label taller than its frame is clickable to its top", () => {
+    const room = new Group();
+    const artwork = new Group();
+    const screen = new Mesh(new PlaneGeometry(0.3, 0.3));
+    artwork.add(screen);
+    artwork.raycastMesh = screen;
+    room.add(artwork);
+    room.updateMatrixWorld(true);
+    const entry = {};
+    placeHitArea(
+        artwork,
+        entry,
+        {
+            outer: { w: 0.4, h: 0.4 },
+            label: { x: 0.5, y: 0.1, w: 0.3, h: 0.6 },
+        },
+        -0.02
+    );
+    room.updateMatrixWorld(true);
+    // Above the frame's top edge, on the label.
+    expect(hits(artwork, screen, 0.5, 0.35)[0]?.object).toBe(entry.hit);
+});

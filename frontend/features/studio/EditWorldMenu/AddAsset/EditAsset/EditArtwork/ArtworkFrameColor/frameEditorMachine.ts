@@ -189,8 +189,9 @@ export function transition(
 
         case "style": {
             const style = event.style;
-            if (style === pickedStyle(state) && state.name !== "dragging")
-                return same;
+            // The current style again changes nothing, even mid-drag (a
+            // drag is saved on release).
+            if (style === pickedStyle(state)) return same;
             if (style === "none") {
                 // A wall label stays on the wall without its frame.
                 const from = shownFrame(state);

@@ -241,6 +241,12 @@ describe("galleryLabelText", () => {
         ).toBe("");
     });
 
+    it("reads a plain number as the year", () => {
+        expect(galleryLabelText({ name: "Orbit", year: 2024 })?.year).toBe(
+            "2024"
+        );
+    });
+
     it("has nothing to show without a title", () => {
         expect(galleryLabelText({})).toBeNull();
         expect(galleryLabelText({ name: "  " })).toBeNull();

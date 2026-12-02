@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Toggle } from "@features/studio/components/Toggle";
 import styled from "styled-components";
 import { Field } from "@features/studio/styles/Field";
@@ -216,6 +216,8 @@ export function CreditFields({
         formValues(credit)
     );
     const grid = useRef<HTMLDivElement>(null);
+    // Two forms can be open at once (Wall label and Artwork details).
+    const idPrefix = useId();
 
     // Another form (or an undo) changed the credit: follow it, unless the
     // visitor is typing here.
@@ -246,11 +248,14 @@ export function CreditFields({
         <Grid ref={grid}>
             {inputs.map(({ key, label, placeholder }) => (
                 <Field key={key} style={{ gap: 4 }}>
-                    <Label className="component-label" id={`credit-${key}`}>
+                    <Label
+                        className="component-label"
+                        id={`${idPrefix}credit-${key}`}
+                    >
                         {tx(label)}
                     </Label>
                     <TextInput
-                        aria-labelledby={`credit-${key}`}
+                        aria-labelledby={`${idPrefix}credit-${key}`}
                         aria-invalid={key === "website" && badLink}
                         value={values[key] || ""}
                         maxLength={

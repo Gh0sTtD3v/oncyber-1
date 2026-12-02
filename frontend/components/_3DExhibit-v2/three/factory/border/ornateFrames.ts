@@ -369,9 +369,18 @@ export class OrnateFrames {
         sphere.radius = radius;
     }
 
+    /** Releases the shared geometry and its materials (drawn and occlusion). */
     dispose() {
         this.entries.clear();
         this.mesh.removeFromParent();
         this.mesh.geometry.dispose();
+        const material = this.mesh.material as THREE.Material;
+        const occlusion = (
+            this.mesh as THREE.Mesh & {
+                diffuseMaterials?: { occlusionMaterial?: THREE.Material };
+            }
+        ).diffuseMaterials?.occlusionMaterial;
+        material.dispose();
+        if (occlusion && occlusion !== material) occlusion.dispose();
     }
 }
