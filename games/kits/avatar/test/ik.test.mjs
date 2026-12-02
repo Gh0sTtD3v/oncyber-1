@@ -268,3 +268,41 @@ test("groundFromPhysics looks past bodies it is told to skip", async () => {
     );
     assert.equal(groundFromPhysics(world, { depth: 0.3 })(0, 0, 0.6), null);
 });
+
+test("traversal: a foot's place that jumps is followed over a few frames, not in one", async () => {
+    const { applyTraversal } = await import("../src/traverse.ts");
+    const seen = {};
+    const avatar = {
+        root: new THREE.Group(),
+        reach() {},
+        reachFoot(side, target) {
+            seen[side] = target;
+        },
+        lookAt() {},
+        addClips() {},
+        looking: null,
+        crouch: 0,
+        motion: null,
+    };
+    const out = (y) => ({
+        position: { x: 0, y: 0, z: 0 },
+        heading: 0,
+        hands: { left: null, right: null },
+        feet: { left: { x: 0.1, y, z: 0.2 }, right: null },
+        look: null,
+        action: null,
+        mode: "climb",
+        crouch: 0,
+        driving: true,
+        motion: "ground",
+    });
+    for (let i = 0; i < 30; i++) applyTraversal(avatar, out(0.35), 1 / 60);
+    assert.ok(Math.abs(seen.left.y - 0.35) < 0.01, "it gets there");
+    applyTraversal(avatar, out(0), 1 / 60);
+    assert.ok(
+        seen.left.y > 0.25,
+        `one frame later the foot is still on its way (${seen.left.y})`
+    );
+    for (let i = 0; i < 30; i++) applyTraversal(avatar, out(0), 1 / 60);
+    assert.ok(Math.abs(seen.left.y) < 0.01, "and arrives");
+});

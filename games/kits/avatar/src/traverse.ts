@@ -23,6 +23,8 @@ export type TraversalMoves = Partial<
 interface Binding {
     hands: Record<Side, THREE.Vector3 | null>;
     feet: Record<Side, THREE.Vector3 | null>;
+    /** Where each foot's place is, in the root's space, as it is followed. */
+    footLocal: Record<Side, THREE.Vector3>;
     look: THREE.Vector3 | null;
     before: unknown;
     crouch: number;
@@ -33,6 +35,9 @@ interface Binding {
 }
 const bindings = new WeakMap<Avatar, Binding>();
 const SIDES: Side[] = ["left", "right"];
+/** How fast a foot goes to a new place (per second; a swing of ~0.2 s). */
+const FOOT_RATE = 14;
+const scratch = new THREE.Vector3();
 
 export function applyTraversal(
     avatar: Avatar,
@@ -45,6 +50,10 @@ export function applyTraversal(
         b = {
             hands: { left: null, right: null },
             feet: { left: null, right: null },
+            footLocal: {
+                left: new THREE.Vector3(),
+                right: new THREE.Vector3(),
+            },
             look: null,
             before: null,
             crouch: 0,
@@ -72,11 +81,30 @@ export function applyTraversal(
         }
         const foot = out.feet[side];
         if (foot) {
+            // A foot's place is followed in the body's own space, from
+            // where the foot is now: when the action moves it (onto the
+            // wall, then under the body) the leg swings there instead of
+            // being there the next frame.
+            avatar.root.updateMatrixWorld(true);
+            const wanted = avatar.root.worldToLocal(
+                scratch.set(foot.x, foot.y, foot.z)
+            );
             if (!b.feet[side]) {
                 b.feet[side] = new THREE.Vector3();
+                const bone = (avatar as any).vrm?.humanoid?.getRawBoneNode?.(
+                    `${side}Foot`
+                ) as THREE.Object3D | undefined;
+                b.footLocal[side].copy(
+                    bone
+                        ? avatar.root.worldToLocal(
+                              bone.getWorldPosition(new THREE.Vector3())
+                          )
+                        : wanted
+                );
                 avatar.reachFoot(side, b.feet[side], { ease: 0.18 });
             }
-            b.feet[side]!.set(foot.x, foot.y, foot.z);
+            b.footLocal[side].lerp(wanted, 1 - Math.exp(-FOOT_RATE * seconds));
+            avatar.root.localToWorld(b.feet[side]!.copy(b.footLocal[side]));
         } else if (b.feet[side]) {
             b.feet[side] = null;
             avatar.reachFoot(side, null, { ease: 0.2 });
