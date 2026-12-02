@@ -95,7 +95,7 @@ test("an explicit collector change never retains the previous collector profile"
     );
     expect(pillLabels()).toEqual(["Collected by", "Created by"]);
     expect(node.textContent).not.toContain("Collector");
-    expect(node.textContent).toContain("0xcccc…");
+    expect(node.textContent).toContain("0xcccc...");
     expect(node.textContent).toContain("Artist");
 });
 
