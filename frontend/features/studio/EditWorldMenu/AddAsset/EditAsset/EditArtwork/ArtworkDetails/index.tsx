@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Toggle } from "@features/studio/components/Toggle";
 import styled from "styled-components";
 import { Field } from "@features/studio/styles/Field";
@@ -44,6 +44,36 @@ export const CREDIT_INPUTS: {
     },
 ];
 
+/** The fields a wall label prints (the rest only show when pressing E). */
+export const LABEL_CREDIT_KEYS: (keyof GalleryCredit)[] = [
+    "artist",
+    "location",
+    "title",
+    "year",
+    "medium",
+    "x",
+    "instagram",
+];
+
+const ALL_KEYS = CREDIT_INPUTS.map(({ key }) => key);
+
+function isUpload(data: any) {
+    return data?.source?.api === "oncyber";
+}
+
+/** Saves an artwork's credit, shown at once on its label. */
+function useSaveCredit(mesh: any) {
+    const { handleUpdateArtworkData } = useEditWorld();
+    return (credit: GalleryCredit | null) => {
+        mesh.setCredit?.(credit);
+        handleUpdateArtworkData({
+            targetMesh: mesh,
+            data: { credit } as any,
+            analytics: { edited: ["credit"] },
+        });
+    };
+}
+
 /**
  * Artwork details: the artist's credit, a technique, a description and a
  * website link. Visitors see them when they press E on the artwork (the
@@ -58,23 +88,15 @@ export function ArtworkDetails() {
 
 /**
  * On while the artwork has details. Turning it off removes them from the
- * artwork; the fields are kept here, so turning it back on restores them.
+ * artwork (but keeps what its wall label prints while the label is on);
+ * the fields are kept here, so turning it back on restores them.
  */
 function ArtworkDetailsSwitch({ mesh }: { mesh: any }) {
-    const { handleUpdateArtworkData } = useEditWorld();
+    const save = useSaveCredit(mesh);
     const data = mesh.userData as any;
-    const initial = artworkCredit(data);
-    const [enabled, setEnabled] = useState(!!initial);
-    const kept = useRef<GalleryCredit | null>(initial);
-
-    const save = (credit: GalleryCredit | null) => {
-        mesh.setCredit?.(credit);
-        handleUpdateArtworkData({
-            targetMesh: mesh,
-            data: { credit } as any,
-            analytics: { edited: ["credit"] },
-        });
-    };
+    const credit = artworkCredit(data);
+    const [enabled, setEnabled] = useState(!!credit);
+    const kept = useRef<GalleryCredit | null>(credit);
 
     return (
         <Grid>
@@ -87,23 +109,40 @@ function ArtworkDetailsSwitch({ mesh }: { mesh: any }) {
                     value={enabled}
                     onChange={(on) => {
                         setEnabled(on);
+                        const current = artworkCredit(mesh.userData);
                         if (on) {
-                            if (kept.current) save(kept.current);
-                        } else if (artworkCredit(mesh.userData)) {
-                            save(null);
+                            if (kept.current)
+                                save(
+                                    normalizeCredit({
+                                        ...kept.current,
+                                        ...(current || {}),
+                                    })
+                                );
+                            return;
                         }
+                        kept.current = current;
+                        if (!current) return;
+                        const labelled = mesh.userData?.frame?.label === true;
+                        save(
+                            labelled
+                                ? normalizeCredit(
+                                      pick(current, LABEL_CREDIT_KEYS)
+                                  )
+                                : null
+                        );
                     }}
                 />
             </Row>
             {enabled ? (
                 <CreditFields
-                    credit={kept.current}
+                    credit={credit}
                     // Uploads have their own Title section.
-                    hide={data?.source?.api === "oncyber" ? ["title"] : []}
-                    onPreview={(credit) => mesh.setCredit?.(credit)}
-                    onSave={(credit) => {
-                        kept.current = credit;
-                        save(credit);
+                    hide={isUpload(data) ? ["title"] : []}
+                    current={() => artworkCredit(mesh.userData)}
+                    onPreview={(next) => mesh.setCredit?.(next)}
+                    onSave={(next) => {
+                        kept.current = next;
+                        save(next);
                     }}
                 />
             ) : null}
@@ -112,35 +151,91 @@ function ArtworkDetailsSwitch({ mesh }: { mesh: any }) {
 }
 
 /**
+ * What the wall label says: shown under the Wall label switch. The same
+ * credit as Artwork details, so either place edits it.
+ */
+export function LabelCreditFields() {
+    const mesh = useSelectedArtwork();
+    const save = useSaveCredit(mesh);
+    if (!mesh) return null;
+    const data = mesh.userData as any;
+    return (
+        <CreditFields
+            key={data?.id}
+            credit={artworkCredit(data)}
+            hide={ALL_KEYS.filter(
+                (key) =>
+                    !LABEL_CREDIT_KEYS.includes(key) ||
+                    (key === "title" && isUpload(data))
+            )}
+            current={() => artworkCredit(mesh.userData)}
+            onPreview={(next) => mesh.setCredit?.(next)}
+            onSave={save}
+        />
+    );
+}
+
+function pick(credit: GalleryCredit, keys: (keyof GalleryCredit)[]) {
+    const out: GalleryCredit = {};
+    for (const key of keys) if (credit[key]) (out as any)[key] = credit[key];
+    return out;
+}
+
+function formValues(credit: GalleryCredit | null): GalleryCredit {
+    return {
+        ...(credit || {}),
+        x: credit?.x ? "@" + credit.x : "",
+        instagram: credit?.instagram ? "@" + credit.instagram : "",
+    };
+}
+
+/**
  * The credit form. Typing previews on the label; a field is saved when it
- * loses focus or on Enter.
+ * loses focus or on Enter. Only the shown fields are written: the others
+ * keep what the artwork has (`current`), so two forms can share a credit.
  */
 export function CreditFields({
     credit,
     disabled = false,
     hide = [],
+    current,
     onPreview,
     onSave,
 }: {
     credit: GalleryCredit | null;
     disabled?: boolean;
     hide?: (keyof GalleryCredit)[];
+    /** The artwork's credit as it is now; defaults to `credit`. */
+    current?: () => GalleryCredit | null;
     onPreview: (credit: GalleryCredit | null) => void;
     onSave: (credit: GalleryCredit | null) => void;
 }) {
-    const [saved, setSaved] = useState(credit);
-    const [values, setValues] = useState<GalleryCredit>(() => ({
-        ...(credit || {}),
-        x: credit?.x ? "@" + credit.x : "",
-        instagram: credit?.instagram ? "@" + credit.instagram : "",
-    }));
+    const inputs = CREDIT_INPUTS.filter(({ key }) => !hide.includes(key));
+    const shown = inputs.map(({ key }) => key);
+    const [values, setValues] = useState<GalleryCredit>(() =>
+        formValues(credit)
+    );
+    const grid = useRef<HTMLDivElement>(null);
+
+    // Another form (or an undo) changed the credit: follow it, unless the
+    // visitor is typing here.
+    const creditKey = JSON.stringify(credit ?? null);
+    useEffect(() => {
+        if (grid.current?.contains(document.activeElement)) return;
+        setValues(formValues(credit));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [creditKey]);
+
+    const merged = (next: GalleryCredit) => {
+        const out: GalleryCredit = { ...((current ?? (() => credit))() || {}) };
+        for (const key of shown) (out as any)[key] = next[key];
+        return normalizeCredit(out);
+    };
 
     const save = () => {
-        const next = normalizeCredit(values);
-        if (JSON.stringify(next) !== JSON.stringify(saved ?? null)) {
-            setSaved(next);
-            onSave(next);
-        }
+        const next = merged(values);
+        const before = normalizeCredit((current ?? (() => credit))() || {});
+        if (JSON.stringify(next) !== JSON.stringify(before)) onSave(next);
     };
 
     const website = values.website?.trim();
@@ -148,52 +243,47 @@ export function CreditFields({
         !!website && !creditWebsiteUrl(normalizeCredit({ website }));
 
     return (
-        <Grid>
-            {CREDIT_INPUTS.filter(({ key }) => !hide.includes(key)).map(
-                ({ key, label, placeholder }) => (
-                    <Field key={key} style={{ gap: 4 }}>
-                        <Label className="component-label" id={`credit-${key}`}>
-                            {tx(label)}
-                        </Label>
-                        <TextInput
-                            aria-labelledby={`credit-${key}`}
-                            aria-invalid={key === "website" && badLink}
-                            value={values[key] || ""}
-                            maxLength={
-                                GALLERY_CREDIT_MAX[key] +
-                                (key === "x" || key === "instagram" ? 1 : 0)
-                            }
-                            placeholder={placeholder}
-                            disabled={disabled}
-                            autoComplete="off"
-                            inputMode={key === "website" ? "url" : undefined}
-                            spellCheck={
-                                key === "artist" ||
-                                key === "title" ||
-                                key === "description"
-                            }
-                            onChange={(event) => {
-                                const next = {
-                                    ...values,
-                                    [key]: event.target.value,
-                                };
-                                setValues(next);
-                                onPreview(normalizeCredit(next));
-                            }}
-                            onBlur={save}
-                            onKeyDown={(event) => {
-                                if (!event.repeat && event.key === "Enter")
-                                    save();
-                            }}
-                        />
-                        {key === "website" && badLink ? (
-                            <Hint>
-                                {tx("Enter a web address, like site.com")}
-                            </Hint>
-                        ) : null}
-                    </Field>
-                )
-            )}
+        <Grid ref={grid}>
+            {inputs.map(({ key, label, placeholder }) => (
+                <Field key={key} style={{ gap: 4 }}>
+                    <Label className="component-label" id={`credit-${key}`}>
+                        {tx(label)}
+                    </Label>
+                    <TextInput
+                        aria-labelledby={`credit-${key}`}
+                        aria-invalid={key === "website" && badLink}
+                        value={values[key] || ""}
+                        maxLength={
+                            GALLERY_CREDIT_MAX[key] +
+                            (key === "x" || key === "instagram" ? 1 : 0)
+                        }
+                        placeholder={placeholder}
+                        disabled={disabled}
+                        autoComplete="off"
+                        inputMode={key === "website" ? "url" : undefined}
+                        spellCheck={
+                            key === "artist" ||
+                            key === "title" ||
+                            key === "description"
+                        }
+                        onChange={(event) => {
+                            const next = {
+                                ...values,
+                                [key]: event.target.value,
+                            };
+                            setValues(next);
+                            onPreview(merged(next));
+                        }}
+                        onBlur={save}
+                        onKeyDown={(event) => {
+                            if (!event.repeat && event.key === "Enter") save();
+                        }}
+                    />
+                    {key === "website" && badLink ? (
+                        <Hint>{tx("Enter a web address, like site.com")}</Hint>
+                    ) : null}
+                </Field>
+            ))}
         </Grid>
     );
 }

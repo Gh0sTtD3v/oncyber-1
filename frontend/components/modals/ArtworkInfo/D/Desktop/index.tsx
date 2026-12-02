@@ -116,8 +116,9 @@ const Container = styled.div`
     flex-direction: column;
     gap: 16px;
 
-    /* A transparent fade protects the metadata even when the world is bright.
-       The middle of the view stays clear for the selected artwork. */
+    /* A U-shaped shade protects the metadata even when the world is bright:
+       dark along the bottom and up the lower sides, light over the artwork
+       in the middle, and nothing above it. */
     &::before {
         content: "";
         position: fixed;
@@ -125,11 +126,22 @@ const Container = styled.div`
         z-index: -1;
         pointer-events: none;
         background: linear-gradient(
-            180deg,
-            rgba(4, 5, 7, 0) 32%,
-            rgba(4, 5, 7, 0.35) 58%,
-            rgba(4, 5, 7, 0.94) 100%
+                180deg,
+                rgba(4, 5, 7, 0) 70%,
+                rgba(4, 5, 7, 0.7) 100%
+            ),
+            radial-gradient(
+                ellipse 62% 78% at 50% 34%,
+                rgba(4, 5, 7, 0) 50%,
+                rgba(4, 5, 7, 0.55) 80%,
+                rgba(4, 5, 7, 0.9) 100%
+            );
+        -webkit-mask-image: linear-gradient(
+            to bottom,
+            transparent 28%,
+            #000 60%
         );
+        mask-image: linear-gradient(to bottom, transparent 28%, #000 60%);
     }
 `;
 

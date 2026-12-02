@@ -3,6 +3,7 @@ import { useEditWorld } from "@features/studio/EditWorldMenu/context/WorldEditCo
 import { TYPES } from "@3factory/artwork/constants";
 import { artworkCredit, galleryLabelText } from "@3factory/border/galleryFrame";
 import { ArtworkFramePicker } from "./ArtworkFramePicker";
+import { LabelCreditFields } from "../ArtworkDetails";
 
 /** Media that can take the gallery frame (see SpaceArtwork.galleryFrame). */
 const GALLERY_TYPES: string[] = [TYPES.IMAGE, TYPES.VIDEO, TYPES.PANORAMA];
@@ -40,6 +41,7 @@ export function ArtworkFrameColor() {
                 })
             }
             onFramePreview={(frame) => mesh?.previewFrame(frame)}
+            labelFields={<LabelCreditFields />}
         />
     );
 }
