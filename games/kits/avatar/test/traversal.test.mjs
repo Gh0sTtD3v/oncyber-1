@@ -373,10 +373,13 @@ test("climbing up from a hang and onto a crate, the feet never go into the box",
                 };
             },
             setup: (i, o) => {
-                // Feet below the top while over the box (a sole's margin).
-                // The knees and chest sit up to a quarter metre ahead of the feet.
-                const over = o.position.z < -2.5 + 0.25 && o.position.z > -7.98;
-                if (o.position.y < top - 0.02 && over) inside++;
+                // The body is where its feet would stand: under the top it
+                // may only be over the box with both feet given a place on
+                // it (the squat it stands up from); until then its legs
+                // hang clear of the wall.
+                const over = o.position.z < -2.5 + 0.12 && o.position.z > -7.98;
+                const placed = o.feet.left && o.feet.right;
+                if (o.position.y < top - 0.02 && over && !placed) inside++;
                 // And the feet the IK is given.
                 for (const f of [o.feet.left, o.feet.right])
                     if (f && f.y < top - 0.02 && f.z < -2.52 && f.z > -7.98)

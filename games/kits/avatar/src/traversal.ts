@@ -342,6 +342,58 @@ export function createTraversal(options: TraversalOptions) {
     const hangFeet = (l: Ledge, edgeAt: Vec) =>
         add(v(edgeAt.x, l.edge.y - armsUp + 0.04, edgeAt.z), l.normal, hangOff);
 
+    /**
+     * Getting onto a top from below it, for a mantle and for the pull-up
+     * from a hang. The body is where its feet would stand, so it stays
+     * under the top while the legs are folded on it:
+     *
+     * 1. up beside the wall on the hands until the hips pass the edge,
+     *    legs hanging long;
+     * 2. one foot onto the top, then the other, while the body comes in
+     *    over them;
+     * 3. standing up out of that squat, hands off the edge.
+     */
+    function mount(l: Ledge, g: ReturnType<typeof grips>, t: number) {
+        const a = 0.5;
+        // Beside the wall, close enough that the hips are over the hands.
+        const near = add(v(g.centre.x, 0, g.centre.z), l.normal, 0.17 * k);
+        const squat = Math.max(from.y, l.edge.y - 0.5 * k);
+        const up = smooth(t / a);
+        const on = smooth((t - a) / (1 - a));
+        const along = smooth((t - 0.1) / (a - 0.1));
+        const y =
+            t < a
+                ? from.y + (squat - from.y) * up
+                : squat + (to.y - squat) * on;
+        const x0 = from.x + (near.x - from.x) * along,
+            z0 = from.z + (near.z - from.z) * along;
+        output.position = v(x0 + (to.x - x0) * on, y, z0 + (to.z - z0) * on);
+        if (t < a + 0.22) {
+            output.hands.left = g.left;
+            output.hands.right = g.right;
+        }
+        // A foot's place on the top, at the ankle's height over it.
+        const place = (side: number, inward: number) => {
+            const p = add(
+                add(
+                    v(g.centre.x, l.edge.y + 0.09 * k, g.centre.z),
+                    l.along,
+                    side * 0.11 * k
+                ),
+                l.normal,
+                -inward
+            );
+            return p;
+        };
+        const reach = Math.hypot(to.x - g.centre.x, to.z - g.centre.z);
+        // The lead foot goes up as soon as the leg can reach the top; the
+        // other follows it over the edge and on to where the body will stand.
+        if (y > l.edge.y - 0.8 * k)
+            output.feet.left = place(1, Math.min(0.3 * k, reach * 0.6));
+        if (t > a + 0.04)
+            output.feet.right = place(-1, 0.06 * k + (reach - 0.06 * k) * on);
+        output.crouch = 0;
+    }
     function startVault(l: Ledge, at: Vec, speed: number) {
         ledge = l;
         heading = headingOf(v(-l.normal.x, 0, -l.normal.z));
@@ -558,23 +610,12 @@ export function createTraversal(options: TraversalOptions) {
                     finish(to, v(0, 0, 0), forwardOf(heading), 2.2);
                 }
             } else if (mode === "mantle") {
-                // Hands go to the edge, the body rises, then steps onto the top.
-                // Up first; over the top only once the feet clear it.
-                const rise = smooth(t / 0.55);
-                const over = smooth((t - 0.5) / 0.5);
-                const p = v(
-                    from.x + (to.x - from.x) * over,
-                    from.y + (to.y - from.y) * rise,
-                    from.z + (to.z - from.z) * over
-                );
-                output.position = p;
-                if (t < 0.75) {
-                    output.hands.left = g.left;
-                    output.hands.right = g.right;
-                }
-                output.crouch = Math.sin(Math.PI * clamp(t * 1.15, 0, 1)) * 0.9;
+                // Hands on the edge, a short dip, then up and onto the top.
+                mount(l, g, t);
+                if (t < 0.2)
+                    output.crouch = Math.sin((Math.PI * t) / 0.2) * 0.35;
                 output.look = add(l.edge, l.normal, -0.6);
-                if (t >= 1) finish(to, v(0, 0, 0), null, 0);
+                if (t >= 1) finish(to, v(0, 0, 0), forwardOf(heading), 0.9);
             } else if (mode === "leap") {
                 const c = v(
                     (from.x + to.x) / 2,
@@ -681,43 +722,9 @@ export function createTraversal(options: TraversalOptions) {
                     );
                 }
             } else if (mode === "climb") {
-                // Up first; over the top only once the feet clear it.
-                const rise = smooth(t / 0.6);
-                const over = smooth((t - 0.6) / 0.4);
-                output.position = v(
-                    from.x + (to.x - from.x) * over,
-                    from.y + (to.y - from.y) * rise,
-                    from.z + (to.z - from.z) * over
-                );
-                const hold = grips(l, from);
-                if (t < 0.8) {
-                    output.hands.left = hold.left;
-                    output.hands.right = hold.right;
-                }
-                if (t < 0.4) {
-                    output.feet.left = add(
-                        add(output.position, v(0, 0.35 * k, 0)),
-                        l.normal,
-                        -0.22 * k
-                    );
-                    output.feet.right = add(
-                        add(output.position, v(0, 0.2 * k, 0)),
-                        l.normal,
-                        -0.22 * k
-                    );
-                } else {
-                    // Then under the body, never hanging below it: the body
-                    // is over the top only once it has risen past it, so
-                    // feet here stay out of the wall.
-                    const under = (s: number) =>
-                        add(output.position, l.along, s * 0.1 * k);
-                    output.feet.left = under(1);
-                    output.feet.right = under(-1);
-                }
-                output.crouch =
-                    Math.sin(Math.PI * clamp(0.25 + t * 0.85, 0, 1)) * 0.9;
+                mount(l, grips(l, from), t);
                 output.look = add(l.edge, l.normal, -0.8);
-                if (t >= 1) finish(to, v(0, 0, 0), null, 0);
+                if (t >= 1) finish(to, v(0, 0, 0), forwardOf(heading), 0.9);
             } else if (mode === "jump") {
                 output.position = curve(from, control, to, t);
                 output.motion = "air";
