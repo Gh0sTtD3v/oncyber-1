@@ -29,20 +29,26 @@ import Players from "@3factory/player"
 import { SpaceComponent } from './factory/abstract/spacecomponent'
 
 const _lookBox = new Box3()
-const _cameraAt = new Vector3()
+const _lookSize = new Vector3()
+
+/** A look box wider than this (metres) is bigger than a room. */
+const BIG_LOOK_BOX = 8
+
+/** How long a big model's exact hit test is reused, in ms. */
+const EXACT_HIT_MS = 120
 
 /**
- * Whether a 3D model's look box contains the visitor or the camera.
+ * Whether a 3D model's look box is bigger than a room. Its box then holds a
+ * lot of empty air (and sometimes the visitor), so a hit on it only counts
+ * when the look lands on the model itself.
  * @param {any} spaceItem
  */
-function holdsViewer(spaceItem) {
+function isBigModel(spaceItem) {
     if (!spaceItem?.isModelSpaceArtwork || !spaceItem.raycastMesh) return false
-    _lookBox.setFromObject(spaceItem.raycastMesh)
-    const player = Players.main?.position
-    if (player && _lookBox.containsPoint(player)) return true
-    const camera = Camera.current
-    return camera != null && _lookBox.containsPoint(camera.getWorldPosition(_cameraAt))
+    _lookBox.setFromObject(spaceItem.raycastMesh).getSize(_lookSize)
+    return Math.max(_lookSize.x, _lookSize.z) > BIG_LOOK_BOX
 }
+
 
 
 
@@ -391,6 +397,21 @@ class Raycast {
 
     }
 
+    /**
+     * The look's hit on a model's own meshes, reused for a few frames so a
+     * big model costs one exact test every EXACT_HIT_MS.
+     * @param {any} item
+     */
+    exactModelHit(item) {
+        const now = performance.now()
+        const cache = this._exactHit
+        if (cache && cache.item === item && now - cache.at < EXACT_HIT_MS) return cache.hit
+        const root = item.scene
+        const hit = root ? this.raycaster.intersectObject(root, true)[0] || null : null
+        this._exactHit = { item, at: now, hit }
+        return hit
+    }
+
     doRaycastCamera() {
 
         // Filter out null/disposed entries — a stale null left in a container
@@ -419,10 +440,15 @@ class Raycast {
 
             // if(items.length > 1) console.log("items", items)
 
-            // A 3D model's look box can be bigger than the room around the
-            // visitor. Standing inside one, every look would land on it, so
-            // skip a model that holds the visitor or the camera.
-            intersect = items.find((it) => !holdsViewer(it.object.userData.spaceItem)) || null
+            // A big 3D model's look box can hold the visitor and the room
+            // around them; there the look has to land on the model itself.
+            intersect = null
+            for (const it of items) {
+                const item = it.object.userData.spaceItem
+                if (!isBigModel(item)) { intersect = it; break }
+                const exact = this.exactModelHit(item)
+                if (exact) { intersect = { ...it, distance: exact.distance, point: exact.point }; break }
+            }
 
             /** @type { SpaceComponent } */
             const spaceItem = intersect?.object.userData.spaceItem
