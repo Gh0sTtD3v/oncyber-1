@@ -25,6 +25,7 @@ import ModeMenu from "../../ModeMenu";
 import Interactive from "./../Intractive";
 
 import ArtworkInfoBulle from "./../ArtworkInfoBulle";
+import { InWorldArtworkPrompt } from "./../ArtworkInfoBulle/InWorld";
 
 import {
     FUD_SPACE_SLUG,
@@ -276,6 +277,15 @@ export default function DesktopControlPanel({
                 />
             ) : null}
 
+            <InWorldArtworkPrompt
+                artwork={
+                    currentTab === "" && !isModeMenuOpen ? artwork : null
+                }
+                exhibit={exhibit}
+                isPlaying={isPlaying}
+                showArtworkInfo={showArtworkInfo}
+                toggleArtworkInfo={toggleArtworkInfo}
+            />
             {artwork && currentTab === "" && !isModeMenuOpen && (
                 <ArtworkInfoBulle
                     artwork={artwork}
