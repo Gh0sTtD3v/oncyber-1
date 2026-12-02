@@ -341,8 +341,9 @@ export const conversationStyles = css`
     .chat-composer:focus-within {
         border-color: ${lobby.control.hoverBorder};
     }
+    /* Typing shows only a little: the hover fill, not a dark field. */
     .chat-composer:focus-within {
-        background: #14161bed;
+        background: ${lobby.control.hover};
     }
     .chat-composer [hidden] {
         display: none;
