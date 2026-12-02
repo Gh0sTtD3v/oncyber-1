@@ -29,8 +29,10 @@ export const RECORDING_CROWD_MAX = 250;
 /**
  * `?wear=id`: wear a catalogue or procedural avatar in this visit only,
  * without saving it (for trying an avatar with no account). Null if absent.
- * A figure worn this way also takes `?outfit=id` and `?hair=id` (see
- * `dressedAvatarUrl`): `?wear=figure&outfit=street`.
+ * A figure worn this way also takes `?hair=id` and `?outfit=id` (see
+ * `dressedAvatarUrl`): `?wear=figure&hair=bob`. An outfit shows only
+ * where outfits are worn (`?clothes=cloth`): otherwise a figure wears
+ * its bodysuit whatever its address says of clothes.
  */
 export function readWornAvatarId(): string | null {
     try {
