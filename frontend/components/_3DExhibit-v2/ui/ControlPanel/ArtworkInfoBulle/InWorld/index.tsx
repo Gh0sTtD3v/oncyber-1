@@ -33,8 +33,9 @@ export default function InWorldArtworkInfoBulle({
     useEffect(() => {
         if (!shown) return;
         // A flat artwork: its face's corners, in its own space; the prompt
-        // sits on the picture, near its bottom-left. A 3D one:
-        // the box of what is drawn of it, seen as a card facing the camera
+        // sits just under the picture's bottom-left, like a wall caption.
+        // A 3D one: the box of what is drawn of it, seen as a card facing
+        // the camera
         // at its centre, so its sides are where the eye sees them from
         // here (a box's own corners project far past a statue's feet).
         const box = new Box3();

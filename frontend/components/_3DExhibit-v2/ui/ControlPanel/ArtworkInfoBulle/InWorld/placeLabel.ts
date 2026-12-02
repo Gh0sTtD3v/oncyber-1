@@ -6,8 +6,8 @@
  * keeping `margin` from every edge (and `bottomClear` from the bottom,
  * where the dock is).
  */
-/** A caption on a picture sits this share of its size in from the corner. */
-export const PICTURE_INSET = 0.05;
+/** A picture's caption sits this share of its height under its edge. */
+export const PICTURE_OUTSET = 0.01;
 
 export interface ScreenRect {
     left: number;
@@ -24,11 +24,11 @@ export function placeLabel(
 ) {
     let x = art.right + gap;
     let y = art.bottom - label.height;
-    // On a picture: just inside its bottom-left, 5% in from both edges,
-    // like a caption on the frame.
+    // A picture: just under its bottom-left corner, 1% of its height out,
+    // like a caption on the wall.
     if (onPicture) {
-        x = art.left + (art.right - art.left) * PICTURE_INSET;
-        y = art.bottom - (art.bottom - art.top) * PICTURE_INSET - label.height;
+        x = art.left;
+        y = art.bottom + (art.bottom - art.top) * PICTURE_OUTSET;
     }
     // No room to the right: inside the artwork's bottom-right corner,
     // never under the artwork (that is the floor).
@@ -39,7 +39,9 @@ export function placeLabel(
     const maxX = view.width - margin - label.width;
     const maxY = view.height - bottomClear - label.height;
     x = Math.max(margin, Math.min(maxX, x));
-    y = Math.max(margin, Math.min(maxY, art.bottom - label.height, y));
+    // A 3D artwork's label never goes below its base (that is the floor).
+    const lowest = onPicture ? maxY : Math.min(maxY, art.bottom - label.height);
+    y = Math.max(margin, Math.min(lowest, y));
     return { x: Math.round(x), y: Math.round(y) };
 }
 

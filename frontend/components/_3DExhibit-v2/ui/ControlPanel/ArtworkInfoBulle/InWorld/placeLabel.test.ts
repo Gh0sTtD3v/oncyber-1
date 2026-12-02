@@ -51,10 +51,10 @@ test("a picture is flat, a statue is not", () => {
     expect(isFlat({ x: 0.8, y: 2.4, z: 0.6 })).toBe(false);
 });
 
-test("on a picture: inside its bottom-left, 5% in", () => {
+test("on a picture: just under its bottom-left, 1% out", () => {
     const art = { left: 400, top: 200, right: 800, bottom: 600 };
     expect(placeLabel(art, label, view, { onPicture: true })).toEqual({
-        x: 420,
-        y: 490,
+        x: 400,
+        y: 604,
     });
 });
