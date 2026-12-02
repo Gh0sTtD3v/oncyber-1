@@ -177,6 +177,17 @@ export default function createGame(context) {
     pageFrame.versus = () => versusLive();
     pageFrame.soloMatch = () => state.screen === "playing" && !versusLive();
     pageFrame.away = (hidden) => duel.hidden(hidden);
+    // Back from a hidden tab, Chrome can hand the canvas back blank and keep
+    // showing it black over a live match. Reallocate the drawing buffer and
+    // redraw on return, and once more when the compositor has settled.
+    const redrawOnReturn = () => {
+        if (document.hidden) return;
+        size.w = 0; // the next frame resizes, which redraws
+        setTimeout(() => (size.w = 0), 400);
+    };
+    document.addEventListener("visibilitychange", redrawOnReturn, { signal });
+    window.addEventListener("pageshow", redrawOnReturn, { signal });
+    window.addEventListener("focus", redrawOnReturn, { signal });
 
     const size = { w: 0, h: 0 };
     const courtFov = () => (camera.aspect < 1 ? 58 : 42);
