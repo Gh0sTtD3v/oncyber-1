@@ -94,6 +94,8 @@ function makeFamily() {
             spec,
             scale: 1.1,
             lift: 0.25,
+            // The fourth variation stands a little taller than the rest.
+            tall: spec.look === 4 ? 1.02 : 1,
         })),
         newPage: jest.fn(() => {
             const held = new Set<number>();
@@ -212,7 +214,9 @@ test("every figure avatar, whatever it describes, is drawn from the one family",
     expect(second.sourceUrl).toBe(`${FIGURE}?look=4`);
     expect(first.root.scale.x).toBeCloseTo(1.1);
     expect(second.root.scale.x).toBeCloseTo(2.2);
-    expect(second.height).toBeCloseTo(3.6);
+    // As tall as it stands: twice the size, and its own height with it.
+    expect(first.height).toBeCloseTo(1.8);
+    expect(second.height).toBeCloseTo(3.6 * 1.02);
     // Nothing of the crowd's own is drawn for them.
     expect(
         scene.children.filter((child) => (child as THREE.Mesh).isMesh)

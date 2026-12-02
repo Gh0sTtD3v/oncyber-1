@@ -24,12 +24,15 @@ import {
 import type { StyledFigure } from "./createFigure";
 import {
     DETAIL_PIXELS,
+    FACE_AHEAD,
+    FIGURE_TRIANGLES,
+    WORST_PIXELS,
     bonesUsed,
     stretchOf,
     type CrowdView,
     type FigurePoses,
 } from "./crowd";
-import { LEVEL_COUNT, levelFor, pixelSize } from "./levels";
+import { LEVEL_COUNT, levelFor, levelsWithin, pixelSize } from "./levels";
 import { LOOK_CELLS, LOOK_SIZE, lookOf } from "./looks";
 import {
     FACE_MOTION,
@@ -819,6 +822,8 @@ export function createFigureCast(
         /** Where its limbs are among its vertices: what a suit is fitted to. */
         limbs: FigureLimbs | null;
         uses: number;
+        /** The finest its parts are drawn, for a most of triangles. */
+        within?: { most: number; stamp: number; face: number; rest: number };
     }
     const cast: (Cast | null)[] = [];
     const numbered = new Map<string, number>();
@@ -1455,6 +1460,8 @@ export function createFigureCast(
     const fronts = new Float32Array(capacity * 2);
     for (let i = 0; i < capacity; i++) fronts[i * 2] = ARRIVED;
     const chosen = new Uint8Array(capacity);
+    /** The coarsest each figure may be drawn, whatever it comes to. */
+    const coarsest = new Uint8Array(capacity);
     const showing = new Uint8Array(capacity).fill(1);
     let count = 0;
     const drawn = { figures: 0, triangles: 0, draws: 0 };
@@ -1520,6 +1527,9 @@ export function createFigureCast(
     };
     const choose = (view: CrowdView | undefined) => {
         const pixels = view ? view.pixels ?? DETAIL_PIXELS : 0;
+        // (Asked to draw every figure whole, it draws them whole.)
+        most = pixels > 0 ? view.most ?? FIGURE_TRIANGLES : 0;
+        const worst = view ? view.worst ?? WORST_PIXELS : 0;
         shown = 0;
         if (!view) {
             for (let i = 0; i < count; i++)
@@ -1573,13 +1583,15 @@ export function createFigureCast(
                 STEPS - 1,
                 Math.log2(distance / NEAREST) * STEPS_A_DOUBLING
             );
-            chosen[i] =
-                pixels > 0
-                    ? levelFor(
-                          (pixels * pixelSize(camera, distance, view.height)) /
-                              scale
-                      )
-                    : 0;
+            const pixel = pixelSize(camera, distance, view.height) / scale;
+            chosen[i] = pixels > 0 ? levelFor(pixels * pixel) : 0;
+            // However few triangles it may have, no coarser than this
+            // (or, with no worst, than the coarsest there is, face and
+            // all).
+            coarsest[i] =
+                worst > 0
+                    ? Math.max(chosen[i], levelFor(worst * pixel))
+                    : LEVEL_COUNT - 1 + FACE_AHEAD;
             found[shown++] = i;
         }
         if (view.sort === false) {
@@ -1590,6 +1602,52 @@ export function createFigureCast(
         for (let n = 0; n < shown; n++) starts[stepOf[n] + 1]++;
         for (let at = 1; at < STEPS; at++) starts[at] += starts[at - 1];
         for (let n = 0; n < shown; n++) order[starts[stepOf[n]]++] = found[n];
+    };
+    /** The most triangles a figure is drawn with now: none if 0. */
+    let most = 0;
+    const WHOLE = { face: 0, rest: 0 };
+    /**
+     * The finest a character's parts are drawn for the whole of it to
+     * come to no more than `most` triangles: see `levelsWithin`.
+     */
+    const withinOf = (one: Cast) => {
+        const hair = one.character.hair && hairs.get(one.character.hair.key);
+        // Hair grown on it may still be coming, level by level.
+        const stamp = hair ? hair.made.size : 0;
+        const known = one.within;
+        if (known && known.most === most && known.stamp === stamp) return known;
+        const under = one.under && unders.get(one.under);
+        const [rest, face] = levelsWithin(
+            [
+                (level) =>
+                    (under ? bodyUnder(under, level) : meshOf.body.index(level))
+                        .count /
+                        3 +
+                    (hair ? hairGeometry(hair, level).index.count / 3 : 0) +
+                    one.wears.reduce((sum, key) => {
+                        const { item } = wearables.get(key);
+                        return (
+                            sum +
+                            (item.level?.(level) || item.geometry.index).count /
+                                3
+                        );
+                    }, 0),
+                (level) =>
+                    (meshOf.face.index(level).count +
+                        meshOf.ink.index(level).count) /
+                    3,
+            ],
+            [0, FACE_AHEAD],
+            most
+        );
+        one.within = {
+            most,
+            // (Counted again: asking may have made a level's mesh.)
+            stamp: hair ? hair.made.size : 0,
+            face,
+            rest,
+        };
+        return one.within;
     };
     const fill = (filled: Filled, i: number) => {
         const from = i * RECORD_SIZE;
@@ -1613,9 +1671,21 @@ export function createFigureCast(
         }
         for (let n = 0; n < shown; n++) {
             const i = order[n];
-            const tier = tierOf(chosen[i]);
             const one = cast[playing[i]];
-            fill(tier.filled, i);
+            // As fine as its size shows, and no finer than keeps the
+            // whole of it within what a figure may be drawn with.
+            const least = most > 0 ? withinOf(one) : WHOLE;
+            const far = coarsest[i];
+            fill(
+                tierOf(
+                    Math.max(
+                        chosen[i],
+                        Math.min(least.face, Math.max(0, far - FACE_AHEAD))
+                    )
+                ).filled,
+                i
+            );
+            const tier = tierOf(Math.max(chosen[i], Math.min(least.rest, far)));
             fill(bodyAt(tier, one.under).filled, i);
             if (one.character.hair)
                 fill(hairAt(tier, one.character.hair.key).filled, i);
@@ -2231,8 +2301,10 @@ export function createFigureCast(
         /**
          * Show what has been set, at a time in seconds (what the figures
          * blink by). With `view`, the figures in that view are drawn,
-         * nearest first, each as fine as its size there can show;
-         * without, every figure, whole.
+         * nearest first, each as fine as its size there can show and
+         * with no more triangles than a figure may have (its face the
+         * finest part of it: `CrowdView.most` and `worst`); without,
+         * every figure, whole.
          */
         update(time: number, view?: CrowdView) {
             seconds.value = time;

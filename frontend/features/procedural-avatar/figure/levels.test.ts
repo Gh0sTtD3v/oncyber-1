@@ -11,6 +11,7 @@ import {
     LEVEL_COUNT,
     levelFor,
     levelTolerance,
+    levelsWithin,
     pixelSize,
 } from "./levels";
 import { STAGEHAND_STYLE, type FigureStyle } from "./style";
@@ -69,6 +70,33 @@ describe("the levels a figure is drawn at", () => {
         const flat = new THREE.OrthographicCamera(-2, 2, 1, -1, 0.1, 100);
         expect(pixelSize(flat, 3, 500)).toBeCloseTo(0.004, 12);
         expect(pixelSize(flat, 30, 500)).toBeCloseTo(0.004, 12);
+    });
+
+    it("are the finest that keep a figure within so many triangles, some parts ahead of others", () => {
+        // Two parts that halve with every level: 4,096 and 1,024 whole.
+        const body = (level: number) => 4096 >> level;
+        const face = (level: number) => 1024 >> level;
+        expect(levelsWithin([body, face], [0, 0], 5120)).toEqual([0, 0]);
+        expect(levelsWithin([body, face], [0, 0], 5119)).toEqual([1, 1]);
+        expect(levelsWithin([body, face], [0, 0], 700)).toEqual([3, 3]);
+        // The face kept two levels finer: the body gives way first, and
+        // the face only once the body is two levels down.
+        expect(levelsWithin([body, face], [0, 2], 5119)).toEqual([1, 0]);
+        expect(levelsWithin([body, face], [0, 2], 3071)).toEqual([2, 0]);
+        expect(levelsWithin([body, face], [0, 2], 2047)).toEqual([3, 1]);
+        // What is ahead is never coarser than what it is ahead of.
+        for (let most = 0; most < 5200; most += 97) {
+            const [rest, ahead] = levelsWithin([body, face], [0, 2], most);
+            expect(ahead).toBeLessThanOrEqual(rest);
+            if (rest < LEVEL_COUNT - 1)
+                expect(body(rest) + face(ahead)).toBeLessThanOrEqual(most);
+        }
+        // Where nothing is few enough, the coarsest there is.
+        const last = LEVEL_COUNT - 1;
+        expect(levelsWithin([() => 50, () => 50], [0, 2], 99)).toEqual([
+            last,
+            last,
+        ]);
     });
 
     it("are read from the figure's file and kept off its meshes", async () => {

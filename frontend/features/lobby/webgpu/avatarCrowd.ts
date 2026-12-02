@@ -36,6 +36,8 @@ import { createLobbyLocomotion } from "../locomotion";
 import { LOBBY_GUEST_PORTRAIT } from "../lobbyIdentity";
 import {
     readFigureDetail,
+    readFigureTriangles,
+    readFigureWorst,
     readFiguresApart,
     readLooksOnce,
     readShadersLate,
@@ -312,6 +314,8 @@ export class LobbyAvatarCrowd {
     private figuresTogether = !readFiguresApart();
     /** How much of a pixel a figure's mesh may be off by: its own rule, unless told. */
     private figureDetail = readFigureDetail();
+    private figureTriangles = readFigureTriangles();
+    private figureWorst = readFigureWorst();
     /**
      * Has the card compile what a cast is drawn with, as the scene draws
      * it, in the background and in its turn (compileInTurn.ts): what a
@@ -969,6 +973,9 @@ export class LobbyAvatarCrowd {
         // A figure avatar is measured for itself, as one from a file is.
         if (worn) root.scale.setScalar(worn.wearer.scale * scale);
         else root.scale.copy(model.source.root.scale).multiplyScalar(scale);
+        // As tall as it stands: a figure avatar's own height with it.
+        const height =
+            model.source.height * scale * (worn ? worn.wearer.tall : 1);
         const updatePosture = createCrowdPosture(
             THREE as unknown as Parameters<typeof createCrowdPosture>[0],
             root as unknown as Parameters<typeof createCrowdPosture>[1]
@@ -1001,7 +1008,7 @@ export class LobbyAvatarCrowd {
             fade: FADE_SECONDS,
             requested: "IDLE",
             reveal: 1,
-            height: model.source.height * scale,
+            height,
             disposed: false,
         };
         page.instances.add(instance);
@@ -1057,7 +1064,7 @@ export class LobbyAvatarCrowd {
         };
         return {
             root,
-            height: model.source.height * scale,
+            height,
             sourceUrl: worn ? worn.url : model.source.sourceUrl,
             update: (dt, animation, motion) => {
                 if (instance.disposed) return;
@@ -1447,6 +1454,8 @@ export class LobbyAvatarCrowd {
             camera,
             height: shownHeight,
             pixels: this.figureDetail,
+            most: this.figureTriangles,
+            worst: this.figureWorst,
         });
         this.stats.visible += cast.drawn.figures;
         this.stats.batches += cast.drawn.draws;

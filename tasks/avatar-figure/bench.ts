@@ -76,19 +76,23 @@
  * written to `out/bench/` (`--out` for another folder).
  *
  * `--room` measures a room instead (bench/room.ts): visitors each with
- * a look of their own, as a lobby has them. It times
+ * a look, a body and a height of their own, as a lobby has them
+ * (figure/vary.ts). It times
  * getting them there (the figure's file, `--characters 8` characters
  * made on the page and made by workers, with how long the page stood
- * still for either, and their hair) and then eight ways of drawing
+ * still for either, every visitor's own body, and their hair) and then
+ * nine ways of drawing
  * them: undressed, with hair grown on them, as a crowd for each
  * character and as one cast; in bodysuits with the hair from its file,
- * every figure whole, and then each as fine as its size shows, as the
- * lobby draws them (a suit is drawn on its wearer's body and has no
- * mesh or file: figure/suit.ts); that with each figure's colours read
+ * every figure whole, and then as the lobby draws them, each as fine as
+ * its size shows and none with more triangles than a figure may have
+ * (a suit is drawn on its wearer's body and has no mesh or file:
+ * figure/suit.ts); that with no such most, as the lobby drew them
+ * before; with each figure's colours read
  * once a vertex and not once a pixel (the same picture: which is quicker
  * is the card's to say), with nothing worked out for a pixel (no way to
  * draw anyone: it tells what the pixels cost at most), to within a
- * quarter of a pixel as it was drawn before, and with twice as much
+ * quarter of a pixel as it was drawn at first, and with twice as much
  * left out by size. For each way it gives
  * the shaders written for its first picture and how long that took. A
  * cast's shaders are compiled in the background before that picture, as

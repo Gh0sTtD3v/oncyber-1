@@ -228,6 +228,19 @@ export interface CrowdView {
      */
     pixels?: number;
     /**
+     * The most triangles any one figure is drawn with: `FIGURE_TRIANGLES`
+     * if left out, 0 for as many as its size shows. (A cast's figures
+     * only: a crowd of one character draws by size alone. And not where
+     * `pixels` is 0: whole is whole.)
+     */
+    most?: number;
+    /**
+     * How many pixels a figure may be off by at worst, where that most
+     * would leave it coarser: `WORST_PIXELS` if left out, 0 for however
+     * many it comes to.
+     */
+    worst?: number;
+    /**
      * `false` draws the figures that cannot be in the picture as well,
      * as a view that is not the only one looking would want.
      */
@@ -247,6 +260,32 @@ export interface CrowdView {
  * the same picture.
  */
 export const DETAIL_PIXELS = 1;
+
+/**
+ * The most triangles a cast draws one figure with, hair and all, unless
+ * a view says otherwise. A figure a pixel can show more of than this is
+ * drawn with this many all the same: across a room that is what most
+ * figures are, and at their size the picture is not told apart (a figure
+ * ten metres off, 175 pixels tall, is 4,100 triangles to the pixel and
+ * 1,900 within this).
+ */
+export const FIGURE_TRIANGLES = 2000;
+
+/**
+ * But never so few that a figure is off by more than this many pixels
+ * of the picture as shown: a figure that fills the picture is drawn
+ * with what its size needs to stay within them, more than the most. On
+ * a picture 1080 pixels high that is a figure nearer than six metres.
+ */
+export const WORST_PIXELS = 3;
+
+/**
+ * How many levels finer than its body and hair a figure's face is kept
+ * where those two decide: a face is looked at, and is small. Three
+ * levels is nearly three times as close, so a face stays within a pixel
+ * while the rest is within three.
+ */
+export const FACE_AHEAD = 3;
 
 /** Numbers each figure of a crowd has: its pose and look, then its face. */
 const INSTANCE_SIZE = 6;

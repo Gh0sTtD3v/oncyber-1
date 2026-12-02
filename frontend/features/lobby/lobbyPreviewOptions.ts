@@ -158,3 +158,25 @@ export function readFigureDetail(): number | undefined {
     const pixels = value === null ? NaN : Number(value);
     return pixels >= 0 && pixels <= 8 ? pixels : undefined;
 }
+
+/**
+ * The most triangles any one figure avatar is drawn with, and how many
+ * pixels it may be off by at worst where that would leave it coarser, to
+ * judge them by. For one visit:
+ *
+ *   ?triangles=0   as many as its size on screen shows, as it was; left
+ *                  out, the crowd's own most (figure/crowd.ts,
+ *                  `FIGURE_TRIANGLES`)
+ *   ?worst=0       no figure over the most, however near; left out,
+ *                  three pixels (`WORST_PIXELS`)
+ */
+export function readFigureTriangles(): number | undefined {
+    const value = readPreviewOption("triangles");
+    const most = value === null ? NaN : Number(value);
+    return most >= 0 ? Math.floor(most) : undefined;
+}
+export function readFigureWorst(): number | undefined {
+    const value = readPreviewOption("worst");
+    const pixels = value === null ? NaN : Number(value);
+    return pixels >= 0 && pixels <= 64 ? pixels : undefined;
+}

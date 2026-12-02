@@ -30,10 +30,12 @@ import {
     createFigureCast,
     createFigureCrowd,
     createFigureMaker,
+    bodyOf,
     createFigurePoses,
     loadFigure,
     standFigure,
     styleWearing,
+    variedFigure,
     variedLook,
     type FigureStyle,
 } from "../../../frontend/features/procedural-avatar/figure/index.ts";
@@ -42,7 +44,10 @@ import type {
     CastWorn,
 } from "../../../frontend/features/procedural-avatar/figure/cast.ts";
 import { castHairOf } from "../../../frontend/features/procedural-avatar/figure/castHair.ts";
-import { DETAIL_PIXELS } from "../../../frontend/features/procedural-avatar/figure/crowd.ts";
+import {
+    DETAIL_PIXELS,
+    FIGURE_TRIANGLES,
+} from "../../../frontend/features/procedural-avatar/figure/crowd.ts";
 import { DEFAULT_HAIR } from "../../../frontend/features/procedural-avatar/figure/hairFiles.ts";
 import { hairFile } from "../../../frontend/features/procedural-avatar/figure/wearHair.ts";
 import { avatarLighting } from "../../../frontend/features/lobby/webgpu/avatarLighting.ts";
@@ -128,6 +133,11 @@ interface Way {
     /** How much of a pixel a mesh may be off by: none, and all is whole. */
     pixels: number;
     /**
+     * The most triangles one figure is drawn with: the cast's own if left
+     * out (`FIGURE_TRIANGLES`), 0 for as many as its size shows.
+     */
+    most?: number;
+    /**
      * Whether bodies and hair read their figure's colours once a vertex
      * and not once a pixel: the same picture (see `looksOnce` in cast.ts).
      */
@@ -139,6 +149,12 @@ interface Way {
      */
     plain?: boolean;
 }
+/**
+ * What the catalogue's one-mesh avatar from a file is drawn with, whole,
+ * which is how the lobby draws it within thirty metres: what a figure
+ * is measured against.
+ */
+const FILE_AVATAR = 2756;
 const WAYS: Way[] = [
     {
         id: "apart",
@@ -161,10 +177,18 @@ const WAYS: Way[] = [
     },
     {
         id: "suits",
-        name: "the same, each as fine as its size shows: as the lobby draws",
+        name: `the same, each as fine as its size shows and none over ${FIGURE_TRIANGLES} triangles: as the lobby draws`,
         by: "cast",
         suits: true,
         pixels: DETAIL_PIXELS,
+    },
+    {
+        id: "sized",
+        name: "as the lobby drew them: each as fine as its size shows, however many triangles",
+        by: "cast",
+        suits: true,
+        pixels: DETAIL_PIXELS,
+        most: 0,
     },
     {
         id: "once",
@@ -184,10 +208,11 @@ const WAYS: Way[] = [
     },
     {
         id: "fine",
-        name: "as the lobby drew them: to within a quarter of a pixel",
+        name: "as the lobby drew them before that: to within a quarter of a pixel",
         by: "cast",
         suits: true,
         pixels: 0.25,
+        most: 0,
     },
     {
         id: "loose",
@@ -265,6 +290,12 @@ async function bench() {
         };
     });
 
+    /**
+     * Which variation of its character each visitor is: the first of
+     * each character as drawn, the rest people of their own.
+     */
+    const personOf = (i: number) => (i < characters ? 0 : i);
+
     // --- Getting them there.
     const arriving: [string, number, number | null][] = [];
     say("Fetching the figure's file");
@@ -329,16 +360,24 @@ async function bench() {
         byWorkers.ms,
         byWorkers.still,
     ]);
-    // As the lobby has them: no hair grown, so the few shapes there are.
+    // As the lobby has them: no hair grown, and each visitor one of the
+    // bodies its character comes in (figure/vary.ts), so the few shapes
+    // there are, whoever asks.
     const bald = await stoodStill(() =>
         Promise.all(
-            kinds.map((style) => maker.make(styleWearing(copy(style), null)))
+            Array.from({ length: count }, (_, i) =>
+                maker.make(
+                    styleWearing(
+                        variedFigure(copy(kinds[i % characters]), personOf(i)),
+                        null
+                    )
+                )
+            )
         )
     );
     arriving.push([
-        `the same without hair grown on them (${
-            new Set(bald.made).size
-        } shapes), by workers`,
+        `every visitor as the lobby has them, no hair grown and each in ` +
+            `a body of its own (${new Set(bald.made).size} shapes), by workers`,
         bald.ms,
         bald.still,
     ]);
@@ -381,6 +420,8 @@ async function bench() {
         const round = random() * Math.PI * 2;
         place.position.set(Math.cos(round) * far, 0, Math.sin(round) * far);
         place.rotation.y = i ? random() * Math.PI * 2 : Math.PI;
+        // As tall as this one of its character stands.
+        place.scale.setScalar(bodyOf(personOf(i)).tall);
         place.updateMatrix();
         const stance = (i * 5) % stances.length;
         const kind = i % characters;
@@ -406,7 +447,7 @@ async function bench() {
     /** Something that draws the room one way. */
     interface Drawer {
         object: THREE.Object3D;
-        update(time: number, pixels: number): void;
+        update(time: number, pixels: number, most?: number): void;
         drawn(): { figures: number; triangles: number; draws: number };
         /** Have the card compile what it is drawn with before it is drawn. */
         ready?(): Promise<unknown>;
@@ -421,10 +462,11 @@ async function bench() {
     const boneNames = bare.made.figure.meshes.body.skeleton.bones.map(
         (bone: THREE.Bone) => bone.name
     );
-    const view = (pixels: number) => ({
+    const view = (pixels: number, most?: number) => ({
         camera,
         height: high * SCREEN,
         pixels,
+        most,
     });
 
     if (ways.some((way) => way.by === "crowds")) {
@@ -484,7 +526,7 @@ async function bench() {
         const characters1 = new Set<number>();
         stands.forEach((stand, i) => {
             const character = suits
-                ? cast.add(bald.made[stand.kind], [hair])
+                ? cast.add(bald.made[i], [hair])
                 : cast.add(byWorkers.made[stand.kind]);
             characters1.add(character);
             cast.set(i, {
@@ -507,8 +549,8 @@ async function bench() {
                 if (material) material.outputNode = vec4(0.7, 0.55, 0.5, 1);
         return {
             object: cast.object,
-            update: (time: number, pixels: number) =>
-                cast.update(time, view(pixels)),
+            update: (time: number, pixels: number, most?: number) =>
+                cast.update(time, view(pixels, most)),
             drawn: () => ({ ...cast.drawn }),
             ready: () =>
                 Promise.all(
@@ -615,7 +657,7 @@ async function bench() {
                 into.ahead = { ms: readied.ms, still: readied.still };
             }
             const start = performance.now();
-            drawer.update(clock, way.pixels);
+            drawer.update(clock, way.pixels, way.most);
             renderer.render(scene, camera);
             const waiting = settle();
             if (waiting) await waiting;
@@ -625,7 +667,7 @@ async function bench() {
         }
         for (let frame = 0; frame < warm + timed; frame++) {
             const start = performance.now();
-            drawer.update(clock, way.pixels);
+            drawer.update(clock, way.pixels, way.most);
             const updated = performance.now();
             renderer.render(scene, camera);
             const waiting = settle();
@@ -683,8 +725,8 @@ const ms = (value: number | null) =>
 const many = (value: number) => Math.round(value).toLocaleString("en-US");
 const heading = (results: Results) =>
     `A room of ${results.figures} visitors within ${results.within} m: ` +
-    `${results.characters} characters, each ` +
-    `visitor a look of its own. ${results.through}, ${results.card}; ` +
+    `${results.characters} characters, each visitor a look, a body ` +
+    `and a height of its own. ${results.through}, ${results.card}; ` +
     `${results.wide} x ${results.high}, ${results.samples} ` +
     `sample${results.samples === 1 ? "" : "s"} a pixel.`;
 const COLUMNS =
@@ -729,11 +771,12 @@ function reading(results: Results) {
                 : `, the page still for ${many(still)} ms at most`)
     );
     const of = (id: string) => results.ways.find((way) => way.id === id);
-    const [apart, together, whole, suits, once, plain, fine, loose] = [
+    const [apart, together, whole, suits, sized, once, plain, fine, loose] = [
         of("apart"),
         of("together"),
         of("whole"),
         of("suits"),
+        of("sized"),
         of("once"),
         of("plain"),
         of("fine"),
@@ -747,7 +790,7 @@ function reading(results: Results) {
         );
     if (whole?.frame && suits?.frame)
         lines.push(
-            `Each as fine as its size shows: ${many(suits.triangles)} ` +
+            `As the lobby draws: ${many(suits.triangles)} ` +
                 `triangles where every mesh whole is ${many(
                     whole.triangles
                 )} (${many(
@@ -756,16 +799,29 @@ function reading(results: Results) {
                     whole.triangles / Math.max(1, whole.figures)
                 )}), and a frame of ${ms(suits.frame)} ms against ${ms(
                     whole.frame
+                )}. The same figures as a one-mesh avatar from a file of ` +
+                `${many(FILE_AVATAR)} triangles would be ${many(
+                    suits.figures * FILE_AVATAR
                 )}.`
         );
-    if (suits?.frame && fine?.frame)
+    if (suits?.frame && sized?.frame)
         lines.push(
-            `To within a quarter of a pixel, as it was, not a whole one: ` +
-                `${many(fine.triangles)} triangles where it is now ${many(
+            `No figure over ${many(FIGURE_TRIANGLES)} triangles (but a ` +
+                `near one as many as keep it within three pixels): ${many(
                     suits.triangles
-                )}, and a frame of ${ms(fine.frame)} ms against ${ms(
-                    suits.frame
-                )}.`
+                )} triangles where each as fine as its size shows is ${many(
+                    sized.triangles
+                )}, and a frame of ${ms(suits.frame)} ms against ${ms(
+                    sized.frame
+                )}. ?triangles=0 draws by size alone for a visit to the ` +
+                `lobby; ?worst=0 holds every figure to the most.`
+        );
+    if (sized?.frame && fine?.frame)
+        lines.push(
+            `To within a quarter of a pixel, as it was at first, not a ` +
+                `whole one: ${many(fine.triangles)} triangles where a ` +
+                `whole one is ${many(sized.triangles)}, and a frame of ` +
+                `${ms(fine.frame)} ms against ${ms(sized.frame)}.`
         );
     if (suits?.frame && loose?.frame)
         lines.push(

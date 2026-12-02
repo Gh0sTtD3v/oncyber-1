@@ -45,6 +45,36 @@ export function levelFor(tolerance: number) {
 }
 
 /**
+ * The finest level each of a figure's parts may be drawn at for the whole
+ * of it to come to no more than `most` triangles. `parts` say how many
+ * triangles each has at a level; `ahead` how many levels finer than the
+ * coarsest of them each is kept (a face is looked at more closely than a
+ * back). Where even the coarsest is more than `most`, the coarsest.
+ */
+export function levelsWithin(
+    parts: ((level: number) => number)[],
+    ahead: number[],
+    most: number
+) {
+    const last = LEVEL_COUNT - 1;
+    const furthest = Math.max(0, ...ahead);
+    const at = (cap: number) =>
+        ahead.map((by) => Math.max(0, Math.min(last, cap - by)));
+    // From the coarsest towards the finest, as far as it stays within:
+    // only the levels on the way are ever asked for, which are the
+    // small ones.
+    let within = at(last + furthest);
+    for (let cap = last + furthest - 1; cap >= 0; cap--) {
+        const levels = at(cap);
+        let all = 0;
+        for (let k = 0; k < parts.length; k++) all += parts[k](levels[k]);
+        if (all > most) break;
+        within = levels;
+    }
+    return within;
+}
+
+/**
  * How much of a figure a pixel of a view covers, metres, at a distance
  * from the camera: what a view "can show" is counted in these. `height`
  * is the height of the picture, pixels.

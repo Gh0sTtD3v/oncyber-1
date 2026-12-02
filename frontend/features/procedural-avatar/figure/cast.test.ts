@@ -12,7 +12,14 @@ import {
     type CastWorn,
 } from "./cast";
 import { styleFigure, type StyledFigure } from "./createFigure";
-import { createFigureCrowd, createFigurePoses } from "./crowd";
+import {
+    FACE_AHEAD,
+    FIGURE_TRIANGLES,
+    WORST_PIXELS,
+    createFigureCrowd,
+    createFigurePoses,
+} from "./crowd";
+import { LEVEL_COUNT, levelFor, pixelSize } from "./levels";
 import { LOOK_CELLS, LOOK_SIZE, lookOf } from "./looks";
 import { FRAME_CELLS } from "./shading";
 import { STANCES, standFigure } from "./stances";
@@ -506,6 +513,151 @@ describe("a cast", () => {
         // Told not to, it leaves none out.
         cast.update(0, { ...view, cull: false });
         expect(cast.drawn.figures).toBe(count);
+    });
+
+    it("draws no figure with more triangles than it may have, its face kept finer than the rest", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 2,
+            poses: posesOf(base),
+        });
+        const who = cast.add(characterOf(base.figure));
+        cast.set(0, { character: who, look: PLAIN_STYLE, pose: 0 });
+        cast.count = 1;
+        const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.08, 200);
+        const from = (distance: number) => {
+            camera.position.set(0, 0.9, distance);
+            camera.lookAt(0, 0.9, 0);
+            camera.updateMatrixWorld(true);
+            // What a pixel of the picture covers of the figure there.
+            return pixelSize(camera, distance - 0.9, 1080);
+        };
+        /** The level the one figure's body, and its face, are drawn at. */
+        const drawnAt = () => {
+            const level = (start: string) => {
+                const [mesh, ...more] = (
+                    cast.object.children as THREE.InstancedMesh[]
+                ).filter(
+                    (child) =>
+                        child.visible &&
+                        child.count === 1 &&
+                        child.name.startsWith(start)
+                );
+                expect(more).toEqual([]);
+                return Number(mesh.name.slice(start.length + 1)) || 0;
+            };
+            return {
+                body: level("figure-cast-body"),
+                face: level("figure-cast-face"),
+            };
+        };
+        const { levels } = base.figure;
+        const view = { camera, height: 1080 };
+
+        // Six metres off it shows more than a thousand triangles can
+        // draw: by its size alone it has a few thousand.
+        const pixel = from(6);
+        cast.update(0, { ...view, most: 0 });
+        const bySize = levelFor(pixel);
+        expect(drawnAt()).toEqual({ body: bySize, face: bySize });
+        expect(cast.drawn.triangles).toBe(levels.triangles(bySize));
+        expect(cast.drawn.triangles).toBeGreaterThan(2500);
+
+        // Given a most, it has no more, however large it shows; and what
+        // it has goes to its face first, so many levels finer.
+        cast.update(0, { ...view, most: 1200, worst: 0 });
+        const within = drawnAt();
+        expect(cast.drawn.triangles).toBeLessThanOrEqual(1200);
+        expect(within.body).toBeGreaterThan(bySize);
+        expect(within.face).toBe(within.body - FACE_AHEAD);
+        expect(cast.drawn.triangles).toBe(
+            (levels.index("body", within.body).count +
+                levels.index("face", within.face).count +
+                levels.index("ink", within.face).count) /
+                3
+        );
+        // The finest that fits: a level finer would be over.
+        expect(
+            (levels.index("body", within.body - 1).count +
+                levels.index("face", within.face - 1).count +
+                levels.index("ink", within.face - 1).count) /
+                3
+        ).toBeGreaterThan(1200);
+
+        // But never so coarse that it is off by more than so many
+        // pixels: near, that is what decides, and it has more.
+        cast.update(0, { ...view, most: 1200, worst: 2 });
+        expect(drawnAt()).toEqual({
+            body: levelFor(2 * pixel),
+            face: Math.max(bySize, levelFor(2 * pixel) - FACE_AHEAD),
+        });
+        expect(levelFor(2 * pixel)).toBeLessThan(within.body);
+        expect(cast.drawn.triangles).toBeGreaterThan(1200);
+
+        // Far off its size shows fewer than the most: it is drawn by its
+        // size, as if there were none.
+        const far = levelFor(from(60));
+        cast.update(0, { ...view, most: 1200, worst: 0 });
+        expect(drawnAt()).toEqual({ body: far, face: far });
+        expect(cast.drawn.triangles).toBe(levels.triangles(far));
+        expect(cast.drawn.triangles).toBeLessThan(1200);
+
+        // Too small a most for even the coarsest: the coarsest.
+        from(6);
+        cast.update(0, { ...view, most: 10, worst: 0 });
+        expect(drawnAt()).toEqual({
+            body: LEVEL_COUNT - 1,
+            face: LEVEL_COUNT - 1,
+        });
+
+        // Told nothing, a view has the cast's own most and worst.
+        cast.update(0, view);
+        const own = { ...drawnAt(), triangles: cast.drawn.triangles };
+        cast.update(0, {
+            ...view,
+            most: FIGURE_TRIANGLES,
+            worst: WORST_PIXELS,
+        });
+        expect({ ...drawnAt(), triangles: cast.drawn.triangles }).toEqual(own);
+        // With no view at all, every figure whole.
+        cast.update(0);
+        expect(cast.drawn.triangles).toBe(base.figure.triangles);
+    });
+
+    it("counts what a figure wears in what it may have", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 2,
+            poses: posesOf(base),
+        });
+        const character = characterOf(base.figure);
+        // Something worn that is a thousand triangles at any size.
+        const band = bandFor(base.figure);
+        const heavy = new Uint16Array(3000);
+        for (let i = 0; i < heavy.length; i++)
+            heavy[i] = band.geometry.index.getX(i % band.geometry.index.count);
+        band.geometry.setIndex(new THREE.BufferAttribute(heavy, 1));
+        const bare = cast.add(character);
+        const worn = cast.add(character, [{ ...band, hides: [] }]);
+        cast.set(0, { character: bare, look: PLAIN_STYLE, pose: 0 });
+        cast.set(1, { character: worn, look: PLAIN_STYLE, pose: 0 });
+        const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.08, 200);
+        camera.position.set(0, 0.9, 6);
+        camera.lookAt(0, 0.9, 0);
+        camera.updateMatrixWorld(true);
+        const view = { camera, height: 1080, most: 2400, worst: 0 };
+        const alone = (index: number) => {
+            cast.set(0, { shown: index === 0 });
+            cast.set(1, { shown: index === 1 });
+            cast.count = 2;
+            cast.update(0, view);
+            return cast.drawn.triangles;
+        };
+        const [without, wearing] = [alone(0), alone(1)];
+        expect(without).toBeLessThanOrEqual(2400);
+        expect(wearing).toBeLessThanOrEqual(2400);
+        // So the one that wears it has fewer of its own.
+        expect(wearing - 1000).toBeLessThan(without);
     });
 
     it("has shaders the engine can share between sizes and between characters", async () => {
