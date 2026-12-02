@@ -69,12 +69,14 @@ import { isCameraCut, tileSize } from "./settings"
  */
 export class CameraMotionBlur {
 
-	constructor({ shutter = 0.4, samples = 8, edges = 1, move = 2 } = {}) {
+	constructor({ shutter = 0.3, samples = 8, edges = 1, move = 1 } = {}) {
 
 		this.shutter = shutter
 
-		// How much the camera's own travel blurs, next to its turning (1: true
-		// to the exposure; 2 stretches it so running reads as speed).
+		// How much the camera's own travel blurs (1: true to the exposure,
+		// the default). Any other value breaks an orbit around the avatar:
+		// the turn and the travel no longer cancel at the pivot, and the
+		// avatar's feet smear.
 		this.move = move
 
 		this.samples = samples
@@ -519,11 +521,12 @@ export class CameraMotionBlur {
 
 		s.top.copy( s.base )
 
-		// Leave the ground under its feet out: it belongs to the world.
+		// Reach down to the feet (they must stay as sharp as the body); the
+		// small disc of floor this takes in moves with the avatar anyway.
 		// Wide enough for the name tag over the head as well as the body.
 		const radius = Math.max( this.anchorHeight * 0.22, 0.6 )
 
-		s.base.y += radius + 0.05
+		s.base.y += radius * 0.45
 
 		s.top.y += Math.max( this.anchorHeight - radius, radius + 0.06 )
 

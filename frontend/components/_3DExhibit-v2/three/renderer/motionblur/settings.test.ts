@@ -29,7 +29,7 @@ describe("motionBlurOptions", () => {
             shutter: DEFAULT_SHUTTER,
             samples: DEFAULT_SAMPLES,
             edges: 1,
-            move: 2,
+            move: 1,
         });
         expect(motionBlurOptions("?mbmove=9").move).toBe(4);
         expect(motionBlurOptions("?mbedges=0").edges).toBe(0);
@@ -44,9 +44,9 @@ describe("motionBlurOptions", () => {
     });
 });
 
-test("tiles are the longest blur: 4% of the height", () => {
-    expect(tileSize(1080)).toBe(44);
-    expect(tileSize(2160)).toBe(87);
+test("tiles are the longest blur: 3% of the height", () => {
+    expect(tileSize(1080)).toBe(33);
+    expect(tileSize(2160)).toBe(65);
     expect(tileSize(10)).toBe(4);
 });
 
