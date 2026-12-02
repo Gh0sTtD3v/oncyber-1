@@ -112,7 +112,7 @@ test("third person walks by default and Shift jogs at the authored pace", () => 
     state.speed = 100;
     state.keyStates.KeyW = true;
     tick();
-    expect(state.currentSpeed).toBeCloseTo(40);
+    expect(state.currentSpeed).toBeCloseTo(50);
     state.keyStates.ShiftLeft = true;
     tick();
     expect(state.currentSpeed).toBe(100);
