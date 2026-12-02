@@ -4,6 +4,7 @@
 import {
     BoxGeometry,
     CanvasTexture,
+    CylinderGeometry,
     Color,
     Matrix4,
     Mesh,
@@ -84,7 +85,12 @@ export function createHighlightBacking(artwork, target) {
         material.transparent = true;
         material.depthTest = false;
         material.depthWrite = false;
-        mesh = new Mesh(new BoxGeometry(1, 1, 1), material);
+        // The same shapes as the frames on the walls (artworkcontainer).
+        const geometry =
+            (artwork.shape || "square") === "square"
+                ? new BoxGeometry(1, 1, 1)
+                : new CylinderGeometry(0.5, 0.5, 1, 32).rotateX(Math.PI / 2);
+        mesh = new Mesh(geometry, material);
     } else {
         const material = new MeshBasicMaterial({
             map: getShadowTexture(),

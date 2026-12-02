@@ -3,6 +3,7 @@ import { useProfile } from "@components/hooks/useProfile";
 import { LabelledImg } from "./LabelledImg";
 import { User } from "@uitypes/user";
 import { useCyberTranslation } from "@components/context/I18nContext";
+import { shortName } from "@components/_3DExhibit-v2/ui/ControlPanel/ArtworkInfoBulle/shortName";
 
 export interface ProfileProps {
     label?: string;
@@ -30,7 +31,7 @@ export const Profile = React.forwardRef<HTMLDivElement, ProfileProps>(
         const description =
             user?.username ||
             profile?.username ||
-            (profile?.id && "@" + profile.id?.slice(0, 8)) ||
+            shortName(profile?.id || user?.id) ||
             `${t`LOADING`}…`;
 
         return (
