@@ -1,28 +1,40 @@
 /**
- * The "gallery" frame style: a moulding with real depth, an optional mat
- * (passe-partout) and an optional wall label, laid out from the artwork's own
- * size so portrait, square, landscape and very wide images all frame alike.
+ * Artwork frames: one model for every style. A style is the moulding's
+ * profile (flat, gallery, the lobby's carved gold, a shadow box, thin
+ * metal); width, depth and padding (the passe-partout between frame and
+ * art) work the same for all of them. Laid out from the artwork's own size
+ * so portrait, square, landscape and very wide images all frame alike.
  *
- * Stored on the artwork as `data.frame`. The moulding colour stays in
+ * Stored on the artwork as `data.frame`. The frame colour stays in
  * `data.borderColor`, so a client that doesn't know `frame` still draws its
- * flat border in that colour, recolouring works the same for both styles,
- * and a space without `frame` renders exactly as before.
+ * flat border in that colour, recolouring works the same for every style,
+ * and a space without `frame` renders exactly as before (the classic flat
+ * border).
  *
  * Everything here is plain math so the engine and Studio share it.
  */
 
+/** Frame styles, in the order Studio offers them. */
+export const FRAME_STYLES = [
+    "flat",
+    "gallery",
+    "lobby",
+    "shadowbox",
+    "metal",
+] as const;
+
+export type FrameStyle = (typeof FRAME_STYLES)[number];
+
 export interface ArtworkFrame {
-    style: "gallery";
-    /** Moulding width, % of the artwork's reference side. */
+    style: FrameStyle;
+    /** Frame width, % of the artwork's reference side. */
     width?: number;
-    /** How far the moulding stands off the mat, as a multiple of its width. */
+    /** Relief: how far the frame stands proud, 1 is the style's own depth. */
     depth?: number;
-    /** Draw a mat between the moulding and the art. */
-    mat?: boolean;
-    /** Mat width, % of the artwork's reference side. */
-    matWidth?: number;
-    /** Mat colour, "#rrggbb". */
-    matColor?: string;
+    /** Padding between frame and art, % of the reference side; 0 is none. */
+    padding?: number;
+    /** Padding colour, "#rrggbb". */
+    paddingColor?: string;
     /**
      * Frame shape: "image" follows the artwork's own proportions; "square"
      * hangs it in a 1:1 frame with the art cropped to fill it (images and
@@ -39,10 +51,15 @@ export interface ArtworkFrame {
      * artwork's own data (title) or is left off the label.
      */
     credit?: GalleryCredit | null;
+    /** @deprecated the first gallery frames' padding; read as `padding`. */
+    mat?: boolean;
+    /** @deprecated read as `padding`. */
+    matWidth?: number;
+    /** @deprecated read as `paddingColor`. */
+    matColor?: string;
 }
 
 export type GalleryFit = "image" | "square";
-
 export interface GalleryCredit {
     /** Artist name, the label's headline. */
     artist?: string;
@@ -89,17 +106,31 @@ export const GALLERY_CREDIT_MAX: Record<keyof GalleryCredit, number> = {
     description: 240,
 };
 
-export type GalleryFrame = Required<Omit<ArtworkFrame, "credit">> & {
+/** A frame with every setting filled in (see normalizeFrame). */
+export type GalleryFrame = Required<
+    Omit<ArtworkFrame, "credit" | "mat" | "matWidth" | "matColor">
+> & {
     credit: GalleryCredit | null;
+};
+
+/** Each style's own width, depth, padding and colour. */
+export const FRAME_STYLE_DEFAULTS: Record<
+    FrameStyle,
+    { width: number; depth: number; padding: number; color: string }
+> = {
+    flat: { width: 3, depth: 1, padding: 0, color: "#141414" },
+    gallery: { width: 5, depth: 1, padding: 12, color: "#141414" },
+    lobby: { width: 16, depth: 1, padding: 0, color: "#b8832e" },
+    shadowbox: { width: 2, depth: 1, padding: 10, color: "#2b2724" },
+    metal: { width: 1.2, depth: 1, padding: 6, color: "#b9bcbf" },
 };
 
 export const GALLERY_FRAME_DEFAULTS: GalleryFrame = {
     style: "gallery",
-    width: 5,
-    depth: 1,
-    mat: true,
-    matWidth: 12,
-    matColor: "#ece8e1",
+    width: FRAME_STYLE_DEFAULTS.gallery.width,
+    depth: FRAME_STYLE_DEFAULTS.gallery.depth,
+    padding: FRAME_STYLE_DEFAULTS.gallery.padding,
+    paddingColor: "#ece8e1",
     fit: "image",
     label: false,
     labelRounded: true,
@@ -107,26 +138,33 @@ export const GALLERY_FRAME_DEFAULTS: GalleryFrame = {
 };
 
 export const GALLERY_FRAME_LIMITS = {
-    width: [1.5, 15],
+    width: [0.5, 25],
     depth: [0.3, 3],
-    matWidth: [0, 30],
+    padding: [0, 30],
 } as const;
 
-/** Moulding colours offered in Studio; the first is the default. */
+/** Frame colours offered in Studio, for every style. */
 export const GALLERY_FRAME_COLORS = [
     "#141414",
     "#5d4e43",
     "#cba781",
     "#f2f0eb",
+    "#b8832e",
+    "#b9bcbf",
 ];
 
-/** The moulding colour: the artwork's frame colour, or near-black. */
+/** The frame colour: the artwork's frame colour, or near-black. */
 export function galleryMouldingColor(borderColor: unknown) {
     return hex(borderColor, GALLERY_FRAME_COLORS[0]);
 }
 
-/** Mat colours offered in Studio; the first is the default. */
-export const GALLERY_MAT_COLORS = ["#ece8e1", "#d9d4cc", "#fbfaf7", "#1c1c1c"];
+/** Padding colours offered in Studio; the first is the default. */
+export const GALLERY_PADDING_COLORS = [
+    "#ece8e1",
+    "#d9d4cc",
+    "#fbfaf7",
+    "#1c1c1c",
+];
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -146,39 +184,63 @@ function hex(value: unknown, fallback: string) {
         : fallback;
 }
 
+export function isFrameStyle(style: unknown): style is FrameStyle {
+    return FRAME_STYLES.includes(style as FrameStyle);
+}
+
 /**
- * The gallery settings with defaults filled in and values clamped, or null
- * when the artwork uses the flat border (no `frame`, or a style this
- * version doesn't know).
+ * The frame with defaults filled in and values clamped, or null when the
+ * artwork uses the classic flat border (no `frame`, or a style this version
+ * doesn't know). The first gallery frames' mat settings read as padding.
  */
 export function normalizeFrame(frame: unknown): GalleryFrame | null {
     if (frame == null || typeof frame !== "object") return null;
 
     const it = frame as ArtworkFrame;
 
-    if (it.style !== "gallery") return null;
+    if (!isFrameStyle(it.style)) return null;
 
-    const d = GALLERY_FRAME_DEFAULTS;
+    const style = it.style;
+    const own = FRAME_STYLE_DEFAULTS[style];
     const limits = GALLERY_FRAME_LIMITS;
 
+    const legacyPadding = it.mat === false ? 0 : num(it.matWidth, own.padding);
+
     return {
-        style: "gallery",
-        width: clamp(num(it.width, d.width), limits.width),
-        depth: clamp(num(it.depth, d.depth), limits.depth),
-        mat: typeof it.mat === "boolean" ? it.mat : d.mat,
-        matWidth: clamp(num(it.matWidth, d.matWidth), limits.matWidth),
-        matColor: hex(it.matColor, d.matColor),
+        style,
+        width: clamp(num(it.width, own.width), limits.width),
+        depth: clamp(num(it.depth, own.depth), limits.depth),
+        padding: clamp(num(it.padding, legacyPadding), limits.padding),
+        paddingColor: hex(
+            it.paddingColor,
+            hex(it.matColor, GALLERY_FRAME_DEFAULTS.paddingColor)
+        ),
         fit: it.fit === "square" ? "square" : "image",
         label: it.label === true,
         labelRounded:
             typeof it.labelRounded === "boolean"
                 ? it.labelRounded
-                : d.labelRounded,
+                : GALLERY_FRAME_DEFAULTS.labelRounded,
         credit: normalizeCredit(it.credit),
     };
 }
 
-/** "@jarlan", "x.com/jarlan", "https://twitter.com/jarlan/" → "jarlan". */
+/** What a frame is stored as: no defaults, no legacy mat fields. */
+export function storedFrame(frame: GalleryFrame): ArtworkFrame {
+    const out: ArtworkFrame = {
+        style: frame.style,
+        width: frame.width,
+        depth: frame.depth,
+        padding: frame.padding,
+        paddingColor: frame.paddingColor,
+        fit: frame.fit,
+        label: frame.label,
+        labelRounded: frame.labelRounded,
+    };
+    if (frame.credit) out.credit = frame.credit;
+    return out;
+}
+
 function cleanInstagram(value: string) {
     return value
         .replace(/^https?:\/\//i, "")
@@ -263,7 +325,7 @@ export function referenceSide(width: number, height: number) {
     return Math.max(short, long * 0.25);
 }
 
-export type FramePart = "backing" | "mat" | "frame";
+export type FramePart = "backing" | "padding" | "frame";
 
 /** An axis-aligned box in the artwork's frame, centre and size. */
 export interface FrameBox {
@@ -292,6 +354,21 @@ export interface GalleryFrameLayout {
     } | null;
     /** Outer size of the moulding. */
     outer: { w: number; h: number };
+    /**
+     * The carved frame for the "lobby" style (see ornateFrame.ts), centred
+     * on the artwork; null for the box styles, whose frame is in `boxes`.
+     */
+    ornate: {
+        w: number;
+        h: number;
+        openingW: number;
+        openingH: number;
+        band: number;
+        /** Depth scale of the relief. */
+        unit: number;
+        /** z of the relief's own 0, so its back meets the wall. */
+        z: number;
+    } | null;
 }
 
 export interface GalleryFrameLayoutOptions {
@@ -348,15 +425,32 @@ export function galleryFrameLayout({
     const ref = referenceSide(W, H);
 
     const frameWidth = (ref * frame.width) / 100;
-    const matWidth = frame.mat ? (ref * frame.matWidth) / 100 : 0;
+    const padding = (ref * frame.padding) / 100;
+    const style = frame.style;
 
     const zBack = (-depth / 2) * scale.z;
     const zArt = (depth / 2) * scale.z;
-    // The art sits just behind the mat's face, like a print under a mat.
-    const zMat = zArt + (matWidth > 0 ? ref * 0.006 : 0);
-    const lip = frameWidth * 0.45 * frame.depth;
-    const zStep = zMat + lip * 0.55;
-    const zFront = zMat + lip;
+    // Each style's natural relief, scaled by the depth setting.
+    const lip =
+        frame.depth *
+        (style === "shadowbox"
+            ? ref * 0.07
+            : style === "metal"
+            ? frameWidth * 0.9
+            : style === "flat"
+            ? frameWidth * 0.3
+            : frameWidth * 0.45);
+    // A shadow box floats the art in front of a padding laid on the back;
+    // the others lay the padding over the art's edge, like a print in a mat.
+    const floats = style === "shadowbox";
+    const zPad =
+        padding > 0
+            ? floats
+                ? zBack + ref * 0.004
+                : zArt + ref * 0.006
+            : zArt;
+    const zFace = floats ? zArt : zPad;
+    const zFront = zFace + lip;
 
     const boxes: FrameBox[] = [];
 
@@ -372,24 +466,66 @@ export function galleryFrameLayout({
         d: zArt - gap - zBack,
     });
 
-    if (matWidth > 0) boxes.push(...ring(W, H, matWidth, zBack, zMat, "mat"));
+    if (padding > 0) boxes.push(...ring(W, H, padding, zBack, zPad, "padding"));
 
-    const openW = W + 2 * matWidth;
-    const openH = H + 2 * matWidth;
-    const inner = frameWidth * 0.4;
-    const outerRing = frameWidth - inner;
+    const openW = W + 2 * padding;
+    const openH = H + 2 * padding;
 
-    boxes.push(...ring(openW, openH, inner, zBack, zStep, "frame"));
-    boxes.push(
-        ...ring(
-            openW + 2 * inner,
-            openH + 2 * inner,
-            outerRing,
-            zBack,
-            zFront,
-            "frame"
-        )
-    );
+    let ornate: GalleryFrameLayout["ornate"] = null;
+
+    if (style === "gallery") {
+        // A stepped moulding: the outer ring stands proudest.
+        const inner = frameWidth * 0.4;
+        const outerRing = frameWidth - inner;
+        boxes.push(
+            ...ring(openW, openH, inner, zBack, zFace + lip * 0.55, "frame")
+        );
+        boxes.push(
+            ...ring(
+                openW + 2 * inner,
+                openH + 2 * inner,
+                outerRing,
+                zBack,
+                zFront,
+                "frame"
+            )
+        );
+    } else if (style === "metal") {
+        // A thin metal section: a narrow face with a slight chamfer.
+        const inner = frameWidth * 0.35;
+        boxes.push(...ring(openW, openH, inner, zBack, zFront, "frame"));
+        boxes.push(
+            ...ring(
+                openW + 2 * inner,
+                openH + 2 * inner,
+                frameWidth - inner,
+                zBack,
+                zFace + lip * 0.8,
+                "frame"
+            )
+        );
+    } else if (style === "lobby") {
+        // The relief's own z runs from -0.036 (back) to +0.041 (leaf tips)
+        // of `unit`, the opening edge at +0.003. Its outer edge (-0.012)
+        // stays on the wall, the opening edge just in front of the art.
+        const outerW = openW + 2 * frameWidth;
+        const outerH = openH + 2 * frameWidth;
+        // The lobby's proportions: the band is 0.135 of the outer size.
+        const unit = (frameWidth / 0.135) * frame.depth;
+        const z = Math.max(zFace - unit * 0.003, zBack + unit * 0.012);
+        ornate = {
+            w: outerW,
+            h: outerH,
+            openingW: openW,
+            openingH: openH,
+            band: frameWidth,
+            unit,
+            z,
+        };
+    } else {
+        // flat and shadow box: one plain section.
+        boxes.push(...ring(openW, openH, frameWidth, zBack, zFront, "frame"));
+    }
 
     const outer = { w: openW + 2 * frameWidth, h: openH + 2 * frameWidth };
 
@@ -410,7 +546,9 @@ export function galleryFrameLayout({
     }
 
     // The light is above: the frame's shadow falls a little low on the wall.
-    const reach = zFront - zBack;
+    const reach = ornate
+        ? ornate.z + ornate.unit * 0.041 - zBack
+        : zFront - zBack;
     const frameSpread = Math.max(0.02, reach * 1.4 + ref * 0.012);
     const shadows: WallShadow[] = [
         {
@@ -438,7 +576,7 @@ export function galleryFrameLayout({
         });
     }
 
-    return { boxes, shadows, label, outer };
+    return { boxes, shadows, label, outer, ornate };
 }
 
 /**

@@ -7,6 +7,9 @@ import {
     normalizeCredit,
     squareSide,
     normalizeFrame,
+    storedFrame,
+    FRAME_STYLES,
+    FRAME_STYLE_DEFAULTS,
     referenceSide,
     mediumOf,
     wallShadowTriangles,
@@ -57,15 +60,13 @@ describe("normalizeFrame", () => {
         const it = gallery({
             width: 99,
             depth: -1,
-            matWidth: 1000,
-            matColor: "red",
-            mat: "yes",
+            padding: 1000,
+            paddingColor: "red",
         });
-        expect(it.width).toBe(15);
+        expect(it.width).toBe(25);
         expect(it.depth).toBe(0.3);
-        expect(it.matWidth).toBe(30);
-        expect(it.matColor).toBe(GALLERY_FRAME_DEFAULTS.matColor);
-        expect(it.mat).toBe(true);
+        expect(it.padding).toBe(30);
+        expect(it.paddingColor).toBe(GALLERY_FRAME_DEFAULTS.paddingColor);
     });
 });
 
@@ -95,13 +96,13 @@ describe("galleryFrameLayout", () => {
         });
 
         const ref = referenceSide(w, h);
-        const mat = sideWidth(boxes, "mat");
+        const mat = sideWidth(boxes, "padding");
         const moulding = sideWidth(boxes, "frame");
 
-        expect(mat).toBeCloseTo((ref * frame.matWidth) / 100);
+        expect(mat).toBeCloseTo((ref * frame.padding) / 100);
         expect(moulding).toBeCloseTo((ref * frame.width) / 100);
         // Not stretched by the aspect ratio: top equals side.
-        expect(topWidth(boxes, "mat")).toBeCloseTo(mat);
+        expect(topWidth(boxes, "padding")).toBeCloseTo(mat);
         expect(topWidth(boxes, "frame")).toBeCloseTo(moulding);
 
         expect(outer.w).toBeCloseTo(w + 2 * (mat + moulding));
@@ -134,7 +135,7 @@ describe("galleryFrameLayout", () => {
 
         const matFront = Math.max(
             ...boxes
-                .filter((it) => it.part === "mat")
+                .filter((it) => it.part === "padding")
                 .map((it) => it.z + it.d / 2)
         );
         const frameFront = Math.max(
@@ -162,9 +163,9 @@ describe("galleryFrameLayout", () => {
             width: 2,
             height: 3,
             depth,
-            frame: gallery({ mat: false }),
+            frame: gallery({ padding: 0 }),
         });
-        expect(boxes.some((it) => it.part === "mat")).toBe(false);
+        expect(boxes.some((it) => it.part === "padding")).toBe(false);
         // the moulding hugs the art
         const inner = boxes.find((it) => it.part === "frame" && it.x < 0);
         expect(inner.x + inner.w / 2).toBeCloseTo(-1);
@@ -205,7 +206,7 @@ describe("galleryFrameLayout", () => {
                 frame: gallery(extra),
                 withLabel,
             }).boxes.length;
-        expect(count({ mat: false })).toBe(9);
+        expect(count({ padding: 0 })).toBe(9);
         expect(count({})).toBe(13);
         expect(count({}, true)).toBe(13);
     });
@@ -484,4 +485,116 @@ it("normalizes optional Instagram and description fields without affecting old l
     expect(
         normalizeCredit({ description: "D".repeat(400) }).description
     ).toHaveLength(240);
+});
+
+describe("one frame model for every style", () => {
+    const depth = 0.04;
+
+    it("reads the first gallery frames' mat as padding", () => {
+        const old = normalizeFrame({
+            style: "gallery",
+            mat: true,
+            matWidth: 20,
+            matColor: "#1c1c1c",
+        })!;
+        expect(old.padding).toBe(20);
+        expect(old.paddingColor).toBe("#1c1c1c");
+        expect(normalizeFrame({ style: "gallery", mat: false })!.padding).toBe(
+            0
+        );
+        // padding, once saved, wins over the old fields
+        expect(
+            normalizeFrame({ style: "gallery", mat: true, padding: 4 })!.padding
+        ).toBe(4);
+        expect(storedFrame(old)).not.toHaveProperty("mat");
+        expect(storedFrame(old)).not.toHaveProperty("matWidth");
+    });
+
+    it("gives each style its own width, depth and padding", () => {
+        for (const style of FRAME_STYLES) {
+            const it = normalizeFrame({ style })!;
+            expect(it.style).toBe(style);
+            expect(it.width).toBe(FRAME_STYLE_DEFAULTS[style].width);
+            expect(it.padding).toBe(FRAME_STYLE_DEFAULTS[style].padding);
+        }
+    });
+
+    it.each(FRAME_STYLES.map((style) => [style]))(
+        "%s: padding and width set the outer size, on the wall",
+        (style) => {
+            const frame = normalizeFrame({ style, width: 6, padding: 10 })!;
+            const layout = galleryFrameLayout({
+                width: 2,
+                height: 3,
+                depth,
+                frame,
+            });
+            const ref = referenceSide(2, 3);
+            const padding = (ref * 10) / 100;
+            const band = (ref * 6) / 100;
+            expect(layout.outer.w).toBeCloseTo(2 + 2 * (padding + band));
+            expect(layout.outer.h).toBeCloseTo(3 + 2 * (padding + band));
+            expect(sideWidth(layout.boxes, "padding")).toBeCloseTo(padding);
+            const b = bounds(layout.boxes);
+            expect(b.z[0]).toBeCloseTo(-depth / 2);
+            if (style === "lobby") {
+                // The carved frame is drawn apart from the boxes.
+                expect(layout.boxes.some((it) => it.part === "frame")).toBe(
+                    false
+                );
+                expect(layout.ornate).toMatchObject({
+                    w: layout.outer.w,
+                    h: layout.outer.h,
+                    openingW: 2 + 2 * padding,
+                    band,
+                });
+                // Its outer edge stays on or in front of the wall.
+                expect(
+                    layout.ornate!.z - layout.ornate!.unit * 0.012
+                ).toBeGreaterThanOrEqual(-depth / 2 - 1e-9);
+            } else {
+                expect(layout.ornate).toBeNull();
+                expect(b.x[1] - b.x[0]).toBeCloseTo(layout.outer.w);
+            }
+        }
+    );
+
+    it("deepens every style's relief with depth", () => {
+        for (const style of FRAME_STYLES) {
+            const front = (d: number) => {
+                const l = galleryFrameLayout({
+                    width: 2,
+                    height: 2,
+                    depth,
+                    frame: normalizeFrame({ style, depth: d })!,
+                });
+                return l.ornate
+                    ? l.ornate.z + l.ornate.unit * 0.041
+                    : bounds(l.boxes).z[1];
+            };
+            expect(front(2)).toBeGreaterThan(front(1));
+        }
+    });
+
+    it("floats the art in a shadow box: padding on the back, art in front", () => {
+        const { boxes } = galleryFrameLayout({
+            width: 2,
+            height: 2,
+            depth,
+            frame: normalizeFrame({ style: "shadowbox", padding: 10 })!,
+        });
+        const padFront = Math.max(
+            ...boxes
+                .filter((it) => it.part === "padding")
+                .map((it) => it.z + it.d / 2)
+        );
+        expect(padFront).toBeLessThan(depth / 2);
+        const frameFront = Math.max(
+            ...boxes
+                .filter((it) => it.part === "frame")
+                .map((it) => it.z + it.d / 2)
+        );
+        // The box stands well proud of the art.
+        expect(frameFront - depth / 2).toBeGreaterThan(0.1);
+    });
 });
