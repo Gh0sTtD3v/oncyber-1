@@ -39,7 +39,9 @@ when the artwork has a title or a credited artist. Older frames with `mat`, `mat
 `matColor` read as padding. An artwork's details (`data.credit`: `artist`,
 `location`, `title`, `year`, `medium`, `description`, `x` and `instagram` as
 handles without "@", `website` without "https://") fill the label and the
-artwork info panel; an older `frame.credit` is read the same way. `fit` is
+artwork info panel; an older `frame.credit` is read the same way, and `detailsHidden: true`
+keeps visitors from opening the details while the label still prints its
+fields. `fit` is
 `"image"` (the art's own proportions, the default) or `"square"` (a 1:1 frame
 with the art cropped to fill it; panoramas always use `"image"`), and
 `labelRounded` rounds the label's corners (default `true`). Readers that

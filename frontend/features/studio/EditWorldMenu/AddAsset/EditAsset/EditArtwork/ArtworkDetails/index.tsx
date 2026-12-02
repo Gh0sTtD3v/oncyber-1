@@ -61,14 +61,26 @@ function isUpload(data: any) {
     return data?.source?.api === "oncyber";
 }
 
-/** Saves an artwork's credit, shown at once on its label. */
+/**
+ * Saves an artwork's credit, shown at once on its label. `detailsHidden`
+ * (Artwork details switched off) is saved with it when given: the label
+ * can still print its fields while visitors can't open the details.
+ */
 function useSaveCredit(mesh: any) {
     const { handleUpdateArtworkData } = useEditWorld();
-    return (credit: GalleryCredit | null) => {
+    return (credit: GalleryCredit | null, detailsHidden?: boolean) => {
         mesh.setCredit?.(credit);
+        const data: any = { credit };
+        if (detailsHidden !== undefined) {
+            data.detailsHidden = detailsHidden;
+            if (mesh.artworkData)
+                mesh.artworkData.detailsHidden = detailsHidden;
+            if (mesh.userData)
+                mesh.userData = { ...mesh.userData, detailsHidden };
+        }
         handleUpdateArtworkData({
             targetMesh: mesh,
-            data: { credit } as any,
+            data,
             analytics: { edited: ["credit"] },
         });
     };
@@ -95,7 +107,9 @@ function ArtworkDetailsSwitch({ mesh }: { mesh: any }) {
     const save = useSaveCredit(mesh);
     const data = mesh.userData as any;
     const credit = artworkCredit(data);
-    const [enabled, setEnabled] = useState(!!credit);
+    const [enabled, setEnabled] = useState(
+        !!credit && data?.detailsHidden !== true
+    );
     const kept = useRef<GalleryCredit | null>(credit);
 
     return (
@@ -111,13 +125,15 @@ function ArtworkDetailsSwitch({ mesh }: { mesh: any }) {
                         setEnabled(on);
                         const current = artworkCredit(mesh.userData);
                         if (on) {
-                            if (kept.current)
-                                save(
-                                    normalizeCredit({
-                                        ...kept.current,
-                                        ...(current || {}),
-                                    })
-                                );
+                            save(
+                                kept.current
+                                    ? normalizeCredit({
+                                          ...kept.current,
+                                          ...(current || {}),
+                                      })
+                                    : current,
+                                false
+                            );
                             return;
                         }
                         kept.current = current;
@@ -128,7 +144,8 @@ function ArtworkDetailsSwitch({ mesh }: { mesh: any }) {
                                 ? normalizeCredit(
                                       pick(current, LABEL_CREDIT_KEYS)
                                   )
-                                : null
+                                : null,
+                            true
                         );
                     }}
                 />
