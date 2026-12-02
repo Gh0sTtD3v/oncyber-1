@@ -596,8 +596,11 @@ export function createUpperBody(options: {
             // and the skull's axis point nearest it.
             let gap = Infinity,
                 reach = 0;
+            // From 12 cm up the handle (the hand's own width), as the
+            // check measures it.
+            const from = Math.min(0.25, 0.12 / arm.length);
             for (let i = 0; i <= 16; i++) {
-                const u = 0.25 + (0.75 * i) / 16;
+                const u = from + ((1 - from) * i) / 16;
                 local.copy(pivot).addScaledVector(away, u);
                 partB.subVectors(skull.b, skull.a);
                 const w = clamp(
