@@ -36,6 +36,7 @@ import Notification_Stack_3D from "./../Notification";
 import SummonNotification from "./../Notification/SummonNotification";
 import Toolbar from "./../Toolbar";
 import { useEventCallback } from "@components/hooks/useEventCallback";
+import { gameTokens } from "@styles/tokens";
 import styled, { css } from "styled-components";
 import FlyMode from "./../FlyMode";
 import { useWorld } from "@components/_3DExhibit-v2/hooks/useWorld";
@@ -603,8 +604,10 @@ const Container = styled.div<{
 
         &.basic {
             position: fixed;
-            bottom: 8px;
-            right: 24px;
+            /* On the line the chat input and the dock sit on
+               (content-host/experienceChrome.ts). */
+            bottom: max(20px, calc(env(safe-area-inset-bottom) + 8px));
+            right: ${gameTokens.edge}px;
 
             /* the basic one shows only when width >= 1100 */
             /* ${({ isMobile }) => {
