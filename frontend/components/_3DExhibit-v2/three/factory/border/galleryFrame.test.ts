@@ -12,6 +12,7 @@ import {
     creditWebsiteUrl,
     creditSocialUrl,
     FRAME_STYLES,
+    FRAME_STYLE_COLORS,
     FRAME_STYLE_DEFAULTS,
     referenceSide,
     mediumOf,
@@ -649,4 +650,15 @@ describe("artwork details", () => {
         );
         expect(creditSocialUrl("x", undefined)).toBeNull();
     });
+});
+
+describe("frame style colours", () => {
+    it.each(FRAME_STYLES.map((style) => [style]))(
+        "%s offers its own default colour first",
+        (style) => {
+            expect(FRAME_STYLE_COLORS[style][0]).toBe(
+                FRAME_STYLE_DEFAULTS[style].color
+            );
+        }
+    );
 });

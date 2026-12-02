@@ -199,7 +199,9 @@ export function EditArtwork() {
             {
                 key: "art-details",
                 title: "Artwork details",
+                // NFTs carry their own details; this is for uploads.
                 visible:
+                    isUpload &&
                     mesh.mediaType != TYPES.GLOBAL_STREAM &&
                     mesh.mediaType != TYPES.TRIGGER_ZONE &&
                     mesh.mediaType != TYPES.PLACEHOLDER,
