@@ -31,7 +31,8 @@ export default function InWorldArtworkInfoBulle({
 
     useEffect(() => {
         if (!shown) return;
-        // A flat artwork: its face's corners, in its own space. A 3D one:
+        // A flat artwork: its face's corners, in its own space; the prompt
+        // sits on the picture, near its bottom-left. A 3D one:
         // the box of what is drawn of it, seen as a card facing the camera
         // at its centre, so its sides are where the eye sees them from
         // here (a box's own corners project far past a statue's feet).
@@ -137,7 +138,8 @@ export default function InWorldArtworkInfoBulle({
             const at = placeLabel(
                 rect,
                 { width: el.offsetWidth, height: el.offsetHeight },
-                view
+                view,
+                { onPicture: !!face }
             );
             el.style.transform = `translate3d(${at.x}px, ${at.y}px, 0)`;
             el.style.opacity = "1";
