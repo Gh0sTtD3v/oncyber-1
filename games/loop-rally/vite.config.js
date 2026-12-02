@@ -67,6 +67,8 @@ export default defineConfig({
         dedupe: ["three", "@pixiv/three-vrm"],
     },
     server: { fs: { allow: [".."] } },
+    // tumble.js loads its wasm by URL; the pre-bundle would lose it.
+    optimizeDeps: { exclude: ["tumble.js"] },
     build: {
         outDir: "../../frontend/public/game-builds/loop-rally",
         emptyOutDir: true,

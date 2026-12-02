@@ -2,7 +2,14 @@
 // finish. Pure rules over the drive model; the game draws it and feeds the
 // player's input. Every racer is a car state from drive.js plus who drives
 // it (the player, the CPU, or someone in the party).
-import { collide, createCarState, stepCar } from "./drive.js";
+import { createCarState } from "./drive.js";
+import {
+    STEP,
+    addCarBody,
+    afterStep,
+    createRacePhysics,
+    driveCar,
+} from "./physics.js";
 import { createRandom } from "./rng.js";
 
 export const COUNTDOWN = 3;
@@ -55,9 +62,15 @@ export function gridSlot(track, index) {
 
 /**
  * Create a race. `racers` is a list of { id, name, kind: "player" | "cpu" |
- * "remote", design, skill }. Options: `laps`, `seed`.
+ * "remote", design, skill }. Options: `laps`, `seed`, and `tumble`, the
+ * loaded physics engine: every car is a tumble body (physics.js).
  */
-export function createRace(track, racers, { laps = LAPS, seed = 1 } = {}) {
+export function createRace(
+    track,
+    racers,
+    { laps = LAPS, seed = 1, tumble } = {},
+) {
+    if (!tumble) throw new Error("createRace needs the tumble engine");
     const rng = createRandom(`race:${seed}`);
     const line = racingLine(track);
     const cars = racers.map((r, i) => {
@@ -97,8 +110,16 @@ export function createRace(track, racers, { laps = LAPS, seed = 1 } = {}) {
         clock: -COUNTDOWN,
         finishOrder: [],
         events: [],
+        physics: createRacePhysics(tumble, track),
     };
+    cars.forEach((car, i) => addCarBody(race.physics, car, i));
     return race;
+}
+
+/** Free the race's physics world. */
+export function disposeRace(race) {
+    race?.physics?.dispose();
+    if (race) race.physics = null;
 }
 
 /** The CPU's input for one car this step. */
@@ -169,14 +190,18 @@ export function stepRace(race, dt, inputFor) {
             race.phase = "racing";
             race.events.push({ type: "go" });
             for (const c of race.cars) c.lapStart = 0;
-        } else {
-            for (const c of race.cars) c.state.events.length = 0;
-            return race;
         }
     }
+    const waiting = race.phase === "countdown";
+    const inputs = new Map();
     for (const car of race.cars) {
         car.state.events.length = 0;
         if (car.kind === "remote") continue;
+        if (waiting) {
+            // On the grid: brakes on, settled on the springs.
+            inputs.set(car, { throttle: 0, brake: 0, steer: 0, hold: true });
+            continue;
+        }
         let input;
         if (car.finished && car.kind !== "remote") {
             // After the line, cars cruise on with the CPU's hands.
@@ -184,19 +209,26 @@ export function stepRace(race, dt, inputFor) {
             input.throttle = 0.5;
         } else if (car.kind === "cpu") input = cpuInput(race, car, dt);
         else input = inputFor(car) ?? { throttle: 0, brake: 0, steer: 0 };
-        stepCar(track, car.state, input, dt, {
-            speedScale: input.speedScale ?? 1,
-        });
+        inputs.set(car, input);
     }
-    // Bumps.
-    for (let i = 0; i < race.cars.length; i++)
-        for (let j = i + 1; j < race.cars.length; j++)
-            if (collide(track, race.cars[i].state, race.cars[j].state))
-                race.events.push({
-                    type: "bump",
-                    a: race.cars[i].id,
-                    b: race.cars[j].id,
-                });
+    // The engine steps at its fixed rate; a frame takes as many steps as
+    // its time holds (at most four, so a stall doesn't run away).
+    const physics = race.physics;
+    physics.pending = Math.min(physics.pending + dt, STEP * 4);
+    while (physics.pending >= STEP - 1e-9) {
+        physics.pending -= STEP;
+        for (const [car, input] of inputs)
+            driveCar(physics, car.state, input, {
+                speedScale: input.speedScale ?? 1,
+            });
+        physics.world.step();
+        afterStep(physics, race.cars, race.events);
+    }
+    if (waiting) {
+        for (const c of race.cars) c.state.events.length = 0;
+        race.events.length = 0;
+        return race;
+    }
     // Laps: lap 1 starts on crossing the line, lap laps+1 is the finish.
     for (const car of race.cars) {
         const d = car.state.distance;

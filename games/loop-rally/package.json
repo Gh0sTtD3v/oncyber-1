@@ -10,7 +10,8 @@
     },
     "dependencies": {
         "@pixiv/three-vrm": "3.5.5",
-        "three": "0.180.0"
+        "three": "0.180.0",
+        "tumble.js": "0.0.0-canary-20261123-89d3af2b"
     },
     "devDependencies": {
         "vite": "^6.0.0"

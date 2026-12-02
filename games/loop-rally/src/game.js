@@ -20,6 +20,7 @@ import {
     LAPS,
     cpuInput,
     createRace,
+    disposeRace,
     gridSlot,
     lapOf,
     pickCpuNames,
@@ -27,6 +28,9 @@ import {
     stepRace,
 } from "./race.js";
 import { createSound } from "./sound.js";
+import * as tumble from "tumble.js";
+import tumbleWasm from "tumble.js/tumble.wasm?url";
+import { respawn as sendBack } from "./physics.js";
 import { FLAG_LOOP, generateTrack, makeFrame } from "./track.js";
 import { buildRoad, buildStartGate, buildSupports } from "./trackMesh.js";
 
@@ -312,18 +316,17 @@ export default function createGame(context) {
             r.length = r.design.length;
         }
         const laps = config.round ? 1 : LAPS;
+        disposeRace(race);
         race = createRace(world.track, racers, {
             laps,
             seed: `${state.trackSeed}:${state.races}`,
+            tumble,
         });
         race.leaderGap = (car) => {
             const me = race.cars.find((c) => c.kind === "player");
             return me ? car.state.distance - me.state.distance : 0;
         };
-        for (const car of race.cars) {
-            cars.set(car.id, carModel(car.design));
-            placeOnTrack(world.track, car.state);
-        }
+        for (const car of race.cars) cars.set(car.id, carModel(car.design));
         state.races += 1;
         state.autopilot = auto;
         state.reported = false;
@@ -342,6 +345,7 @@ export default function createGame(context) {
 
     function abandonRace() {
         if (race && !state.reported) void results("abandon");
+        disposeRace(race);
         race = null;
         clearCars();
     }
@@ -424,6 +428,7 @@ export default function createGame(context) {
     function goGarage() {
         if (state.screen === "match") abandonRace();
         else if (state.screen === "results") {
+            disposeRace(race);
             race = null;
             clearCars();
         }
@@ -585,7 +590,7 @@ export default function createGame(context) {
             const st = car.state;
             const g = view.model.group;
             g.position.copy(st.pos);
-            carQuaternion(st, g.quaternion);
+            g.quaternion.copy(st.quaternion);
             // Lean out of turns and drifts, a toy's wobble.
             roll.setFromAxisAngle(
                 rollAxis,
@@ -693,10 +698,9 @@ export default function createGame(context) {
             if (pressed.camera) state.camMode = (state.camMode + 1) % 2;
             if (pressed.reset && race) {
                 const me = playerCar();
-                if (me && !me.state.air) {
+                if (me) {
                     me.state.lastGround = me.state.s + 25;
-                    me.state.air = true;
-                    me.state.pos.y = -1;
+                    sendBack(race.physics, me.state);
                 }
             }
         }
@@ -857,6 +861,8 @@ export default function createGame(context) {
         };
         progress(0.1, "Laying the track…");
         fx = createFx(scene);
+        // The physics engine (tumble, about 1.4 MB with its wasm).
+        await tumble.init({ wasm: tumbleWasm });
         sound = createSound(context.audio);
         await new Promise((r) => setTimeout(r, 0));
         buildWorld(state.trackSeed);
@@ -1018,6 +1024,7 @@ export default function createGame(context) {
     }
 
     function dispose() {
+        disposeRace(race);
         clearCars();
         garageCar?.model.dispose();
         world?.city.dispose();
