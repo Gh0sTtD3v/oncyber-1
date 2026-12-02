@@ -11,6 +11,7 @@ interface Placement {
 
 interface Entry {
     position: Float32Array;
+    normal: Float32Array;
     color: Float32Array;
     /** What `position` and `color` were built from, to skip repeats. */
     shapeKey: string;
@@ -18,6 +19,11 @@ interface Entry {
     colorKey: string;
     /** The relief's own surfaces, kept for recolouring and moving. */
     surfaces: number[][];
+    /** Flat normals of `surfaces`, in the frame's own axes. */
+    localNormals: Float32Array;
+    /** Bounding sphere: the frame's placed centre and its radius. */
+    center: THREE.Vector3;
+    radius: number;
     visible: boolean;
 }
 
@@ -49,22 +55,67 @@ function surfacesOf(ornate: Ornate) {
 }
 
 const _v = new THREE.Vector3();
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
+const _c = new THREE.Vector3();
 
+/** One normal per triangle (flat faces), repeated for its three corners. */
+function flatNormals(surfaces: number[][], count: number) {
+    const out = new Float32Array(count);
+    let o = 0;
+    for (const s of surfaces)
+        for (let i = 0; i < s.length; i += 9) {
+            _a.set(s[i], s[i + 1], s[i + 2]);
+            _b.set(s[i + 3], s[i + 4], s[i + 5]).sub(_a);
+            _c.set(s[i + 6], s[i + 7], s[i + 8]).sub(_a);
+            _b.cross(_c).normalize();
+            for (let k = 0; k < 3; k++, o += 3) {
+                out[o] = _b.x;
+                out[o + 1] = _b.y;
+                out[o + 2] = _b.z;
+            }
+        }
+    return out;
+}
+
+/** How far the relief reaches from the frame's centre. */
+function reachOf(surfaces: number[][], z: number) {
+    let max = 0;
+    for (const s of surfaces)
+        for (let i = 0; i < s.length; i += 3) {
+            const d = s[i] * s[i] + s[i + 1] * s[i + 1] + (s[i + 2] + z) ** 2;
+            if (d > max) max = d;
+        }
+    return Math.sqrt(max);
+}
+
+/**
+ * Moves the relief to the artwork: positions and normals, rotated by its
+ * quaternion. Normals are carved once per shape, so a move never
+ * recomputes them.
+ */
 function placeSurfaces(
     surfaces: number[][],
+    localNormals: Float32Array,
     z: number,
     placement: Placement,
-    out: Float32Array
+    out: Float32Array,
+    outNormal: Float32Array
 ) {
     const { x: px, y: py, z: pz } = placement.position;
+    const q = placement.quaternion;
     let o = 0;
     for (const surface of surfaces)
         for (let i = 0; i < surface.length; i += 3) {
             _v.set(surface[i], surface[i + 1], surface[i + 2] + z);
-            _v.applyQuaternion(placement.quaternion);
+            _v.applyQuaternion(q);
             out[o] = _v.x + px;
             out[o + 1] = _v.y + py;
             out[o + 2] = _v.z + pz;
+            _v.fromArray(localNormals, o).applyQuaternion(q);
+            outNormal[o] = _v.x;
+            outNormal[o + 1] = _v.y;
+            outNormal[o + 2] = _v.z;
             o += 3;
         }
 }
@@ -115,10 +166,26 @@ export function ornateFrameBuffers(
     const surfaces = surfacesOf(ornate);
     const count = surfaces.reduce((n, s) => n + s.length, 0);
     const position = new Float32Array(count);
+    const normal = new Float32Array(count);
     const colors = new Float32Array(count);
-    placeSurfaces(surfaces, ornate.z, placement, position);
+    const localNormals = flatNormals(surfaces, count);
+    placeSurfaces(
+        surfaces,
+        localNormals,
+        ornate.z,
+        placement,
+        position,
+        normal
+    );
     colourSurfaces(surfaces, color, colors);
-    return { position, color: colors, surfaces };
+    return {
+        position,
+        normal,
+        color: colors,
+        surfaces,
+        localNormals,
+        radius: reachOf(surfaces, ornate.z),
+    };
 }
 
 /**
@@ -168,10 +235,13 @@ export class OrnateFrames {
             if (entry.placeKey !== placeKey) {
                 placeSurfaces(
                     entry.surfaces,
+                    entry.localNormals,
                     ornate.z,
                     placement,
-                    entry.position
+                    entry.position,
+                    entry.normal
                 );
+                entry.center.copy(placement.position as THREE.Vector3Like);
                 entry.placeKey = placeKey;
                 this.changed(false);
             }
@@ -184,6 +254,9 @@ export class OrnateFrames {
         }
         this.entries.set(key, {
             ...ornateFrameBuffers(ornate, color, placement),
+            center: new THREE.Vector3().copy(
+                placement.position as THREE.Vector3Like
+            ),
             shapeKey,
             placeKey,
             colorKey,
@@ -213,7 +286,11 @@ export class OrnateFrames {
         return this.entries.size;
     }
 
-    /** Joins the frames into the shared geometry, when something changed. */
+    /**
+     * Joins the frames into the shared geometry, when something changed:
+     * copies only (normals and bounds come from each frame), so a room
+     * of carved frames stays cheap while art streams in or is dragged.
+     */
     flush() {
         if (!this.dirty) return;
         this.dirty = false;
@@ -228,27 +305,31 @@ export class OrnateFrames {
         // Same size: write into the buffers the GPU already has.
         const reuse =
             positionAttr != null && positionAttr.array.length === count;
-        const position = reuse
-            ? (positionAttr.array as Float32Array)
-            : new Float32Array(count);
-        const color = reuse
-            ? (current.getAttribute("color").array as Float32Array)
-            : new Float32Array(count);
+        const array = (name: string) =>
+            reuse
+                ? (current.getAttribute(name).array as Float32Array)
+                : new Float32Array(count);
+        const position = array("position");
+        const normal = array("normal");
+        const color = array("color");
         let offset = 0;
         for (const entry of this.entries.values()) {
             if (!entry.visible) continue;
-            if (!colorOnly) position.set(entry.position, offset);
+            if (!colorOnly) {
+                position.set(entry.position, offset);
+                normal.set(entry.normal, offset);
+            }
             color.set(entry.color, offset);
             offset += entry.position.length;
         }
+        this.mesh.visible = count > 0;
         if (reuse) {
             current.getAttribute("color").needsUpdate = true;
             if (!colorOnly) {
                 positionAttr.needsUpdate = true;
-                current.computeVertexNormals();
-                current.computeBoundingSphere();
+                current.getAttribute("normal").needsUpdate = true;
+                this.bound(current);
             }
-            this.mesh.visible = count > 0;
             return;
         }
         const geometry = new THREE.BufferGeometry();
@@ -256,13 +337,36 @@ export class OrnateFrames {
             "position",
             new THREE.BufferAttribute(position, 3)
         );
+        geometry.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
         geometry.setAttribute("color", new THREE.BufferAttribute(color, 3));
-        // Unindexed: each triangle gets its own flat normal.
-        geometry.computeVertexNormals();
-        geometry.computeBoundingSphere();
+        this.bound(geometry);
         this.mesh.geometry.dispose();
         this.mesh.geometry = geometry;
-        this.mesh.visible = count > 0;
+    }
+
+    /** A sphere around every shown frame, from each frame's own sphere. */
+    private bound(geometry: THREE.BufferGeometry) {
+        const box = new THREE.Box3();
+        for (const e of this.entries.values()) {
+            if (!e.visible) continue;
+            box.expandByPoint(_v.copy(e.center).addScalar(-e.radius));
+            box.expandByPoint(_v.copy(e.center).addScalar(e.radius));
+        }
+        const sphere = (geometry.boundingSphere ??= new THREE.Sphere());
+        if (box.isEmpty()) {
+            sphere.makeEmpty();
+            return;
+        }
+        box.getCenter(sphere.center);
+        let radius = 0;
+        for (const e of this.entries.values()) {
+            if (!e.visible) continue;
+            radius = Math.max(
+                radius,
+                e.center.distanceTo(sphere.center) + e.radius
+            );
+        }
+        sphere.radius = radius;
     }
 
     dispose() {

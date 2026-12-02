@@ -106,4 +106,39 @@ describe("OrnateFrames", () => {
             ).version
         ).toBe(version);
     });
+
+    it("carries flat normals and a sphere around every frame, without recomputing them", () => {
+        const parent = new THREE.Group();
+        const frames = new OrnateFrames(
+            parent as any,
+            new THREE.MeshBasicMaterial() as any
+        );
+        const turned = {
+            position: { x: 4, y: 1.6, z: -2 },
+            quaternion: new THREE.Quaternion().setFromAxisAngle(
+                new THREE.Vector3(0, 1, 0),
+                Math.PI / 3
+            ),
+        };
+        frames.set({}, layout.ornate!, "#b8832e", at(0));
+        frames.set({}, layout.ornate!, "#b8832e", turned);
+        frames.flush();
+        const geometry = frames.mesh.geometry;
+        const expected = geometry.clone();
+        expected.computeVertexNormals();
+        const normal = geometry.getAttribute("normal");
+        const want = expected.getAttribute("normal");
+        for (let i = 0; i < normal.count; i += 97) {
+            expect(normal.getX(i)).toBeCloseTo(want.getX(i), 3);
+            expect(normal.getY(i)).toBeCloseTo(want.getY(i), 3);
+            expect(normal.getZ(i)).toBeCloseTo(want.getZ(i), 3);
+        }
+        const sphere = geometry.boundingSphere!;
+        const position = geometry.getAttribute("position");
+        const p = new THREE.Vector3();
+        for (let i = 0; i < position.count; i++) {
+            p.fromBufferAttribute(position, i);
+            expect(sphere.containsPoint(p)).toBe(true);
+        }
+    });
 });
