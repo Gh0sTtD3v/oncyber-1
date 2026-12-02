@@ -106,6 +106,9 @@ const tempVec3 = new Vector3()
 // import KalmanFilter from 'kalmanjs';
 
 
+// How far above the head bone a name tag's centre sits, in metres.
+const TAG_ABOVE_HEAD = 0.2
+
 export default class InstancePlayer extends Group {
 
 	constructor( opts, avatar, username ) {
@@ -556,7 +559,8 @@ export default class InstancePlayer extends Group {
 			this.tweenTextPosition = this.avatar3D.headPosition.y;
 		}
 
-		const newTextPosition = ( this.avatar3D.headPosition.y + 0.3 ) * 0.1 + this.tweenTextPosition * 0.9
+		// The tag's centre, just clear of the top of the head (head bone + 0.2 m).
+		const newTextPosition = ( this.avatar3D.headPosition.y + TAG_ABOVE_HEAD ) * 0.1 + this.tweenTextPosition * 0.9
 
 		this.tweenTextPosition = newTextPosition
 

@@ -76,6 +76,12 @@ export default class BorderInstancedMaterial extends ArtworkNodeMaterial {
 
         this.transparent = true
 
+        // A frame is drawn with the see-through things, before the name
+        // tags. Writing depth there cut tags (and speech bubbles) that
+        // pass in front of the frame's edge; the wall behind still hides
+        // what is truly behind it.
+        this.depthWrite = false
+
         this.fog = true
     }
 
