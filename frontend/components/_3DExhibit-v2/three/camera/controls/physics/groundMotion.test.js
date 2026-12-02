@@ -105,3 +105,11 @@ test("walk pace is about a lobby walk for the default speed, ?walk= tunes it", (
     expect(walkPaceFrom("?walk=0")).toBe(0.1);
     expect(walkPaceFrom("?walk=abc")).toBe(WALK_PACE);
 });
+
+test("?walkmax= tunes the walk ceiling within the walk-to-run range", () => {
+    const { walkCeilingFrom, SPACE_WALK_CEILING } = require("./groundMotion");
+    expect(walkCeilingFrom("")).toBe(SPACE_WALK_CEILING);
+    expect(walkCeilingFrom("?walkmax=3.6")).toBe(3.6);
+    expect(walkCeilingFrom("?walkmax=9")).toBe(4);
+    expect(walkCeilingFrom("?walkmax=1")).toBe(1.6);
+});

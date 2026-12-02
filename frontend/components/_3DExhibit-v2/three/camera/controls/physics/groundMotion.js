@@ -39,6 +39,19 @@ export const SPACE_WALK_CEILING = 2.4;
  * 1/1.2); scale both so a diagonal travels at the straight pace. */
 export const DIAGONAL_SCALE = 1 / Math.hypot(1, 1 / 1.2);
 
+/** `?walkmax=` overrides the walk ceiling (1.6 to 4 m/s) for tuning. */
+export function walkCeilingFrom(search) {
+    try {
+        const raw = new URLSearchParams(search || "").get("walkmax");
+        const value = raw == null || raw === "" ? NaN : Number(raw);
+        return Number.isFinite(value)
+            ? Math.min(4, Math.max(1.6, value))
+            : SPACE_WALK_CEILING;
+    } catch {
+        return SPACE_WALK_CEILING;
+    }
+}
+
 /** `?walk=` overrides the walk pace (0.1 to 1) for tuning; 1 turns it off. */
 export function walkPaceFrom(search) {
     try {

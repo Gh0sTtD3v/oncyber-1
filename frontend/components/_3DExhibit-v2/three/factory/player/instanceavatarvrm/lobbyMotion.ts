@@ -16,7 +16,7 @@ import {
 
 import {
     GROUND_BRAKE,
-    SPACE_WALK_CEILING,
+    walkCeilingFrom,
 } from "../../../camera/controls/physics/groundMotion";
 import * as THREE from "three";
 import { createProceduralRig } from "@features/lobby/proceduralRig";
@@ -86,7 +86,9 @@ export function createNativeLobbyMotion(
         grounded: true,
         verticalVelocity: 0,
         turnRate: 0,
-        walkCeiling: SPACE_WALK_CEILING,
+        walkCeiling: walkCeilingFrom(
+            typeof window === "undefined" ? "" : window.location.search
+        ),
     };
     const animations = [0, 0, 0, -1];
     let active = false;
