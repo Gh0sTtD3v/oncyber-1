@@ -277,7 +277,7 @@
     "features/lobby/LobbyGroupsModal.tsx": 21,
     "features/lobby/LobbyPeoplePanel.tsx": 25,
     "features/lobby/LobbyPlace.tsx": 5,
-    "features/lobby/conversationStyles.ts": 44,
+    "features/lobby/conversationStyles.ts": 43,
     "features/lobby/createLobbyScene.tsx": 6,
     "features/lobby/lobbyDockStyles.ts": 1,
     "features/lobby/lobbyEnvironment.ts": 1,
