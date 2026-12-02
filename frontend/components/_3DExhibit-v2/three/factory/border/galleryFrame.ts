@@ -309,8 +309,8 @@ export function squareSide(width: number, height: number) {
     return Math.sqrt(width * height);
 }
 
-/** Corner radius of a rounded label plate, a share of its height. */
-export const LABEL_CORNER = 0.025;
+/** Corner radius of a rounded label plate, a share of its width. */
+export const LABEL_CORNER = 0.045;
 /** Thickness of the mounted stock, as a share of label height. */
 export const LABEL_DEPTH = 0.034;
 
