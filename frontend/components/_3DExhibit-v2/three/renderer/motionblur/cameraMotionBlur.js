@@ -43,7 +43,7 @@ import {
 	screenCoordinate,
 } from "three/tsl"
 
-import { isCameraCut, tileSize } from "./settings"
+import { isCameraCut, quaternionAngle, tileSize } from "./settings"
 
 /**
  * Camera motion blur for a WebGPURenderer, after McGuire et al., "A
@@ -563,7 +563,28 @@ export class CameraMotionBlur {
 	 */
 	render( renderer, scene, camera, output = null, time = performance.now() / 1000 ) {
 
-		if ( !camera?.isPerspectiveCamera ) return false
+		if ( this.failed || !camera?.isPerspectiveCamera ) return false
+
+		try {
+
+			return this.draw( renderer, scene, camera, output, time )
+		}
+		catch ( error ) {
+
+			// A blur that can't draw (a device without the formats it
+			// needs, a lost context) turns itself off: the caller draws the
+			// frame sharp, now and from here on.
+			this.failed = true
+
+			this.reset()
+
+			console.warn( "Motion blur turned off:", error )
+
+			return false
+		}
+	}
+
+	draw( renderer, scene, camera, output, time ) {
 
 		this.last = { renderer, scene, camera }
 
@@ -636,7 +657,10 @@ export class CameraMotionBlur {
 
 		// Did the camera move since last frame? A still frame is drawn
 		// straight to the output: no blur to compute, nothing to pay.
+		// The same goes for walking in first person without turning: there
+		// the camera's travel doesn't blur.
 		const moved = !cut && !s.viewProjection.equals( this.previousViewProjection )
+			&& ( move !== 0 || quaternionAngle( this.previous.quaternion, s.quaternion ) > 1e-5 )
 
 		const oldTarget = renderer.getRenderTarget()
 
@@ -830,6 +854,8 @@ export class CameraMotionBlur {
 	dispose() {
 
 		this.target?.dispose()
+
+		this.benchOutput?.dispose()
 
 		this.tiles.dispose()
 

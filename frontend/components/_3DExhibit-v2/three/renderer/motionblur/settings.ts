@@ -1,8 +1,9 @@
 /**
  * Camera motion blur: settings and the per-frame decisions that need no GPU.
  *
- * The blur is on by default; `?motionblur=0` turns it off (and
- * `?motionblur=1`, or on, true, yes, keeps it on). `?mbshutter=` changes the
+ * The blur is on by default, except for visitors whose device asks for
+ * reduced motion; `?motionblur=0` turns it off (and `?motionblur=1`, or on,
+ * true, yes, turns it on for everyone). `?mbshutter=` changes the
  * shutter (0 to 1: how much of a 30 fps frame the virtual shutter stays
  * open, whatever the real frame rate; the default 0.3, an exposure of 1/100 s,
  * 1 is the strongest). `?mbsamples=` caps the taps per pixel (4 to 32,
@@ -85,7 +86,17 @@ export function pageMotionBlurOptions(): MotionBlurOptions {
             edges: DEFAULT_EDGES,
             move: DEFAULT_MOVE,
         };
-    return motionBlurOptions(window.location.search);
+    const options = motionBlurOptions(window.location.search);
+    // Visitors who ask their device for less motion get sharp frames unless
+    // the address asks for the blur by name.
+    if (
+        options.enabled &&
+        new URLSearchParams(window.location.search).get("motionblur") ===
+            null &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    )
+        options.enabled = false;
+    return options;
 }
 
 /** Tile edge in drawing-buffer pixels for a buffer `height` pixels tall. */

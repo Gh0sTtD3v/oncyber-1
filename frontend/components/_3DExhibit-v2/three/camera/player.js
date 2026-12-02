@@ -504,7 +504,9 @@ class PlayerCamera extends AbstractCamera {
 
     walkCameraCollision(world, theta = this.theta, phi = this.phi, lead = null) {
 
-        const maxZoomOut = MAX_ZOOM_OUT
+        // The shoulder camera pulls back past the usual distance when the
+        // avatar faces it, so the probes reach as far as it may go.
+        const maxZoomOut = Math.max(MAX_ZOOM_OUT, this.walkReach || 0)
 
         // No player to keep in view (the space is being torn down).
         if (Players.main == null) return maxZoomOut
@@ -725,6 +727,8 @@ class PlayerCamera extends AbstractCamera {
 
         const shoulderScale = this.updateShoulder(world, walking, deltaTime);
 
+        this.walkReach = MAX_ZOOM_OUT * Math.max(1, shoulderScale);
+
         const distance = walking ? this.walkCameraCollision(world, this.theta, orbitPhi) : this.cameraCollision();
 
         if (walking) {
@@ -804,11 +808,17 @@ class PlayerCamera extends AbstractCamera {
 
             // The shoulder distance follows the avatar's turn; when no wall
             // limits it, use it as is so both stay one motion.
-            const shoulderLed = this.shoulder.blend > 0.98 && softDistance >= MAX_ZOOM_OUT * shoulderScale;
+            // After a wall let go of the camera it eases back out first and
+            // only then locks to the turn again, so it never jumps.
+            const shoulderFree = this.shoulder.blend > 0.98 && softDistance >= MAX_ZOOM_OUT * shoulderScale;
+
+            const shoulderLed = shoulderFree && this.shoulderLocked;
 
             const easeRate = this.targetRadius < this.radius ? CAMERA_PULL_IN_RATE : CAMERA_RELEASE_RATE;
 
             this.radius = shoulderLed && !this.isTransitioning ? this.targetRadius : MathUtils.lerp(this.radius, this.targetRadius, 1 - Math.exp(-easeRate * deltaTime));
+
+            this.shoulderLocked = shoulderFree && !this.isTransitioning && Math.abs(this.radius - this.targetRadius) < 0.05;
         }
 
         if (!this.isTransitioning || this.transitionType !== PLAYER_TRANSITION_TYPE.ZOOM_IN) {

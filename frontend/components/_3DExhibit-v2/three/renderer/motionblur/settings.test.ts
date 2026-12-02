@@ -3,6 +3,7 @@ import {
     DEFAULT_SHUTTER,
     isCameraCut,
     motionBlurOptions,
+    pageMotionBlurOptions,
     quaternionAngle,
     tileSize,
 } from "./settings";
@@ -34,6 +35,28 @@ describe("motionBlurOptions", () => {
         expect(motionBlurOptions("?mbsamples=2").samples).toBe(4);
         expect(motionBlurOptions("?mbsamples=100").samples).toBe(32);
         expect(motionBlurOptions("?mbsamples=8.6").samples).toBe(9);
+    });
+});
+
+describe("pageMotionBlurOptions", () => {
+    const page = (search: string, reduce: boolean) => {
+        (globalThis as { window?: unknown }).window = {
+            location: { search },
+            matchMedia: () => ({ matches: reduce }),
+        };
+        return pageMotionBlurOptions();
+    };
+    afterEach(() => {
+        delete (globalThis as { window?: unknown }).window;
+    });
+
+    test("off for visitors who ask for reduced motion", () => {
+        expect(page("", false).enabled).toBe(true);
+        expect(page("", true).enabled).toBe(false);
+    });
+
+    test("the address can still ask for it", () => {
+        expect(page("?motionblur=1", true).enabled).toBe(true);
     });
 });
 
