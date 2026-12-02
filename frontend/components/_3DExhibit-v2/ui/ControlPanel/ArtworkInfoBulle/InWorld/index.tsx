@@ -21,6 +21,10 @@ import {
 
 const DEG = 180 / Math.PI;
 
+const IN_WORLD_PROMPT =
+    typeof window !== "undefined" &&
+    /[?&]artprompt=1\b/.test(window.location.search);
+
 /**
  * Whether an artwork gets this prompt: on desktop and mid widths outside
  * the virtual tour; an artwork to mint keeps its bubble with the mint
@@ -31,6 +35,9 @@ export function usesInWorldPrompt(
     bulle: string,
     mode: Mode
 ): boolean {
+    // Set aside for now (Rayan, 2026-12-02): the old bubble stays unless a
+    // visitor asks for this one with ?artprompt=1.
+    if (!IN_WORLD_PROMPT) return false;
     if (!artwork || artwork.mintable) return false;
     if (
         artwork.mime_type === "cyber/triggerzone" ||
