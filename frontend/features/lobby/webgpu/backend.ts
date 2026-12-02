@@ -129,6 +129,10 @@ export function createWebGPUBackend(forceWebGL = false): LobbySceneBackend {
             renderer.dispose = () => {
                 if (disposed) return;
                 disposed = true;
+                const debug = window as { __motionBlur?: unknown };
+                if (debug.__motionBlur === blur) delete debug.__motionBlur;
+                blur?.dispose();
+                blur = undefined;
                 device?.removeEventListener(
                     "uncapturederror",
                     onValidationError

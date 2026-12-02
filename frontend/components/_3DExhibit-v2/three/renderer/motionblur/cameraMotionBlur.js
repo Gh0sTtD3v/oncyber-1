@@ -384,7 +384,11 @@ export class CameraMotionBlur {
 
 			const result = base.toVar()
 
-			const vN = neighbours.sample( X ).level( 0 ).xy
+			// The tile this pixel lies in (tiles are whole pixels, so the
+			// last column and row overhang the view).
+			const tileX = X.mul( u.resolution ).div( u.tile ).floor().add( 0.5 ).div( u.tileResolution )
+
+			const vN = neighbours.sample( tileX ).level( 0 ).xy
 
 			const lenN = length( vN )
 
