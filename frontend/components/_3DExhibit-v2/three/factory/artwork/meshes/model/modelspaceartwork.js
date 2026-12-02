@@ -163,6 +163,13 @@ export class ModelSpaceArtwork extends SpaceArtwork {
             object.scene.position.z -= center.z;
         }
         this.raycastMesh.scale.set(localSize.x, localSize.y, localSize.z).multiplyScalar(scaleCorrection)
+        // The look box sits on the model itself. Older models are not
+        // centred on their origin (a figure stands on it), and a box left at
+        // the origin put its middle at their feet, so looking at one meant
+        // looking at the floor.
+        object.scene.updateMatrixWorld(true)
+        box.setFromObject(object.scene, true)
+        box.getCenter(this.raycastMesh.position)
 
         if( object.animations.length > 0 || this.isAvatarModel ) {
 
