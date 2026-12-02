@@ -150,7 +150,9 @@ export default function ArtworkInfoBulle(props: ArtworkInfoBulleProps) {
 
     // Non-NFT artworks open their Studio-written details, when they have any.
     const hasDetails =
-        assetType !== "Nft" && artworkCredit(props.artwork) != null;
+        assetType !== "Nft" &&
+        artworkCredit(props.artwork) != null &&
+        props.artwork?.detailsHidden !== true;
 
     const showNonMobileArtInfo =
         (assetType === "Nft" || hasDetails) &&

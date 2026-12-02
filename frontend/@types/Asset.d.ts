@@ -125,6 +125,8 @@ export interface Asset extends FetchedAsset {
     credit?:
         | import("@components/_3DExhibit-v2/three/factory/border/galleryFrame").GalleryCredit
         | null;
+    /** Artwork details switched off in Studio (the label keeps its fields). */
+    detailsHidden?: boolean;
     hasBorder?: any;
     borderColor?: any;
     /** Frame style; absent for the flat border (see factory/border/galleryFrame). */
