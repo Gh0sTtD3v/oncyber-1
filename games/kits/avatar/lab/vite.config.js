@@ -20,6 +20,10 @@ export default defineConfig({
                 replacement: `${kits}/avatar/src/index.ts`,
             },
             {
+                find: /^@oncyber\/kit-look\/webgpu$/,
+                replacement: `${kits}/look/src/webgpu.ts`,
+            },
+            {
                 find: /^@oncyber\/kit-physics$/,
                 replacement: `${kits}/physics/src/index.ts`,
             },
