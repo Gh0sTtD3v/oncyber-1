@@ -77,6 +77,8 @@ export interface ArtworkFramePickerProps {
     onFrameChange?: (frame: ArtworkFrame | null, color: string) => void;
     /** Show a frame while a slider is dragged, without saving it. */
     onFramePreview?: (frame: ArtworkFrame | undefined) => void;
+    /** What the label says, edited under the Wall label switch. */
+    labelFields?: React.ReactNode;
 }
 
 type Reduced = { state: FrameEditorState; effect: FrameEditorEffect | null };
@@ -91,6 +93,7 @@ export function ArtworkFramePicker({
     onChange,
     onFrameChange,
     onFramePreview,
+    labelFields = null,
 }: ArtworkFramePickerProps) {
     const [{ state, effect }, dispatch] = useReducer(
         (current: Reduced, event: FrameEditorEvent): Reduced =>
@@ -144,6 +147,50 @@ export function ArtworkFramePicker({
         };
     };
 
+    const labelOn = shown?.label ?? false;
+    // Every style has a wall label, no frame included.
+    const labelControls = (
+        <LabelSection>
+            <Row>
+                <Label className="component-label">{tx("Wall label")}</Label>
+                <Toggle
+                    label={tx("Wall label")}
+                    value={labelOn}
+                    disabled={disabled}
+                    onChange={(label) =>
+                        dispatch({ type: "set", patch: { label } })
+                    }
+                />
+            </Row>
+            {labelOn ? (
+                <>
+                    <Row>
+                        <Label className="component-label">
+                            {tx("Rounded corners")}
+                        </Label>
+                        <Toggle
+                            label={tx("Rounded corners")}
+                            value={shown?.labelRounded ?? true}
+                            disabled={disabled}
+                            onChange={(labelRounded) =>
+                                dispatch({
+                                    type: "set",
+                                    patch: { labelRounded },
+                                })
+                            }
+                        />
+                    </Row>
+                    {labelFields}
+                    {!hasLabelText ? (
+                        <Hint>
+                            {tx("Fill in the label to show it on the wall.")}
+                        </Hint>
+                    ) : null}
+                </>
+            ) : null}
+        </LabelSection>
+    );
+
     if (!allowGallery) {
         return (
             <Field>
@@ -195,6 +242,9 @@ export function ArtworkFramePicker({
                 {tx(STYLE_DESCRIPTIONS[picked])}
             </Hint>
 
+            {picked === "none" ? (
+                <GalleryControls>{labelControls}</GalleryControls>
+            ) : null}
             {picked !== "none" ? (
                 <GalleryControls data-testid="gallery-frame-controls">
                     <Label className="component-label">
@@ -303,48 +353,7 @@ export function ArtworkFramePicker({
                         </>
                     ) : null}
 
-                    {shown ? (
-                        <Row>
-                            <Label className="component-label">
-                                {tx("Wall label")}
-                            </Label>
-                            <Toggle
-                                label={tx("Wall label")}
-                                value={shown.label}
-                                disabled={disabled}
-                                onChange={(label) =>
-                                    dispatch({ type: "set", patch: { label } })
-                                }
-                            />
-                        </Row>
-                    ) : null}
-                    {shown?.label ? (
-                        <>
-                            <Row>
-                                <Label className="component-label">
-                                    {tx("Rounded corners")}
-                                </Label>
-                                <Toggle
-                                    label={tx("Rounded corners")}
-                                    value={shown.labelRounded}
-                                    disabled={disabled}
-                                    onChange={(labelRounded) =>
-                                        dispatch({
-                                            type: "set",
-                                            patch: { labelRounded },
-                                        })
-                                    }
-                                />
-                            </Row>
-                            {!hasLabelText ? (
-                                <Hint>
-                                    {tx(
-                                        "Give the artwork a title or fill in Artwork details to show a label."
-                                    )}
-                                </Hint>
-                            ) : null}
-                        </>
-                    ) : null}
+                    {labelControls}
                 </GalleryControls>
             ) : null}
         </Field>
@@ -371,6 +380,16 @@ function Swatches({
     const same = (a: string, b: string) =>
         a?.toLowerCase() === b?.toLowerCase();
     const isSwatch = options.some(([it]) => same(it, value));
+    // The colour wheel fires on every step of a drag: save once it rests,
+    // not once per step (each save is an undo step and a scene update).
+    const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const latest = useRef(onPick);
+    latest.current = onPick;
+    useEffect(() => () => clearTimeout(pending.current ?? undefined), []);
+    const pickCustom = (color: string) => {
+        clearTimeout(pending.current ?? undefined);
+        pending.current = setTimeout(() => latest.current(color), 150);
+    };
     return (
         <BorderWrapper>
             <Colors style={{ padding: 0 }}>
@@ -403,7 +422,7 @@ function Swatches({
                         type="color"
                         disabled={disabled}
                         value={HEX.test(value) ? value : "#ffffff"}
-                        onChange={(event) => onPick(event.target.value)}
+                        onChange={(event) => pickCustom(event.target.value)}
                     />
                 </ColorCircle>
             </Colors>
@@ -480,6 +499,17 @@ const GalleryControls = styled.div`
     display: flex;
     flex-direction: column;
     gap: ${studio.space.fieldGap}px;
+`;
+
+/* The wall label is its own group: set apart from the frame settings
+   above it by a rule and some air. */
+const LabelSection = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: ${studio.space.fieldGap}px;
+    margin-top: 8px;
+    padding-top: 16px;
+    border-top: 1px solid var(--studio-line, ${studio.color.line});
 `;
 
 const Row = styled.div`
