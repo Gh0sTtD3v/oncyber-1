@@ -11,6 +11,7 @@ import { useRouter } from "next/router";
 import type { TemplateGridData } from "./components/TemplateCatalog";
 import {
     parseTemplateCategory,
+    TEMPLATE_CATEGORIES,
     templateSearchPatch,
     type TemplateCategory,
 } from "./templateSearch";
@@ -70,6 +71,33 @@ const TemplateCatalog = dynamic(() => import("./components/TemplateCatalog"), {
     ssr: false,
 });
 const GRID = { columns: 2, rows: 2 };
+/** The template kinds, as filters beside the templates. */
+const TEMPLATE_FILTERS = TEMPLATE_CATEGORIES.map((category) =>
+    category.value === "all" ? { ...category, label: "All" } : category
+);
+/**
+ * Starting a new world comes first among your worlds, so it is never
+ * past a long list of them.
+ */
+const NEW_WORLD_ID = "spaces-new-world";
+const NEW_WORLD_CARD: LandingCard = {
+    id: NEW_WORLD_ID,
+    section: "spaces",
+    title: "Create a new world",
+    href: "/?create=gallery",
+    description: "",
+    creator: "",
+    owner: "",
+    room: "",
+    visits: 0,
+    chains: [],
+    collections: [],
+    tags: [],
+    imageUrls: ["/landing-build/new-world.svg"],
+    portrait: false,
+    buildStatus: "From a template",
+    actionLabel: "Create a new world from a template",
+};
 /** Phones show one column of two cards instead of the 2×2 grid. */
 const MOBILE_GRID = { columns: 1, rows: 2 };
 const MOBILE_QUERY = MOBILE_GRID_QUERY;
@@ -363,7 +391,28 @@ function LandingContent(props: LandingPageProps) {
         },
         [router]
     );
-    const showSpaces = step === "gallery" && templateCategory === "all";
+    // Your worlds stay above the templates whatever kind of template is
+    // picked: the kinds filter the templates alone.
+    const showSpaces = step === "gallery";
+    const [newWorldJump, setNewWorldJump] = useState(0);
+    const goToNewWorld = useCallback(() => setNewWorldJump((n) => n + 1), []);
+    // Picked beside the templates, a kind keeps the templates in view:
+    // once the URL holds it, the grid goes back to them.
+    const [templatesAfter, setTemplatesAfter] = useState<string>(null);
+    const filterTemplates = useCallback(
+        (category: string) => {
+            const next = parseTemplateCategory(category);
+            setTemplatesAfter(next);
+            updateTemplates({ templateCategory: next, create: "gallery" });
+        },
+        [updateTemplates]
+    );
+    useEffect(() => {
+        if (templatesAfter === null || templatesAfter !== templateCategory)
+            return;
+        setTemplatesAfter(null);
+        goToNewWorld();
+    }, [templatesAfter, templateCategory, goToNewWorld]);
     const spaceCards = useMemo(
         () =>
             showSpaces && yourSpaces.spaces
@@ -460,6 +509,10 @@ function LandingContent(props: LandingPageProps) {
         goToStep(creationToggleStep(step));
     }, [step, goToStep]);
     const activateCard = (card: LandingCard) => {
+        if (card.id === NEW_WORLD_ID) {
+            goToNewWorld();
+            return true;
+        }
         if (card.id === SHOW_ALL_SPACES_ID) {
             const query = { ...router.query, create: "gallery", spaces: "all" };
             void router.push({ pathname: router.pathname, query }, undefined, {
@@ -527,7 +580,15 @@ function LandingContent(props: LandingPageProps) {
         !yourSpaces.loading;
     const templateCards = templates?.cards;
     const galleryCards = useMemo(
-        () => (galleryReady ? withSpaces(spaceCards, templateCards || []) : []),
+        () =>
+            galleryReady
+                ? withSpaces(
+                      spaceCards.length
+                          ? [NEW_WORLD_CARD, ...spaceCards]
+                          : spaceCards,
+                      templateCards || []
+                  )
+                : [],
         [galleryReady, spaceCards, templateCards]
     );
     // In the staff feed the popular worlds follow the picks under their own
@@ -550,7 +611,14 @@ function LandingContent(props: LandingPageProps) {
     const showGrid =
         !templateEmpty && !galleryLoading && (creating || cards.length > 0);
     const retainedGridCards = useRef(gridCards);
-    if (showGrid) retainedGridCards.current = gridCards;
+    // Create's placeholder grid hides the scene with no cards in it, so the
+    // worlds are not shown again, under Create's name, before the
+    // templates arrive.
+    if (showGrid || galleryLoading) retainedGridCards.current = gridCards;
+    // Once drawn, the scene stays mounted (hidden) through Create's
+    // loading, keeping each mode's place in the grid.
+    const sceneMounted = useRef(false);
+    if (retainedGridCards.current.length > 0) sceneMounted.current = true;
 
     const searchWorlds = (patch: Parameters<typeof update>[0]) => {
         update(patch);
@@ -706,7 +774,7 @@ function LandingContent(props: LandingPageProps) {
                             </TemplateStatus>
                         )}
                     <div className="results" aria-busy={!creating && loading}>
-                        {retainedGridCards.current.length > 0 && (
+                        {sceneMounted.current && (
                             <Scene
                                 active={showGrid && browseVisible}
                                 interactionsBlocked={inLobby}
@@ -746,16 +814,34 @@ function LandingContent(props: LandingPageProps) {
                                 sectionCounts={
                                     spaceCount ? { spaces: spaceCount } : null
                                 }
-                                sectionFilter={
+                                oneSectionLabel={spaceCards.length > 0}
+                                sectionJump={
+                                    newWorldJump
+                                        ? {
+                                              section: "templates",
+                                              n: newWorldJump,
+                                          }
+                                        : undefined
+                                }
+                                sectionFilters={
                                     step === "gallery" &&
                                     yourSpaces.spaces?.length
-                                        ? {
-                                              section: "spaces",
-                                              label: "Filter your worlds",
-                                              value: spaceFilter,
-                                              options: SPACE_FILTERS,
-                                              onChange: filterSpaces,
-                                          }
+                                        ? [
+                                              {
+                                                  section: "spaces",
+                                                  label: "Filter your worlds",
+                                                  value: spaceFilter,
+                                                  options: SPACE_FILTERS,
+                                                  onChange: filterSpaces,
+                                              },
+                                              {
+                                                  section: "templates",
+                                                  label: "Filter templates",
+                                                  value: templateCategory,
+                                                  options: TEMPLATE_FILTERS,
+                                                  onChange: filterTemplates,
+                                              },
+                                          ]
                                         : null
                                 }
                             />

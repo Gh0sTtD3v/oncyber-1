@@ -1,5 +1,4 @@
 import {
-    FILTER_TRAVEL_COLUMNS,
     placeFilter,
     placeSwitch,
     stepSeparation,
@@ -67,25 +66,17 @@ describe("section switch", () => {
         expect(placed[1].x).toBe(100 + 80 + SWITCH_GAP + 200);
     });
 
-    it("pushes a section's filters to the page edge as it scrolls", () => {
+    it("rests a section's filters at the page edge", () => {
         const at = (scrolled: number) =>
-            placeFilter({ scrolled, span: 5, left: 255, edge: 100, width: 70 });
-        // Beside the first card at rest.
-        expect(at(0)).toEqual({ x: 255 - SWITCH_GAP - 70, opacity: 1 });
-        expect(at(FILTER_TRAVEL_COLUMNS)).toEqual({ x: 100, opacity: 1 });
+            placeFilter({ scrolled, span: 5, edge: 100 });
+        // At the page edge from the start, and while the section scrolls.
+        expect(at(0)).toEqual({ x: 100, opacity: 1 });
         expect(at(3)).toEqual({ x: 100, opacity: 1 });
-        // Gone once its last column has left the screen.
-        expect(at(5.5).opacity).toBe(0.5);
-        expect(at(6).opacity).toBe(0);
-        // Never left of the edge, even in a narrow margin.
-        expect(
-            placeFilter({
-                scrolled: 0,
-                span: 5,
-                left: 150,
-                edge: 100,
-                width: 70,
-            }).x
-        ).toBe(100);
+        // Gone once the next section reaches the left edge.
+        expect(at(4.5).opacity).toBe(0.5);
+        expect(at(5).opacity).toBe(0);
+        // A later section's filters come in as it reaches the edge.
+        expect(at(-1).opacity).toBe(0);
+        expect(at(-0.5).opacity).toBe(0.5);
     });
 });

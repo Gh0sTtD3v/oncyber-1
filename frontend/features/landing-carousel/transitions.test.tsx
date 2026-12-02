@@ -8,9 +8,20 @@ import { cardOpacity, transitionDuration } from "./transitions";
 let state: ReturnType<typeof useCardTransition>;
 let changeMotion: () => void;
 let reduced = false;
-function Harness({ name }: { name: string }) {
-    const cards = React.useMemo(() => [{ id: name }] as any, [name]);
-    state = useCardTransition(cards, name, 4);
+function Harness({
+    name,
+    active = true,
+    empty = false,
+}: {
+    name: string;
+    active?: boolean;
+    empty?: boolean;
+}) {
+    const cards = React.useMemo(
+        () => (empty ? [] : ([{ id: name }] as any)),
+        [name, empty]
+    );
+    state = useCardTransition(cards, name, 4, active);
     return <div>{state.cards[0]?.id}</div>;
 }
 beforeEach(() => {
@@ -89,4 +100,37 @@ it("applies world filters immediately without waiting for a card transition", ()
     expect(state.cards[0].id).toBe("explore:all");
     act(() => root.unmount());
     expect(jest.getTimerCount()).toBe(0);
+});
+
+it("goes from the worlds to Create's templates without showing the worlds again", () => {
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(<Harness name="explore:all" />));
+    // Create's placeholder grid: the scene is hidden and empty.
+    act(() =>
+        root.render(<Harness name="gallery:loading" active={false} empty />)
+    );
+    expect(state.cards).toEqual([]);
+    expect(state.busy).toBe(false);
+    expect(jest.getTimerCount()).toBe(0);
+    // The templates fade in, with no worlds fading out first.
+    act(() => root.render(<Harness name="gallery:all" />));
+    expect(state.cards[0].id).toBe("gallery:all");
+    expect(state.motion.current.phase).toBe("in");
+    act(() => jest.advanceTimersByTime(transitionDuration("in", 4)));
+    expect(state.busy).toBe(false);
+    expect(state.motion.current.phase).toBe("idle");
+    act(() => root.unmount());
+    expect(jest.getTimerCount()).toBe(0);
+});
+
+it("drops a fade that is under way when the grid is hidden", () => {
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(<Harness name="explore:all" />));
+    act(() => root.render(<Harness name="create" />));
+    expect(state.motion.current.phase).toBe("out");
+    act(() => root.render(<Harness name="create" active={false} />));
+    expect(state.cards[0].id).toBe("create");
+    expect(state.busy).toBe(false);
+    expect(jest.getTimerCount()).toBe(0);
+    act(() => root.unmount());
 });

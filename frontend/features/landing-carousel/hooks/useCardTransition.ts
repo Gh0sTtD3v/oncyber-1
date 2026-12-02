@@ -5,7 +5,10 @@ import { cardOpacity, CardMotion, transitionDuration } from "../transitions";
 export default function useCardTransition(
     cards: LandingCard[],
     key: string,
-    count: number
+    count: number,
+    // A hidden grid swaps its cards at once: fading out cards nobody sees
+    // would only show them again, stale, when the grid comes back.
+    active = true
 ) {
     const [shown, setShown] = useState({ cards, key });
     const shownRef = useRef(shown);
@@ -45,12 +48,23 @@ export default function useCardTransition(
         const filteringWorlds =
             key.startsWith("explore:") &&
             shownRef.current.key.startsWith("explore:");
-        if (
-            reduced.current ||
-            filteringWorlds ||
-            !shownRef.current.cards.length
-        ) {
+        if (reduced.current || filteringWorlds || !active) {
             finish();
+            return;
+        }
+        if (!shownRef.current.cards.length) {
+            if (shownRef.current.key === key || !cards.length) {
+                finish();
+                return;
+            }
+            // Cards arriving in an empty grid (Create after its loading
+            // placeholder) fade in, with nothing to fade out first.
+            clearTimeout(timer.current);
+            showLatest();
+            motion.current = { phase: "in", started: performance.now() };
+            setBusy(true);
+            invalidate.current();
+            timer.current = setTimeout(finish, transitionDuration("in", count));
             return;
         }
         if (shownRef.current.key === key) {
@@ -75,6 +89,6 @@ export default function useCardTransition(
             invalidate.current();
             timer.current = setTimeout(finish, transitionDuration("in", count));
         }, transitionDuration("out", count));
-    }, [cards, key, count]);
+    }, [cards, key, count, active]);
     return { ...shown, motion, invalidate, busy };
 }

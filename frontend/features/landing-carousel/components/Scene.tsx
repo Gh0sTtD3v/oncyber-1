@@ -45,6 +45,14 @@ import { CreateIcon } from "./CreateIcon";
 import { useLandingActivity, useLandingBusy } from "../activity";
 import { useCyberTranslation } from "@components/context/I18nContext";
 
+interface SectionFilter {
+    section: GridSection;
+    label: string;
+    value: string;
+    options: readonly { value: string; label: string }[];
+    onChange: (value: string) => void;
+}
+
 interface Props {
     cards: LandingCard[];
     renderCard?: (card: LandingCard) => ReactNode;
@@ -82,17 +90,15 @@ interface Props {
     /** How many items a section holds in all, shown beside its label. */
     sectionCounts?: Partial<Record<GridSection, number>>;
     /**
-     * Ways to filter one section. They sit on the labels' line at the far
-     * edge of the grid while that section is in view, and fold into one
-     * menu where the line has no room for them.
+     * Ways to filter a section, one set per section. Each is a column of
+     * labels at the page's left edge while its section is in view, and
+     * folds into one menu after its label where there is no margin.
      */
-    sectionFilter?: {
-        section: GridSection;
-        label: string;
-        value: string;
-        options: readonly { value: string; label: string }[];
-        onChange: (value: string) => void;
-    };
+    sectionFilters?: SectionFilter[];
+    /** Only the label of the section in view, at the grid's left edge. */
+    oneSectionLabel?: boolean;
+    /** Scrolls the grid to a section each time `n` changes. */
+    sectionJump?: { section: GridSection; n: number };
 }
 
 const SECTION_LABELS: Record<GridSection, string> = {
@@ -100,7 +106,7 @@ const SECTION_LABELS: Record<GridSection, string> = {
     staff: "Staff picks",
     popular: POPULAR_SECTION_LABEL,
     spaces: "Your worlds",
-    templates: "Create new",
+    templates: "Templates",
 };
 
 export default function Scene({
@@ -129,19 +135,31 @@ export default function Scene({
     sectionLabels,
     sectionLabelsOnScroll = false,
     sectionCounts,
-    sectionFilter,
+    sectionFilters,
+    oneSectionLabel = false,
+    sectionJump,
 }: Props) {
     const { t, i18n } = useCyberTranslation();
-    const labelsOnScroll = useRef(sectionLabelsOnScroll);
-    labelsOnScroll.current = sectionLabelsOnScroll;
     const blocked = useRef(interactionsBlocked);
     blocked.current = interactionsBlocked;
     const transition = useCardTransition(
         requestedCards,
         contentKey || resetKey,
-        columns * visibleRows
+        columns * visibleRows,
+        active
     );
     useLandingBusy(transition.busy);
+    // Whether labels wait for the scroll belongs to the cards it was asked
+    // for: the worlds fading out for Create keep theirs hidden.
+    const labelsOnScrollFor = useRef(new Map<string, boolean>());
+    const requestedKey = contentKey || resetKey;
+    labelsOnScrollFor.current.set(requestedKey, sectionLabelsOnScroll);
+    for (const key of labelsOnScrollFor.current.keys())
+        if (key !== requestedKey && key !== transition.key)
+            labelsOnScrollFor.current.delete(key);
+    const labelsOnScroll = useRef(sectionLabelsOnScroll);
+    labelsOnScroll.current =
+        labelsOnScrollFor.current.get(transition.key) ?? sectionLabelsOnScroll;
     const activity = useLandingActivity();
     const cards = transition.cards;
     const formGrid =
@@ -151,12 +169,15 @@ export default function Scene({
     const stageRef = useRef<HTMLDivElement>(null);
     const linksRef = useRef(new Map<string, HTMLElement>());
     const switchItems = useRef<HTMLButtonElement[]>([]);
-    const filterRef = useRef<HTMLDivElement>(null);
+    const filterRefs = useRef(new Map<GridSection, HTMLDivElement>());
+    const oneLabel = useRef(oneSectionLabel);
+    oneLabel.current = oneSectionLabel;
     const controlsRef = useRef({
         next: () => {},
         previous: () => {},
         goTo: (_column: number) => {},
         jumpTo: (_column: number) => {},
+        place: (_column: number) => {},
     });
     const [range, setRange] = useState({
         key: transition.key,
@@ -174,6 +195,28 @@ export default function Scene({
         [cards, columns, visibleRows]
     );
     const shownSections = switchSections(layout, cards);
+    // A jump asked for while new cards are on their way (a filter that
+    // changes the grid) waits for them to be shown.
+    const jumpDone = useRef(0);
+    const jumpAskedAt = useRef({ n: 0, key: "" });
+    if (sectionJump && jumpAskedAt.current.n !== sectionJump.n)
+        jumpAskedAt.current = { n: sectionJump.n, key: transition.key };
+    useEffect(() => {
+        if (!sectionJump || jumpDone.current === sectionJump.n) return;
+        if (transition.key !== (contentKey || resetKey)) return;
+        const target = shownSections.find(
+            ({ section }) => section === sectionJump.section
+        );
+        if (!target) return;
+        jumpDone.current = sectionJump.n;
+        const column = Math.min(target.column, layout.maxScrollColumn);
+        // Over the same cards it scrolls there; over new ones it opens there.
+        if (jumpAskedAt.current.key === transition.key)
+            controlsRef.current.jumpTo(column);
+        else controlsRef.current.place(column);
+        // A new request, or the cards it waits for, moves the grid.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sectionJump?.n, transition.key, contentKey, resetKey, layout]);
     const sceneData = useRef({ cards, layout });
     sceneData.current = { cards, layout };
     const refreshScene = useRef(() => {});
@@ -482,17 +525,21 @@ export default function Scene({
             );
             if (animating) invalidate();
             const left = corner(progress);
-            // A section's filters: a column in the margin beside its first
-            // card, or one menu after its label where there is no margin.
-            const filter = filterRef.current;
-            const filterIndex = filter
-                ? sections.findIndex(
-                      ({ section }) => section === filter.dataset.section
-                  )
-                : -1;
-            let filterPlace: ReturnType<typeof placeFilter> = null;
-            let menuWidth = 0;
-            if (filterIndex >= 0) {
+            // Each section's filters: a column at the page edge, or one
+            // menu after its label where there is no margin.
+            const filterPlaces = new Map<
+                number,
+                {
+                    element: HTMLDivElement;
+                    place: ReturnType<typeof placeFilter>;
+                }
+            >();
+            const menuWidths = new Map<number, number>();
+            filterRefs.current.forEach((filter, section) => {
+                const filterIndex = sections.findIndex(
+                    (entry) => entry.section === section
+                );
+                if (filterIndex < 0) return;
                 const [list, menu] = Array.from(
                     filter.children
                 ) as HTMLElement[];
@@ -503,24 +550,24 @@ export default function Scene({
                 // The list is measured even while the menu stands in for it.
                 const compact = edge + list.offsetWidth + SWITCH_GAP > left.x;
                 filter.dataset.compact = String(compact);
-                menuWidth = compact ? menu.offsetWidth : 0;
+                if (compact) menuWidths.set(filterIndex, menu.offsetWidth);
                 const start = sections[filterIndex].column;
-                filterPlace = placeFilter({
-                    scrolled: progress - start,
-                    span:
-                        (sections[filterIndex + 1]?.column ??
-                            layout.columnCount) - start,
-                    left: left.x,
-                    edge,
-                    width: list.offsetWidth,
+                filterPlaces.set(filterIndex, {
+                    element: filter,
+                    place: placeFilter({
+                        scrolled: progress - start,
+                        span:
+                            (sections[filterIndex + 1]?.column ??
+                                layout.columnCount) - start,
+                        edge,
+                    }),
                 });
-            }
+            });
             const items: SwitchItem[] = sections.map(({ column }, index) => {
                 return {
-                    after:
-                        index === filterIndex && menuWidth
-                            ? menuWidth + SWITCH_GAP
-                            : 0,
+                    after: menuWidths.get(index)
+                        ? menuWidths.get(index) + SWITCH_GAP
+                        : 0,
                     width: switchItems.current[index]?.offsetWidth || 0,
                     natural: corner(column).x,
                     // The top of whichever visible column it sits over.
@@ -556,24 +603,28 @@ export default function Scene({
                     : sectionAt(sections, progress);
             const dpr = window.devicePixelRatio || 1;
             const snap = (value: number) => Math.round(value * dpr) / dpr;
-            if (filterPlace) {
+            filterPlaces.forEach(({ element, place }, filterIndex) => {
                 const [list, menu] = Array.from(
-                    filter.children
+                    element.children
                 ) as HTMLElement[];
                 // Level with the top of the cards, not with the labels.
-                list.style.transform = `translate3d(${snap(
-                    filterPlace.x
-                )}px,${snap(left.y)}px,0)`;
-                list.style.opacity = String(filterPlace.opacity);
+                list.style.transform = `translate3d(${snap(place.x)}px,${snap(
+                    left.y
+                )}px,0)`;
+                list.style.opacity = String(place.opacity);
                 list.style.visibility =
-                    filterPlace.opacity > 0.01 ? "visible" : "hidden";
+                    place.opacity > 0.01 ? "visible" : "hidden";
+                // The menu follows its label, so it shows with it.
+                const labelShown = !oneLabel.current || filterIndex === current;
                 menu.style.transform = `translate3d(${snap(
-                    left.x +
+                    (oneLabel.current ? left.x : placed[filterIndex].x) +
                         (switchItems.current[filterIndex]?.offsetWidth || 0) +
                         SWITCH_GAP
-                )}px,${snap(left.y)}px,0) translateY(-100%)`;
-                menu.style.visibility = "visible";
-            }
+                )}px,${snap(
+                    oneLabel.current ? left.y : placed[filterIndex].y
+                )}px,0) translateY(-100%)`;
+                menu.style.visibility = labelShown ? "visible" : "hidden";
+            });
             // Where asked, the first view has no labels: they fade in over
             // the first part of a column and out again on the way back.
             const shown = labelsOnScroll.current
@@ -582,11 +633,16 @@ export default function Scene({
             placed.forEach((item, index) => {
                 const element = switchItems.current[index];
                 if (!element) return;
-                element.style.opacity = String(shown);
-                element.style.transform = `translate3d(${snap(item.x)}px,${snap(
-                    item.y
+                // One label: the section in view names the grid, alone.
+                const opacity =
+                    oneLabel.current && index !== current ? 0 : shown;
+                const x = oneLabel.current ? left.x : item.x;
+                element.style.opacity = String(opacity);
+                element.style.transform = `translate3d(${snap(x)}px,${snap(
+                    oneLabel.current ? left.y : item.y
                 )}px,0) translateY(-100%)`;
-                element.style.visibility = shown > 0.01 ? "visible" : "hidden";
+                element.style.visibility =
+                    opacity > 0.01 ? "visible" : "hidden";
                 element.setAttribute("aria-pressed", String(index === current));
             });
         }
@@ -894,6 +950,14 @@ export default function Scene({
             },
             goTo,
             jumpTo,
+            // Straight there, with no scroll to watch: for a grid that has
+            // just been replaced.
+            place: (column: number) => {
+                keyboardSelection = null;
+                scroller.cancel();
+                savedProgress.current[mode] = column;
+                viewport.scrollLeft = column * metrics.columnStride;
+            },
         };
         const observer = new ResizeObserver(resize);
         observer.observe(viewport);
@@ -1158,14 +1222,27 @@ export default function Scene({
                                 )}
                             </button>
                         ))}
-                        {sectionFilter &&
-                            shownSections.some(
-                                ({ section }) =>
-                                    section === sectionFilter.section
-                            ) && (
+                        {sectionFilters
+                            ?.filter((filter) =>
+                                shownSections.some(
+                                    ({ section }) => section === filter.section
+                                )
+                            )
+                            .map((sectionFilter) => (
                                 <div
+                                    key={sectionFilter.section}
                                     className="switch-filter"
-                                    ref={filterRef}
+                                    ref={(element) => {
+                                        if (element)
+                                            filterRefs.current.set(
+                                                sectionFilter.section,
+                                                element
+                                            );
+                                        else
+                                            filterRefs.current.delete(
+                                                sectionFilter.section
+                                            );
+                                    }}
                                     data-section={sectionFilter.section}
                                     role="group"
                                     aria-label={t(sectionFilter.label)}
@@ -1214,13 +1291,13 @@ export default function Scene({
                                         <Icon name="chevron" size={10} />
                                     </label>
                                 </div>
-                            )}
+                            ))}
                     </SectionSwitch>
                 )}
                 <EdgeFade aria-hidden="true" />
                 <EdgeFade $right aria-hidden="true" />
             </ViewportFrame>
-            {single && (
+            {single && featured && (
                 <FeaturedActions>
                     {featured.href ? (
                         <Link
