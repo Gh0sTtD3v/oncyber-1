@@ -158,6 +158,8 @@ interface Bot {
     /** How hard the stick is pushed, 0 to 1: under half is a walk. */
     pace: number;
     jump: boolean;
+    /** It stops at its target (eases off a run); false runs on through it. */
+    brake: boolean;
     /** A clip it plays in place of walking. */
     emote: string | null;
     /** While set, the bot's body is placed by the atelier, not the walker. */
@@ -228,6 +230,7 @@ function makeBot(x: number, z: number, heading = 0): Bot {
         running: false,
         pace: 1,
         jump: false,
+        brake: true,
         emote: null,
         carried: null,
         arrived: true,
@@ -276,10 +279,10 @@ function makeBot(x: number, z: number, heading = 0): Bot {
                     input.forward =
                         -bot.pace *
                         Math.max(0.2, Math.cos(Math.min(1.5, Math.abs(off)))) *
-                        (bot.running
+                        (bot.running && bot.brake
                             ? Math.max(0.3, Math.min(1, near / 2.5))
                             : 1);
-                    if (near < 2.5) input.running = false;
+                    if (bot.brake && near < 2.5) input.running = false;
                 }
             }
             const out = move(seconds, input);
@@ -1093,6 +1096,8 @@ shotAtelier({
         const start = Math.floor((i / 2) * 2) % route.length;
         const p = route[start];
         const bot = makeBot(p.x + (i > 1 ? 0.8 : 0), p.z, Math.PI);
+        // A course is run through, point to point.
+        bot.brake = false;
         return { bot, route, next: (start + 1) % route.length, stuck: 0 };
     });
     // A made move for each action, fitted to the obstacle as it is met.
