@@ -61,3 +61,19 @@ test("the ball is carried forward by half a round trip", () => {
     reconcile(pred, view, 1000);
     assert.ok(Math.abs(view.ball.p.z - (z0 - 2)) < 0.3, `z ${view.ball.p.z}`);
 });
+
+test("a press fills the guest's charge at once, until the swing shows", () => {
+    const view = rally();
+    const pred = createPredictor();
+    const press = { ...EMPTY_INPUT, move: { x: 0, z: 0 }, press: "flat" };
+    const hold = { ...EMPTY_INPUT, move: { x: 0, z: 0 } };
+    predictSelf(pred, view, press, 1 / 60, 0);
+    for (let i = 1; i <= 20; i++) predictSelf(pred, view, hold, 1 / 60, i * 20);
+    const a = view.athletes[0];
+    assert.equal(a.pending?.shot, "flat");
+    assert.ok(a.charge > 0.2, `charge ${a.charge}`);
+    a.swing = { kind: "hit", shot: "flat", t: 0.05, grade: 0, stretch: false };
+    a.pending = null;
+    predictSelf(pred, view, hold, 1 / 60, 420);
+    assert.equal(a.pending, null);
+});

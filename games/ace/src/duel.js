@@ -15,6 +15,7 @@ import {
     stepView,
     createPredictor,
     measureRtt,
+    leadOf,
     predictSelf,
     reconcile,
     wireEvents,
@@ -443,7 +444,7 @@ export function createDuel({
             case "press":
             case "release":
                 if (fromFoe && duel.role === "authority")
-                    applyRivalEdge(duel.engine, d.t, d.s, d.g);
+                    applyRivalEdge(duel.engine, d.t, d.s, d.g, d.l);
                 break;
             case "rejoin":
                 if (
@@ -564,7 +565,11 @@ export function createDuel({
                             ? serveGaugeAt(e.time - e.tossAt)
                             : undefined;
                     if (input.press)
-                        send("press", { s: input.press, g: gauge });
+                        send("press", {
+                            s: input.press,
+                            g: gauge,
+                            l: Math.round(leadOf(pred) * 1000) / 1000,
+                        });
                     if (input.release) send("release", { g: gauge });
                     // No word from the authority and no roster change: it
                     // has stalled. Take the match rather than freeze.

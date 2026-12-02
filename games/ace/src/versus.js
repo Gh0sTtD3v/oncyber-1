@@ -317,7 +317,7 @@ const SNAP_DISTANCE = 2.5;
 const CORRECT = 0.15;
 
 export function createPredictor() {
-    return { rtt: 0, x: null, z: null, vx: 0, vz: 0, hist: [] };
+    return { rtt: 0, x: null, z: null, vx: 0, vz: 0, hist: [], press: null };
 }
 
 /** A round trip measured from an input stamp the authority echoed. */
@@ -407,6 +407,21 @@ export function predictSelf(pred, view, input, dt, at) {
         wz = wz * (1 - k) + pull.z * k;
     }
     steer(ghost, wx, wz, maxSpeed, dt);
+    // The charge, from their own button: it fills on their screen at once,
+    // and stays theirs until the authority shows the swing it led to.
+    if (input?.press && view.phase === "rally" && !pred.press)
+        pred.press = { shot: input.press, at };
+    else if (input?.press && pred.press) pred.press.shot = input.press;
+    if (pred.press) {
+        const held = (at - pred.press.at) / 1000;
+        if ((a.swing && a.swing.t < held) || view.phase !== "rally" || held > 4)
+            pred.press = null;
+        else {
+            a.pending = { shot: pred.press.shot, at: view.time - held };
+            a.charge = Math.min(1, held / PLAYER.maxCharge);
+            if (a.state !== "swing") a.state = "charge";
+        }
+    }
     Object.assign(pred, { x: ghost.x, z: ghost.z, vx: ghost.vx, vz: ghost.vz });
     pred.hist.push({ t: at, x: ghost.x, z: ghost.z });
     while (pred.hist.length && at - pred.hist[0].t > RTT_MAX) pred.hist.shift();
@@ -502,10 +517,15 @@ export function applyRivalMove(engine, packed) {
 }
 
 /** A button edge from the rival; `gauge` is the serve level they saw. */
-export function applyRivalEdge(engine, kind, shot, gauge) {
+export function applyRivalEdge(engine, kind, shot, gauge, lead) {
     const input = engine.rival?.input;
     if (!input) return;
-    if (kind === "press" && SHOT_NAMES.has(shot)) input.press = shot;
+    if (kind === "press" && SHOT_NAMES.has(shot)) {
+        input.press = shot;
+        // They pressed this long ago on their screen: their charge started then.
+        input.lead =
+            typeof lead === "number" && lead > 0 ? Math.min(LEAD_MAX, lead) : 0;
+    }
     if (kind === "release") input.release = true;
     input.gauge =
         typeof gauge === "number" && gauge >= 0 && gauge <= 1 ? gauge : null;

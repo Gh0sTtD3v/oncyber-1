@@ -462,7 +462,12 @@ export function update(engine, input, dt) {
     }
     if (engine.rival) {
         const theirs = engine.rival.input;
+        const before = engine.athletes[1].pending;
         handlePress(engine, 1, theirs);
+        const started = engine.athletes[1].pending;
+        if (started && started !== before && theirs.lead > 0)
+            started.at -= theirs.lead;
+        theirs.lead = 0;
         handleRelease(engine, 1, theirs);
         theirs.press = null;
         theirs.release = false;
