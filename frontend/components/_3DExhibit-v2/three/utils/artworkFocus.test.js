@@ -18,6 +18,10 @@ jest.mock("@3gl/globals/triangle", () => ({ __esModule: true, default: new (requ
 jest.mock("@3utils/mediatype", () => ({ IMAGE_MEDIA: "image", VIDEO_MEDIA: "video", MODEL_MEDIA: "model", HTML_MEDIA: "html" }), { virtual: true });
 jest.mock("../abstract/pipelinemesh", () => ({ __esModule: true, default: class {} }));
 jest.mock("../abstract/instancemeshwrapper", () => ({ __esModule: true, default: class {} }));
+jest.mock("../factory/border/bordermaterial", () => ({
+    __esModule: true,
+    default: class extends require("three").MeshBasicMaterial {},
+}));
 jest.mock("../factory/highlightartwork/rendermaterial", () => ({
     __esModule: true,
     default: class extends require("three").MeshBasicMaterial {},
@@ -129,4 +133,35 @@ test("all selected model meshes remain above the dimmed frames and restore their
     await Highlight.restore(selected);
     expect(meshes.map((mesh) => mesh.renderOrder)).toEqual([17, 23]);
     expect(meshes.every((mesh) => !mesh.material.transparent)).toBe(true);
+});
+
+test("a framed 2D work brings its frame above the dimmed room, a frameless one a shadow", async () => {
+    for (const visible of [true, false]) {
+        selected = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
+        selected.mediaType = "image";
+        Scene.add(selected);
+        selected.updateMatrixWorld(true);
+        const artwork = {
+            renderMesh: selected,
+            instancedBorder: { visible: true },
+            position: selected.position,
+            quaternion: selected.quaternion,
+            parent: null,
+            instancedBorderOpts: {
+                _visible: visible,
+                _hexColor: "#222222",
+                border: 1,
+                scale: { x: 2, y: 3, z: 0.1 },
+            },
+        };
+        await Cache.show(0.8, 1);
+        Highlight.get(artwork);
+        const backing = Scene.children.find((it) => it.name === "highlight-backing");
+        expect(backing).toBeDefined();
+        expect(backing.renderOrder).toBeGreaterThan(Cache.renderOrder);
+        expect(backing.renderOrder).toBeLessThan(selected.renderOrder);
+        expect(backing.scale.x).toBeGreaterThan(1.8);
+        await Highlight.restore(selected);
+        expect(Scene.children).not.toContain(backing);
+    }
 });
