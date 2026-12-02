@@ -6,6 +6,9 @@
  * keeping `margin` from every edge (and `bottomClear` from the bottom,
  * where the dock is).
  */
+/** A caption on a picture sits this share of its size in from the corner. */
+export const PICTURE_INSET = 0.05;
+
 export interface ScreenRect {
     left: number;
     top: number;
@@ -17,13 +20,19 @@ export function placeLabel(
     art: ScreenRect,
     label: { width: number; height: number },
     view: { width: number; height: number },
-    { gap = 14, margin = 24, bottomClear = 96 } = {}
+    { gap = 14, margin = 24, bottomClear = 96, onPicture = false } = {}
 ) {
     let x = art.right + gap;
     let y = art.bottom - label.height;
+    // On a picture: just inside its bottom-left, 5% in from both edges,
+    // like a caption on the frame.
+    if (onPicture) {
+        x = art.left + (art.right - art.left) * PICTURE_INSET;
+        y = art.bottom - (art.bottom - art.top) * PICTURE_INSET - label.height;
+    }
     // No room to the right: inside the artwork's bottom-right corner,
     // never under the artwork (that is the floor).
-    if (x + label.width > view.width - margin) {
+    if (!onPicture && x + label.width > view.width - margin) {
         x = art.right - label.width - gap;
         y = art.bottom - label.height - gap;
     }
