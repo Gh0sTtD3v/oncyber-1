@@ -255,6 +255,9 @@ const box = new THREE.Box3();
 const v = new THREE.Vector3();
 const w = new THREE.Vector3();
 
+/** How fast an emote hands the body back (per second). */
+const EMOTE_OUT = 4;
+
 export function createAvatar(
     options: { height?: number; standIn?: boolean; color?: number } = {}
 ): Avatar {
@@ -275,6 +278,7 @@ export function createAvatar(
     // Every set of clips this avatar was given: a body attached later, or
     // in place of another, plays the same ones.
     const given: Array<Record<string, ClipData>> = [];
+    let lastEmote = "";
     let emote = "",
         wasAir = false,
         bob = 0,
@@ -588,8 +592,15 @@ export function createAvatar(
             // The lobby's clock owns walking, running, jumping and standing;
             // an emote or a wave hands the body to the kit's own clips.
             const clock = !!lobby && !hasEmote && !motion.wave;
+            // Into an emote quickly; out of one slowly enough that a
+            // move that ends low (a lunge, a crouch) rises instead of pops.
             lobbyShare = lobby
-                ? approach(lobbyShare, clock ? 1 : 0, 9, seconds)
+                ? approach(
+                      lobbyShare,
+                      clock ? 1 : 0,
+                      clock ? EMOTE_OUT : 9,
+                      seconds
+                  )
                 : 0;
             if (lobbyShare > 0.999) lobbyShare = 1;
             const want = clock ? {} : clipWeights(motion, hasEmote);
@@ -599,7 +610,11 @@ export function createAvatar(
                 clip.weight = approach(
                     clip.weight,
                     want[name] ?? 0,
-                    name === "JUMP" ? 14 : 9,
+                    name === "JUMP"
+                        ? 14
+                        : name === lastEmote && !want[name]
+                        ? EMOTE_OUT
+                        : 9,
                     seconds
                 );
                 clip.action.setEffectiveWeight(clip.weight);
@@ -615,6 +630,7 @@ export function createAvatar(
             if (nextEmote && nextEmote !== emote)
                 r.clips.get(nextEmote)!.action.time = 0;
             emote = nextEmote;
+            if (nextEmote) lastEmote = nextEmote;
             const air = Boolean(motion.air);
             if (air && !wasAir && r.clips.has("JUMP"))
                 r.clips.get("JUMP")!.action.time = 0.35;

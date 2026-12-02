@@ -707,9 +707,20 @@ function shotAtelier(config: {
             speed: 0,
             from: { x: 0, z: 0 },
             carry,
+            /** A serve's toss: when it leaves the hand, and its flight. */
+            toss: null as null | {
+                at: number;
+                from: THREE.Vector3 | null;
+                velocity: THREE.Vector3;
+            },
+            /** Where the racket met the ball last time, from the feet. */
+            met: new THREE.Vector3(0.1, 2.3, -0.35),
         };
     });
     type Station = (typeof stations)[number];
+    /** A toss is in the air this long, falling at this rate (m/s²). */
+    const TOSS = 0.85,
+        TOSS_FALL = 9.8;
     const hand = new THREE.Vector3();
     const takeBall = (s: Station) => {
         s.flying = false;
@@ -739,6 +750,8 @@ function shotAtelier(config: {
             // than the hand: the head is further from the shoulder.
             s.racket!.children[2].getWorldPosition(hand);
             s.ballMesh.visible = true;
+            s.met.set(hand.x - s.from.x, hand.y, hand.z - s.from.z);
+            s.toss = null;
         } else {
             s.ballMesh.getWorldPosition(hand);
             s.bot.avatar.hold("right", null);
@@ -839,6 +852,21 @@ function shotAtelier(config: {
                         s.released = false;
                         s.phase = "shot";
                         s.clock = 0;
+                        // A serve starts with the ball in the other hand.
+                        if (config.racket && /serve/i.test(s.source.id)) {
+                            const release = s.paced.moments.release.time;
+                            s.toss = {
+                                at: Math.max(0.05, release - TOSS),
+                                from: null,
+                                velocity: new THREE.Vector3(),
+                            };
+                            scene.add(s.ballMesh);
+                            s.ballMesh.visible = true;
+                            bot.avatar.hold("left", s.ballMesh, {
+                                grip: "ball",
+                                radius: config.ball,
+                            });
+                        }
                     }
                 } else if (s.phase === "shot") {
                     const paced = s.paced!;
@@ -855,6 +883,39 @@ function shotAtelier(config: {
                         z: s.from.z + t.z * share,
                         heading: Math.PI,
                     };
+                    const toss = s.toss;
+                    if (toss && s.clock >= toss.at) {
+                        const release = paced.moments.release.time;
+                        if (!toss.from) {
+                            // Out of the hand, to be where the racket
+                            // meets it when the racket gets there.
+                            toss.from = s.ballMesh.getWorldPosition(
+                                new THREE.Vector3()
+                            );
+                            bot.avatar.hold("left", null);
+                            const flight = Math.max(0.1, release - toss.at);
+                            toss.velocity
+                                .set(
+                                    s.from.x + s.met.x,
+                                    s.met.y,
+                                    s.from.z + s.met.z
+                                )
+                                .sub(toss.from)
+                                .divideScalar(flight);
+                            toss.velocity.y += (TOSS_FALL * flight) / 2;
+                        }
+                        const t = s.clock - toss.at;
+                        s.ballMesh.position
+                            .copy(toss.from)
+                            .addScaledVector(toss.velocity, t);
+                        s.ballMesh.position.y -= (TOSS_FALL * t * t) / 2;
+                        // The last of the way, onto the racket's head.
+                        const close = (s.clock - (release - 0.12)) / 0.12;
+                        if (close > 0) {
+                            s.racket!.children[2].getWorldPosition(hand);
+                            s.ballMesh.position.lerp(hand, Math.min(1, close));
+                        }
+                    }
                     if (!s.released && s.clock >= paced.moments.release.time) {
                         s.released = true;
                         letGo(s);
@@ -1097,7 +1158,7 @@ shotAtelier({
         );
         label.position.set(x, 2.2, z);
         scene.add(label);
-        return { bot, m, name };
+        return { bot, m, name, clock: 0, length: m.move.clip.duration };
     });
     const atelier: Atelier = {
         name: "Made moves",
@@ -1126,13 +1187,13 @@ shotAtelier({
                           }).clip,
                       }
                     : p.m.move;
-                p.bot.avatar.addClips({
-                    [p.name]: paceMove(
-                        move,
-                        [{ speed: value(atelier, "speed") }],
-                        { name: p.name }
-                    ).clip,
-                });
+                const clip = paceMove(
+                    move,
+                    [{ speed: value(atelier, "speed") }],
+                    { name: p.name }
+                ).clip;
+                p.length = clip.duration;
+                p.bot.avatar.addClips({ [p.name]: clip });
             }
         },
         status: () =>
@@ -1145,7 +1206,16 @@ shotAtelier({
                       .slice(0, 2)
                       .join(" ")
                 : ""),
-        update() {},
+        update(seconds) {
+            // A move is one action: it plays once, the avatar stands a
+            // moment, and it starts again. Looping it would jump from its
+            // last pose to its first.
+            for (const p of players) {
+                p.clock += seconds;
+                if (p.clock >= p.length - 0.05 + 0.9) p.clock = 0;
+                p.bot.emote = p.clock < p.length - 0.05 ? p.name : null;
+            }
+        },
     };
     ateliers.push(atelier);
 }
@@ -1182,6 +1252,8 @@ shotAtelier({
         update(seconds) {
             for (const w of walkers) {
                 w.bot.running = value(atelier, "running");
+                // Half a push of the stick is the lobby's walk.
+                w.bot.pace = w.bot.running ? 1 : 0.45;
                 if (!w.bot.target) send(w.bot, spot());
                 if (w.bot.arrived) {
                     w.wait -= seconds;
