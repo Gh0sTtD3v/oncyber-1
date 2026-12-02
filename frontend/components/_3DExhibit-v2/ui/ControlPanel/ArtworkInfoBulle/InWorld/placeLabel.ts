@@ -1,7 +1,8 @@
 /**
  * Where the artwork label sits on screen: beside the artwork's bottom-right
  * corner, like a gallery label on the wall, its bottom on the artwork's
- * bottom edge. When that would leave the screen it slides back inside,
+ * bottom edge, never lower. When that would leave the screen it slides
+ * back inside,
  * keeping `margin` from every edge (and `bottomClear` from the bottom,
  * where the dock is).
  */
@@ -20,15 +21,16 @@ export function placeLabel(
 ) {
     let x = art.right + gap;
     let y = art.bottom - label.height;
-    // No room to the right: tuck it under the corner instead.
+    // No room to the right: inside the artwork's bottom-right corner,
+    // never under the artwork (that is the floor).
     if (x + label.width > view.width - margin) {
-        x = art.right - label.width;
-        y = art.bottom + gap;
+        x = art.right - label.width - gap;
+        y = art.bottom - label.height - gap;
     }
     const maxX = view.width - margin - label.width;
     const maxY = view.height - bottomClear - label.height;
     x = Math.max(margin, Math.min(maxX, x));
-    y = Math.max(margin, Math.min(maxY, y));
+    y = Math.max(margin, Math.min(maxY, art.bottom - label.height, y));
     return { x: Math.round(x), y: Math.round(y) };
 }
 

@@ -39,6 +39,8 @@ export default function InWorldArtworkInfoBulle({
             z: 0,
         }));
         let art: any = null;
+        let face: any = null;
+        let local = false;
         let frame = 0;
         let raf = 0;
         const tick = () => {
@@ -51,20 +53,32 @@ export default function InWorldArtworkInfoBulle({
                 art = world.current
                     ?.getArtworks?.()
                     ?.find((a: any) => a.userData?.id === artwork?.id);
-                if (art) box.setFromObject(art.raycastMesh || art);
+                // The picture's own face, in its own space: not what hangs
+                // with it (a stand, a collider reaching the floor), and not a
+                // world-aligned box, whose depth projects below the frame.
+                face = art?.mesh || art?.raycastMesh || art || null;
+                const geometry = face?.geometry;
+                if (geometry) {
+                    if (!geometry.boundingBox) geometry.computeBoundingBox();
+                    box.copy(geometry.boundingBox);
+                    local = true;
+                } else if (face) {
+                    box.setFromObject(face);
+                    local = false;
+                }
             }
             if (!art || box.isEmpty()) {
                 el.style.opacity = "0";
                 return;
             }
             for (let i = 0; i < 8; i++) {
-                corner
-                    .set(
-                        i & 1 ? box.max.x : box.min.x,
-                        i & 2 ? box.max.y : box.min.y,
-                        i & 4 ? box.max.z : box.min.z
-                    )
-                    .project(camera);
+                corner.set(
+                    i & 1 ? box.max.x : box.min.x,
+                    i & 2 ? box.max.y : box.min.y,
+                    i & 4 ? box.max.z : box.min.z
+                );
+                if (local) corner.applyMatrix4(face.matrixWorld);
+                corner.project(camera);
                 corners[i].x = corner.x;
                 corners[i].y = corner.y;
                 corners[i].z = corner.z;

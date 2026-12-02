@@ -8,9 +8,14 @@ test("sits beside the bottom-right corner, bottoms aligned", () => {
     expect(placeLabel(art, label, view)).toEqual({ x: 814, y: 510 });
 });
 
-test("tucks under the corner when the right side has no room", () => {
+test("moves inside the corner when the right side has no room", () => {
     const art = { left: 900, top: 200, right: 1300, bottom: 500 };
-    expect(placeLabel(art, label, view)).toEqual({ x: 1040, y: 514 });
+    expect(placeLabel(art, label, view)).toEqual({ x: 1026, y: 396 });
+});
+
+test("never sits lower than the artwork's bottom edge", () => {
+    const art = { left: 500, top: 100, right: 700, bottom: 150 };
+    expect(placeLabel(art, label, view).y).toBeLessThanOrEqual(150 - 90);
 });
 
 test("stays on screen, clear of the dock", () => {
