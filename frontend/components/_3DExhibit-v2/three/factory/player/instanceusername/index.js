@@ -16,7 +16,7 @@ import Camera from '@3camera'
 
 import Renderer from '@3renderer'
 
-import { CANVAS, LOD_VRM_VISIBILITY } from '@3constants'
+import { APP_STATES, CANVAS, CURRENT_STATE, LOD_VRM_VISIBILITY } from '@3constants'
 
 import { DEFAULT_PLAYER_AVATAR_PICTURE } from '../constants.js'
 
@@ -108,7 +108,13 @@ export default class InstanceUserName extends Object3D {
 
 		const camera = Camera.current
 
-		if( !this.visible || camera == null ) {
+		// Looking at an artwork's details, the art is the subject: no tags
+		// over it, the visitor's own included.
+		const viewingArt =
+			CURRENT_STATE === APP_STATES.TRANSITION ||
+			CURRENT_STATE === APP_STATES.EXPOSITION
+
+		if( !this.visible || camera == null || viewingArt ) {
 
 			tags.end( camera || Camera.mainCamera, 0 )
 
