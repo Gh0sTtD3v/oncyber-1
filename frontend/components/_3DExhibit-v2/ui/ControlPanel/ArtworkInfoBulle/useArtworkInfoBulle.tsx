@@ -59,7 +59,9 @@ export default function useArtworkInfoBulle({
 
     // Artwork details written in Studio: E opens them for any artwork.
     const credit = assetType !== "Nft" ? artworkCredit(artwork) : null;
-    const hasDetails = credit != null;
+    // Artwork details switched off in Studio: the label may still print
+    // its fields, but visitors can't open them.
+    const hasDetails = credit != null && artwork?.detailsHidden !== true;
     const title = credit?.title || null;
 
     const assetMimeType = getMime(artwork);
