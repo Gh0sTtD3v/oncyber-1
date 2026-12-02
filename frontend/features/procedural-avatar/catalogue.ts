@@ -25,7 +25,11 @@ export interface ProceduralAvatarEntry {
      * than generated whole: the style's id.
      */
     figure?: string;
-    /** A figure's own hair and outfit, unless its URL names others. */
+    /**
+     * A figure's own hair and outfit, unless its URL names others. In the
+     * lobby a figure wears the bodysuit, and its outfit only where a
+     * visit asks for outfits (`readOutfitsWorn`).
+     */
     hair?: string;
     outfit?: string;
 }
@@ -39,7 +43,7 @@ export const PROCEDURAL_AVATARS: ProceduralAvatarEntry[] = [
         url: `${PATH}figure`,
         image: "/lobby/avatars/figure.png",
         description:
-            "The Stagehand: shirt and tie, wide trousers, headphones round the neck.",
+            "The Stagehand: dark swept hair, in the white bodysuit with a black stripe down its back.",
         figure: "stagehand",
     },
     {
@@ -48,9 +52,8 @@ export const PROCEDURAL_AVATARS: ProceduralAvatarEntry[] = [
         url: `${PATH}usher`,
         image: "/lobby/avatars/usher.png",
         description:
-            "The Stagehand's colleague: brown hair, a boldly striped tie.",
+            "The Stagehand's colleague: brown hair, in the same white bodysuit.",
         figure: "usher",
-        hair: "short",
         outfit: "stagehand-wide",
     },
     {
@@ -89,25 +92,18 @@ export function proceduralAvatarId(url: string | undefined | null) {
 export const FIGURE_LOOKS = 9999;
 
 /**
- * The hair a figure wears when its URL names none: the style as drawn
- * wears the default cut, and its variations take the other cuts in turn,
- * so a crowd is mixed and the default stays its owner's.
- */
-export function figureHairFor(look: number, own = DEFAULT_HAIR) {
-    if (!look) return own;
-    const others = Object.keys(HAIR_FILES).filter((id) => id !== DEFAULT_HAIR);
-    return others.length ? others[look % others.length] : DEFAULT_HAIR;
-}
-
-/**
  * A figure avatar's URL, as a variation of its style: 0 is the style as
  * drawn, any other whole number a look a little different from it (see
  * `figure/vary.ts`). `hair` names a cut (`figure/hairFiles.ts`) and
  * `outfit` the clothes (`figure/outfitFiles.ts`), either "none"; left
- * out, the look's own hair and the default outfit. `shoes` names shoes
- * to wear beside an outfit that has nothing on the feet; left out, none.
+ * out, the original hair (`DEFAULT_HAIR`, whichever variation it is: the
+ * other cuts are worn only where a URL names one) and the default
+ * outfit. `shoes` names shoes to wear beside an outfit that has nothing
+ * on the feet; left out, none.
  * The URL is the whole description, so everyone who sees the avatar
- * builds the same one.
+ * builds the same one. What it says of clothes and shoes is worn only
+ * where outfits are (`?clothes=cloth`): otherwise every figure avatar
+ * wears the bodysuit, and nothing is fetched for what it wears.
  */
 export function figureAvatarUrl(
     id: string,
@@ -157,7 +153,7 @@ export function figureAvatarOf(url: string | undefined | null) {
             ? null
             : named && HAIR_FILES[named]
             ? named
-            : figureHairFor(look, entry.hair);
+            : entry.hair || DEFAULT_HAIR;
     const outfit =
         dressed === "none"
             ? null

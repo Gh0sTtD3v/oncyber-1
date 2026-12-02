@@ -166,8 +166,18 @@ export const readLooksOnce = () => readPreviewOption("looks") === "vertex";
 export const readLeanFolds = () => readPreviewOption("folds") === "lean";
 
 /**
- * Shoes for figure avatars whose clothes have nothing on the feet, while
- * that is judged. For one visit:
+ * What figure avatars wear, while the two are compared. For one visit:
+ *
+ *   ?clothes=cloth   the outfit and shoes each avatar's address names,
+ *                    each a mesh from a file, as it was; left out,
+ *                    every figure avatar wears the bodysuit, which is
+ *                    drawn on its body and has no file (figure/suit.ts)
+ */
+export const readOutfitsWorn = () => readPreviewOption("clothes") === "cloth";
+
+/**
+ * Shoes for figure avatars whose clothes have nothing on the feet, where
+ * avatars wear outfits (`?clothes=cloth`). For one visit:
  *
  *   ?shoes=all   everyone whose outfit has no shoes of its own wears the
  *                pair there is; left out, only those whose own address

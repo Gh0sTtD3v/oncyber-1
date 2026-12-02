@@ -403,11 +403,64 @@ view)`): anything costing under a quarter of a pixel is left out, so a
     running locally: `mode=mesh` (default, with `coarse`) or `mode=trace`
     (with `scale`), plus `naked=1`, `zoom=face` and `yaw`.
 
-The lobby offers a figure as the avatar "Figure" (the Stagehand: shirt and
-tie, wide trousers, headphones round the neck). Its URL names a variation of
-its look, its hair and its outfit, `/avatars/procedural/figure?look=7&hair=bob`
-(`figureAvatarUrl` in `catalogue.ts`), so everyone who sees it builds the same
-one.
+The lobby offers a figure as the avatar "Figure" (the Stagehand, in the white
+bodysuit every figure avatar wears). Its URL names a variation of its look and
+its hair, `/avatars/procedural/figure?look=7&hair=bob` (`figureAvatarUrl` in
+`catalogue.ts`), so everyone who sees it builds the same one. A URL can name an
+outfit and shoes too; they are worn only where a visit asks for outfits (see
+below).
+
+Figure avatars wear no clothes: each wears a bodysuit (`figure/suit.ts`), and a
+suit is no mesh. It is part of a style (`suit`; the lobby gives everyone
+`BODYSUIT`: white and close-fitting, a stand-up collar, a black stripe from
+the collar down the upper back, black panels down the sides and along the
+inside of the sleeves, white shoes on dark soles), and the body's own shader
+draws it on the body's surface, from where each point of the figure rests:
+the top to its collar and cuffs, the trousers to the ankle, the shoes, the
+stripe, the panels and the seams. How it is cut is a handful of numbers in
+shares of the wearer's own limbs (a sleeve to 0.5 ends at every wearer's
+elbow; `fitSuit` turns them into metres on one character), kept in seven cells
+of the wearer's look beside the five its skin and underwear take, so every
+figure can wear another cut and other colours and all of them are still one
+draw. Its edges are as soft as a pixel at any size, and a seam narrower than
+a pixel fades by how much of the pixel it covers, so a far figure does not
+flicker.
+
+That is what makes it cheap. A figure in a suit is a bare figure to draw: no
+outfit to fetch, no picture of folds on the card, no skin to leave out under
+cloth, no second mesh. For thirty visitors, each a look of their own, arriving
+at once (a browser drawing in software, 1280 by 720):
+
+| Thirty visitors                   | In bodysuits |    In outfits |
+| --------------------------------- | -----------: | ------------: |
+| Draws                             |            8 |            38 |
+| Triangles, near (as the lobby is) |      375,000 |       423,000 |
+| Triangles, far                    |      275,000 |       279,000 |
+| Files fetched                     |   2 (478 kB) |  9 (1,978 kB) |
+| Pictures and tables on the card   |         9 MB |         75 MB |
+| Meshes on the card                |       0.8 MB |          5 MB |
+| Longest frame while they arrive   |        34 ms | 290 to 370 ms |
+
+A whole body is more triangles than a body under clothes, but the clothes are
+gone, so the total is less. Each pixel of a body reads twelve cells of its
+look where it read five and works the suit out; `bench -- --room` times a room
+in suits and in outfits and says what all of a figure's pixels cost at most
+(in software a frame of a room in suits took 264 ms where in outfits it took
+354, and 166 with nothing worked out for any pixel).
+
+One number of a suit is not only drawn. Skin goes down into the cleft between
+the cheeks and cloth is drawn across it, so a suit's `ease` (0 to 1) lays the
+body's own surface across its seat as cloth lies: each point of the seat that
+lies in from the straight line between the points either side of it, at its
+own height, is moved out towards that line by that share, and the shade its
+crease had is lifted by as much (`easeSeat`). It is done once, when a
+character is made; ninety of the Stagehand's 3,900 body vertices move, none
+forwards, none outside the seat. A wearer of a suit eased otherwise is another shape, so `ease` is the
+one part of a suit that tells characters apart (`shapeKeyOf`). `BODYSUIT` has
+0.75; 0 is as close as skin.
+`?clothes=cloth` dresses avatars in the outfits their URLs name for a visit,
+as they were, to compare; `/dev/figure-avatar?suit=1` shows a figure in the
+suit when running locally.
 
 A room of figure avatars is a room of descriptions, few alike, so the lobby
 draws them as one family (`lobby/webgpu/figureFamily.ts`) and not, as it draws
@@ -415,9 +468,10 @@ avatars from files, each kind as a crowd of its own. One bare figure is read
 and its clips baked once; each visitor's character is made off the page's own
 thread and kept between visits (`figure/maker.ts`), and joins a cast as a row
 of its tables. On the machine it was measured on, thirty visitors each with a
-look of their own are there in a second and a half where reading, styling and
-baking each took twenty-one, and are drawn in 40 draws where that took 150;
-their poses take 3 MB where each kind's own took 10. The picture is the same:
+look of their own, dressed in outfits as they then were, are there in a second
+and a half where reading, styling and baking each took twenty-one, and are
+drawn in 40 draws where that took 150 (in bodysuits, 10); their poses take
+3 MB where each kind's own took 10. The picture is the same:
 with poses kept as exactly either way, 13 pixels of 68,000 differ, by one
 level of colour (a crowd of its own keeps poses at half precision, which
 moves an arm by a millimetre or so). Clothes and hair are drawn with fewer
@@ -453,14 +507,21 @@ read it for a visit, and `bench -- --room` times a room both ways.
 
 Hair is worn from small prebuilt files (`figure/hairFiles.ts`), each a cut
 taken from another model by `npm run hair`: one mesh a file for everyone who
-wears it, in the wearer's own brow colour, carried by the head's bone. In the
-family it is something a character wears beside its outfit
-(`figure/castHair.ts`), so a room's hair is a draw a file at each size, and no
-character has to have hair grown on it to arrive. `?cuts=grown` grows hair on
+wears it, in the wearer's own brow colour, carried by the head's bone. Every
+figure avatar wears the original, Sakurada's, whichever variation it is; the
+other two files are worn only where an avatar's URL names one (`&hair=bob`).
+It is the heaviest of the three once thinned by size: about 3,900 triangles a
+head at the lobby's distance, where the three mixed came to 1,700 a head. In the
+family it is something a character wears (`figure/castHair.ts`), so a room's
+hair is a draw a file at each size, and no character has to have hair grown
+on it to arrive. `?cuts=grown` grows hair on
 each character's own head for a visit instead (see above), in the cut each
 file's name stands for (`HAIR_FILE_CUTS`: the default for the style's own,
 `bob` for the bob, `short` for the crop): the two look different, so which the
-lobby wears is a choice to make by eye. Outfits are small prebuilt files
+lobby wears is a choice to make by eye.
+
+Outfits are what figure avatars wore before the bodysuit, and wear for a visit
+with `?clothes=cloth`. They are small prebuilt files
 (`figure/outfitFiles.ts`) made by `tasks/avatar-figure`:
 `npm run clothes` cuts every garment of an outfit to
 the figure's own body (a distance field of its skin, blurred the way cloth
@@ -473,8 +534,7 @@ onto our figure bone by bone, then settled at the distance they stood from
 their own body; a `tailor` step trims, lengthens, widens and repaints them
 (the Stagehand's long white sleeves and cropped navy trousers come from
 Sakurada's short-sleeved shirt and trousers). Garments built here, such as
-the tie and badge, are coloured in the mesh. The figure as drawn wears
-Sakurada's hair; its variations take the others. The sewn outfits have
+the tie and badge, are coloured in the mesh. The sewn outfits have
 nothing on the feet. Shoes can be worn beside them (`SHOE_FILES`: one pair so
 far, `clothes/shoes.glb`, that model's shoes by themselves, made by
 `npm run clothes -- <models> shoes`): `&shoes=shoes` in an avatar's URL, or

@@ -197,9 +197,11 @@ test("every figure avatar, whatever it describes, is drawn from the one family",
     expect(createAvatar).toHaveBeenCalledTimes(1);
     expect(createAvatar).toHaveBeenCalledWith(FAMILY);
     expect(createFigureFamily).toHaveBeenCalledTimes(1);
-    // As the lobby has had them, unless a visit asks otherwise.
+    // In bodysuits, with hair from the hair files, unless a visit asks
+    // otherwise.
     expect((createFigureFamily as jest.Mock).mock.calls[0][3]).toEqual({
         grownHair: false,
+        outfits: false,
         shoesForAll: false,
         leanFolds: false,
         looksOnce: false,

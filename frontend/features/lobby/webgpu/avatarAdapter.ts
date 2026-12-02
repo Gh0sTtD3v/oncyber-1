@@ -30,6 +30,7 @@ import { createMotionInertia } from "../motionInertia";
 import {
     readGrownHair,
     readLeanFolds,
+    readOutfitsWorn,
     readPacedGaits,
     readProceduralGait,
     readShoesForAll,
@@ -442,9 +443,12 @@ export const FIGURE_FAMILY_URL = "/avatars/procedural/@figures";
 
 /**
  * A figure avatar is a figure file made into a character by a style, in
- * the variation and hair its URL names. It is built in its basic form: it blinks
- * and has no morph targets, so the lobby can draw many as a crowd. With no
- * `spec` it is the bare figure: no style to speak of, no hair, no clothes.
+ * the variation and hair its URL names, wearing the bodysuit: part of its
+ * look, drawn on its body (figure/suit.ts). It is built in its basic
+ * form: it blinks and has no morph targets, so the lobby can draw many as
+ * a crowd. With no `spec` it is the bare figure: no style to speak of, no
+ * hair, no suit. Where a visit asks for outfits (`readOutfitsWorn`), it
+ * wears the outfit and the shoes its URL names in place of the suit.
  */
 async function buildFigureAvatar(
     spec: NonNullable<ReturnType<typeof figureAvatarOf>> | null
@@ -464,10 +468,13 @@ async function buildFigureAvatar(
     // unless hair is to be grown on it: then in the cut its URL's hair
     // stands for.
     const grown = !!spec && readGrownHair();
-    const style = figures.styleWearing(
+    const outfits = !!spec && readOutfitsWorn();
+    const styled = figures.styleWearing(
         spec?.look ? figures.variedLook(base, spec.look) : base,
         grown ? spec.hair : null
     );
+    const style =
+        spec && !outfits ? { ...styled, suit: figures.BODYSUIT } : styled;
     vrm.scene.updateMatrixWorld(true);
     const figure = figures.styleFigure(
         vrm as unknown as Parameters<typeof figures.styleFigure>[0],
@@ -475,11 +482,11 @@ async function buildFigureAvatar(
         { form: "basic" }
     );
     vrm.figure = figure;
-    // Hair rides the head bone and the clothes the body's bones, one draw
-    // each, so a crowd still bakes them.
+    // Hair rides the head bone and, where outfits are worn, the clothes
+    // the body's bones, one draw each, so a crowd still bakes them.
     // Shoes are worn beside an outfit that has none, where asked for.
     const shoes =
-        spec &&
+        outfits &&
         (spec.shoes ??
             (readShoesForAll() && figures.takesShoes(spec.outfit)
                 ? figures.DEFAULT_SHOES
@@ -488,7 +495,7 @@ async function buildFigureAvatar(
         spec && !grown
             ? figures.wearHair(figure, spec.hair, style.brows.colour)
             : null,
-        spec
+        outfits
             ? figures.wearClothes(
                   figure,
                   spec.outfit,

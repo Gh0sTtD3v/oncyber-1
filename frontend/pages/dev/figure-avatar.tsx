@@ -3,6 +3,7 @@ import { useRouter } from "next/router";
 import * as THREE from "three/webgpu";
 import { VRMUtils } from "@pixiv/three-vrm";
 import {
+    BODYSUIT,
     FIGURE_STYLES,
     FIGURE_URLS,
     HAIR_CUTS,
@@ -34,9 +35,11 @@ const CALM = ["stand", "easy", "look"];
  * (hair worn from a file instead: a name from `figure/hairFiles.ts`),
  * `hairColour` (the hair's colour, six hex digits:
  * `?cut=curls&hairColour=7a4a2a`; worn hair takes the style's brow colour
- * unless it is given), `outfit` (clothes to wear: see
- * figure/wearClothes.ts), `shoes` (`shoes`: the pair there is, beside an
- * outfit with nothing on the feet), `muscle` and `fat` (each from 0 to 1, in place
+ * unless it is given), `suit=1` (the bodysuit figure avatars wear in the
+ * lobby, drawn on the body: see figure/suit.ts), `outfit` (clothes to
+ * wear in a mesh of their own: see figure/wearClothes.ts), `shoes`
+ * (`shoes`: the pair there is, beside an outfit with nothing on the
+ * feet), `muscle` and `fat` (each from 0 to 1, in place
  * of what the style's build gives: `?muscle=0.6&fat=0.2`), `form=basic`
  * (the form a world draws: it blinks and opens its mouth, and has no
  * other expression), `expression` (one to hold, such as `happy` or `aa`;
@@ -72,6 +75,7 @@ export default function FigureAvatarFixture() {
             : undefined;
         const style: typeof chosen = {
             ...chosen,
+            suit: text("suit") === "1" ? BODYSUIT : chosen.suit,
             hair:
                 colour || (worn && !chosen.hair)
                     ? {

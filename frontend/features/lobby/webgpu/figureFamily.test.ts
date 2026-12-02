@@ -5,6 +5,7 @@ import * as THREE from "three/webgpu";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
+    BODYSUIT,
     FIGURE_STYLES,
     PLAIN_STYLE,
     STAGEHAND_STYLE,
@@ -15,6 +16,8 @@ import {
 import type { CastStage } from "@features/procedural-avatar/figure/cast";
 import type { LobbyAvatar, LobbyBakedClip } from "./avatarAdapter";
 import { castOutfitOf } from "@features/procedural-avatar/figure/castOutfit";
+import { LOOK_CELLS } from "@features/procedural-avatar/figure/looks";
+import { outfitFile } from "@features/procedural-avatar/figure/wearClothes";
 import { FIGURE_PAGE_CAPACITY, createFigureFamily } from "./figureFamily";
 
 // A hair file is fetched; here it is a strip of four vertices a head's
@@ -141,7 +144,11 @@ const BARE: FigureStyle = {
     shape: { ...PLAIN_STYLE.shape, hair: undefined },
 };
 
-async function familyOf(grownHair = true, shoesForAll = false) {
+async function familyOf(
+    grownHair = true,
+    shoesForAll = false,
+    outfits = false
+) {
     const bare = await avatarOf(BARE);
     const { body } = bare.figure.meshes;
     const source = {
@@ -157,7 +164,7 @@ async function familyOf(grownHair = true, shoesForAll = false) {
         source,
         scene,
         Promise.resolve(bytes()),
-        { grownHair, shoesForAll }
+        { grownHair, shoesForAll, outfits }
     );
     return { bare, source, scene, family, bones: body.skeleton.bones.length };
 }
@@ -332,8 +339,63 @@ describe("figure avatars drawn as a family", () => {
         family.dispose();
     });
 
-    it("puts shoes on those who ask for them, or on everyone whose outfit has none", async () => {
+    it("dresses everyone in the bodysuit and fetches no outfit, unless asked for outfits", async () => {
         const { family, scene, bones } = await familyOf(false);
+        family.addClip(clipOf(bones, 2, 0));
+        (outfitFile as jest.Mock).mockClear();
+        const spec = {
+            id: "figure",
+            style: "stagehand",
+            look: 0,
+            hair: null,
+        };
+        const [bare, dressed] = await Promise.all([
+            family.wear({ ...spec, outfit: null, shoes: null }),
+            family.wear({ ...spec, outfit: "street", shoes: "shoes" }),
+        ]);
+        // Whatever an address says of clothes, the same wearer: the
+        // suit is its look's, and nothing was fetched for it.
+        expect(dressed).toBe(bare);
+        expect(dressed.look.suit).toEqual(BODYSUIT);
+        expect(dressed.outfit).toBeNull();
+        expect(dressed.shoes).toBeNull();
+        expect(outfitFile).not.toHaveBeenCalled();
+        const page = family.newPage();
+        const index = page.add(dressed);
+        page.cast.update(0);
+        // Its body is drawn whole, with no mesh for what it wears.
+        const names = scene
+            .getObjectByName("lobby-figure-family")
+            .children.map((child) => child.name);
+        expect(names.filter((name) => /worn|body-/.test(name))).toEqual([]);
+        expect(names).toContain("figure-cast-body");
+        // And its look's row has the suit, fitted to it.
+        const rows = page.cast.tables.looks.image.data as Float32Array;
+        const arm = LOOK_CELLS.findIndex((cell) => cell[0] === "suitArm");
+        expect(rows[index * LOOK_CELLS.length * 4 + arm * 4]).toBeGreaterThan(
+            0.1
+        );
+        family.dispose();
+        // Asked for outfits, a wearer is dressed as its address says,
+        // and wears no suit.
+        const cloth = await familyOf(false, false, true);
+        const worn = await cloth.family.wear({
+            ...spec,
+            outfit: "street",
+            shoes: null,
+        });
+        expect(worn.outfit.entry.id).toBe("street");
+        expect(worn.look.suit).toBeUndefined();
+        expect(outfitFile).toHaveBeenCalledTimes(1);
+        // Not the same character: a suit is eased over its wearer's
+        // seat, and under an outfit the body is as it comes.
+        expect(worn.character.key).not.toBe(bare.character.key);
+        expect(worn.character.body.length).toBe(bare.character.body.length);
+        cloth.family.dispose();
+    });
+
+    it("puts shoes on those who ask for them, or on everyone whose outfit has none, where outfits are worn", async () => {
+        const { family, scene, bones } = await familyOf(false, false, true);
         family.addClip(clipOf(bones, 2, 0));
         const spec = {
             id: "figure",
@@ -372,7 +434,7 @@ describe("figure avatars drawn as a family", () => {
         expect(whole - under).toBe(20 * 3);
         family.dispose();
         // Asked to, everyone whose outfit has nothing on the feet.
-        const all = await familyOf(false, true);
+        const all = await familyOf(false, true, true);
         const anyone = await all.family.wear({ ...spec, shoes: null });
         expect(anyone.shoes.entry.id).toBe("shoes");
         const dressed = await all.family.wear({
@@ -448,7 +510,7 @@ describe("figure avatars drawn as a family", () => {
                 } as unknown as LobbyAvatar,
                 new THREE.Scene(),
                 Promise.resolve(bytes()),
-                { leanFolds }
+                { leanFolds, outfits: true }
             );
             family.addClip({
                 ...clipOf(body.skeleton.bones.length, 1, 0),
@@ -503,7 +565,8 @@ describe("figure avatars drawn as a family", () => {
     });
 
     it("has the card ready for a wearer before it is added, and holds what was made ready", async () => {
-        const { family, bones } = await familyOf(false);
+        // Where outfits are worn, there is an outfit to make ready too.
+        const { family, bones } = await familyOf(false, false, true);
         family.addClip(clipOf(bones, 2, 0));
         const page = family.newPage();
         /** What was showing each time the card was asked to compile. */

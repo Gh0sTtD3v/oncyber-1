@@ -6,6 +6,7 @@ import {
     readGrownHair,
     readLeanFolds,
     readLooksOnce,
+    readOutfitsWorn,
     readPacedGaits,
     readProceduralGait,
     readShoesForAll,
@@ -103,6 +104,12 @@ test("figure avatars are one crowd, in hair from files, at their own rule, unles
     history.replaceState(null, "", "/?detail=lots&cuts=1&shoes=shoes");
     expect(readFigureDetail()).toBeUndefined();
     expect(readGrownHair()).toBe(false);
+    // Figure avatars wear the bodysuit unless a visit asks for outfits.
+    expect(readOutfitsWorn()).toBe(false);
+    history.replaceState(null, "", "/?clothes=cloth");
+    expect(readOutfitsWorn()).toBe(true);
+    history.replaceState(null, "", "/?clothes=1");
+    expect(readOutfitsWorn()).toBe(false);
     // One's own shoes are an avatar's business; `all` is everyone's.
     expect(readShoesForAll()).toBe(false);
     history.replaceState(null, "", "/?shoes=all");

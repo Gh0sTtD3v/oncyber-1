@@ -128,8 +128,16 @@ export async function createFigureFamily(
         /** Grow each character's hair on its own head: see above. */
         grownHair?: boolean;
         /**
-         * Put the shoes there are on everyone whose outfit has none of
-         * its own, whether or not their address asks for shoes.
+         * Dress each avatar in the outfit and the shoes its address
+         * names, each a mesh from a file. Left out, every avatar wears
+         * the bodysuit (`BODYSUIT`, figure/suit.ts): part of its look,
+         * drawn on its body, with nothing to fetch and no mesh.
+         */
+        outfits?: boolean;
+        /**
+         * Where avatars wear outfits: put the shoes there are on
+         * everyone whose outfit has none of its own, whether or not
+         * their address asks for shoes.
          */
         shoesForAll?: boolean;
         /**
@@ -266,19 +274,18 @@ export async function createFigureFamily(
             return poses.capacity * bones * 64;
         },
         wear(spec) {
+            // In a bodysuit nothing an address says of clothes is worn.
+            const dressed = options.outfits ? spec.outfit : null;
             // Shoes go beside an outfit that has none, where asked for.
-            const shod =
-                spec.shoes ??
-                (options.shoesForAll && takesShoes(spec.outfit)
-                    ? DEFAULT_SHOES
-                    : null);
-            const key = [
-                spec.style,
-                spec.look,
-                spec.hair,
-                spec.outfit,
-                shod,
-            ].join("/");
+            const shod = options.outfits
+                ? spec.shoes ??
+                  (options.shoesForAll && takesShoes(spec.outfit)
+                      ? DEFAULT_SHOES
+                      : null)
+                : null;
+            const key = [spec.style, spec.look, spec.hair, dressed, shod].join(
+                "/"
+            );
             let wearer = wearers.get(key);
             if (!wearer) {
                 const base =
@@ -287,13 +294,14 @@ export async function createFigureFamily(
                 // Its hair is worn from a file, on a head with none of
                 // its own; or grown on its own head, in the cut named.
                 const filed = !grownHair && head >= 0 ? spec.hair : null;
-                const look = figures.styleWearing(
+                const styled = figures.styleWearing(
                     spec.look ? figures.variedLook(base, spec.look) : base,
                     grownHair ? spec.hair : null
                 );
-                const entry = spec.outfit
-                    ? OUTFIT_FILES[spec.outfit]
-                    : undefined;
+                const look = options.outfits
+                    ? styled
+                    : { ...styled, suit: figures.BODYSUIT };
+                const entry = dressed ? OUTFIT_FILES[dressed] : undefined;
                 const pair = shod ? SHOE_FILES[shod] : undefined;
                 wearer = Promise.all([
                     maker.make(look),
