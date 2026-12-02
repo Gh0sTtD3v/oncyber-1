@@ -48,9 +48,6 @@ import {
 } from "three/tsl";
 import { markCrowdMaterial } from "../../lobby/webgpu/crowdMaterial";
 import { partId } from "./format";
-export { CLOTH_KINDS } from "./outfitFiles";
-import { CLOTH_FABRICS, CLOTH_SWINGS } from "./outfitFiles";
-import type { ClothStripes } from "./outfitFiles";
 import { LOOK_CELLS, createFigureLooks, type FigureLooks } from "./looks";
 import {
     RIM_POINTS,
@@ -271,14 +268,8 @@ const FRAME_BESIDE = {
     earShade: FRAME.noseReach,
     headScale: FRAME.headFrom,
 } as const;
-/**
- * After those, what sewn cloth's weave is wrapped round on the resting
- * character (see `createClothMaterial`): not a measurement of its face,
- * so `shapeRowOf` leaves it for whoever knows where its bones rest.
- */
-export const FRAME_AXES = FRAME.rims + 3 * (RIM_POINTS + 1);
 /** Cells in a row of measurements. */
-export const FRAME_CELLS = FRAME_AXES + 1;
+export const FRAME_CELLS = FRAME.rims + 3 * (RIM_POINTS + 1);
 
 /**
  * A character's measurements as a row of such a table: the numbers
@@ -1742,12 +1733,13 @@ export function blinkNode(seconds: Node, seed: Node): Node {
 }
 
 /**
- * Soft cloth under the figure's lights. The lights are fixed to the view,
- * so a matte surface lit by them alone is the same flat colour from every
- * side; what gives cloth its roundness in a drawing is that it deepens
- * where it turns from the light and from the eye, and that its shadows
- * are its own colour made richer, not greyer (a yellow's shadow is
- * ochre). `sheen` is the glow of its fuzz at the edges.
+ * Soft cloth under the figure's lights: what a bodysuit is drawn in. The
+ * lights are fixed to the view, so a matte surface lit by them alone is
+ * the same flat colour from every side; what gives cloth its roundness
+ * in a drawing is that it deepens where it turns from the light and from
+ * the eye, and that its shadows are its own colour made richer, not
+ * greyer (a yellow's shadow is ochre). `sheen` is the glow of its fuzz at
+ * the edges.
  */
 function litFabric(s: Surface, albedo: Node, sheen: Node): Node {
     const key = smoothstep(-0.3, 0.85, s.ndl);
@@ -1771,261 +1763,4 @@ function litFabric(s: Surface, albedo: Node, sheen: Node): Node {
         .add(
             SKY.mul(fuzz).mul(behind).mul(sheen).mul(albedo.mul(0.75).add(0.08))
         );
-}
-
-/**
- * Fabric, worked out per pixel from where the point is on the resting
- * garment. The body of the cloth is a grain with no direction (the nap of
- * a fleece, the slub of a jersey, the tooth of a twill differ in size and
- * depth only), read off the point's place in space: a weave with a
- * direction has to change direction between a trunk and a sleeve, and
- * every such change showed as a seam. Only a ribbed band (a cuff, a hem)
- * has a direction, and a band lies wholly on one part. Darkens `albedo`
- * and answers how much the cloth glows at its edges. Each pattern fades
- * to its average where a pixel is too big to show it.
- */
-function weave(albedo: Node, s: Surface, axes: Node): Node {
-    const cloth = attribute("_cloth", "vec4");
-    const p = positionGeometry;
-    const fabric = cloth.z;
-    const knit = saturate(fabric.div(CLOTH_FABRICS.knit)).mul(
-        f32(1).sub(saturate(fabric.sub(CLOTH_FABRICS.knit).div(0.5)))
-    );
-    const twill = saturate(fabric.sub(CLOTH_FABRICS.knit).div(0.5));
-    // The grain: three waves bent by each other, at two sizes.
-    const grain = (size: Node) => {
-        const q = p.div(size);
-        return sin(q.x.add(sin(q.y.mul(1.31)).mul(1.7)))
-            .mul(sin(q.y.mul(1.13).add(sin(q.z.mul(0.87)).mul(1.3))))
-            .mul(sin(q.z.mul(1.21).add(sin(q.x.mul(0.93)).mul(1.9))));
-    };
-    const pixel = length(fwidth(p));
-    const shown = (size: Node) =>
-        f32(1).sub(smoothstep(0.5, 1.6, pixel.div(size)));
-    // A knit's nap is coarser and softer than a woven cloth's tooth.
-    const fine = mix(f32(0.0006), f32(0.0011), knit);
-    const depth = mix(f32(0.05), f32(0.085), knit).add(twill.mul(0.02));
-    const nap = grain(fine)
-        .mul(shown(fine.mul(3)))
-        .mul(depth);
-    const slub = grain(f32(0.0042))
-        .mul(shown(f32(0.012)))
-        .mul(0.022);
-    // Ribbing: rounded ridges round the part the band is on (an angle
-    // about the trunk, an arm held out along x, or a leg), a whole number
-    // of them, so they close on themselves.
-    const swing = floor(cloth.y.mul(CLOTH_SWINGS.length));
-    const sleeve = swing.greaterThan(0.5).and(swing.lessThan(2.5));
-    const leg = swing.greaterThan(2.5);
-    const side = p.x.sign();
-    const about = select(
-        sleeve,
-        vec2(p.y.sub(axes.x), p.z.sub(axes.y)),
-        select(
-            leg,
-            vec2(p.x.sub(side.mul(axes.z)), p.z.sub(axes.w)),
-            vec2(p.x, p.z.sub(axes.w))
-        )
-    );
-    const ribs = select(sleeve, f32(20), select(leg, f32(34), f32(68)));
-    const turn = atan(about.x, about.y);
-    // The angle a pixel spans, from the direction and not the angle
-    // itself, which jumps where it comes full circle.
-    const spans = length(fwidth(normalize(about))).mul(ribs);
-    const rib = pow(sin(turn.mul(ribs).mul(0.5)).abs(), 0.7)
-        .oneMinus()
-        .mul(0.3)
-        .mul(f32(1).sub(smoothstep(1.2, 3.2, spans)))
-        .add(0.06);
-    const banded = smoothstep(0.35, 0.65, cloth.w);
-    albedo.mulAssign(f32(1).sub(mix(nap.add(slub), rib, banded)));
-    void s;
-    return mix(f32(0.14), f32(0.34), knit);
-}
-
-/**
- * Let a sewn garment's cloth swing: each vertex is carried by the spring
- * of what it hangs from (`springs`, one offset per CLOTH_SWINGS, in the
- * mesh's own space) as far as it is free to, after its bones have placed
- * it. Neighbours go together (the file's amounts are smooth), so the
- * surface keeps its shape; the skin under it is not drawn.
- */
-export function swayCloth(
-    material: THREE.NodeMaterial,
-    springs: Node,
-    /** Where the hips are, in the mesh's own space. */
-    hips: Node
-) {
-    const base = material.setupPosition;
-    material.setupPosition = function (builder) {
-        const placed = base.call(this, builder);
-        const cloth = attribute("_cloth", "vec4");
-        const which = i32(floor(cloth.y.mul(CLOTH_SWINGS.length)));
-        const pull = springs.element(which).mul(cloth.x).toVar();
-        // What hangs from the hips (a top's hem, a skirt) lies over other
-        // cloth, so it swings out from the body and along it but not in:
-        // in is taken as toward the upright line through the hips, which
-        // turns smoothly round the figure where the cloth's own folds
-        // would not.
-        const away = positionLocal.xz.sub(hips.xz);
-        const out = away.div(max(length(away), 1e-4));
-        const inward = min(dot(pull.xz, out), 0).mul(
-            which.equal(i32(0)).select(f32(1), f32(0))
-        );
-        pull.xz.subAssign(out.mul(inward));
-        positionLocal.addAssign(pull);
-        return placed;
-    };
-    const baseKey = material.customProgramCacheKey.bind(material);
-    material.customProgramCacheKey = () => `cloth-sway-${baseKey()}`;
-}
-
-/**
- * A sewn garment's texture is grey: its folds and stitching, one number a
- * pixel, kept as a picture's values are. As a picture it lies on the card
- * at four bytes a pixel (6.3 MB for an outfit's, with its smaller
- * copies). This is the same picture kept as one byte a pixel, a quarter
- * of that: its red alone, as stored, for the shader to turn to light
- * (`storedToLight`).
- *
- * The card then blends the stored values of neighbouring pixels where it
- * blended their light, so where the texture is drawn larger or smaller
- * than it is a pixel may come out a shade different. Each picture is
- * made lean once, for all who read it so.
- */
-const leanOf = new WeakMap<THREE.Texture, THREE.Texture>();
-export function leanFolds(map: THREE.Texture) {
-    let made = leanOf.get(map);
-    if (!made) {
-        made = new THREE.Texture(map.image);
-        made.name = `${map.name}-lean`;
-        made.format = THREE.RedFormat;
-        made.type = THREE.UnsignedByteType;
-        // Numbers as stored: nothing is to be made of them on the way.
-        made.colorSpace = THREE.NoColorSpace;
-        made.wrapS = map.wrapS;
-        made.wrapT = map.wrapT;
-        made.magFilter = map.magFilter;
-        made.minFilter = map.minFilter;
-        made.anisotropy = map.anisotropy;
-        made.generateMipmaps = map.generateMipmaps;
-        made.flipY = map.flipY;
-        made.premultiplyAlpha = map.premultiplyAlpha;
-        made.needsUpdate = true;
-        leanOf.set(map, made);
-    }
-    return made;
-}
-/** A picture's stored value as light: what a card makes of a picture's own. */
-const storedToLight = (stored: Node): Node =>
-    select(
-        stored.lessThanEqual(0.04045),
-        stored.mul(0.0773993808),
-        stored.mul(0.9478672986).add(0.0521327014).pow(2.4)
-    );
-
-/**
- * The material clothes are drawn with: lit by the same lights as the
- * figure's skin (they are fixed to the view, not taken from the scene),
- * so a dressed figure looks one piece wherever it stands. Colour and
- * creases come from the vertices.
- */
-export function createClothMaterial(
-    stripes: ClothStripes = { colour: "#e9edf6", period: 0.028, width: 0.4 },
-    /**
-     * The outfit's painted texture, if it has one: its colour multiplies
-     * the vertices', and its alpha cuts the cloth's ragged edges away.
-     */
-    map?: THREE.Texture,
-    /**
-     * A sewn garment, whose vertices say what their cloth is like
-     * (`_cloth`, see CLOTH_SWINGS): drawn as fabric, knit or woven, with
-     * ribbed bands, and able to swing (`swayCloth`).
-     */
-    sewn = false,
-    /**
-     * What its weave is wrapped round, where that differs from wearer to
-     * wearer of one mesh (a cast's): a value each of them has. Left out,
-     * it is the material's own, `material.userData.axes.value` to set.
-     */
-    wrapped?: Node,
-    /**
-     * Keep a sewn garment's texture on the card at one byte a pixel, not
-     * four (`leanFolds`). Not unless asked: it is read a shade
-     * differently where it is drawn larger or smaller than it is.
-     */
-    lean = false
-) {
-    const material = new THREE.MeshBasicNodeMaterial();
-    material.name = sewn ? "figure-fabric" : "figure-cloth";
-    const folds = lean && sewn && map ? leanFolds(map) : undefined;
-    if (map) {
-        // A sewn garment's texture cuts nothing away.
-        if (!sewn) material.alphaTest = 0.5;
-        // Painted garments are single sheets, seen from both sides.
-        material.side = THREE.DoubleSide;
-    }
-    // What a sewn garment's weave is wrapped round, on the resting
-    // figure: an arm's height and depth, a leg's distance from the middle,
-    // and the trunk's depth. `material.userData.axes.value` to set.
-    const own = uniform(new THREE.Vector4(1.38, -0.02, 0.09, 0));
-    material.userData.axes = own;
-    const axes = wrapped ?? own;
-    const stripeColour = uniform(linear(stripes.colour));
-    const period = uniform(stripes.period);
-    const width = uniform(stripes.width);
-    material.colorNode = Fn(() => {
-        const c = attribute("color", "vec4");
-        const s = surface();
-        const kind = c.w;
-        const albedo = c.xyz.toVar();
-        const painted = map ? texture(folds ?? map, uv()) : vec4(1, 1, 1, 1);
-        // A sewn garment's is its folds and stitching, in grey, which
-        // may lighten as well as darken (see DETAIL_GAIN in the builder).
-        albedo.mulAssign(
-            sewn && map
-                ? (folds ? vec3(storedToLight(painted.r)) : painted.rgb).mul(
-                      1.25
-                  )
-                : painted.rgb
-        );
-        // Stripes: by where the point is on the resting figure.
-        const striped = smoothstep(0.6, 0.55, kind);
-        const p = positionGeometry;
-        const across = select(kind.lessThan(0.375), f32(-0.7), f32(0.7));
-        const u = p.x.mul(across).add(p.y.mul(0.7)).div(period);
-        const f = fract(u);
-        const pixel = max(fwidth(u), 1e-4);
-        // Soft by a pixel at its edges; far off, where a pixel spans a
-        // stripe and its gap, the two blend to their average.
-        const band = mix(
-            saturate(min(f, width.sub(f)).div(pixel).add(0.5)),
-            width,
-            smoothstep(0.35, 0.9, pixel)
-        );
-        albedo.assign(mix(albedo, stripeColour, band.mul(striped)));
-        const sheen = f32(0.06).toVar();
-        if (sewn) sheen.assign(weave(albedo, s, axes));
-        const lit = (
-            sewn ? litFabric(s, albedo, sheen) : litMatte(s, albedo, f32(1))
-        ).toVar();
-        // Cloth catches light at its edges.
-        if (!sewn)
-            lit.addAssign(SKY.mul(s.fresnel).mul(0.06).mul(albedo.add(0.2)));
-        // Polish: a tight highlight from the key, and the sky at the edges.
-        const polished = smoothstep(1, 0.75, kind).mul(
-            smoothstep(0.55, 0.65, kind)
-        );
-        const halfway = normalize(KEY.add(s.v));
-        const nh = saturate(dot(s.n, halfway));
-        lit.addAssign(
-            vec3(pow(nh, 70).mul(0.55).add(pow(nh, 12).mul(0.06)))
-                .add(SKY.mul(s.fresnel).mul(0.18))
-                .mul(polished)
-        );
-        return vec4(lit, sewn ? f32(1) : painted.a);
-    })();
-    // Worked out from the resting figure and where the surface ends up.
-    markCrowdMaterial(material);
-    return material;
 }

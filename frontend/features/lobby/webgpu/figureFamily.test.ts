@@ -15,59 +15,13 @@ import {
 } from "@features/procedural-avatar/figure";
 import type { CastStage } from "@features/procedural-avatar/figure/cast";
 import type { LobbyAvatar, LobbyBakedClip } from "./avatarAdapter";
-import { castOutfitOf } from "@features/procedural-avatar/figure/castOutfit";
 import { LOOK_CELLS } from "@features/procedural-avatar/figure/looks";
-import { outfitFile } from "@features/procedural-avatar/figure/wearClothes";
+import { hairFile } from "@features/procedural-avatar/figure/wearHair";
 import { FIGURE_PAGE_CAPACITY, createFigureFamily } from "./figureFamily";
 
-// A hair file is fetched; here it is a strip of four vertices a head's
-// height above the ground, reaching `mockHairTop`.
+// The hair's file is fetched; here it is a strip of four vertices a
+// head's height above the ground, reaching `mockHairTop`.
 let mockHairTop = 1.9;
-// An outfit's file is fetched too; here it is a pair of soles, two
-// centimetres under the bare feet, covering a few of the body's triangles.
-jest.mock("@features/procedural-avatar/figure/wearClothes", () => ({
-    wearClothes: jest.fn(),
-    outfitFile: jest.fn(async () => {
-        const THREE = require("three/webgpu");
-        const geometry = new THREE.BufferGeometry();
-        const at = [
-            -0.1, -0.02, 0, 0.1, -0.02, 0, -0.1, -0.02, 0.2, 0.1, -0.02, 0.2,
-        ];
-        const list = (name: string, width: number, values: number[]) =>
-            geometry.setAttribute(
-                name,
-                new THREE.Float32BufferAttribute(values, width)
-            );
-        list("position", 3, at);
-        list(
-            "normal",
-            3,
-            at.map((_, i) => (i % 3 === 1 ? -1 : 0))
-        );
-        list("color", 4, new Array(16).fill(1));
-        list("uv", 2, new Array(8).fill(0));
-        list("skinWeight", 4, [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
-        geometry.setAttribute(
-            "skinIndex",
-            new THREE.Uint16BufferAttribute(new Uint16Array(16), 4)
-        );
-        geometry.setIndex([0, 1, 2, 2, 1, 3]);
-        return {
-            geometry,
-            bones: ["Root"],
-            hides: [100, 20],
-            shrink: [],
-            sheet: false,
-        };
-    }),
-}));
-// An outfit is made for a cast as it is: only watched.
-jest.mock("@features/procedural-avatar/figure/castOutfit", () => {
-    const actual = jest.requireActual(
-        "@features/procedural-avatar/figure/castOutfit"
-    );
-    return { ...actual, castOutfitOf: jest.fn(actual.castOutfitOf) };
-});
 jest.mock("@features/procedural-avatar/figure/wearHair", () => ({
     hairFile: jest.fn(async () => {
         const THREE = require("three/webgpu");
@@ -144,11 +98,7 @@ const BARE: FigureStyle = {
     shape: { ...PLAIN_STYLE.shape, hair: undefined },
 };
 
-async function familyOf(
-    grownHair = true,
-    shoesForAll = false,
-    outfits = false
-) {
+async function familyOf() {
     const bare = await avatarOf(BARE);
     const { body } = bare.figure.meshes;
     const source = {
@@ -163,8 +113,7 @@ async function familyOf(
     const family = await createFigureFamily(
         source,
         scene,
-        Promise.resolve(bytes()),
-        { grownHair, shoesForAll, outfits }
+        Promise.resolve(bytes())
     );
     return { bare, source, scene, family, bones: body.skeleton.bones.length };
 }
@@ -188,7 +137,20 @@ function clipOf(bones: number, frames: number, by: number): LobbyBakedClip {
     };
 }
 
+/** The meshes of a family's page that are of something worn. */
+const wornIn = (scene: THREE.Scene) =>
+    scene
+        .getObjectByName("lobby-figure-family")
+        .children.filter((child) =>
+            child.name.includes("worn-")
+        ) as THREE.InstancedMesh[];
+
 describe("figure avatars drawn as a family", () => {
+    beforeEach(() => {
+        mockHairTop = 1.9;
+        (hairFile as jest.Mock).mockClear();
+    });
+
     it("needs the figure they are made from", async () => {
         const { source, scene } = await familyOf();
         await expect(
@@ -217,9 +179,6 @@ describe("figure avatars drawn as a family", () => {
             id: "figure",
             style: "plain",
             look: 0,
-            hair: null,
-            outfit: null,
-            shoes: null,
         });
         const index = page.add(wearer);
         page.cast.set(index, { pose: 4 });
@@ -230,144 +189,96 @@ describe("figure avatars drawn as a family", () => {
         family.dispose();
     });
 
-    it("measures each character with hair grown on it as an avatar from a file is measured", async () => {
+    it("measures each wearer hair and all, as an avatar from a file is measured", async () => {
         const { bare, family } = await familyOf();
-        for (const [style, hair] of [
-            ["stagehand", "sakurada"],
-            ["usher", "short"],
-            ["stagehand", null],
-        ] as const) {
-            const wearer = await family.wear({
-                id: "figure",
-                style,
-                look: 0,
-                hair,
-                outfit: null,
-                shoes: null,
-            });
-            // The same character, set down by itself.
+        for (const style of ["stagehand", "usher"] as const) {
+            // The same character, set down by itself with no hair.
             const alone = await avatarOf(
-                styleWearing(FIGURE_STYLES[style], hair)
+                styleWearing(FIGURE_STYLES[style], null)
             );
-            expect(wearer.scale).toBeCloseTo(1.8 / alone.tall, 6);
+            // Hair that reaches no higher than the head it is on.
+            mockHairTop = 1.5;
+            const flat = await family.wear({ id: "figure", style, look: 0 });
+            expect(flat.scale).toBeCloseTo(1.8 / alone.tall, 6);
             // Its soles are as far above the bare figure's as it stands
             // lower than it.
-            expect(wearer.lift).toBeCloseTo(bare.low - alone.low, 6);
-            expect(!!wearer.character.hair).toBe(hair !== null);
+            expect(flat.lift).toBeCloseTo(bare.low - alone.low, 6);
+            // Under hair that stands up it is taller: made smaller, to
+            // be the height avatars are.
+            mockHairTop = 1.9;
+            const high = await family.wear({ id: "figure", style, look: 1 });
+            expect(high.scale).toBeLessThan(flat.scale);
+            expect(high.lift).toBeCloseTo(flat.lift, 6);
         }
         family.dispose();
     });
 
-    it("makes one character for every variation of a style with a cut grown on it, each with its own look", async () => {
-        const { family } = await familyOf();
-        const spec = {
-            id: "figure",
-            style: "stagehand",
-            hair: "sakurada",
-            outfit: null,
-            shoes: null,
-        };
-        const [first, again, varied] = await Promise.all([
+    it("wears the one head of hair from its file: a bald character a style, one mesh for all", async () => {
+        const { family, scene, bones } = await familyOf();
+        family.addClip(clipOf(bones, 2, 0));
+        const spec = { id: "figure", style: "stagehand" };
+        const [first, again, varied, usher] = await Promise.all([
             family.wear({ ...spec, look: 0 }),
             family.wear({ ...spec, look: 0 }),
             family.wear({ ...spec, look: 31 }),
+            family.wear({ id: "usher", style: "usher", look: 0 }),
         ]);
         expect(again).toBe(first);
+        // No hair is grown: every variation of a style is the one bald
+        // character, each with its own look.
         expect(varied.character).toBe(first.character);
+        expect(usher.character).not.toBe(first.character);
+        for (const wearer of [first, varied, usher]) {
+            expect(wearer.character.hair).toBeNull();
+            expect(wearer.look.shape.hair).toBeUndefined();
+            expect(wearer.hair).toBeTruthy();
+        }
         expect(first.look.skin.tone).toBe(STAGEHAND_STYLE.skin.tone);
         expect(varied.look.skin.tone).not.toBe(first.look.skin.tone);
         expect(varied.seed).not.toBe(first.seed);
-        // The cut the default hair stands for is the style's own.
-        expect(first.look.shape.hair).toBe(STAGEHAND_STYLE.shape.hair);
-        family.dispose();
-    });
-
-    it("wears hair from a file unless told to grow it: one bald character a style, one mesh a file", async () => {
-        const { bare, family, scene, bones } = await familyOf(false);
-        family.addClip(clipOf(bones, 2, 0));
-        const spec = {
-            id: "figure",
-            style: "stagehand",
-            outfit: null,
-            shoes: null,
-        };
-        mockHairTop = 1.9;
-        const [first, varied, bobbed, bald] = await Promise.all([
-            family.wear({ ...spec, look: 0, hair: "sakurada" }),
-            family.wear({ ...spec, look: 9, hair: "sakurada" }),
-            family.wear({ ...spec, look: 0, hair: "bob" }),
-            family.wear({ ...spec, look: 0, hair: null }),
-        ]);
-        // No hair is grown: every one of them is the one bald character.
-        for (const wearer of [first, varied, bobbed, bald]) {
-            expect(wearer.character).toBe(first.character);
-            expect(wearer.character.hair).toBeNull();
-            expect(wearer.look.shape.hair).toBeUndefined();
-        }
-        expect(first.hair.id).toBe("sakurada");
-        expect(bobbed.hair.id).toBe("bob");
-        expect(bald.hair).toBeNull();
-        // It is measured hair and all: taller under the file's hair, so
-        // made smaller to be the height avatars are.
-        const alone = await avatarOf(styleWearing(STAGEHAND_STYLE, null));
-        expect(bald.scale).toBeCloseTo(1.8 / alone.tall, 6);
-        expect(first.scale).toBeLessThan(bald.scale);
-        expect(first.lift).toBeCloseTo(bare.low - alone.low, 6);
-        // In a cast: the hair is something worn beside the clothes, one
-        // mesh for all who wear that file, in each wearer's own colour.
+        // The one file there is, whatever the style.
+        const asked = (hairFile as jest.Mock).mock.calls.map(([id]) => id);
+        expect(new Set(asked)).toEqual(new Set(["sakurada"]));
+        // In a cast: the hair is worn, one mesh for all of them, in each
+        // wearer's own colour.
         const page = family.newPage();
-        [first, varied, bobbed, bald].forEach((wearer) => page.add(wearer));
-        expect(page.cast.characters).toBe(3);
-        expect(page.cast.shapes).toBe(1);
+        [first, varied, usher].forEach((wearer) => page.add(wearer));
+        expect(page.cast.characters).toBe(2);
         page.cast.update(0);
-        const worn = scene
-            .getObjectByName("lobby-figure-family")
-            .children.filter((child) => child.name.includes("worn-hair:"));
-        expect(worn.map((mesh) => mesh.name).sort()).toEqual([
-            "figure-cast-worn-hair:bob",
+        const worn = wornIn(scene);
+        expect(worn.map((mesh) => mesh.name)).toEqual([
             "figure-cast-worn-hair:sakurada",
         ]);
-        const sakurada = worn.find((mesh) =>
-            mesh.name.endsWith("sakurada")
-        ) as THREE.InstancedMesh;
-        expect(sakurada.count).toBe(2);
-        const material = sakurada.material as THREE.MeshLambertNodeMaterial;
+        expect(worn[0].count).toBe(3);
+        const material = worn[0].material as THREE.MeshLambertNodeMaterial;
         expect(material.vertexColors).toBe(true);
         expect(material.lightsNode).toBeTruthy();
-        // Face and ink, one body, and the two heads of hair.
-        expect(page.cast.drawn.draws).toBe(5);
+        // Face and ink, one body, and the hair.
+        expect(page.cast.drawn.draws).toBe(4);
         family.dispose();
     });
 
-    it("dresses everyone in the bodysuit and fetches no outfit, unless asked for outfits", async () => {
-        const { family, scene, bones } = await familyOf(false);
+    it("dresses everyone in the bodysuit, drawn on the body: nothing is fetched or drawn for it", async () => {
+        const { family, scene, bones } = await familyOf();
         family.addClip(clipOf(bones, 2, 0));
-        (outfitFile as jest.Mock).mockClear();
-        const spec = {
+        const wearer = await family.wear({
             id: "figure",
             style: "stagehand",
             look: 0,
-            hair: null,
-        };
-        const [bare, dressed] = await Promise.all([
-            family.wear({ ...spec, outfit: null, shoes: null }),
-            family.wear({ ...spec, outfit: "street", shoes: "shoes" }),
-        ]);
-        // Whatever an address says of clothes, the same wearer: the
-        // suit is its look's, and nothing was fetched for it.
-        expect(dressed).toBe(bare);
-        expect(dressed.look.suit).toEqual(BODYSUIT);
-        expect(dressed.outfit).toBeNull();
-        expect(dressed.shoes).toBeNull();
-        expect(outfitFile).not.toHaveBeenCalled();
+        });
+        expect(wearer.look.suit).toEqual(BODYSUIT);
+        // The one file asked for is its hair's.
+        expect((hairFile as jest.Mock).mock.calls).toEqual([["sakurada"]]);
         const page = family.newPage();
-        const index = page.add(dressed);
+        const index = page.add(wearer);
         page.cast.update(0);
-        // Its body is drawn whole, with no mesh for what it wears.
+        // Its body is drawn whole, and all it wears is its hair.
         const names = scene
             .getObjectByName("lobby-figure-family")
             .children.map((child) => child.name);
-        expect(names.filter((name) => /worn|body-/.test(name))).toEqual([]);
+        expect(names.filter((name) => /worn|body-/.test(name))).toEqual([
+            "figure-cast-worn-hair:sakurada",
+        ]);
         expect(names).toContain("figure-cast-body");
         // And its look's row has the suit, fitted to it.
         const rows = page.cast.tables.looks.image.data as Float32Array;
@@ -376,75 +287,6 @@ describe("figure avatars drawn as a family", () => {
             0.1
         );
         family.dispose();
-        // Asked for outfits, a wearer is dressed as its address says,
-        // and wears no suit.
-        const cloth = await familyOf(false, false, true);
-        const worn = await cloth.family.wear({
-            ...spec,
-            outfit: "street",
-            shoes: null,
-        });
-        expect(worn.outfit.entry.id).toBe("street");
-        expect(worn.look.suit).toBeUndefined();
-        expect(outfitFile).toHaveBeenCalledTimes(1);
-        // Not the same character: a suit is eased over its wearer's
-        // seat, and under an outfit the body is as it comes.
-        expect(worn.character.key).not.toBe(bare.character.key);
-        expect(worn.character.body.length).toBe(bare.character.body.length);
-        cloth.family.dispose();
-    });
-
-    it("puts shoes on those who ask for them, or on everyone whose outfit has none, where outfits are worn", async () => {
-        const { family, scene, bones } = await familyOf(false, false, true);
-        family.addClip(clipOf(bones, 2, 0));
-        const spec = {
-            id: "figure",
-            style: "stagehand",
-            look: 0,
-            hair: null,
-            outfit: null,
-        };
-        const [bare, shod] = await Promise.all([
-            family.wear({ ...spec, shoes: null }),
-            family.wear({ ...spec, shoes: "shoes" }),
-        ]);
-        expect(bare.shoes).toBeNull();
-        expect(shod.shoes.entry.id).toBe("shoes");
-        // The same character; taller by its soles, so made a little
-        // smaller and stood that much higher.
-        expect(shod.character).toBe(bare.character);
-        expect(shod.scale).toBeLessThan(bare.scale);
-        expect(shod.lift - bare.lift).toBeCloseTo(0.02, 5);
-        const page = family.newPage();
-        page.add(bare);
-        page.add(shod);
-        page.cast.update(0);
-        const names = scene
-            .getObjectByName("lobby-figure-family")
-            .children.map((child) => child.name);
-        // One pair for all who wear it, and their bodies without what it
-        // covers, drawn apart from the bare ones.
-        expect(names).toContain("figure-cast-worn-shoes");
-        expect(names).toContain("figure-cast-body-shoes");
-        const whole = (scene.getObjectByName("figure-cast-body") as THREE.Mesh)
-            .geometry.index.count;
-        const under = (
-            scene.getObjectByName("figure-cast-body-shoes") as THREE.Mesh
-        ).geometry.index.count;
-        expect(whole - under).toBe(20 * 3);
-        family.dispose();
-        // Asked to, everyone whose outfit has nothing on the feet.
-        const all = await familyOf(false, true, true);
-        const anyone = await all.family.wear({ ...spec, shoes: null });
-        expect(anyone.shoes.entry.id).toBe("shoes");
-        const dressed = await all.family.wear({
-            ...spec,
-            outfit: "stagehand",
-            shoes: null,
-        });
-        // The Stagehand's outfit has shoes of its own.
-        expect(dressed.shoes).toBeNull();
-        all.family.dispose();
     });
 
     it("draws a page of them as one cast, and gives figures back", async () => {
@@ -453,23 +295,21 @@ describe("figure avatars drawn as a family", () => {
         const page = family.newPage();
         expect(page.cast.capacity).toBe(FIGURE_PAGE_CAPACITY);
         expect(scene.children).toContain(page.cast.object);
-        const spec = {
-            id: "figure",
-            hair: "sakurada",
-            outfit: null,
-            shoes: null,
-        };
         const hand = await family.wear({
-            ...spec,
+            id: "figure",
             style: "stagehand",
             look: 0,
         });
         const other = await family.wear({
-            ...spec,
+            id: "figure",
             style: "stagehand",
             look: 4,
         });
-        const usher = await family.wear({ ...spec, style: "usher", look: 0 });
+        const usher = await family.wear({
+            id: "usher",
+            style: "usher",
+            look: 0,
+        });
         expect([page.add(hand), page.add(other), page.add(usher)]).toEqual([
             0, 1, 2,
         ]);
@@ -491,48 +331,6 @@ describe("figure avatars drawn as a family", () => {
         family.dispose();
         expect(scene.children).not.toContain(page.cast.object);
         expect(() => family.newPage()).toThrow(/gone/);
-    });
-
-    it("keeps sewn outfits' folds lean on the card only where asked to", async () => {
-        const dressed = async (leanFolds?: boolean) => {
-            const bare = await avatarOf(BARE);
-            const { body } = bare.figure.meshes;
-            const family = await createFigureFamily(
-                {
-                    root: bare.root,
-                    figure: bare.figure,
-                    bakeParts: [
-                        {
-                            geometry: body.geometry,
-                            boneCount: body.skeleton.bones.length,
-                        },
-                    ],
-                } as unknown as LobbyAvatar,
-                new THREE.Scene(),
-                Promise.resolve(bytes()),
-                { leanFolds, outfits: true }
-            );
-            family.addClip({
-                ...clipOf(body.skeleton.bones.length, 1, 0),
-                parts: [clipOf(body.skeleton.bones.length, 1, 0).parts[1]],
-            });
-            (castOutfitOf as jest.Mock).mockClear();
-            family.newPage().add(
-                await family.wear({
-                    id: "figure",
-                    style: "stagehand",
-                    look: 0,
-                    hair: null,
-                    outfit: "street",
-                    shoes: null,
-                })
-            );
-            const [call] = (castOutfitOf as jest.Mock).mock.calls;
-            family.dispose();
-            return call[6];
-        };
-        expect(await dressed()).toBe(false);
-        expect(await dressed(true)).toBe(true);
     });
 
     it("has its casts read a figure's colours once a vertex only where asked to", async () => {
@@ -565,8 +363,7 @@ describe("figure avatars drawn as a family", () => {
     });
 
     it("has the card ready for a wearer before it is added, and holds what was made ready", async () => {
-        // Where outfits are worn, there is an outfit to make ready too.
-        const { family, bones } = await familyOf(false, false, true);
+        const { family, bones } = await familyOf();
         family.addClip(clipOf(bones, 2, 0));
         const page = family.newPage();
         /** What was showing each time the card was asked to compile. */
@@ -592,16 +389,10 @@ describe("figure avatars drawn as a family", () => {
             id: "figure",
             style: "stagehand",
             look: 0,
-            hair: "bob",
-            outfit: "street",
-            shoes: null,
         });
         // Then what this one wears; held as a character meanwhile.
         const held = await page.ready(compile, wearer);
-        expect(asked[1]).toEqual([
-            "figure-cast-worn-hair:bob",
-            "figure-cast-worn-street",
-        ]);
+        expect(asked[1]).toEqual(["figure-cast-worn-hair:sakurada"]);
         expect(page.cast.characters).toBe(1);
         expect(page.size).toBe(0);
         const index = page.add(wearer);
@@ -609,8 +400,15 @@ describe("figure avatars drawn as a family", () => {
         // Given back once, however often it is called.
         held();
         expect(page.cast.characters).toBe(1);
-        // The next who wears the same waits on nothing new.
+        // The next who wears the same waits on nothing new: another
+        // style's character has the same hair on.
+        const other = await family.wear({
+            id: "usher",
+            style: "usher",
+            look: 0,
+        });
         (await page.ready(compile, wearer))();
+        (await page.ready(compile, other))();
         expect(compile).toHaveBeenCalledTimes(2);
         page.remove(index);
         expect(page.cast.characters).toBe(0);
@@ -620,14 +418,6 @@ describe("figure avatars drawn as a family", () => {
         // A card that cannot compile ahead holds no one up.
         const failing = jest.fn(async () => {
             throw new Error("lost");
-        });
-        const other = await family.wear({
-            id: "figure",
-            style: "stagehand",
-            look: 0,
-            hair: "short",
-            outfit: null,
-            shoes: null,
         });
         const still = await page.ready(failing, other);
         expect(failing).toHaveBeenCalledTimes(1);

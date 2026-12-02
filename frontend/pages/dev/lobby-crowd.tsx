@@ -40,8 +40,7 @@ export default function LobbyCrowdBenchmark() {
         : "auto";
     const motionPack = router.query.motionPack === "cc0" ? "cc0" : "default";
     const instanced = router.query.mode !== "native";
-    // ?avatar=figure measures the figure avatar; ?hair= picks its cut
-    // (or "none").
+    // ?avatar=figure measures the figure avatar.
     const figure = router.query.avatar === "figure";
     const avatarId =
         figure ||
@@ -50,14 +49,7 @@ export default function LobbyCrowdBenchmark() {
             ? String(router.query.avatar)
             : "square";
     const avatarUrl =
-        (figure &&
-            figureAvatarUrl(
-                "figure",
-                0,
-                typeof router.query.hair === "string"
-                    ? router.query.hair
-                    : undefined
-            )) ||
+        (figure && figureAvatarUrl("figure")) ||
         catalogue[avatarId]?.url ||
         DEFAULT_LOBBY_AVATAR_URL;
     const [stats, setStats] = useState<LobbyRenderStats>(null);

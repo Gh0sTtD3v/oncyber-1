@@ -8,8 +8,8 @@ import {
     CHARACTER_CELLS,
     characterOf,
     createFigureCast,
-    type CastOutfit,
     type CastStage,
+    type CastWorn,
 } from "./cast";
 import { styleFigure, type StyledFigure } from "./createFigure";
 import { createFigureCrowd, createFigurePoses } from "./crowd";
@@ -620,11 +620,10 @@ describe("a cast", () => {
 });
 
 /**
- * A scrap of cloth on the trunk: four triangles carried by two bones,
- * which covers some of the body's triangles and draws two of its
- * vertices in.
+ * Something worn on the trunk: a band of four triangles carried by two
+ * bones, which covers some of the body's triangles.
  */
-function bandFor(figure: StyledFigure, key = "band"): CastOutfit {
+function bandFor(figure: StyledFigure, key = "band"): CastWorn {
     const { bones } = figure.meshes.body.skeleton;
     const bone = (ending: string) =>
         bones.findIndex((one) => one.name.endsWith(ending));
@@ -662,19 +661,18 @@ function bandFor(figure: StyledFigure, key = "band"): CastOutfit {
         geometry,
         material: new THREE.MeshBasicNodeMaterial(),
         hides: [0, 10, 40, 5],
-        shrink: [3, 20, 9, 50],
     };
 }
 /** Whether the band covers one of the body's own triangles. */
 const covered = (t: number) => t < 10 || (t >= 40 && t < 45);
 
-describe("a cast, dressed", () => {
+describe("a cast whose figures wear things", () => {
     const meshOf = (cast: ReturnType<typeof createFigureCast>, name: string) =>
         cast.object.children.find(
             (child) => child.name === name
         ) as THREE.InstancedMesh;
 
-    it("wears an outfit as one mesh for all its wearers, and leaves out the skin under it", async () => {
+    it("draws a thing worn as one mesh for all its wearers, and leaves out the skin under it", async () => {
         const base = await made(PLAIN);
         const cast = createFigureCast(base.figure, {
             capacity: 4,
@@ -682,18 +680,18 @@ describe("a cast, dressed", () => {
         });
         const character = characterOf(base.figure);
         const bare = cast.add(character);
-        const dressed = cast.add(character, bandFor(base.figure));
-        expect(dressed).not.toBe(bare);
-        expect(cast.add(character, bandFor(base.figure))).toBe(dressed);
-        cast.remove(dressed);
+        const banded = cast.add(character, [bandFor(base.figure)]);
+        expect(banded).not.toBe(bare);
+        expect(cast.add(character, [bandFor(base.figure)])).toBe(banded);
+        cast.remove(banded);
         expect(cast.characters).toBe(2);
-        [bare, dressed, dressed].forEach((who, i) =>
+        [bare, banded, banded].forEach((who, i) =>
             cast.set(i, { character: who, look: PLAIN_STYLE, pose: 0 })
         );
         cast.count = 3;
         cast.update(0);
         // The face and its ink for all; a body for the bare, one for the
-        // dressed; and their clothes.
+        // band's wearers; and the band.
         expect(cast.drawn.draws).toBe(5);
         expect(meshOf(cast, "figure-cast-body").count).toBe(1);
         const under = meshOf(cast, "figure-cast-body-band");
@@ -701,7 +699,7 @@ describe("a cast, dressed", () => {
         const worn = meshOf(cast, "figure-cast-worn-band");
         expect(worn.count).toBe(2);
         expect(worn.geometry.index.count).toBe(12);
-        // Under the cloth: the body's own triangles, all but the covered,
+        // Under the band: the body's own triangles, all but the covered,
         // in their order.
         const whole = base.figure.levels.index("body", 0);
         const to = cast.placeOf("body");
@@ -717,48 +715,16 @@ describe("a cast, dressed", () => {
         );
     });
 
-    it("draws the skin beside the cloth's edges in under it, for its wearers alone", async () => {
-        const base = await made(PLAIN);
-        const cast = createFigureCast(base.figure, {
-            capacity: 2,
-            poses: posesOf(base),
-        });
-        const character = characterOf(base.figure);
-        cast.add(character);
-        cast.add(character, bandFor(base.figure));
-        // Skin drawn in is another shape: a layer of its own.
-        expect(cast.shapes).toBe(2);
-        const to = cast.placeOf("body");
-        const per = CHARACTER_CELLS.body * 4;
-        const data = cast.tables.vertices.body.image.data as Float32Array;
-        const layer = data.length / cast.tables.vertices.body.image.depth;
-        for (const [vertex, tenths] of [
-            [3, 20],
-            [9, 50],
-            [4, 0],
-        ])
-            for (let k = 0; k < 3; k++) {
-                const was = character.body[vertex * per + k];
-                const faces = character.body[vertex * per + 4 + k];
-                expect(data[to[vertex] * per + k]).toBe(was);
-                expect(data[layer + to[vertex] * per + k]).toBeCloseTo(
-                    was - (faces * tenths) / 10000,
-                    7
-                );
-            }
-    });
-
     it("leaves out, at a coarser level, what was made from the skin it covers", async () => {
         const base = await made(PLAIN);
         const cast = createFigureCast(base.figure, {
             capacity: 2,
             poses: posesOf(base),
         });
-        const dressed = cast.add(
-            characterOf(base.figure),
-            bandFor(base.figure)
-        );
-        cast.set(0, { character: dressed, look: PLAIN_STYLE, pose: 0 });
+        const banded = cast.add(characterOf(base.figure), [
+            bandFor(base.figure),
+        ]);
+        cast.set(0, { character: banded, look: PLAIN_STYLE, pose: 0 });
         cast.count = 1;
         const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 200);
         camera.position.set(0, 1, 24);
@@ -781,15 +747,15 @@ describe("a cast, dressed", () => {
         expect(Array.from(under.geometry.index.array)).toEqual(kept);
     });
 
-    it("reads which bones carry cloth from a table, so that one shader draws it at every size", async () => {
+    it("reads which bones carry a thing worn from a table, so that one shader draws it at every size", async () => {
         const base = await made(PLAIN);
         const cast = createFigureCast(base.figure, {
             capacity: 2,
             poses: posesOf(base),
         });
-        const outfit = bandFor(base.figure);
-        const dressed = cast.add(characterOf(base.figure), outfit);
-        cast.set(0, { character: dressed, look: PLAIN_STYLE, pose: 0 });
+        const band = bandFor(base.figure);
+        const banded = cast.add(characterOf(base.figure), [band]);
+        cast.set(0, { character: banded, look: PLAIN_STYLE, pose: 0 });
         cast.count = 1;
         cast.update(0);
         const worn = meshOf(cast, "figure-cast-worn-band");
@@ -797,9 +763,9 @@ describe("a cast, dressed", () => {
         expect(lists).not.toContain("skinIndex");
         expect(lists).not.toContain("skinWeight");
         expect(lists.length).toBeLessThanOrEqual(7);
-        // The outfit's own mesh keeps them: it is the cast that does
+        // The band's own mesh keeps them: it is the cast that does
         // without.
-        expect(outfit.geometry.hasAttribute("skinIndex")).toBe(true);
+        expect(band.geometry.hasAttribute("skinIndex")).toBe(true);
         const { vertex, shared } = shadersOf(worn);
         expect(shared).toBe(true);
         // Its bones and their shares, and three cells for each of the
@@ -807,37 +773,38 @@ describe("a cast, dressed", () => {
         expect(fetches(vertex)).toBe(2 + 2 * 3);
     });
 
-    it("wears what covers no skin beside an outfit: hair from a file, say", async () => {
+    it("wears what covers no skin beside what does: hair from a file, say", async () => {
         const base = await made(PLAIN);
         const cast = createFigureCast(base.figure, {
             capacity: 3,
             poses: posesOf(base),
         });
         const character = characterOf(base.figure);
-        const outfit = bandFor(base.figure);
-        const wig = { ...bandFor(base.figure, "wig"), hides: [], shrink: [] };
-        const plain = cast.add(character, outfit);
-        const wigged = cast.add(character, outfit, [wig]);
-        const bare = cast.add(character, null, [wig]);
+        const band = bandFor(base.figure);
+        const wig = { ...bandFor(base.figure, "wig"), hides: [] };
+        const plain = cast.add(character, [band]);
+        const wigged = cast.add(character, [band, wig]);
+        const bare = cast.add(character, [wig]);
         expect(new Set([plain, wigged, bare]).size).toBe(3);
         // The same things worn are the same character here.
-        expect(cast.add(character, outfit, [wig])).toBe(wigged);
+        expect(cast.add(character, [band, wig])).toBe(wigged);
         cast.remove(wigged);
         [plain, wigged, bare].forEach((who, i) =>
             cast.set(i, { character: who, look: PLAIN_STYLE, pose: 0 })
         );
         cast.count = 3;
         cast.update(0);
-        // Face, ink; a body under the outfit and a bare one; the outfit
-        // and the wig.
+        // Face, ink; a body under the band and a bare one; the band and
+        // the wig.
         expect(cast.drawn.draws).toBe(6);
         expect(meshOf(cast, "figure-cast-worn-band").count).toBe(2);
         expect(meshOf(cast, "figure-cast-worn-wig").count).toBe(2);
         expect(meshOf(cast, "figure-cast-body-band").count).toBe(2);
         expect(meshOf(cast, "figure-cast-body").count).toBe(1);
-        // What covers no skin leaves the body whole and its shape its own.
+        // What covers no skin leaves the body whole; and whatever is
+        // worn, the shape is the character's own.
         expect(meshOf(cast, "figure-cast-body-wig")).toBeUndefined();
-        expect(cast.shapes).toBe(2);
+        expect(cast.shapes).toBe(1);
         // It can read its wearer's brow colour, as hair from a file does.
         expect(cast.wearer.brows).toBeTruthy();
         cast.remove(wigged);
@@ -847,24 +814,23 @@ describe("a cast, dressed", () => {
         expect(cast.drawn.draws).toBe(4);
     });
 
-    it("leaves out what an outfit and shoes beside it cover between them", async () => {
+    it("leaves out what two things worn cover between them", async () => {
         const base = await made(PLAIN);
         const cast = createFigureCast(base.figure, {
             capacity: 3,
             poses: posesOf(base),
         });
         const character = characterOf(base.figure);
-        const outfit = bandFor(base.figure);
-        // Shoes: they cover other triangles, some of them the outfit's too.
-        const shoes = {
-            ...bandFor(base.figure, "shoes"),
+        const band = bandFor(base.figure);
+        // A cuff: it covers other triangles, some of them the band's too.
+        const cuff = {
+            ...bandFor(base.figure, "cuff"),
             hides: [5, 10, 200, 4],
-            shrink: [],
         };
-        const both = cast.add(character, outfit, [shoes]);
-        const shod = cast.add(character, null, [shoes]);
-        const dressed = cast.add(character, outfit);
-        [both, shod, dressed].forEach((who, i) =>
+        const both = cast.add(character, [band, cuff]);
+        const cuffed = cast.add(character, [cuff]);
+        const banded = cast.add(character, [band]);
+        [both, cuffed, banded].forEach((who, i) =>
             cast.set(i, { character: who, look: PLAIN_STYLE, pose: 0 })
         );
         cast.count = 3;
@@ -872,38 +838,38 @@ describe("a cast, dressed", () => {
         const whole = base.figure.levels.index("body", 0).count / 3;
         const count = (name: string) =>
             meshOf(cast, name).geometry.index.count / 3;
-        // The band covers 0 to 9 and 40 to 44; the shoes 5 to 14 and 200
+        // The band covers 0 to 9 and 40 to 44; the cuff 5 to 14 and 200
         // to 203.
         expect(count("figure-cast-body-band")).toBe(whole - 15);
-        expect(count("figure-cast-body-shoes")).toBe(whole - 14);
-        expect(count("figure-cast-body-band+shoes")).toBe(whole - 24);
+        expect(count("figure-cast-body-cuff")).toBe(whole - 14);
+        expect(count("figure-cast-body-band+cuff")).toBe(whole - 24);
         // One mesh of each for all who wear it.
-        expect(meshOf(cast, "figure-cast-worn-shoes").count).toBe(2);
+        expect(meshOf(cast, "figure-cast-worn-cuff").count).toBe(2);
         expect(meshOf(cast, "figure-cast-worn-band").count).toBe(2);
-        // Only the band draws skin in: with or without shoes, one shape.
-        expect(cast.shapes).toBe(2);
+        // Whatever is worn, one shape.
+        expect(cast.shapes).toBe(1);
         cast.remove(both);
         cast.update(0);
-        expect(meshOf(cast, "figure-cast-body-band+shoes")).toBeUndefined();
-        expect(meshOf(cast, "figure-cast-body-shoes").count).toBe(1);
+        expect(meshOf(cast, "figure-cast-body-band+cuff")).toBeUndefined();
+        expect(meshOf(cast, "figure-cast-body-cuff").count).toBe(1);
     });
 
-    it("gives an outfit back when no one wears it", async () => {
+    it("gives a thing worn back when no one wears it", async () => {
         const base = await made(PLAIN);
         const cast = createFigureCast(base.figure, {
             capacity: 2,
             poses: posesOf(base),
         });
         const character = characterOf(base.figure);
-        const outfit = bandFor(base.figure);
+        const band = bandFor(base.figure);
         const bare = cast.add(character);
-        const dressed = cast.add(character, outfit);
-        cast.set(0, { character: dressed, look: PLAIN_STYLE, pose: 0 });
+        const banded = cast.add(character, [band]);
+        cast.set(0, { character: banded, look: PLAIN_STYLE, pose: 0 });
         cast.set(1, { character: bare, look: PLAIN_STYLE, pose: 0 });
         cast.count = 2;
         cast.update(0);
         expect(cast.drawn.draws).toBe(5);
-        cast.remove(dressed);
+        cast.remove(banded);
         expect(cast.characters).toBe(1);
         expect(cast.shapes).toBe(1);
         cast.update(0);
@@ -911,7 +877,7 @@ describe("a cast, dressed", () => {
         expect(meshOf(cast, "figure-cast-worn-band")).toBeUndefined();
         expect(meshOf(cast, "figure-cast-body-band")).toBeUndefined();
         // And it can be worn again.
-        const again = cast.add(character, outfit);
+        const again = cast.add(character, [band]);
         cast.set(0, { character: again, look: PLAIN_STYLE, pose: 0 });
         cast.update(0);
         expect(cast.drawn).toMatchObject({ figures: 2, draws: 5 });
@@ -967,13 +933,13 @@ describe("a cast, dressed", () => {
         finish();
         await first;
         expect(ready).toBe(true);
-        // A character with hair grown on it, in clothes: what is new.
+        // A character with hair grown on it, wearing a band: what is new.
         const character = characterOf(base.figure);
-        const outfit = bandFor(base.figure);
-        const dressed = cast.add(character, outfit);
-        const second = cast.rehearse(compile, dressed);
+        const band = bandFor(base.figure);
+        const banded = cast.add(character, [band]);
+        const second = cast.rehearse(compile, banded);
         // Asked again meanwhile, it waits on the same.
-        const again = cast.rehearse(compile, dressed);
+        const again = cast.rehearse(compile, banded);
         await settle();
         expect(compile).toHaveBeenCalledTimes(2);
         expect(asked[1]).toHaveLength(2);
@@ -981,14 +947,14 @@ describe("a cast, dressed", () => {
         expect(asked[1][1]).toBe("figure-cast-worn-band");
         finish();
         await Promise.all([second, again]);
-        await cast.rehearse(compile, dressed);
+        await cast.rehearse(compile, banded);
         expect(compile).toHaveBeenCalledTimes(2);
         // Figures that are there go on showing while more is compiled.
-        cast.set(0, { character: dressed, look: CROP, pose: 0 });
+        cast.set(0, { character: banded, look: CROP, pose: 0 });
         cast.count = 1;
         cast.update(0);
-        const wig = { ...bandFor(base.figure, "wig"), hides: [], shrink: [] };
-        const wigged = cast.add(character, outfit, [wig]);
+        const wig = { ...bandFor(base.figure, "wig"), hides: [] };
+        const wigged = cast.add(character, [band, wig]);
         const third = cast.rehearse(compile, wigged);
         await settle();
         expect(asked[2]).toEqual(["figure-cast-worn-wig"]);
@@ -998,7 +964,7 @@ describe("a cast, dressed", () => {
         await third;
         // What no one wears any more is made ready again when it is worn.
         cast.remove(wigged);
-        const back = cast.add(character, outfit, [wig]);
+        const back = cast.add(character, [band, wig]);
         const fourth = cast.rehearse(compile, back);
         await settle();
         expect(asked[3]).toEqual(["figure-cast-worn-wig"]);
@@ -1024,9 +990,9 @@ describe("a cast, dressed", () => {
                 new Promise<void>((done) => turns.push(() => done(stage(run))))
         );
         const character = characterOf(base.figure);
-        const band = cast.add(character, bandFor(base.figure));
-        const sash = cast.add(character, bandFor(base.figure, "sash"));
-        const cape = cast.add(character, bandFor(base.figure, "cape"));
+        const band = cast.add(character, [bandFor(base.figure)]);
+        const sash = cast.add(character, [bandFor(base.figure, "sash")]);
+        const cape = cast.add(character, [bandFor(base.figure, "cape")]);
         const all = [
             cast.rehearse(compile),
             cast.rehearse(compile, band),
@@ -1282,15 +1248,11 @@ describe("a cast in a room", () => {
                 per
             )
         );
-        // Shapes of its own: the same character with its skin drawn in
-        // under one thing and another.
+        // Shapes of its own: characters known by other names.
         const numbers = [first];
         for (let i = 0; i < 5; i++)
             numbers.push(
-                cast.add(character, {
-                    ...bandFor(base.figure, `band${i}`),
-                    shrink: [3, 10 + i],
-                })
+                cast.add({ ...character, key: `${character.key}~${i}` })
             );
         expect(cast.shapes).toBe(6);
         for (const key of ["body", "face", "ink"] as const) {

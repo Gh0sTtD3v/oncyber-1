@@ -78,6 +78,7 @@ export { fitSuit, limbsOf, type FigureLimbs, type FittedSuit } from "./suit";
 export { variedLook } from "./vary";
 export type { FigureInfo, FigureLandmarks, FigurePart } from "./format";
 export {
+    DEFAULT_HAIR,
     HAIR_FILES,
     HAIR_FILE_CUTS,
     hairUrl,
@@ -85,13 +86,3 @@ export {
 } from "./hairFiles";
 export { styleWearing } from "./wornCut";
 export { wearHair } from "./wearHair";
-export {
-    DEFAULT_OUTFIT,
-    DEFAULT_SHOES,
-    OUTFIT_FILES,
-    SHOE_FILES,
-    outfitUrl,
-    takesShoes,
-    type OutfitFile,
-} from "./outfitFiles";
-export { wearClothes } from "./wearClothes";

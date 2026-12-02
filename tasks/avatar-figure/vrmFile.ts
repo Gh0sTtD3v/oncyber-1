@@ -1,7 +1,7 @@
 /**
  * Reading another model's file as it stands: its JSON, its accessors as
- * plain numbers, and where each node is in its rest pose. Shared by the
- * hair and clothes makers.
+ * plain numbers, and where each node is in its rest pose. For the hair
+ * maker.
  */
 import * as THREE from "three/webgpu";
 

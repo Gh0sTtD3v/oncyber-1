@@ -37,12 +37,8 @@ import { LOBBY_GUEST_PORTRAIT } from "../lobbyIdentity";
 import {
     readFigureDetail,
     readFiguresApart,
-    readGrownHair,
-    readLeanFolds,
     readLooksOnce,
-    readOutfitsWorn,
     readShadersLate,
-    readShoesForAll,
 } from "../lobbyPreviewOptions";
 import type { CastStage } from "@features/procedural-avatar/figure/cast";
 import { compileInTurn } from "./compileInTurn";
@@ -525,13 +521,7 @@ export class LobbyAvatarCrowd {
                     import("@features/procedural-avatar/figure/load").then(
                         ({ FIGURE_URLS }) => avatarBytes(FIGURE_URLS.male)
                     ),
-                    {
-                        grownHair: readGrownHair(),
-                        outfits: readOutfitsWorn(),
-                        shoesForAll: readShoesForAll(),
-                        leanFolds: readLeanFolds(),
-                        looksOnce: readLooksOnce(),
-                    }
+                    { looksOnce: readLooksOnce() }
                 );
                 if (this.disposed || model.disposed) {
                     model.family.dispose();

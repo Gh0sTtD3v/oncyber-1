@@ -6,11 +6,11 @@ import type { FigureStyle } from "./style";
 const PLAIN_CUT = "layered";
 
 /**
- * A style with the hair an avatar's address names (see `figureAvatarOf`
- * in catalogue.ts), grown on its own head: a cut of `HAIR_CUTS` by its
- * id, or the cut one of the hair files stands for (`HAIR_FILE_CUTS`: the
- * default file is the style's own cut). Null for no hair. A style that
- * says nothing of its hair's colour takes its brows'.
+ * A style with hair grown on its own head, by name: a cut of `HAIR_CUTS`
+ * by its id, or the cut the hair file stands for (`HAIR_FILE_CUTS`: the
+ * style's own). Null for no hair, which is how a figure that wears its
+ * hair from the file is made. A style that says nothing of its hair's
+ * colour takes its brows'.
  */
 export function styleWearing(
     style: FigureStyle,

@@ -78,17 +78,16 @@
  * a look of their own, as a lobby has them. It times
  * getting them there (the figure's file, `--characters 8` characters
  * made on the page and made by workers, with how long the page stood
- * still for either, their hair, and their clothes where they wear any)
- * and then eight ways of drawing them: undressed, with hair grown on
- * them, as a crowd for each character and as one cast; dressed in
- * outfits as the lobby had them, with hair from the hair files, all
- * whole, then with clothes and hair cut down by size; in bodysuits, as
- * the lobby draws them now (a suit is drawn on its wearer's body and has
- * no mesh or file: figure/suit.ts); that with each figure's colours read
+ * still for either, and their hair) and then seven ways of drawing
+ * them: undressed, with hair grown on them, as a crowd for each
+ * character and as one cast; in bodysuits with the hair from its file,
+ * every figure whole, and then each as fine as its size shows, as the
+ * lobby draws them (a suit is drawn on its wearer's body and has no
+ * mesh or file: figure/suit.ts); that with each figure's colours read
  * once a vertex and not once a pixel (the same picture: which is quicker
  * is the card's to say), with nothing worked out for a pixel (no way to
- * draw anyone: it tells what the pixels cost at most), and to within a
- * pixel and a half. For each way it gives
+ * draw anyone: it tells what the pixels cost at most), and with twice
+ * as much left out by size. For each way it gives
  * the shaders written for its first picture and how long that took. A
  * cast's shaders are compiled in the background before that picture, as
  * the lobby compiles them before a visitor is added: `--shaders late`
@@ -175,7 +174,7 @@ const served: Record<string, string> = {
 };
 if (values.room) {
     // A room needs the worker that makes characters, the figure as the
-    // app loads it, and the clothes.
+    // app loads it, and its hair.
     served["/maker.js"] = await bundlePage(
         path.join(
             ROOT,
@@ -187,12 +186,10 @@ if (values.room) {
         ROOT,
         "frontend/public/models/figure_male.packed.vrm"
     );
-    for (const kind of ["clothes", "hair"]) {
-        const folder = path.join(ROOT, "frontend/public/models", kind);
-        for (const file of readdirSync(folder))
-            if (file.endsWith(".glb"))
-                served[`/models/${kind}/${file}`] = path.join(folder, file);
-    }
+    const folder = path.join(ROOT, "frontend/public/models/hair");
+    for (const file of readdirSync(folder))
+        if (file.endsWith(".glb"))
+            served[`/models/hair/${file}`] = path.join(folder, file);
 }
 const outDir = path.resolve(values.out || path.join(HERE, "out/bench"));
 mkdirSync(outDir, { recursive: true });

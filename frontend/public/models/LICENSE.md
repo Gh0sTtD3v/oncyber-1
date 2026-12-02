@@ -46,28 +46,13 @@ of that model is kept. It keeps its model's terms:
 | --- | --- | --- | --- |
 | `figure/cuts/layered.ts` | `Sakurada Fumiriya.vrm` ("桜田 史利矢", VRoid Hub), sha256 `a36e91b8…44b283f3` | VRoidプロジェクト | Redistribution and modification allowed; commercial use allowed; credit not required |
 
-The hair in `hair/` is taken from other models and cut down by
-`tasks/avatar-figure` (`npm run hair`), with no images. Each keeps its
+The hair in `hair/` is taken from another model and cut down by
+`tasks/avatar-figure` (`npm run hair`), with no images. It keeps its
 model's terms:
 
 | File | Taken from | Author (from metadata) | Declared license |
 | --- | --- | --- | --- |
 | `hair/sakurada.glb` | `Sakurada Fumiriya.vrm` (VRoid Hub), sha256 `a36e91b8…44b283f3` | VRoidプロジェクト | Redistribution and modification allowed; commercial use allowed; credit not required |
-| `hair/bob.glb` | `AvatarSample_A.vrm`, sha256 `b86b0b8a…58ac346e` | VRoid | VRoid sample model; licence field "Other", no URL in the file |
-| `hair/short.glb` | `AvatarSample_C.vrm`, sha256 `395d5b04…1688045b8a` | VRoid | VRoid sample model; licence field "Other", no URL in the file |
-
-The shirt, trousers and shoes in `clothes/stagehand.glb` are taken from
-the same Sakurada model by `tasks/avatar-figure` (`npm run clothes`):
-fitted to the figure, the shirt given long sleeves and repainted white,
-the trousers widened, cropped and recoloured. The tie, badge,
-headphones and socks in that file are Oncyber's own. `clothes/shoes.glb`
-is that model's shoes by themselves, to wear beside an outfit that has
-nothing on the feet.
-
-| File | Taken from | Author (from metadata) | Declared license |
-| --- | --- | --- | --- |
-| `clothes/stagehand.glb` (shirt, trousers, shoes and their texture) | `Sakurada Fumiriya.vrm` (VRoid Hub), sha256 `a36e91b8…44b283f3` | VRoidプロジェクト | Redistribution and modification allowed; commercial use allowed; credit not required |
-| `clothes/shoes.glb` (the shoes and their texture) | `Sakurada Fumiriya.vrm` (VRoid Hub), sha256 `a36e91b8…44b283f3` | VRoidプロジェクト | Redistribution and modification allowed; commercial use allowed; credit not required |
 
 ## Used by Oncyber with permission
 

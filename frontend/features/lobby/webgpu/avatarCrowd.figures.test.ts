@@ -90,7 +90,7 @@ function makeFamily() {
             frames += clip.frameCount;
             return first;
         }),
-        wear: jest.fn(async (spec: { look: number; outfit: string }) => ({
+        wear: jest.fn(async (spec: { style: string; look: number }) => ({
             spec,
             scale: 1.1,
             lift: 0.25,
@@ -190,31 +190,26 @@ afterEach(async () => {
 
 test("every figure avatar, whatever it describes, is drawn from the one family", async () => {
     const first = await crowd.create(FIGURE);
-    const second = await crowd.create(`${FIGURE}?look=4&outfit=street`, {
+    const second = await crowd.create(`${FIGURE}?look=4`, {
         scale: 2,
     });
     // One bare figure read and baked, for both.
     expect(createAvatar).toHaveBeenCalledTimes(1);
     expect(createAvatar).toHaveBeenCalledWith(FAMILY);
     expect(createFigureFamily).toHaveBeenCalledTimes(1);
-    // In bodysuits, with hair from the hair files, unless a visit asks
-    // otherwise.
+    // As it draws them unless a visit asks otherwise.
     expect((createFigureFamily as jest.Mock).mock.calls[0][3]).toEqual({
-        grownHair: false,
-        outfits: false,
-        shoesForAll: false,
-        leanFolds: false,
         looksOnce: false,
     });
     expect(sources[0].bakeClip).toHaveBeenCalledTimes(1);
     expect(family.addClip).toHaveBeenCalledTimes(1);
     expect(family.wear.mock.calls.map(([spec]) => spec)).toEqual([
-        expect.objectContaining({ style: "stagehand", look: 0 }),
-        expect.objectContaining({ look: 4, outfit: "street" }),
+        { id: "figure", style: "stagehand", look: 0 },
+        { id: "figure", style: "stagehand", look: 4 },
     ]);
     // Each is itself to whoever holds it: its own address and size.
     expect(first.sourceUrl).toBe(FIGURE);
-    expect(second.sourceUrl).toBe(`${FIGURE}?look=4&outfit=street`);
+    expect(second.sourceUrl).toBe(`${FIGURE}?look=4`);
     expect(first.root.scale.x).toBeCloseTo(1.1);
     expect(second.root.scale.x).toBeCloseTo(2.2);
     expect(second.height).toBeCloseTo(3.6);
@@ -356,7 +351,7 @@ test("where the family cannot be made, figure avatars are drawn as avatars from 
 
 test("one figure avatar that cannot be made does not undo the family", async () => {
     const first = await crowd.create(FIGURE);
-    family.wear.mockRejectedValueOnce(new Error("no such clothes"));
+    family.wear.mockRejectedValueOnce(new Error("no such figure"));
     // Drawn as an avatar from a file would be, then.
     const odd = await crowd.create(`${FIGURE}?look=9`);
     expect(odd.sourceUrl).toBe(`${FIGURE}?look=9`);
@@ -388,14 +383,14 @@ describe("what a figure avatar is drawn with", () => {
         const ahead = compiling();
         // The view it will be drawn for is known from the first frame.
         ahead.crowd.flush(camera, 720);
-        const visitor = await ahead.crowd.create(`${FIGURE}?outfit=street`);
+        const visitor = await ahead.crowd.create(`${FIGURE}?look=4`);
         const [page] = family.pages;
         // What every figure is drawn with, as soon as there is a family;
         // then what this one wears, before it joins its page.
         expect(page.ready).toHaveBeenCalledTimes(2);
         expect(page.ready.mock.calls[0][1]).toBeUndefined();
         expect(page.ready.mock.calls[1][1]).toMatchObject({
-            spec: expect.objectContaining({ outfit: "street" }),
+            spec: expect.objectContaining({ look: 4 }),
         });
         // As the scene draws it: its lights, its view.
         expect(ahead.compileAsync).toHaveBeenCalledTimes(2);

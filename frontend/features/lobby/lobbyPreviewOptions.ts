@@ -126,16 +126,6 @@ export function readPacedGaits(): PacedGaits {
 export const readFiguresApart = () => readPreviewOption("figures") === "apart";
 
 /**
- * Where figure avatars' hair comes from, while the two are compared. For
- * one visit:
- *
- *   ?cuts=grown   hair grown on each character's own head from the cut
- *                 its hair's name stands for (figure/wornCut.ts); left
- *                 out, hair is worn from the hair files, as it has been
- */
-export const readGrownHair = () => readPreviewOption("cuts") === "grown";
-
-/**
  * When the card compiles what figure avatars are drawn with, while the two
  * are timed. For one visit:
  *
@@ -154,36 +144,6 @@ export const readShadersLate = () => readPreviewOption("shaders") === "late";
  *                   picture is the same (figure/shading.ts, `looksOnce`)
  */
 export const readLooksOnce = () => readPreviewOption("looks") === "vertex";
-
-/**
- * How a sewn outfit's grey texture of folds lies on the card, while that
- * is judged. For one visit:
- *
- *   ?folds=lean   at one byte a pixel, a quarter of what it takes: a
- *                 shade different here and there (figure/shading.ts,
- *                 `leanFolds`); left out, as a picture, four bytes
- */
-export const readLeanFolds = () => readPreviewOption("folds") === "lean";
-
-/**
- * What figure avatars wear, while the two are compared. For one visit:
- *
- *   ?clothes=cloth   the outfit and shoes each avatar's address names,
- *                    each a mesh from a file, as it was; left out,
- *                    every figure avatar wears the bodysuit, which is
- *                    drawn on its body and has no file (figure/suit.ts)
- */
-export const readOutfitsWorn = () => readPreviewOption("clothes") === "cloth";
-
-/**
- * Shoes for figure avatars whose clothes have nothing on the feet, where
- * avatars wear outfits (`?clothes=cloth`). For one visit:
- *
- *   ?shoes=all   everyone whose outfit has no shoes of its own wears the
- *                pair there is; left out, only those whose own address
- *                asks for shoes
- */
-export const readShoesForAll = () => readPreviewOption("shoes") === "all";
 
 /**
  * How much of a pixel a figure avatar's mesh may be off by where it is

@@ -93,8 +93,10 @@
  * style's (an id from figure/hairCuts.ts; `none` for no hair), and
  * `--set hair={"colour":"#7a4a2a"}` colours it. A figure with hair is
  * seen from a little further off in the views of its face.
- * `--outfit clothes.glb` dresses the figure in an outfit file (one the
- * `clothes` or `sewn` command wrote), to judge it by before it is listed.
+ * `--avatar` draws the figure as a figure avatar is worn: in the
+ * bodysuit (figure/suit.ts), with its hair from the hair file and not
+ * grown from its style's cut. With it the views of the whole body from
+ * other sides are drawn too (`body-turned`, `trunk-back`, `legs`, ...).
  *
  * `--hair other.vrm` tries another model's hair on: whatever of that model
  * is hair is made the size of this head and set on it, shaded plainly in
@@ -113,7 +115,7 @@ import { ROOT, bundlePage } from "./compare/bundle.ts";
 import {
     ASKED_VIEWS,
     BODY_SPAN,
-    CLOTHES_VIEWS,
+    BODY_VIEWS,
     EYE_VIEW,
     FACE_SPAN,
     FACE_SPAN_WITH_HAIR,
@@ -151,7 +153,7 @@ const { values } = parseArgs({
         pixels: { type: "string" },
         views: { type: "string" },
         region: { type: "string" },
-        outfit: { type: "string" },
+        avatar: { type: "boolean", default: false },
         hair: { type: "string" },
         "hair-colour": { type: "string", default: "#2a2224" },
         cut: { type: "string" },
@@ -180,8 +182,7 @@ const side = values.side && path.resolve(values.side);
 if (side && !existsSync(side)) throw new Error(`No picture at ${side}`);
 const hair = values.hair && path.resolve(values.hair);
 if (hair && !existsSync(hair)) throw new Error(`No model at ${hair}`);
-const outfit = values.outfit && path.resolve(values.outfit);
-if (outfit && !existsSync(outfit)) throw new Error(`No outfit at ${outfit}`);
+const avatar = !!values.avatar;
 // With another model's hair tried on, the face views take in more
 // above the head. A figure whose style gives it a cut is seen that way
 // without being asked, and the page says which it drew.
@@ -193,7 +194,9 @@ const served: Record<string, () => string> = {
     "/side": () => side,
     "/body": () => whole,
     "/hair.vrm": () => hair,
-    "/models/clothes/outfit.glb": () => outfit,
+    // The hair a figure avatar wears, where the app serves it from.
+    "/models/hair/sakurada.glb": () =>
+        path.join(ROOT, "frontend/public/models/hair/sakurada.glb"),
 };
 const server = createServer((request, response) => {
     const url = new URL(request.url, "http://localhost");
@@ -277,7 +280,7 @@ const styleQuery = () => {
         query.set("as", "crowd");
     }
     if (hair) query.set("hair", values["hair-colour"]);
-    if (outfit) query.set("outfit", "1");
+    if (avatar) query.set("avatar", "1");
     if (askedSpan) query.set("span", String(askedSpan));
     return query;
 };
@@ -316,7 +319,7 @@ try {
         : Object.keys(VIEWS).filter(
               (view) =>
                   !ASKED_VIEWS.includes(view) &&
-                  (outfit || !CLOTHES_VIEWS.includes(view))
+                  (avatar || !BODY_VIEWS.includes(view))
           );
     // Setting it beside a picture takes these.
     if (reference && values.eyes)

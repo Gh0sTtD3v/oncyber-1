@@ -16,7 +16,7 @@
  * feet), back, quarter, front (from ahead and to one side), or lobby
  * (where the lobby's own camera sits,
  * behind and over the shoulder). `--avatar`
- * is an avatar URL (`/avatars/procedural/figure?outfit=street`).
+ * is an avatar URL (`/avatars/procedural/figure?look=3`).
  * `--classic` is the motion as it was (`?motion=classic`); `--set
  * holdGait=2` changes one number of the gait's feel (repeatable).
  *

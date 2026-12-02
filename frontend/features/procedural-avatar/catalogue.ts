@@ -6,14 +6,6 @@
  * that nothing is ever fetched from; the lobby recognises the path and
  * builds the avatar instead.
  */
-import { DEFAULT_HAIR, HAIR_FILES } from "./figure/hairFiles";
-import {
-    DEFAULT_OUTFIT,
-    OUTFIT_FILES,
-    SHOE_FILES,
-    takesShoes,
-} from "./figure/outfitFiles";
-
 export interface ProceduralAvatarEntry {
     id: string;
     name: string;
@@ -22,16 +14,10 @@ export interface ProceduralAvatarEntry {
     description: string;
     /**
      * Set for an avatar made from a figure and a style (`figure/`) rather
-     * than generated whole: the style's id.
+     * than generated whole: the style's id. Every such avatar wears the
+     * bodysuit and the figure's one head of hair.
      */
     figure?: string;
-    /**
-     * A figure's own hair and outfit, unless its URL names others. In the
-     * lobby a figure wears the bodysuit, and its outfit only where a
-     * visit asks for outfits (`readOutfitsWorn`).
-     */
-    hair?: string;
-    outfit?: string;
 }
 
 const PATH = "/avatars/procedural/";
@@ -54,7 +40,6 @@ export const PROCEDURAL_AVATARS: ProceduralAvatarEntry[] = [
         description:
             "The Stagehand's colleague: brown hair, in the same white bodysuit.",
         figure: "usher",
-        outfit: "stagehand-wide",
     },
     {
         id: "runner",
@@ -94,99 +79,33 @@ export const FIGURE_LOOKS = 9999;
 /**
  * A figure avatar's URL, as a variation of its style: 0 is the style as
  * drawn, any other whole number a look a little different from it (see
- * `figure/vary.ts`). `hair` names a cut (`figure/hairFiles.ts`) and
- * `outfit` the clothes (`figure/outfitFiles.ts`), either "none"; left
- * out, the original hair (`DEFAULT_HAIR`, whichever variation it is: the
- * other cuts are worn only where a URL names one) and the default
- * outfit. `shoes` names shoes to wear beside an outfit that has nothing
- * on the feet; left out, none.
- * The URL is the whole description, so everyone who sees the avatar
- * builds the same one. What it says of clothes and shoes is worn only
- * where outfits are (`?clothes=cloth`): otherwise every figure avatar
- * wears the bodysuit, and nothing is fetched for what it wears.
+ * `figure/vary.ts`). The URL is the whole description, so everyone who
+ * sees the avatar builds the same one: the figure in that look, in the
+ * bodysuit and the hair every figure avatar wears.
  */
-export function figureAvatarUrl(
-    id: string,
-    look = 0,
-    hair?: string,
-    outfit?: string,
-    shoes?: string
-) {
+export function figureAvatarUrl(id: string, look = 0) {
     const entry = PROCEDURAL_AVATARS.find((item) => item.id === id);
     if (!entry?.figure) return null;
     const n = Math.floor(look);
-    const query = new URLSearchParams();
-    if (n > 0 && n <= FIGURE_LOOKS) query.set("look", String(n));
-    if (hair && (hair === "none" || HAIR_FILES[hair])) query.set("hair", hair);
-    if (outfit && (outfit === "none" || OUTFIT_FILES[outfit]))
-        query.set("outfit", outfit);
-    if (shoes && SHOE_FILES[shoes]) query.set("shoes", shoes);
-    const text = query.toString();
-    return text ? `${entry.url}?${text}` : entry.url;
+    return n > 0 && n <= FIGURE_LOOKS ? `${entry.url}?look=${n}` : entry.url;
 }
 
 /**
- * What a URL says to build, if it stands for a figure avatar: the style,
- * the variation of it, the hair, the outfit and the shoes beside it (each
- * null for none). Null for any other URL.
+ * What a URL says to build, if it stands for a figure avatar: the style
+ * and the variation of it. Null for any other URL. (An older URL may say
+ * more, of hair and clothes there no longer are: that is not read.)
  */
 export function figureAvatarOf(url: string | undefined | null) {
     const id = proceduralAvatarId(url);
     const entry = id && PROCEDURAL_AVATARS.find((item) => item.id === id);
     if (!entry?.figure) return null;
     let look = 0;
-    let named: string | null = null;
-    let dressed: string | null = null;
-    let shod: string | null = null;
     try {
         const query = new URL(url, "https://oncyber.invalid").searchParams;
         const n = Number(query.get("look"));
         if (Number.isInteger(n) && n > 0 && n <= FIGURE_LOOKS) look = n;
-        named = query.get("hair");
-        dressed = query.get("outfit");
-        shod = query.get("shoes");
     } catch {
         look = 0;
     }
-    const hair =
-        named === "none"
-            ? null
-            : named && HAIR_FILES[named]
-            ? named
-            : entry.hair || DEFAULT_HAIR;
-    const outfit =
-        dressed === "none"
-            ? null
-            : dressed && OUTFIT_FILES[dressed]
-            ? dressed
-            : entry.outfit || DEFAULT_OUTFIT;
-    // Shoes go beside an outfit that has none of its own.
-    const shoes = shod && SHOE_FILES[shod] && takesShoes(outfit) ? shod : null;
-    return { id: entry.id, style: entry.figure, look, hair, outfit, shoes };
-}
-
-/**
- * A worn avatar's URL with the clothes, hair and shoes a page's link asks
- * for: `?outfit=street`, `?hair=bob`, either "none", and `?shoes=shoes`.
- * Only a figure avatar can be dressed; any other URL, and any name that
- * is not listed, is left as it is.
- */
-export function dressedAvatarUrl(url: string, search: string) {
-    const figure = figureAvatarOf(url);
-    if (!figure) return url;
-    const query = new URLSearchParams(search);
-    const outfit = query.get("outfit") || undefined;
-    const hair = query.get("hair") || undefined;
-    const shoes = query.get("shoes") || undefined;
-    if (!outfit && !hair && !shoes) return url;
-    const keep = new URL(url, "https://oncyber.invalid").searchParams;
-    return (
-        figureAvatarUrl(
-            figure.id,
-            figure.look,
-            hair ?? keep.get("hair") ?? undefined,
-            outfit ?? keep.get("outfit") ?? undefined,
-            shoes ?? keep.get("shoes") ?? undefined
-        ) || url
-    );
+    return { id: entry.id, style: entry.figure, look };
 }

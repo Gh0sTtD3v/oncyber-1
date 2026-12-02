@@ -27,8 +27,11 @@ import {
     createFigurePoses,
     loadFigure,
     standFigure,
-    wearClothes,
+    styleWearing,
     variedLook,
+    wearHair,
+    BODYSUIT,
+    DEFAULT_HAIR,
 } from "../../../frontend/features/procedural-avatar/figure/index.ts";
 import {
     BODY_SPAN,
@@ -371,7 +374,11 @@ function askedStyle() {
         for (const key of keys.slice(0, -1)) at = at[key];
         at[keys[keys.length - 1]] = JSON.parse(value);
     }
-    return style;
+    // As a figure avatar is worn: in the bodysuit, with no hair of its
+    // own grown on it (it wears the hair file: see `figure`).
+    return params.get("avatar")
+        ? { ...styleWearing(style, null), suit: style.suit ?? BODYSUIT }
+        : style;
 }
 
 async function stage() {
@@ -530,8 +537,19 @@ async function figure() {
         const [name, weight] = part.split(":");
         held[name] = Number(weight ?? 1);
     }
-    // An outfit file to try on, served in the place of a listed one's.
-    if (params.get("outfit")) await wearClothes(styled, "stagehand", "outfit");
+    // A figure avatar's hair, from its file, lit as the lobby lights it.
+    if (params.get("avatar")) {
+        await wearHair(
+            styled,
+            DEFAULT_HAIR,
+            style.hair?.colour ?? style.brows.colour
+        );
+        const key = new THREE.DirectionalLight(0xffffff, 0.9 * Math.PI);
+        key.position.set(200, 200, 200);
+        const rim = new THREE.DirectionalLight(0xe7edff, 0.22 * Math.PI);
+        rim.position.set(-8, 6, -10);
+        scene.add(new THREE.AmbientLight(0xffffff, 0.42 * Math.PI), key, rim);
+    }
     const stance = STANCES[params.get("stance") || ""];
     if (stance) standFigure(vrm, stance, styled.frames.forwardZ);
     if (styled.face) {

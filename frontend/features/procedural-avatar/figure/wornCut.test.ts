@@ -4,7 +4,7 @@ import { HAIR_CUTS } from "./hairCuts";
 import { FIGURE_STYLES, PLAIN_STYLE, STAGEHAND_STYLE } from "./style";
 import { styleWearing } from "./wornCut";
 
-describe("the hair an avatar's address names, grown", () => {
+describe("a style with hair grown on it by name", () => {
     it("is the style's own cut for the default file", () => {
         expect(styleWearing(STAGEHAND_STYLE, "sakurada").shape.hair).toBe(
             STAGEHAND_STYLE.shape.hair
@@ -19,8 +19,6 @@ describe("the hair an avatar's address names, grown", () => {
             const { hair } = styleWearing(STAGEHAND_STYLE, id).shape;
             expect(HAIR_CUTS[hair as string]).toBeDefined();
         }
-        expect(styleWearing(STAGEHAND_STYLE, "short").shape.hair).toBe("crop");
-        expect(styleWearing(STAGEHAND_STYLE, "bob").shape.hair).toBe("bob");
     });
 
     it("takes a cut by its own id, and leaves the style as it was", () => {

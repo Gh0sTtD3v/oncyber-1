@@ -16,8 +16,8 @@
  * is the character made from the file, bit for bit. Every expression is
  * kept (a style makes a face's resting shape out of them by name), and
  * nothing is reordered: vertices and triangles keep their numbers, and
- * each triangle its corners' order, which outfits, levels of detail and
- * hair go by.
+ * each triangle its corners' order, which levels of detail and hair go
+ * by.
  *
  * `--round` packs smaller, at a cost. It rounds places to a grid far
  * finer than anything drawn (a 65,536th of a metre; how far an

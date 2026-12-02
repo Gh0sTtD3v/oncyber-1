@@ -1,14 +1,15 @@
 /**
- * The hair a figure can wear, each a small prebuilt file in
- * `public/models/hair/`, made by `tasks/avatar-figure`'s `hair` command
- * from another model's hair: set on the figure's head, cut down to a few
- * thousand triangles, with no images.
+ * The hair a figure wears: a small prebuilt file in `public/models/hair/`,
+ * made by `tasks/avatar-figure`'s `hair` command from another model's
+ * hair: set on the figure's head, cut down to a few thousand triangles,
+ * with no images. There is one, Sakurada's, and every figure avatar
+ * wears it.
  *
- * A cut is made once, on the figure, and shared: every figure of that
- * shape wearing it wears the same mesh, riding the head bone. Its colours
- * are light and shade only; the colour is given when it is worn, so one
- * file serves every hair colour. Kept free of imports, so menus and the
- * build can list cuts without loading anything.
+ * It is made once, on the figure, and shared: every figure wearing it
+ * wears the same mesh, riding the head bone. Its colours are light and
+ * shade only; the colour is given when it is worn, so one file serves
+ * every hair colour. Kept free of imports, so menus and the build can
+ * list it without loading anything.
  */
 export interface HairFile {
     id: string;
@@ -26,21 +27,9 @@ export const HAIR_FILES: Record<string, HairFile> = {
         model: "Sakurada Fumiriya.vrm",
         triangles: 6000,
     },
-    bob: {
-        id: "bob",
-        name: "Bob",
-        model: "AvatarSample_A.vrm",
-        triangles: 5000,
-    },
-    short: {
-        id: "short",
-        name: "Short",
-        model: "AvatarSample_C.vrm",
-        triangles: 5000,
-    },
 };
 
-/** The cut a figure wears unless told otherwise. */
+/** The hair every figure avatar wears. */
 export const DEFAULT_HAIR = "sakurada";
 
 /**
@@ -50,8 +39,6 @@ export const DEFAULT_HAIR = "sakurada";
  */
 export const HAIR_FILE_CUTS: Record<string, string | null> = {
     sakurada: null,
-    bob: "bob",
-    short: "crop",
 };
 
 /** Where a cut's file is served from. */

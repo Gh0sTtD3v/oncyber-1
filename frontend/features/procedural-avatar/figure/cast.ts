@@ -33,7 +33,6 @@ import { LEVEL_COUNT, levelFor, pixelSize } from "./levels";
 import { LOOK_CELLS, LOOK_SIZE, lookOf } from "./looks";
 import {
     FACE_MOTION,
-    FRAME_AXES,
     FRAME_CELLS,
     beforePosition,
     blinkNode,
@@ -53,8 +52,8 @@ import { limbsOf, type FigureLimbs } from "./suit";
  * a few dozen measurements its face is drawn by. A cast keeps those as
  * rows of tables, one row a character, and draws every figure of every
  * character from one set of meshes: three draws for each size on screen,
- * and one more for each head of hair and each outfit worn at that size,
- * however many characters stand in it and however unlike they are.
+ * and one more for each head of hair worn at that size, however many
+ * characters stand in it and however unlike they are.
  *
  * What a figure has of its own is which character it is, its look (a row
  * of the table of looks, taken on that character's measurements), where
@@ -67,11 +66,12 @@ import { limbsOf, type FigureLimbs } from "./suit";
  * blend by the figure does: see crowd.ts). So a cast always poses that
  * way, and a vertex reads three cells a bone.
  *
- * Hair is a mesh of its own, as in a crowd, and is shared by the figures
- * whose hair came out the same: the same cut grown on the same head. An
- * outfit is a mesh of its own too, one for all who wear it; the skin it
- * covers is left out of its wearers' bodies, which are then drawn apart
- * from the bare ones, a draw for each outfit worn.
+ * Hair is a mesh of its own, as in a crowd. Grown on a character, it is
+ * shared by the figures whose hair came out the same: the same cut on
+ * the same head. Worn from its file (castHair.ts), it is one mesh for all
+ * who wear it. What is worn can say which of the body's triangles it
+ * covers: those are left out of its wearers' bodies, which are then
+ * drawn apart from the bare ones.
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -135,11 +135,11 @@ export interface FigureCharacter {
 }
 
 /**
- * Clothes a cast can put on its figures: one mesh, on the figure's bones,
- * for everyone who wears it.
+ * What a cast's figures can wear (their hair, worn from its file): one
+ * mesh, on the figure's bones, for everyone who wears it.
  */
-export interface CastOutfit {
-    /** The same for the same outfit, and for no other. */
+export interface CastWorn {
+    /** The same for the same thing worn, and for no other. */
     key: string;
     /**
      * Its mesh as it is worn whole: where each vertex rests on the
@@ -149,17 +149,11 @@ export interface CastOutfit {
     geometry: THREE.BufferGeometry;
     /**
      * What it is drawn with. The cast adds its wearers' poses to it, so
-     * an outfit is made for one cast.
+     * it is made for one cast.
      */
     material: THREE.NodeMaterial;
     /** The body's triangles it covers, as [first, count] runs. */
     hides: readonly number[];
-    /**
-     * The body's vertices to draw in under it, so that a bending wrist or
-     * neck does not come through a cuff or collar: pairs, the vertex and
-     * how far in along the way it faces, in tenths of a millimetre.
-     */
-    shrink?: readonly number[];
     /**
      * Its triangles at a level of detail, over the same vertices: the
      * same list each time it is asked for, or nothing while that level
@@ -250,22 +244,6 @@ export function characterOf(figure: StyledFigure): FigureCharacter {
         at.toArray(joints, i * 3);
     });
     const frames = shapeRowOf(figure.style, figure.frames);
-    // What sewn cloth's weave is wrapped round on this character: an
-    // arm's height and depth, a leg's distance from the middle, and the
-    // trunk's depth, where its bones rest.
-    const [arm, thigh, spine] = ["_L_UpperArm", "_L_UpperLeg", "_C_Spine"].map(
-        (ending) => boneNamed(skeleton, ending)
-    );
-    if (arm >= 0 && thigh >= 0 && spine >= 0)
-        frames.set(
-            [
-                joints[arm * 3 + 1],
-                joints[arm * 3 + 2],
-                Math.abs(joints[thigh * 3]),
-                joints[spine * 3 + 2],
-            ],
-            FRAME_AXES * 4
-        );
     const grown = figure.hairLevels;
     const data = new WeakMap<THREE.BufferGeometry, HairLevelData>();
     return {
@@ -832,9 +810,8 @@ export function createFigureCast(
     interface Cast {
         character: FigureCharacter;
         shape: number;
-        outfit: string;
-        /** What else it wears: each a key. */
-        also: string[];
+        /** What it wears: each a key. */
+        wears: string[];
         /** What it wears over its skin, together: a key of `unders`. */
         under: string;
         /** What it is known by: see `fullKey`. */
@@ -845,20 +822,15 @@ export function createFigureCast(
     }
     const cast: (Cast | null)[] = [];
     const numbered = new Map<string, number>();
-    const fullKey = (
-        character: FigureCharacter,
-        outfit: CastOutfit | undefined,
-        also: readonly CastOutfit[]
-    ) =>
+    const fullKey = (character: FigureCharacter, wears: readonly CastWorn[]) =>
         [
             character.key,
             character.hair?.key ?? "",
-            outfit?.key ?? "",
-            ...also.map((worn) => worn.key),
+            ...wears.map((worn) => worn.key),
         ].join("/");
 
-    // How far each bone carries anything, over every character, head of
-    // hair and outfit there has been (see crowd.ts): the most any does,
+    // How far each bone carries anything, over every character and head
+    // of hair there has been (see crowd.ts): the most any does,
     // so a ball round the figure's own bones holds whichever stands
     // there. A bone that rests elsewhere than the figure's own is found,
     // in a pose, no further from where the figure's own would be than
@@ -1085,10 +1057,10 @@ export function createFigureCast(
         return geometry;
     };
 
-    // --- Outfits: a mesh for each, at each level it is worn at, and the
-    // body's triangles without what it covers.
+    // --- What is worn: a mesh for each thing, at each level it is worn
+    // at, and the body's triangles without what it covers.
     interface Worn {
-        outfit: CastOutfit;
+        item: CastWorn;
         uses: number;
         /** Which of the body's own triangles it covers. */
         hidden: Uint8Array;
@@ -1100,12 +1072,11 @@ export function createFigureCast(
         /** Which bones carry each of its vertices: see `dress`. */
         carriers: THREE.DataTexture;
     }
-    const outfits = new Map<string, Worn>();
+    const wearables = new Map<string, Worn>();
     /**
-     * What is worn together over the skin (an outfit, and shoes beside
-     * it, say), by the keys of each: which of the body's own triangles
-     * they cover between them, and the body's triangles at each level
-     * without those.
+     * What is worn together over the skin, by the keys of each: which
+     * of the body's own triangles they cover between them, and the
+     * body's triangles at each level without those.
      */
     interface Under {
         hidden: Uint8Array;
@@ -1113,27 +1084,26 @@ export function createFigureCast(
         uses: number;
     }
     const unders = new Map<string, Under>();
-    /** The outfits' materials posed here, each with its table of bones. */
+    /** The worn meshes' materials posed here, each with its table of bones. */
     const posedHere = new WeakMap<THREE.Material, THREE.DataTexture>();
-    const dress = (outfit: CastOutfit) => {
-        let worn = outfits.get(outfit.key);
+    const dress = (item: CastWorn) => {
+        let worn = wearables.get(item.key);
         if (worn) return worn;
-        const { geometry, material } = outfit;
+        const { geometry, material } = item;
         const place = geometry.getAttribute("position");
         const carriers = geometry.getAttribute("skinIndex");
         const shares = geometry.getAttribute("skinWeight");
         if (!place || !carriers || !shares || !geometry.index)
-            throw new Error("An outfit needs vertices, bones and triangles");
+            throw new Error("What is worn needs vertices, bones and triangles");
         // Which bones carry each vertex is kept in a table and read by
-        // the vertex's number, not handed over with the vertex: cloth
-        // says a good deal about each vertex already, and the engine
-        // builds a mesh's shader afresh for every mesh that says more
-        // than seven things (see crowd.ts).
+        // the vertex's number, not handed over with the vertex: the
+        // engine builds a mesh's shader afresh for every mesh that says
+        // more than seven things of each vertex (see crowd.ts).
         // Its material is posed here once, however often it is worn.
         let kept = posedHere.get(material);
         if (!kept) {
             const rows = Math.ceil((place.count * 2) / ACROSS);
-            kept = table2(`figure-cast-worn-${outfit.key}`, ACROSS, rows);
+            kept = table2(`figure-cast-worn-${item.key}`, ACROSS, rows);
             const cells = kept.image.data as Float32Array;
             for (let v = 0; v < place.count; v++)
                 for (let k = 0; k < 4; k++) {
@@ -1157,21 +1127,21 @@ export function createFigureCast(
         // Which of the body's triangles it covers.
         const triangles = meshOf.body.index(0).count / 3;
         const hidden = new Uint8Array(triangles);
-        for (let i = 0; i < outfit.hides.length; i += 2)
+        for (let i = 0; i < item.hides.length; i += 2)
             hidden.fill(
                 1,
-                outfit.hides[i],
-                Math.min(triangles, outfit.hides[i] + outfit.hides[i + 1])
+                item.hides[i],
+                Math.min(triangles, item.hides[i] + item.hides[i + 1])
             );
         worn = {
-            outfit,
+            item,
             uses: 0,
             hidden,
             attributes,
             carriers: kept,
         };
-        outfits.set(outfit.key, worn);
-        // How far each bone carries its cloth.
+        wearables.set(item.key, worn);
+        // How far each bone carries it.
         widen(
             carried(
                 atRest,
@@ -1300,11 +1270,11 @@ export function createFigureCast(
                 (meshOf.face.index(level).count +
                     meshOf.ink.index(level).count) /
                 3,
-            /** Bodies: the bare ones (""), and those under each outfit. */
+            /** Bodies: the bare ones (""), and those under what is worn. */
             bodies: new Map<string, Drawn>(),
             /** The heads of hair worn at this level, each a mesh. */
             hair: new Map<string, Drawn & { source: THREE.BufferGeometry }>(),
-            /** The outfits worn at this level, each a mesh. */
+            /** What is worn at this level, each thing a mesh. */
             worn: new Map<string, Drawn>(),
         };
     };
@@ -1318,11 +1288,11 @@ export function createFigureCast(
         }
         return tier;
     };
-    const bodyAt = (tier: Tier, outfit: string) => {
-        let body = tier.bodies.get(outfit);
+    const bodyAt = (tier: Tier, under: string) => {
+        let body = tier.bodies.get(under);
         if (!body) {
-            const list = outfit
-                ? bodyUnder(unders.get(outfit), tier.level)
+            const list = under
+                ? bodyUnder(unders.get(under), tier.level)
                 : meshOf.body.index(tier.level);
             const filled = instancesFor();
             body = {
@@ -1331,13 +1301,13 @@ export function createFigureCast(
                     drawing(meshOf.body.attributes, list, filled, false),
                     materials.body,
                     filled,
-                    named(outfit ? `body-${outfit}` : "body", tier.level),
+                    named(under ? `body-${under}` : "body", tier.level),
                     tier.level
                 ),
                 triangles: list.count / 3,
                 list,
             };
-            tier.bodies.set(outfit, body);
+            tier.bodies.set(under, body);
         }
         return body;
     };
@@ -1363,17 +1333,17 @@ export function createFigureCast(
         }
         return worn;
     };
-    const outfitAt = (tier: Tier, key: string) => {
+    const wornAt = (tier: Tier, key: string) => {
         let worn = tier.worn.get(key);
         if (!worn) {
-            const { outfit, attributes } = outfits.get(key);
-            const list = outfit.level?.(tier.level) || outfit.geometry.index;
+            const { item, attributes } = wearables.get(key);
+            const list = item.level?.(tier.level) || item.geometry.index;
             const filled = instancesFor();
             worn = {
                 filled,
                 mesh: meshFor(
                     drawing(attributes, list, filled, false),
-                    outfit.material,
+                    item.material,
                     filled,
                     named(`worn-${key}`, tier.level),
                     tier.level
@@ -1386,9 +1356,9 @@ export function createFigureCast(
         return worn;
     };
     /**
-     * Hair and clothes may be drawn from a nearby level's mesh, or whole,
-     * while their own is being made (see maker.ts): when their own has
-     * come, they take it.
+     * Hair may be drawn from a nearby level's mesh, or whole, while its
+     * own is being made (see maker.ts, castHair.ts): when its own has
+     * come, it takes it.
      */
     const renew = (tier: Tier) => {
         for (const [key, worn] of tier.hair) {
@@ -1408,9 +1378,9 @@ export function createFigureCast(
             worn.source = source;
         }
         for (const [key, worn] of tier.worn) {
-            const outfit = outfits.get(key)?.outfit;
-            if (!worn.filled.count || !outfit) continue;
-            const list = outfit.level?.(tier.level) || outfit.geometry.index;
+            const item = wearables.get(key)?.item;
+            if (!worn.filled.count || !item) continue;
+            const list = item.level?.(tier.level) || item.geometry.index;
             if (list === worn.list) continue;
             worn.mesh.geometry.setIndex(list);
             worn.triangles = list.count / 3;
@@ -1431,7 +1401,7 @@ export function createFigureCast(
     /** The mesh that stands for what is drawn so, whole; none if it has gone. */
     const standsFor = (key: string): THREE.InstancedMesh | undefined => {
         const tier = tierOf(0);
-        // Bare or under clothes, a body is drawn alike.
+        // Whole or under what is worn, a body is drawn alike.
         if (key === "body") return bodyAt(tier, "").mesh;
         if (key === "face" || key === "ink") return tier.meshes[key];
         // So is every head of hair grown on a character.
@@ -1440,7 +1410,7 @@ export function createFigureCast(
             return any === undefined ? undefined : hairAt(tier, any).mesh;
         }
         const worn = key.slice("worn-".length);
-        return outfits.has(worn) ? outfitAt(tier, worn).mesh : undefined;
+        return wearables.has(worn) ? wornAt(tier, worn).mesh : undefined;
     };
     /**
      * Set the stage for a compiling: while `run` runs, nothing of the
@@ -1647,8 +1617,7 @@ export function createFigureCast(
             fill(bodyAt(tier, one.under).filled, i);
             if (one.character.hair)
                 fill(hairAt(tier, one.character.hair.key).filled, i);
-            if (one.outfit) fill(outfitAt(tier, one.outfit).filled, i);
-            for (const key of one.also) fill(outfitAt(tier, key).filled, i);
+            for (const key of one.wears) fill(wornAt(tier, key).filled, i);
         }
         drawn.figures = shown;
         drawn.triangles = 0;
@@ -1834,11 +1803,9 @@ export function createFigureCast(
         placeOf: (key: "body" | "face" | "ink") => meshOf[key].to,
         /**
          * What the material of something worn may read of the figure
-         * that wears it: what sewn cloth's weave is wrapped round (see
-         * `createClothMaterial`), and its brows' colour.
+         * that wears it: its brows' colour.
          */
         wearer: {
-            axes: tableCell(texture(frames), FRAME_AXES, who) as Node,
             /** Its brows' colour, as light: what hair worn from a file takes. */
             brows: ((): Node => {
                 const read = tableCell(
@@ -1893,21 +1860,17 @@ export function createFigureCast(
             count = value;
         },
         /**
-         * Take a character in, dressed in an outfit if one is given, and
-         * say which number it is here. `also` is what else it wears (hair
-         * that is not grown on it but worn from a file; shoes beside an
-         * outfit that has none): each one mesh for all who wear it, as an
-         * outfit is, and the skin they cover between them is left out.
-         * One that is already in (the same shape, hair and
-         * clothes, whatever it was made from) keeps its number. Each
-         * `add` wants a `remove` when whoever asked no longer needs it.
+         * Take a character in and say which number it is here. `worn` is
+         * what it wears (hair that is not grown on it but worn from its
+         * file): each one mesh for all who wear it, and the skin they
+         * cover between them is left out. One that is already in (the
+         * same shape and hair, whatever it was made from) keeps its
+         * number. Each `add` wants a `remove` when whoever asked no
+         * longer needs it.
          */
-        add(
-            character: FigureCharacter,
-            outfit?: CastOutfit | null,
-            also: readonly CastOutfit[] = []
-        ) {
-            const full = fullKey(character, outfit ?? undefined, also);
+        add(character: FigureCharacter, worn: readonly CastWorn[] = []) {
+            const wears = worn.filter(Boolean);
+            const full = fullKey(character, wears);
             const known = numbered.get(full);
             if (known !== undefined) {
                 cast[known].uses++;
@@ -1946,16 +1909,8 @@ export function createFigureCast(
             }
             if (!any) moved = null;
             // Its shape: a layer of each table, unless a character of the
-            // same shape has one. Under clothes that draw its skin in,
-            // its shape is another.
-            const wears = [outfit, ...also].filter(Boolean);
-            const shrinks = wears.filter((worn) => worn.shrink?.length);
-            const shapeKey = shrinks.length
-                ? `${character.key}~${shrinks
-                      .map((worn) => worn.key)
-                      .sort()
-                      .join("+")}`
-                : character.key;
+            // same shape has one.
+            const shapeKey = character.key;
             let layer = shapeOf.get(shapeKey);
             if (layer === undefined) {
                 layer = shapes.indexOf(null);
@@ -1978,16 +1933,6 @@ export function createFigureCast(
                             from.subarray(v * per, (v + 1) * per),
                             to[v] * per
                         );
-                    // The skin beside the cloth's edges, in under it.
-                    if (key === "body")
-                        for (const { shrink } of shrinks)
-                            for (let i = 0; i < shrink.length; i += 2) {
-                                if (shrink[i] >= vertexCount) continue;
-                                const at = to[shrink[i]] * per;
-                                const by = shrink[i + 1] / 10000;
-                                for (let k = 0; k < 3; k++)
-                                    into[at + k] -= into[at + 4 + k] * by;
-                            }
                     vertices[key].addLayerUpdate(layer);
                     vertices[key].needsUpdate = true;
                 }
@@ -2016,11 +1961,11 @@ export function createFigureCast(
                 hair.uses++;
                 hairGeometry(hair, 0);
             }
-            for (const worn of wears) dress(worn).uses++;
+            for (const item of wears) dress(item).uses++;
             // What they cover of the skin between them.
             const covering = wears
-                .filter((worn) => worn.hides.length)
-                .map((worn) => worn.key)
+                .filter((item) => item.hides.length)
+                .map((item) => item.key)
                 .sort();
             const underKey = covering.join("+");
             if (underKey) {
@@ -2030,7 +1975,7 @@ export function createFigureCast(
                         meshOf.body.index(0).count / 3
                     );
                     for (const key of covering) {
-                        const covers = outfits.get(key).hidden;
+                        const covers = wearables.get(key).hidden;
                         for (let t = 0; t < hidden.length; t++)
                             if (covers[t]) hidden[t] = 1;
                     }
@@ -2051,8 +1996,7 @@ export function createFigureCast(
             cast[number] = {
                 character,
                 shape: layer,
-                outfit: outfit?.key ?? "",
-                also: also.map((worn) => worn.key),
+                wears: wears.map((item) => item.key),
                 under: underKey,
                 full,
                 limbs: limbsOf(boneNames, places),
@@ -2090,8 +2034,8 @@ export function createFigureCast(
                     }
                 }
             }
-            for (const key of [held.outfit, ...held.also]) {
-                const worn = key && outfits.get(key);
+            for (const key of held.wears) {
+                const worn = wearables.get(key);
                 if (!worn || --worn.uses > 0) continue;
                 for (const tier of tiers.values()) {
                     gone(tier.worn.get(key));
@@ -2099,7 +2043,7 @@ export function createFigureCast(
                 }
                 // Off the card; it goes back if it is worn again.
                 worn.carriers.dispose();
-                outfits.delete(key);
+                wearables.delete(key);
                 rehearsed.delete(`worn-${key}`);
                 waiting.delete(`worn-${key}`);
             }
@@ -2246,8 +2190,7 @@ export function createFigureCast(
                 if (!held)
                     throw new RangeError(`There is no character ${number}`);
                 if (held.character.hair) needed.push("hair");
-                for (const key of [held.outfit, ...held.also])
-                    if (key) needed.push(`worn-${key}`);
+                for (const key of held.wears) needed.push(`worn-${key}`);
             }
             const fresh = needed.filter((key) => !rehearsed.has(key));
             if (fresh.length) {
@@ -2305,7 +2248,7 @@ export function createFigureCast(
             }
             for (const hair of hairs.values())
                 for (const geometry of hair.made.values()) geometry.dispose();
-            for (const worn of outfits.values()) worn.carriers.dispose();
+            for (const worn of wearables.values()) worn.carriers.dispose();
             materials.dispose();
             for (const key of KEYS) vertices[key].dispose();
             frames.dispose();

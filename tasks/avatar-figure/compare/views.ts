@@ -75,8 +75,8 @@ export const VIEWS: Record<string, [number, number]> = {
 /** The views drawn only when asked for by name. */
 export const ASKED_VIEWS = ["ear", "ear-front", "ear-back", "nape"];
 
-/** Views drawn only when asked for by name (or with an outfit on). */
-export const CLOTHES_VIEWS = [
+/** Views drawn only when asked for by name, or of a figure as an avatar. */
+export const BODY_VIEWS = [
     "body-turned",
     "body-side",
     "trunk",

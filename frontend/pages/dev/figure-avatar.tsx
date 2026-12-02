@@ -4,6 +4,7 @@ import * as THREE from "three/webgpu";
 import { VRMUtils } from "@pixiv/three-vrm";
 import {
     BODYSUIT,
+    DEFAULT_HAIR,
     FIGURE_STYLES,
     FIGURE_URLS,
     HAIR_CUTS,
@@ -16,7 +17,6 @@ import {
     standFigure,
     variedLook,
     wearHair,
-    wearClothes,
     type FigureCrowd,
     type FigurePoses,
 } from "@features/procedural-avatar/figure";
@@ -30,16 +30,14 @@ const CALM = ["stand", "easy", "look"];
  * face still moves.
  *
  * Query: `style` (`stagehand`, the default, or `plain` for the bare
- * figure), `cut` (a cut for its hair in place of its style's, by its id
- * in `HAIR_CUTS`: `crop`, `bob`, `tail`, ...; `none` for no hair), `hair`
- * (hair worn from a file instead: a name from `figure/hairFiles.ts`),
+ * figure), `cut` (hair grown on its head from a cut, by its id in
+ * `HAIR_CUTS`: `crop`, `bob`, `tail`, ...; `none` for no hair; left out,
+ * a single figure wears the hair figure avatars wear, from its file),
  * `hairColour` (the hair's colour, six hex digits:
- * `?cut=curls&hairColour=7a4a2a`; worn hair takes the style's brow colour
- * unless it is given), `suit=1` (the bodysuit figure avatars wear in the
- * lobby, drawn on the body: see figure/suit.ts), `outfit` (clothes to
- * wear in a mesh of their own: see figure/wearClothes.ts), `shoes`
- * (`shoes`: the pair there is, beside an outfit with nothing on the
- * feet), `muscle` and `fat` (each from 0 to 1, in place
+ * `?hairColour=7a4a2a`; worn hair takes the style's brow colour unless
+ * it is given), `suit=1` (the bodysuit figure avatars wear in the lobby,
+ * drawn on the body: see figure/suit.ts), `muscle` and `fat` (each from
+ * 0 to 1, in place
  * of what the style's build gives: `?muscle=0.6&fat=0.2`), `form=basic`
  * (the form a world draws: it blinks and opens its mouth, and has no
  * other expression), `expression` (one to hold, such as `happy` or `aa`;
@@ -66,10 +64,15 @@ export default function FigureAvatarFixture() {
         for (const key of ["muscle", "fat"] as const)
             if (text(key) !== "")
                 flesh[key] = Math.min(1, Math.max(0, Number(text(key)) || 0));
-        // A cut for its hair, and the hair's colour, where given.
+        // A cut grown for its hair, and the hair's colour, where given.
+        // With none given, one figure wears the hair from its file, and
+        // a crowd (which grows its hair) its style's own cut.
         const cut = text("cut");
+        const crowded = (Number(text("crowd")) || 0) >= 1;
         const worn =
-            cut === "none" ? undefined : HAIR_CUTS[cut] ?? chosen.shape.hair;
+            cut === "none" || (!cut && !crowded)
+                ? undefined
+                : HAIR_CUTS[cut] ?? chosen.shape.hair;
         const colour = /^[0-9a-f]{6}$/i.test(text("hairColour"))
             ? `#${text("hairColour")}`
             : undefined;
@@ -116,8 +119,7 @@ export default function FigureAvatarFixture() {
         key.position.set(1, 2, 3);
         scene.add(new THREE.HemisphereLight("#ffffff", "#8a7f86", 1.4), key);
         const camera = new THREE.PerspectiveCamera(16, 1, 0.05, 200);
-        // Close views: the face, the chest (collar, tie, headphones) or
-        // the feet (shoes).
+        // Close views: the face, the chest (collar) or the feet.
         const zoom = (
             {
                 face: [1.56, 1.5],
@@ -193,13 +195,10 @@ export default function FigureAvatarFixture() {
                     const stance = STANCES[text("stance")];
                     if (stance) standFigure(vrm, stance, facing);
                     scene.add(vrm.scene);
-                    if (text("outfit"))
-                        void wearClothes(figure, text("outfit"));
-                    if (text("shoes")) void wearClothes(figure, text("shoes"));
-                    if (text("hair"))
+                    if (!cut)
                         void wearHair(
                             figure,
-                            text("hair"),
+                            DEFAULT_HAIR,
                             colour ?? style.brows.colour
                         );
                 }

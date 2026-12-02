@@ -27,14 +27,7 @@ import {
     LOBBY_TRANSITIONS,
 } from "../advancedMotion";
 import { createMotionInertia } from "../motionInertia";
-import {
-    readGrownHair,
-    readLeanFolds,
-    readOutfitsWorn,
-    readPacedGaits,
-    readProceduralGait,
-    readShoesForAll,
-} from "../lobbyPreviewOptions";
+import { readPacedGaits, readProceduralGait } from "../lobbyPreviewOptions";
 import { createProceduralRig } from "../proceduralRig";
 import {
     PROCEDURAL_AVATARS,
@@ -443,38 +436,33 @@ export const FIGURE_FAMILY_URL = "/avatars/procedural/@figures";
 
 /**
  * A figure avatar is a figure file made into a character by a style, in
- * the variation and hair its URL names, wearing the bodysuit: part of its
- * look, drawn on its body (figure/suit.ts). It is built in its basic
- * form: it blinks and has no morph targets, so the lobby can draw many as
- * a crowd. With no `spec` it is the bare figure: no style to speak of, no
- * hair, no suit. Where a visit asks for outfits (`readOutfitsWorn`), it
- * wears the outfit and the shoes its URL names in place of the suit.
+ * the variation its URL names, wearing the bodysuit (part of its look,
+ * drawn on its body: figure/suit.ts) and the figure's one head of hair,
+ * from its file. It is built in its basic form: it blinks and has no
+ * morph targets, so the lobby can draw many as a crowd. With no `spec`
+ * it is the bare figure: no style to speak of, no hair, no suit.
  */
 async function buildFigureAvatar(
     spec: NonNullable<ReturnType<typeof figureAvatarOf>> | null
 ): Promise<ModernVRM> {
-    const [figures, vrm] = await Promise.all([
+    const [figures, vrm, { DEFAULT_HAIR }] = await Promise.all([
         import("@features/procedural-avatar/figure"),
         // Each avatar parses its own copy (styling changes it in place);
         // the file's bytes are fetched once.
         import("@features/procedural-avatar/figure/load").then(
             ({ FIGURE_URLS }) => parseAvatarFile(FIGURE_URLS.male)
         ),
+        import("@features/procedural-avatar/figure/hairFiles"),
     ]);
     const base = spec
         ? figures.FIGURE_STYLES[spec.style] || figures.STAGEHAND_STYLE
         : figures.PLAIN_STYLE;
-    // Its hair is worn from a file, on a head with none of its own,
-    // unless hair is to be grown on it: then in the cut its URL's hair
-    // stands for.
-    const grown = !!spec && readGrownHair();
-    const outfits = !!spec && readOutfitsWorn();
-    const styled = figures.styleWearing(
+    // Its hair is worn from the file, on a head with none of its own.
+    const bald = figures.styleWearing(
         spec?.look ? figures.variedLook(base, spec.look) : base,
-        grown ? spec.hair : null
+        null
     );
-    const style =
-        spec && !outfits ? { ...styled, suit: figures.BODYSUIT } : styled;
+    const style = spec ? { ...bald, suit: figures.BODYSUIT } : bald;
     vrm.scene.updateMatrixWorld(true);
     const figure = figures.styleFigure(
         vrm as unknown as Parameters<typeof figures.styleFigure>[0],
@@ -482,33 +470,8 @@ async function buildFigureAvatar(
         { form: "basic" }
     );
     vrm.figure = figure;
-    // Hair rides the head bone and, where outfits are worn, the clothes
-    // the body's bones, one draw each, so a crowd still bakes them.
-    // Shoes are worn beside an outfit that has none, where asked for.
-    const shoes =
-        outfits &&
-        (spec.shoes ??
-            (readShoesForAll() && figures.takesShoes(spec.outfit)
-                ? figures.DEFAULT_SHOES
-                : null));
-    const [, clothes] = await Promise.all([
-        spec && !grown
-            ? figures.wearHair(figure, spec.hair, style.brows.colour)
-            : null,
-        outfits
-            ? figures.wearClothes(
-                  figure,
-                  spec.outfit,
-                  undefined,
-                  readLeanFolds()
-              )
-            : null,
-        shoes ? figures.wearClothes(figure, shoes) : null,
-    ]);
-    // Sewn clothes swing on springs of their own (see wearClothes.ts).
-    const sway = clothes?.userData.sway as
-        | { update(delta: number): void }
-        | undefined;
+    // Hair rides the head bone, one draw, so a crowd still bakes it.
+    if (spec) await figures.wearHair(figure, DEFAULT_HAIR, style.brows.colour);
     // Blink on a clock of its own, so a crowd doesn't blink as one.
     const seed = ((spec?.look ?? 0) * 0.618) % 1;
     let clock = 0;
@@ -517,7 +480,6 @@ async function buildFigureAvatar(
         clock += delta;
         if (figure.face) figure.face.blink.value = figures.blinkAt(clock, seed);
         update(delta);
-        sway?.update(delta);
     };
     return vrm;
 }

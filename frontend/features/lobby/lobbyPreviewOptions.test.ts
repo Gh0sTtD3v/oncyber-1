@@ -3,13 +3,9 @@ import {
     readFigureDetail,
     readFiguresApart,
     readGaitFeel,
-    readGrownHair,
-    readLeanFolds,
     readLooksOnce,
-    readOutfitsWorn,
     readPacedGaits,
     readProceduralGait,
-    readShoesForAll,
     readWalkingVisit,
     readTransportStyle,
     readRevealStyle,
@@ -89,37 +85,18 @@ test("a link can make the keyboard walk", () => {
     expect(readWalkingVisit()).toBe(true);
 });
 
-test("figure avatars are one crowd, in hair from files, at their own rule, unless a visit asks", () => {
+test("figure avatars are one crowd, at their own rule, unless a visit asks", () => {
     history.replaceState(null, "", "/");
     expect(readFiguresApart()).toBe(false);
-    expect(readGrownHair()).toBe(false);
     expect(readFigureDetail()).toBeUndefined();
-    history.replaceState(null, "", "/?figures=apart&cuts=grown&detail=1.5");
+    history.replaceState(null, "", "/?figures=apart&detail=1.5");
     expect(readFiguresApart()).toBe(true);
-    expect(readGrownHair()).toBe(true);
     expect(readFigureDetail()).toBe(1.5);
     // Whole meshes can be asked for; nonsense is not taken.
     history.replaceState(null, "", "/?detail=0");
     expect(readFigureDetail()).toBe(0);
-    history.replaceState(null, "", "/?detail=lots&cuts=1&shoes=shoes");
+    history.replaceState(null, "", "/?detail=lots");
     expect(readFigureDetail()).toBeUndefined();
-    expect(readGrownHair()).toBe(false);
-    // Figure avatars wear the bodysuit unless a visit asks for outfits.
-    expect(readOutfitsWorn()).toBe(false);
-    history.replaceState(null, "", "/?clothes=cloth");
-    expect(readOutfitsWorn()).toBe(true);
-    history.replaceState(null, "", "/?clothes=1");
-    expect(readOutfitsWorn()).toBe(false);
-    // One's own shoes are an avatar's business; `all` is everyone's.
-    expect(readShoesForAll()).toBe(false);
-    history.replaceState(null, "", "/?shoes=all");
-    expect(readShoesForAll()).toBe(true);
-    // A sewn outfit's folds lie on the card as a picture unless asked.
-    expect(readLeanFolds()).toBe(false);
-    history.replaceState(null, "", "/?folds=lean");
-    expect(readLeanFolds()).toBe(true);
-    history.replaceState(null, "", "/?folds=1");
-    expect(readLeanFolds()).toBe(false);
     // A figure's colours are read by each pixel unless asked.
     expect(readLooksOnce()).toBe(false);
     history.replaceState(null, "", "/?looks=vertex");

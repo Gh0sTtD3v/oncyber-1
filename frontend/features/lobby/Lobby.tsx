@@ -65,10 +65,7 @@ import { isLobbyTravelLive } from "../../../multiplayer/protocol/lobby-groups";
 import PartyPanel from "@features/social/PartyPanel";
 import { resolveLobbyAvatar } from "./avatarSelection";
 import VRMS from "@components/_3DExhibit-v2/three/factory/player/vrms.json";
-import {
-    PROCEDURAL_AVATARS,
-    dressedAvatarUrl,
-} from "@features/procedural-avatar/catalogue";
+import { PROCEDURAL_AVATARS } from "@features/procedural-avatar/catalogue";
 import { EMOTES } from "@components/_3DExhibit-v2/three/factory/player/instanceavatarvrm/constants";
 // Loaded on first open: it pulls in account, bookmark and guestbook code.
 const SpaceInfoSidebar = dynamic(
@@ -306,18 +303,7 @@ export default function Lobby({
         )
             .then((source) => {
                 if (cancelled) return;
-                // ?outfit=id and ?hair=id dress a figure worn this way.
-                setAvatar(
-                    worn
-                        ? {
-                              ...source,
-                              url: dressedAvatarUrl(
-                                  source.url,
-                                  window.location.search
-                              ),
-                          }
-                        : source
-                );
+                setAvatar(source);
             })
             .catch(() => {
                 if (!cancelled)

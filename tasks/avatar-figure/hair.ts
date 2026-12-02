@@ -6,8 +6,8 @@
  *   cd tasks/avatar-figure
  *   npm run hair -- /folder/with/the/models [cut]
  *
- * The folder holds the models the list names (`Sakurada Fumiriya.vrm`,
- * `AvatarSample_A.vrm`, ...); a cut whose model is missing is skipped.
+ * The folder holds the models the list names (`Sakurada Fumiriya.vrm`);
+ * a cut whose model is missing is skipped.
  * Give a cut's id to make that one only. Each model's sha256 is printed,
  * to tell later which file a cut was made from.
  */

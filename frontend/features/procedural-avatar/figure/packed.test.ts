@@ -129,8 +129,6 @@ describe("the figure packed for the wire", () => {
 const HAIR_AS_IT_WAS: Record<string, string> = {
     sakurada:
         "95057f34c5f07aa59d7b6d5dedb1e0f086ca355a0f0b7d0a51e68e7d95094a46",
-    bob: "cd633184187ba1b5e450b6ae819e5ee6bbac867dfdd4d379b62f9552215dd3a3",
-    short: "428b925aa1bfc6f3ed75b7fa2a0cad91a6ca3be7d1e17f50742f449f8f1ad17f",
 };
 
 describe("the hair files packed for the wire", () => {

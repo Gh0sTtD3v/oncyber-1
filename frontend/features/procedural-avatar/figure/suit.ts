@@ -1,7 +1,7 @@
 import type { FigureSuit } from "./style";
 
 /**
- * A figure's bodysuit: what it wears where it wears no clothes.
+ * A figure's bodysuit: all it wears.
  *
  * A suit is no mesh. It is drawn on the body's own surface by the body's
  * shader (`bodyColour` in shading.ts), from where each point of the body

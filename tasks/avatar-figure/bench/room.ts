@@ -3,17 +3,14 @@
  * with a look of their own, as a lobby has them, and what it costs this
  * machine to get them there and to draw them. See ../bench.ts.
  *
- * Undressed, a visitor is one of a few characters, each with a cut of
- * hair grown on it. In bodysuits, visitors are as the lobby has them:
- * bald characters, their hair the original worn from its file, each in
- * the suit its look has, drawn on its body (figure/suit.ts). Dressed,
- * they are as the lobby had them, and has them where a visit asks for
- * outfits (`?clothes=cloth`): the same in an outfit each, a mesh from a
- * file.
+ * Bare, a visitor is one of a few characters, each with a cut of hair
+ * grown on it. As the lobby has them, visitors are bald characters, each
+ * in the bodysuit its look has, drawn on its body (figure/suit.ts), and
+ * the figure's one head of hair, worn from its file.
  *
  * Getting them there is timed stage by stage: the figure's file, the
  * characters made on the page and made by workers (with how long the
- * page stood still for either), their clothes, and the first picture of
+ * page stood still for either), their hair, and the first picture of
  * each way of drawing. Drawing is timed as the other page times it.
  *
  * A cast's shaders are compiled before its first picture, in the
@@ -30,7 +27,6 @@ import {
     PLAIN_STYLE,
     STAGEHAND_STYLE,
     STANCES,
-    characterOf,
     createFigureCast,
     createFigureCrowd,
     createFigureMaker,
@@ -42,16 +38,15 @@ import {
     type FigureStyle,
 } from "../../../frontend/features/procedural-avatar/figure/index.ts";
 import type {
-    CastOutfit,
     CastStage,
+    CastWorn,
 } from "../../../frontend/features/procedural-avatar/figure/cast.ts";
-import { castHairOf } from "../../../frontend/features/procedural-avatar/figure/castHair.ts";
 import {
-    loadCastOutfit,
+    castHairOf,
     type TriangleCutter,
-} from "../../../frontend/features/procedural-avatar/figure/castOutfit.ts";
+} from "../../../frontend/features/procedural-avatar/figure/castHair.ts";
+import { DETAIL_PIXELS } from "../../../frontend/features/procedural-avatar/figure/crowd.ts";
 import { DEFAULT_HAIR } from "../../../frontend/features/procedural-avatar/figure/hairFiles.ts";
-import { OUTFIT_FILES } from "../../../frontend/features/procedural-avatar/figure/outfitFiles.ts";
 import { hairFile } from "../../../frontend/features/procedural-avatar/figure/wearHair.ts";
 import { avatarLighting } from "../../../frontend/features/lobby/webgpu/avatarLighting.ts";
 import { compileInTurn } from "../../../frontend/features/lobby/webgpu/compileInTurn.ts";
@@ -129,14 +124,12 @@ interface Way {
     name: string;
     /** Each character a crowd of its own, or all of them one cast. */
     by: "crowds" | "cast";
-    /** Whether they are dressed, and whether cloth is cut down by size. */
-    clothes?: "whole" | "levels";
     /**
-     * Whether each wears the bodysuit in place of an outfit: drawn on
-     * its body, with hair from the files, cut down by size.
+     * Whether they are as the lobby has them: each in the bodysuit,
+     * drawn on its body, with the hair from its file, cut down by size.
      */
     suits?: boolean;
-    /** How much of a pixel a mesh may be off by. */
+    /** How much of a pixel a mesh may be off by: none, and all is whole. */
     pixels: number;
     /**
      * Whether bodies and hair read their figure's colours once a vertex
@@ -153,43 +146,36 @@ interface Way {
 const WAYS: Way[] = [
     {
         id: "apart",
-        name: "undressed, hair grown: each character a crowd of its own",
+        name: "bare, hair grown: each character a crowd of its own",
         by: "crowds",
-        pixels: 0.25,
+        pixels: DETAIL_PIXELS,
     },
     {
         id: "together",
-        name: "undressed, hair grown: all one cast",
+        name: "bare, hair grown: all one cast",
         by: "cast",
-        pixels: 0.25,
+        pixels: DETAIL_PIXELS,
     },
     {
-        id: "dressed",
-        name: "dressed, hair from files: one cast, all of it whole",
+        id: "whole",
+        name: "in bodysuits and their hair, every mesh whole",
         by: "cast",
-        clothes: "whole",
-        pixels: 0.25,
-    },
-    {
-        id: "levels",
-        name: "dressed, clothes and hair by size: as the lobby drew",
-        by: "cast",
-        clothes: "levels",
-        pixels: 0.25,
+        suits: true,
+        pixels: 0,
     },
     {
         id: "suits",
-        name: "in bodysuits, hair by size: as the lobby draws",
+        name: "the same, each as fine as its size shows: as the lobby draws",
         by: "cast",
         suits: true,
-        pixels: 0.25,
+        pixels: DETAIL_PIXELS,
     },
     {
         id: "once",
-        name: "the same, colours read once a vertex and not once a pixel",
+        name: "as the lobby draws, colours read once a vertex",
         by: "cast",
         suits: true,
-        pixels: 0.25,
+        pixels: DETAIL_PIXELS,
         once: true,
     },
     {
@@ -197,15 +183,15 @@ const WAYS: Way[] = [
         name: "as the lobby draws, nothing worked out for a pixel",
         by: "cast",
         suits: true,
-        pixels: 0.25,
+        pixels: DETAIL_PIXELS,
         plain: true,
     },
     {
         id: "loose",
-        name: "as the lobby draws, to within a pixel and a half",
+        name: "as the lobby draws, with twice the leave",
         by: "cast",
         suits: true,
-        pixels: 1.5,
+        pixels: DETAIL_PIXELS * 2,
     },
 ];
 
@@ -263,7 +249,7 @@ async function bench() {
           };
 
     // --- Who is in the room: a few characters (a style in a cut of
-    // hair), each visitor one of them in a look and clothes of its own.
+    // hair), each visitor one of them in a look of its own.
     const cuts = ["swept", "crop", "bob", "curls", "tail", "fringe", "layered"];
     const bases = [STAGEHAND_STYLE, FIGURE_STYLES.usher, PLAIN_STYLE];
     const kinds: FigureStyle[] = Array.from({ length: characters }, (_, i) => {
@@ -275,9 +261,6 @@ async function bench() {
             shape: { ...base.shape, hair: HAIR_CUTS[cut] ? cut : "crop" },
         };
     });
-    const outfitIds = [...Object.keys(OUTFIT_FILES), null];
-    // Worn from a file, everyone's hair is the original, as in the lobby.
-    const hairIds = [DEFAULT_HAIR];
 
     // --- Getting them there.
     const arriving: [string, number, number | null][] = [];
@@ -401,8 +384,6 @@ async function bench() {
         return {
             kind,
             look: i < characters ? kinds[kind] : variedLook(kinds[kind], i),
-            outfit: outfitIds[(i * 3 + Math.floor(i / 7)) % outfitIds.length],
-            hair: hairIds[(i + Math.floor(i / 5)) % hairIds.length],
             own: {
                 matrix: place.matrix.clone(),
                 pose:
@@ -476,66 +457,34 @@ async function bench() {
                 ),
         });
     }
-    const castFor = async (
-        clothes: Way["clothes"],
-        once = false,
-        plain = false,
-        suits = false
-    ) => {
+    const castFor = async (suits: boolean, once = false, plain = false) => {
         const cast = createFigureCast(bare.made.figure, {
             capacity: count,
             poses,
             looksOnce: once,
         });
-        const outfits = new Map<
-            string,
-            Awaited<ReturnType<typeof loadCastOutfit>>
-        >();
-        if (clothes)
-            for (const id of outfitIds)
-                if (id)
-                    outfits.set(
-                        id,
-                        await loadCastOutfit(boneNames, cast.wearer, id, {
-                            levels: clothes === "levels",
-                        })
-                    );
-        // Dressed or in suits, hair is worn from the files, lit as the
-        // lobby lights avatars: one mesh a file for all who wear it.
-        const hairs = new Map<string, CastOutfit>();
-        if (clothes || suits) {
-            let cutter: TriangleCutter | undefined;
-            if (clothes === "levels" || suits) {
-                await MeshoptSimplifier.ready;
-                cutter = MeshoptSimplifier as TriangleCutter;
-            }
-            const head = boneNames.findIndex((name: string) =>
-                /_C_Head$/.test(name)
+        // As the lobby has them, hair is worn from its file, lit as the
+        // lobby lights avatars: one mesh for all, cut down by size.
+        let hair: CastWorn | null = null;
+        if (suits) {
+            await MeshoptSimplifier.ready;
+            const material = new THREE.MeshLambertNodeMaterial();
+            material.vertexColors = true;
+            material.colorNode = vec4(cast.wearer.brows, 1);
+            material.lightsNode = avatarLighting(Math.PI);
+            hair = castHairOf(
+                DEFAULT_HAIR,
+                await hairFile(DEFAULT_HAIR),
+                boneNames.findIndex((name: string) => /_C_Head$/.test(name)),
+                material,
+                MeshoptSimplifier as TriangleCutter
             );
-            for (const id of hairIds) {
-                const material = new THREE.MeshLambertNodeMaterial();
-                material.vertexColors = true;
-                material.colorNode = vec4(cast.wearer.brows, 1);
-                material.lightsNode = avatarLighting(Math.PI);
-                hairs.set(
-                    id,
-                    castHairOf(id, await hairFile(id), head, material, cutter)
-                );
-            }
         }
         const characters1 = new Set<number>();
         stands.forEach((stand, i) => {
-            const character =
-                clothes || suits
-                    ? cast.add(
-                          bald.made[stand.kind],
-                          (clothes &&
-                              stand.outfit &&
-                              outfits.get(stand.outfit)) ||
-                              null,
-                          [hairs.get(stand.hair)]
-                      )
-                    : cast.add(byWorkers.made[stand.kind]);
+            const character = suits
+                ? cast.add(bald.made[stand.kind], [hair])
+                : cast.add(byWorkers.made[stand.kind]);
             characters1.add(character);
             cast.set(i, {
                 ...stand.own,
@@ -552,9 +501,7 @@ async function bench() {
                 cast.materials.face,
                 cast.materials.ink,
                 cast.materials.hair,
-                ...[...outfits.values(), ...hairs.values()].map(
-                    (worn) => worn?.material
-                ),
+                hair?.material,
             ])
                 if (material) material.outputNode = vec4(0.7, 0.55, 0.5, 1);
         return {
@@ -570,39 +517,32 @@ async function bench() {
                 ),
         } satisfies Drawer;
     };
-    // The hair worn from a file is fetched once, whoever wears it first.
-    if (ways.some((way) => way.clothes || way.suits)) {
-        say("Fetching the hair worn from a file");
-        const fetched = await stoodStill(() =>
-            Promise.all(hairIds.map((id) => hairFile(id)))
-        );
+    // The hair worn from its file is fetched once.
+    if (ways.some((way) => way.suits)) {
+        say("Fetching the hair worn from its file");
+        const fetched = await stoodStill(() => hairFile(DEFAULT_HAIR));
         arriving.push([
-            hairIds.length === 1
-                ? "the hair file fetched and read"
-                : `${hairIds.length} hair files fetched and read`,
+            "the hair file fetched and read",
             fetched.ms,
             fetched.still,
         ]);
     }
-    /** What a cast is kept by: how its figures are dressed and drawn. */
-    const castKey = (way: Pick<Way, "clothes" | "suits" | "once" | "plain">) =>
-        `cast ${way.clothes ?? ""}${way.suits ? " suits" : ""}${
-            way.once ? " once" : ""
-        }${way.plain ? " plain" : ""}`;
+    /** What a cast is kept by: who is in it and how they are drawn. */
+    const castKey = (way: Pick<Way, "suits" | "once" | "plain">) =>
+        `cast${way.suits ? " suits" : ""}${way.once ? " once" : ""}${
+            way.plain ? " plain" : ""
+        }`;
     let suited = false;
-    for (const [clothes, once, plain, suits] of [
-        [undefined, false, false, false],
-        ["whole", false, false, false],
-        ["levels", false, false, false],
-        [undefined, false, false, true],
-        [undefined, true, false, true],
-        [undefined, false, true, true],
+    for (const [suits, once, plain] of [
+        [false, false, false],
+        [true, false, false],
+        [true, true, false],
+        [true, false, true],
     ] as const)
         if (
             ways.some(
                 (way) =>
                     way.by === "cast" &&
-                    way.clothes === clothes &&
                     !!way.suits === suits &&
                     !!way.once === once &&
                     !!way.plain === plain
@@ -612,32 +552,19 @@ async function bench() {
                 plain ? ", pixels plain" : ""
             }`;
             say(
-                clothes
-                    ? `Dressing a cast (clothes ${clothes}${how})`
-                    : suits
-                    ? `Standing a cast in bodysuits${how}`
-                    : "Standing a cast"
+                suits ? `Standing a cast in bodysuits${how}` : "Standing a cast"
             );
-            const made = await stoodStill(() =>
-                castFor(clothes, once, plain, suits)
-            );
-            if (clothes === "whole")
-                arriving.push([
-                    `${
-                        outfitIds.length - 1
-                    } outfits fetched and read, and everyone dressed`,
-                    made.ms,
-                    made.still,
-                ]);
+            const made = await stoodStill(() => castFor(suits, once, plain));
             if (suits && !suited) {
                 suited = true;
                 arriving.push([
-                    "everyone in a bodysuit, with nothing more to fetch",
+                    "everyone in a bodysuit and their hair, with nothing " +
+                        "more to fetch",
                     made.ms,
                     made.still,
                 ]);
             }
-            drawers.set(castKey({ clothes, suits, once, plain }), made.made);
+            drawers.set(castKey({ suits, once, plain }), made.made);
         }
     for (const drawer of drawers.values()) {
         drawer.object.visible = false;
@@ -694,7 +621,7 @@ async function bench() {
             into.first = performance.now() - start;
             into.shaders = written;
             debug.onNodeBuilderCreated = null;
-            // Clothes and hair cut down by size come a moment later.
+            // Hair cut down by size comes a moment later.
             await new Promise((done) => setTimeout(done, 250));
         }
         for (let frame = 0; frame < warm + timed; frame++) {
@@ -733,7 +660,6 @@ async function bench() {
         figures: count,
         within,
         characters,
-        outfits: outfitIds.length - 1,
         arriving: arriving.map(([what, ms, still]) => ({ what, ms, still })),
         ways: ways.map((way) => {
             const into = taken.get(way.id);
@@ -758,7 +684,7 @@ const ms = (value: number | null) =>
 const many = (value: number) => Math.round(value).toLocaleString("en-US");
 const heading = (results: Results) =>
     `A room of ${results.figures} visitors within ${results.within} m: ` +
-    `${results.characters} characters, ${results.outfits} outfits, each ` +
+    `${results.characters} characters, each ` +
     `visitor a look of its own. ${results.through}, ${results.card}; ` +
     `${results.wide} x ${results.high}, ${results.samples} ` +
     `sample${results.samples === 1 ? "" : "s"} a pixel.`;
@@ -804,14 +730,14 @@ function reading(results: Results) {
                 : `, the page still for ${many(still)} ms at most`)
     );
     const of = (id: string) => results.ways.find((way) => way.id === id);
-    const [apart, together, dressed, levels, suits, once, plain] = [
+    const [apart, together, whole, suits, once, plain, loose] = [
         of("apart"),
         of("together"),
-        of("dressed"),
-        of("levels"),
+        of("whole"),
         of("suits"),
         of("once"),
         of("plain"),
+        of("loose"),
     ];
     if (apart?.frame && together?.frame)
         lines.push(
@@ -819,33 +745,24 @@ function reading(results: Results) {
                 `where a crowd each takes ${many(apart.draws)}, and a frame ` +
                 `of ${ms(together.frame)} ms against ${ms(apart.frame)}.`
         );
-    if (together?.frame && dressed?.frame)
+    if (whole?.frame && suits?.frame)
         lines.push(
-            `Dressed, with hair from files, all whole: ${many(
-                dressed.triangles - together.triangles
-            )} more triangles than undressed with grown hair, and ${ms(
-                dressed.frame - together.frame
-            )} ms more a frame.`
+            `Each as fine as its size shows: ${many(suits.triangles)} ` +
+                `triangles where every mesh whole is ${many(
+                    whole.triangles
+                )} (${many(
+                    suits.triangles / Math.max(1, suits.figures)
+                )} a figure in the picture against ${many(
+                    whole.triangles / Math.max(1, whole.figures)
+                )}), and a frame of ${ms(suits.frame)} ms against ${ms(
+                    whole.frame
+                )}.`
         );
-    if (dressed?.frame && levels?.frame)
+    if (suits?.frame && loose?.frame)
         lines.push(
-            `Clothes and worn hair cut down by size: ${many(
-                dressed.triangles - levels.triangles
-            )} fewer triangles and ${ms(
-                dressed.frame - levels.frame
-            )} ms less a frame.`
-        );
-    if (levels?.frame && suits?.frame)
-        lines.push(
-            `In bodysuits, drawn on their bodies, and not in outfits: ` +
-                `${many(suits.draws)} draws where outfits take ${many(
-                    levels.draws
-                )}, ${many(suits.triangles)} triangles against ${many(
-                    levels.triangles
-                )}, and a frame of ${ms(suits.frame)} ms against ${ms(
-                    levels.frame
-                )}. No outfit is fetched or kept on the card. ` +
-                `?clothes=cloth puts outfits on for a visit to the lobby.`
+            `With twice the leave: ${many(loose.triangles)} triangles and ` +
+                `a frame of ${ms(loose.frame)} ms. ?detail=<pixels> sets ` +
+                `the leave for a visit to the lobby.`
         );
     if (suits?.frame && once?.frame)
         lines.push(
