@@ -98,7 +98,11 @@ export default function HelperArtworkInfoBulle({
                             onClick={moreDetails}
                         >{t`TAP_FOR_DETAILS`}</button>
                     ) : (
-                        <button type="button" onClick={moreDetails}>
+                        <button
+                            type="button"
+                            aria-label={t`FOR_DETAILS`}
+                            onClick={moreDetails}
+                        >
                             <Divider
                                 style={{
                                     margin: "0 8px",
@@ -107,8 +111,7 @@ export default function HelperArtworkInfoBulle({
                                 }}
                                 direction="vertical"
                             />
-                            <Key style={{ marginRight: 6 }}>E</Key>
-                            <span>{t`FOR_DETAILS`}</span>
+                            <Key>E</Key>
                         </button>
                     )
                 ) : isIframe && !IS_MOBILE ? (

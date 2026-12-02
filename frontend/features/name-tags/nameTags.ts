@@ -1,4 +1,5 @@
 import * as THREE from "three/webgpu";
+import { SCENE_RENDER_ORDER } from "@3/three/utils/sceneRenderOrder";
 import {
     Fn,
     abs,
@@ -547,8 +548,10 @@ export function createNameTags(
         : new THREE.Mesh(geometry, material);
     mesh.name = "name-tags";
     mesh.frustumCulled = false;
-    // Over the scene's other see-through things, under nothing solid.
-    mesh.renderOrder = 10;
+    // After the scene's other see-through things (frame borders included,
+    // which write no depth and would paint over a tag drawn before them);
+    // walls still hide it through the depth test.
+    mesh.renderOrder = SCENE_RENDER_ORDER.label;
     parent.add(mesh);
 
     // The font is a web font: redraw every glyph once it (or a fallback
