@@ -82,6 +82,14 @@ export function retargetClip(
         const [bone, property] = track.name.split(".");
         const node = vrm.humanoid.getNormalizedBoneNode(SOURCE_BONES[bone]);
         if (!node) continue;
+        // Named the way the lobby's clips name their tracks, so both sets
+        // meet in one mixer slot per bone. Two slots for one bone each
+        // write it, and the one with no weight wrote the rest pose over a
+        // made move. A name another node shares falls back to the id.
+        const key =
+            node.name && vrm.scene.getObjectByName(node.name) === node
+                ? node.name
+                : node.uuid;
         const values = Float32Array.from(track.values);
         if (property === "quaternion") {
             // A VRM 0 avatar is turned half a turn to face +z.
@@ -92,7 +100,7 @@ export function retargetClip(
                 }
             tracks.push(
                 new THREE.QuaternionKeyframeTrack(
-                    `${node.uuid}.quaternion`,
+                    `${key}.quaternion`,
                     track.times,
                     values
                 )
@@ -105,7 +113,7 @@ export function retargetClip(
             }
             tracks.push(
                 new THREE.VectorKeyframeTrack(
-                    `${node.uuid}.position`,
+                    `${key}.position`,
                     track.times,
                     values
                 )

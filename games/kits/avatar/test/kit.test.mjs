@@ -571,3 +571,53 @@ test("a move added before the motion set is sized like the rest, and the same na
     );
     avatar.dispose();
 });
+
+test("with the lobby's packs, a made move still moves the body (one mixer slot per bone)", async () => {
+    const { decodeLobbyMotion, kimodoClip } = await import("../src/index.ts");
+    const { readNpz } = await import("../src/kimodo.ts");
+    const packs = ["lobby-core.lcp", "lobby-air.lcp"].map((name) =>
+        readFileSync(file(`../motion/${name}`))
+    );
+    const fx = readFileSync(file("./fixtures/kimodo/run-leap.npz"));
+    const clip = kimodoClip(
+        readNpz(fx.buffer.slice(fx.byteOffset, fx.byteOffset + fx.byteLength)),
+        { name: "SHOT" }
+    ).clip;
+    const hand = (avatar) =>
+        avatar.vrm.humanoid
+            .getRawBoneNode("rightHand")
+            .getWorldPosition(new THREE.Vector3());
+    const path = async (withLobby) => {
+        const avatar = createAvatar({ height: 1.75 });
+        avatar.attach(await loadVRM(bytes()));
+        avatar.addClips(
+            withLobby
+                ? { ...locomotion, ...decodeLobbyMotion(packs) }
+                : locomotion
+        );
+        for (let i = 0; withLobby && i < 200 && !avatar.lobbyMotion; i++)
+            await new Promise((resolve) => setTimeout(resolve, 5));
+        assert.equal(avatar.lobbyMotion, withLobby);
+        settle(avatar);
+        avatar.addClips({ SHOT: clip });
+        avatar.motion = { emote: "SHOT" };
+        const out = [];
+        for (let i = 0; i < 110; i++) {
+            avatar.drive(1 / 60);
+            avatar.root.updateMatrixWorld(true);
+            if (i >= 50 && i % 10 === 0) out.push(hand(avatar));
+        }
+        avatar.dispose();
+        return out;
+    };
+    const basic = await path(false);
+    const lobby = await path(true);
+    // Once blended in, the hand is where the move alone puts it.
+    lobby.forEach((p, i) =>
+        assert.ok(
+            p.distanceTo(basic[i]) < 0.03,
+            `sample ${i}: ${p.distanceTo(basic[i]).toFixed(2)} m from the move`
+        )
+    );
+    assert.ok(lobby[0].distanceTo(lobby[3]) > 0.1, "and it is moving");
+});
