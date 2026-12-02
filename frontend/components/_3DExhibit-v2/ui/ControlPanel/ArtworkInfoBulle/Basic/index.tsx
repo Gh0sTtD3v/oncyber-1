@@ -7,9 +7,14 @@ import IconImg from "@ui/components/IconImg";
 import { useContext, useEffect } from "react";
 import styled, { css } from "styled-components";
 import { brandFoundation } from "@styles/brand";
+import { gameGlass } from "@styles/brand/game";
+import { gameTokens } from "@styles/tokens";
 import { Key } from "../shared/Key";
 import MintArtworkInfoBulle from "../shared/MintArtworkInfoBulle";
 import useArtworkInfoBulle from "../useArtworkInfoBulle";
+
+const game = gameTokens;
+const info = game.info;
 
 export default function BasicArtworkInfoBulle({
     artwork,
@@ -23,12 +28,11 @@ export default function BasicArtworkInfoBulle({
 
     const { t } = useCyberTranslation();
 
-    const { assetType, assetIcon, creator, owner, moreDetails } =
-        useArtworkInfoBulle({
-            exhibit,
-            artwork,
-            toggleArtworkInfo,
-        });
+    const { assetType, creator, owner, moreDetails } = useArtworkInfoBulle({
+        exhibit,
+        artwork,
+        toggleArtworkInfo,
+    });
 
     let content;
 
@@ -39,10 +43,6 @@ export default function BasicArtworkInfoBulle({
     } else if (assetType === "Nft" || assetType === "Upload") {
         content = (
             <div>
-                <img
-                    src={assetIcon}
-                    style={{ height: "32px", marginRight: "10px" }}
-                />
                 <div className="artwork">
                     <p
                         className="artwork-name"
@@ -81,7 +81,7 @@ export default function BasicArtworkInfoBulle({
                                         style={{
                                             margin: "0 6px",
                                             height: 10,
-                                            background: "#ffffff1f",
+                                            background: game.color.rule,
                                         }}
                                         direction="vertical"
                                     />
@@ -105,8 +105,8 @@ export default function BasicArtworkInfoBulle({
                             <Divider
                                 style={{
                                     margin: "0 12px",
-                                    height: 28,
-                                    background: "#ffffff1f",
+                                    height: 14,
+                                    background: game.color.rule,
                                 }}
                                 direction="vertical"
                             />
@@ -136,10 +136,6 @@ export default function BasicArtworkInfoBulle({
     } else if (assetType === "Youtube" || assetType === "Website") {
         content = (
             <div>
-                <img
-                    src={assetIcon}
-                    style={{ height: "32px", marginRight: "10px" }}
-                />
                 <div className="artwork">
                     <p
                         className="artwork-name"
@@ -167,8 +163,8 @@ export default function BasicArtworkInfoBulle({
                 <Divider
                     style={{
                         margin: "0 12px",
-                        height: 28,
-                        background: "#ffffff1f",
+                        height: 14,
+                        background: game.color.rule,
                     }}
                     direction="vertical"
                 />
@@ -189,7 +185,9 @@ export default function BasicArtworkInfoBulle({
 
     return (
         <Container
-            style={{ height: artwork?.mintable ? "auto" : 56 }}
+            style={
+                artwork?.mintable ? { height: "auto", padding: 12 } : undefined
+            }
             isMobile={IS_MOBILE}
             className={
                 !artwork || !isPlaying || showArtworkInfo || content == null
@@ -206,28 +204,26 @@ const Container = styled.div<{
     isMobile: boolean;
 }>`
     ${brandFoundation}
+    ${gameGlass}
     box-sizing: border-box;
-    height: 56px;
-    background: #14161bcc;
-    border: 1px solid #ffffff18;
-
-    padding: 12px 16px;
-    color: #f3f3f1;
-    font-family: var(--oc-font);
-    border-radius: 12px;
-    width: 350px;
+    height: ${info.height}px;
+    width: ${info.wideWidth}px;
+    padding: 0 ${info.padX}px;
+    border-radius: ${game.radius.line + 4}px;
     display: flex;
     align-items: center;
 
     p {
         margin: 0;
-        font-weight: 500;
-        font-size: 13px;
+        font-size: ${info.titleSize}px;
+        font-weight: ${info.titleWeight};
+        line-height: 17px;
     }
 
     & > div {
         display: flex;
         flex: 1;
+        min-width: 0;
         align-items: center;
         justify-content: space-between;
     }
@@ -235,6 +231,7 @@ const Container = styled.div<{
     .artwork {
         width: 8em;
         flex: 1;
+        min-width: 0;
     }
 
     .artwork-name {
@@ -242,43 +239,42 @@ const Container = styled.div<{
         text-overflow: ellipsis;
         white-space: nowrap;
     }
-
-    .artwork-creator {
-    }
-
-    // backdrop-filter: blur(40px);
 `;
 
 const Button = styled.button<{ hasBorder: boolean; isMultiplayer?: boolean }>`
-    color: #fff !important;
+    color: ${game.color.ink} !important;
     background: none;
     border: none;
     padding: 0;
     display: inline-flex;
-    gap: 8px;
+    gap: 6px;
     align-items: center;
     min-width: 65px;
     white-space: nowrap;
+    font: inherit;
+    cursor: pointer;
 
     & > span {
-        color: #c2c2bd;
-        font-size: 12px;
+        color: ${game.color.dim};
+        font-size: ${info.metaSize}px;
+        font-weight: ${info.metaWeight};
     }
 `;
 
 const OwnerWrapper = styled.div`
     display: flex;
     align-items: center;
-    margin-top: 2px;
+    margin-top: 1px;
 
     & > span {
-        font-size: 12px;
+        font-size: ${info.metaSize}px;
+        font-weight: ${info.metaWeight};
+        line-height: 14px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        color: #93938e;
+        color: ${game.color.dim};
         max-width: 50%;
-        // width: 50%;
 
         &.full {
             width: 100%;
@@ -288,12 +284,14 @@ const OwnerWrapper = styled.div`
 `;
 
 const YoutubeOwnerWrapper = styled.div`
-    font-size: 12px;
+    font-size: ${info.metaSize}px;
+    font-weight: ${info.metaWeight};
+    line-height: 14px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: #93938e;
-    margin-top: 4px;
+    color: ${game.color.dim};
+    margin-top: 1px;
     display: inline-flex;
     align-items: center;
     gap: 4px;

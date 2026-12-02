@@ -77,6 +77,8 @@ export const lobbyTokens = {
         size: 40,
         touchSize: 36,
         radius: base.radius.control,
+        /** The dock's buttons are circles (Rayan, 2026-12-02). */
+        dockRadius: "50%",
         background: "#2a2622a6",
         hover: "#3a3530bf",
         pressed: "#46403ad9",

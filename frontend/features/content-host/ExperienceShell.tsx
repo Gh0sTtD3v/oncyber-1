@@ -15,7 +15,11 @@ import { goToLobby, goToPreviousExperience } from "@utils/experienceNavigation";
 import { useIsWorldDocument } from "@features/worlds/worldDocument";
 import { useWorldDock } from "@features/worlds/useWorldDock";
 import { isTypingTarget } from "@features/games/contract/gameInput";
-import { experienceControl } from "./experienceChrome";
+import {
+    experienceControl,
+    experienceDockControl,
+    experienceDockLabel,
+} from "./experienceChrome";
 import PointerLockHint, { usePointerLocked } from "./PointerLockHint";
 // The site's header, with its account menu. It is drawn by the page: in a
 // framed world it is never rendered, and so never fetched.
@@ -755,22 +759,16 @@ const Shell = styled.div`
         background: #14161be6;
     }
     .experience-dock-item > button {
-        ${experienceControl}
+        ${experienceDockControl}
     }
     .experience-tooltip {
+        ${experienceDockLabel}
         position: absolute;
         bottom: calc(100% + 12px);
         left: 50%;
         transform: translateX(-50%);
-        padding: 5px 8px;
-        color: #ccc;
-        font-size: 11px;
-        background: #14161be6;
-        border-radius: 6px;
-        white-space: nowrap;
         opacity: 0;
         visibility: hidden;
-        pointer-events: none;
     }
     /* Show on hover or keyboard focus only (a clicked button keeps focus, so
        :focus-within left labels stuck), and fade out after a few seconds. */

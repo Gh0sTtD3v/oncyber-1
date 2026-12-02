@@ -28,6 +28,10 @@ export const gameTokens = {
         ink: "#ffffff",
         keyFill: "#ffffff",
         keyInk: "#1b1b1a",
+        /** Second line on glass: who made it, what a key does. */
+        dim: "#ffffffa6",
+        /** Hairline between parts of one pill. */
+        rule: "#ffffff29",
     },
     glass: {
         tint: "rgba(40, 36, 32, 0.36)",
@@ -44,6 +48,24 @@ export const gameTokens = {
         textShadow: "0 2px 18px #00000052, 0 1px 2px #00000040",
     },
     radius: { line: 12, key: 10 },
+    /**
+     * A pill that names what you are looking at (an artwork's title and
+     * who made it, with the key that opens it): the HUD's glass, as tall
+     * as the dock's buttons so the bottom row lines up.
+     */
+    info: {
+        height: 40,
+        /** Helper width, when the title and maker share one line. */
+        width: 340,
+        /** Wide-screen width, title over maker. */
+        wideWidth: 320,
+        padX: 14,
+        titleSize: 13,
+        /** Quiet: a caption for what you look at, not a panel. */
+        titleWeight: 600,
+        metaSize: 11,
+        metaWeight: 500,
+    },
     /**
      * A prompt sitting straight on the world, beside the thing it acts on
      * (an artwork's bottom-right): a detailed key disc, an icon, a title.

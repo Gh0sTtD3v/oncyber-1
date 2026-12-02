@@ -3,9 +3,14 @@ import { IS_MOBILE } from "@components/_3DExhibit-v2/three/constants";
 import { Divider } from "@ui/components/Divider";
 import styled from "styled-components";
 import { brandFoundation } from "@styles/brand";
+import { gameGlass } from "@styles/brand/game";
+import { gameTokens } from "@styles/tokens";
 import { Key } from "../shared/Key";
 import MintArtworkInfoBulle from "../shared/MintArtworkInfoBulle";
 import useArtworkInfoBulle from "../useArtworkInfoBulle";
+
+const game = gameTokens;
+const info = game.info;
 
 export default function HelperArtworkInfoBulle({
     artwork,
@@ -31,7 +36,10 @@ export default function HelperArtworkInfoBulle({
 
     if (artwork?.mintable) {
         return (
-            <Container className="artwork-info-bulle-container helper">
+            <Container
+                className="artwork-info-bulle-container helper"
+                style={{ padding: 12 }}
+            >
                 <MintArtworkInfoBulle
                     moreDetails={moreDetails}
                     artwork={artwork}
@@ -89,9 +97,9 @@ export default function HelperArtworkInfoBulle({
                         <button type="button" onClick={moreDetails}>
                             <Divider
                                 style={{
-                                    margin: "0 6px",
-                                    height: 10,
-                                    background: "#ffffff1f",
+                                    margin: "0 8px",
+                                    height: 14,
+                                    background: game.color.rule,
                                 }}
                                 direction="vertical"
                             />
@@ -112,31 +120,28 @@ export default function HelperArtworkInfoBulle({
 
 const Container = styled.div`
     ${brandFoundation}
+    ${gameGlass}
     box-sizing: border-box;
-    width: 340px;
-    background: #14161bcc;
-    border: 1px solid #ffffff18;
-    color: #f3f3f1;
-    font-family: var(--oc-font);
-    border-radius: 12px;
+    width: ${info.width}px;
+    min-height: ${info.height}px;
+    border-radius: ${game.radius.line + 4}px;
     display: flex;
     align-items: center;
-    font-size: 11px;
+    font-size: ${info.titleSize}px;
+    font-weight: ${info.titleWeight};
+    line-height: 20px;
     justify-content: space-between;
-    padding: 12px;
-    // backdrop-filter: blur(40px);
+    padding: 0 ${info.padX}px;
 `;
 
 const TitleContainer = styled.div`
     display: flex;
-    align-items: center;
-
-    width: calc(340px - 120px);
+    align-items: baseline;
+    flex: 1;
+    min-width: 0;
 `;
 
 const TitleWrapper = styled.div`
-    display: flex;
-    align-items: center;
     max-width: 100%;
     display: inline-block;
     white-space: nowrap;
@@ -145,19 +150,21 @@ const TitleWrapper = styled.div`
 `;
 
 const CreatorWrapper = styled.div`
-    display: flex;
-    align-items: center;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    width: 92px;
+    max-width: 96px;
+    flex-shrink: 0;
     display: inline-block;
-    color: #c2c2bd;
+    color: ${game.color.dim};
+    font-size: ${info.metaSize}px;
+    font-weight: ${info.metaWeight};
 `;
 
 const TipWrapper = styled.div`
     display: flex;
     align-items: center;
+    flex-shrink: 0;
 
     & > button {
         background: none;
@@ -169,10 +176,13 @@ const TipWrapper = styled.div`
     }
 
     & span {
-        color: #c2c2bd;
+        color: ${game.color.dim};
+        font-size: ${info.metaSize}px;
+        font-weight: ${info.metaWeight};
     }
 
-    & > div, & > button {
+    & > div,
+    & > button {
         width: fit-content;
         min-width: fit-content;
         display: flex;

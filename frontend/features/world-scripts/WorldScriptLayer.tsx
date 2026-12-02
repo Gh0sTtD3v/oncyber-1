@@ -34,7 +34,7 @@ import {
 import { useScriptAccess } from "./useScriptAccess";
 import { followSafeArea } from "./safeArea";
 import { hudPieces } from "./hudText";
-import { gameKey } from "@styles/brand/game";
+import { gameGlass, gameKey } from "@styles/brand/game";
 
 const AiSidebar = dynamic(() => import("./AiSidebar"), { ssr: false });
 
@@ -327,23 +327,7 @@ const HudLine = styled.div`
     gap: 0 2px;
     padding: 7px 12px;
     border-radius: ${gameTokens.radius.line}px;
-    background: ${gameTokens.glass.tint};
-    backdrop-filter: ${gameTokens.glass.blur};
-    -webkit-backdrop-filter: ${gameTokens.glass.blur};
-    /* Blur samples the live canvas every frame. Where frames are scarce
-       (touch devices, or the engine lowered its resolution: leanUi.ts),
-       a denser flat tint reads the same and costs nothing. */
-    @media (pointer: coarse) {
-        background: ${gameTokens.glass.solidTint};
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
-    }
-    html[data-lean-ui] & {
-        background: ${gameTokens.glass.solidTint};
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
-    }
-    box-shadow: ${gameTokens.glass.edge}, ${gameTokens.glass.shadow};
+    ${gameGlass}
     font-size: ${gameTokens.font.size.line}px;
     font-weight: ${gameTokens.font.weight.line};
     line-height: 20px;
