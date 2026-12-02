@@ -180,7 +180,7 @@ kit.self.grip("left", 1); // a fist, holding nothing
     yourself. Give a handle its `radius` too (`{ radius: 0.017 }` for a
     racket) and the fingers wrap it the same way. Letting go puts it back where it came from, at the place it
     is in the world.
--   **Rackets and bats** lie diagonally across the palm: `lean: 0.7`
+-   **Rackets and bats** lie diagonally across the palm: `lean: 0.9`
     with the handle's `radius`. Held straight across the fist, a racket
     stands up in front of the face whenever the forearm rises.
 -   **Two hands on one handle** (a two-handed backhand, a bat, an axe):
@@ -194,6 +194,9 @@ kit.self.grip("left", 1); // a fist, holding nothing
     to the head, neck, trunk and legs, in metres, negative when inside.
     A side view hides a racket through the head; this number doesn't.
     The racket atelier reports it for every shot.
+-   **A held handle keeps out of the head** by itself: when a clip swings
+    a racket through the face (a finish, a trophy pose), the wrist turns
+    it away by as much as it would be in.
 -   **Carrying.** A walk swings the arms, and what the hand holds swings
     with them. To carry something on the way, reach the holding hand to a
     point that moves with the body (an `Object3D` under `avatar.root`,

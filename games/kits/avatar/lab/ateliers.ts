@@ -668,7 +668,7 @@ function shotAtelier(config: {
             // across the fist it stands up in front of the face.
             bot.avatar.hold("right", racket, {
                 radius: 0.017,
-                lean: Number(params.get("lean") ?? 0.7),
+                lean: Number(params.get("lean") ?? 0.9),
             });
         }
         // Where the hand carries what it holds on the walk: in front of

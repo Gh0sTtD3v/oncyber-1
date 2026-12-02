@@ -52,7 +52,7 @@ export interface HoldOptions {
     /**
      * How far a handle leans from straight across the fist toward the
      * fingers (radians). A racket or a bat lies diagonally across the
-     * palm, about 0.7; a sword or a torch straight across, 0 (default).
+     * palm, about 0.9; a sword or a torch straight across, 0 (default).
      * Held straight across, a racket stands up in front of the face.
      */
     lean?: number;
@@ -260,6 +260,8 @@ export function createUpperBody(options: {
              * holder's grip, and how far up it this hand takes it.
              */
             supporting: { grip: THREE.Object3D; at: number } | null;
+            /** How far a held handle reaches up its +y (metres), once read. */
+            length: number | null;
         }
     >;
     for (const side of ["left", "right"] as Side[]) {
@@ -285,6 +287,7 @@ export function createUpperBody(options: {
             ball: 0,
             handle: false,
             supporting: null,
+            length: null,
         };
     }
     const legs = {} as Record<
@@ -532,6 +535,89 @@ export function createUpperBody(options: {
         return out.lengthSq() > 1e-10;
     };
 
+    const tip = v(),
+        pivot = v(),
+        headAt2 = v(),
+        closest = v(),
+        away = v(),
+        box = new THREE.Box3(),
+        boxPart = new THREE.Box3(),
+        inverseHeld = new THREE.Matrix4();
+    /** Most a wrist turns a handle out of the head in one frame (radians). */
+    const KEEP_OUT_MOST = 1.2;
+    /**
+     * Turn a held handle out of the head. Returns true when it turned.
+     * The head is a ball above the head bone, sized from the shoulders.
+     */
+    const keepOut = (arm: (typeof arms)[Side]) => {
+        const held = arm.held!;
+        if (!head || !neck || (arm.ball && !arm.handle)) return false;
+        if (arm.length === null) {
+            held.updateWorldMatrix(true, true);
+            inverseHeld.copy(held.matrixWorld).invert();
+            box.makeEmpty();
+            held.traverse((o) => {
+                const mesh = o as THREE.Mesh;
+                if (!mesh.geometry) return;
+                if (!mesh.geometry.boundingBox)
+                    mesh.geometry.computeBoundingBox();
+                boxPart
+                    .copy(mesh.geometry.boundingBox!)
+                    .applyMatrix4(mesh.matrixWorld)
+                    .applyMatrix4(inverseHeld);
+                box.union(boxPart);
+            });
+            arm.length = box.isEmpty() ? 0 : Math.max(0, box.max.y);
+        }
+        if (arm.length < 0.25) return false;
+        const left = arms.left.upper,
+            right = arms.right.upper;
+        if (!left || !right) return false;
+        left.getWorldPosition(partA);
+        right.getWorldPosition(partB);
+        const shoulders = partA.distanceTo(partB);
+        const radius = shoulders * 0.33;
+        head.getWorldPosition(headAt2);
+        neck.getWorldPosition(local);
+        // The skull's middle, a little above the head bone.
+        away.subVectors(headAt2, local).normalize();
+        headAt2.addScaledVector(away, radius * 0.9);
+        let turned = false;
+        let total = 0;
+        for (let pass = 0; pass < 3; pass++) {
+            held.updateWorldMatrix(true, false);
+            held.localToWorld(pivot.set(0, 0, 0));
+            held.localToWorld(tip.set(0, arm.length, 0));
+            // Nearest point of the handle to the head's middle, past the
+            // hand itself.
+            away.subVectors(tip, pivot);
+            const lengthSq = Math.max(1e-8, away.lengthSq());
+            const along = clamp(
+                closest.subVectors(headAt2, pivot).dot(away) / lengthSq,
+                0.25,
+                1
+            );
+            closest.copy(pivot).addScaledVector(away, along);
+            const reach = Math.sqrt(lengthSq) * along;
+            const gap = closest.distanceTo(headAt2) - radius - 0.04;
+            if (gap >= 0 || reach < 1e-3 || total >= KEEP_OUT_MOST) break;
+            // Turn about the axis that swings that point straight away
+            // from the head's middle.
+            local.subVectors(closest, headAt2);
+            if (local.lengthSq() < 1e-8) local.set(0, 1, 0);
+            axis.crossVectors(away, local);
+            if (axis.lengthSq() < 1e-10) break;
+            axis.normalize();
+            const angle = Math.min(KEEP_OUT_MOST - total, -gap / reach + 0.02);
+            // About the wrist, a hand's width behind the grip: the next
+            // pass measures again and turns the rest.
+            worldRotate(arm.hand!, turn.setFromAxisAngle(axis, angle));
+            total += angle;
+            turned = true;
+        }
+        return turned;
+    };
+
     const gripFrame = (side: Side, kind: "handle" | "palm" | "ball") => {
         const arm = arms[side];
         if (!arm.hand) return null;
@@ -693,6 +779,7 @@ export function createUpperBody(options: {
             }
             arm.closureGoal = opts.grip === "palm" ? 0.25 : 1;
             arm.ball = 0;
+            arm.length = null;
             if (opts.grip === "ball") {
                 // The grip frame is in world metres (it undoes the
                 // avatar's scale each frame): the centre sits one radius
@@ -935,6 +1022,12 @@ export function createUpperBody(options: {
                         );
                     }
                 }
+                // A held handle (a racket, a bat) keeps out of the head:
+                // the wrist turns it away by as much as it would be in.
+                // Clips taken from a person without the racket swing it
+                // through the face on the finish.
+                if (arm.held && arm.hand && !arm.supporting && keepOut(arm))
+                    arm.hand.updateWorldMatrix(false, true);
                 // A held ball stays out of the body: the hand moves out
                 // by as much as the ball would be inside.
                 if (

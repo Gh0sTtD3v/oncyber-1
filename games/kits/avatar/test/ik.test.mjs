@@ -177,6 +177,54 @@ test("a racket lies diagonally across the palm: leaning toward the fingers, not 
     assert.ok(Math.abs(handle.y) < 0.05, `handle ${handle.toArray()}`);
 });
 
+test("a held racket is turned out of the head, wherever the clip swings it", () => {
+    const { bones, upper, frame, root } = body();
+    const scene = new THREE.Scene();
+    scene.add(root);
+    const racket = new THREE.Group();
+    const stick = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.02, 0.6),
+        new THREE.MeshBasicMaterial()
+    );
+    stick.position.y = 0.3;
+    racket.add(stick);
+    scene.add(racket);
+    // The hand beside the head, the racket across the face.
+    upper.reach("right", new THREE.Vector3(-0.3, 1.8, 0));
+    upper.hold("right", racket, { radius: 0.017 });
+    const head = () => {
+        const h = at(bones.head),
+            n = at(bones.neck);
+        const up = h.clone().sub(n).normalize();
+        const shoulders = at(bones.leftUpperArm).distanceTo(
+            at(bones.rightUpperArm)
+        );
+        return {
+            centre: h.addScaledVector(up, shoulders * 0.3),
+            r: shoulders * 0.33,
+        };
+    };
+    const gap = () => {
+        const { centre, r } = head();
+        const a = racket.localToWorld(new THREE.Vector3(0, 0.15, 0));
+        const b = racket.localToWorld(new THREE.Vector3(0, 0.6, 0));
+        const line = new THREE.Line3(a, b);
+        const p = line.closestPointToPoint(centre, true, new THREE.Vector3());
+        return p.distanceTo(centre) - r;
+    };
+    // Turned so the racket points across, through the head.
+    for (let i = 0; i < 60; i++) {
+        upper.restore();
+        bones.rightHand.quaternion.setFromAxisAngle(
+            new THREE.Vector3(0, 1, 0),
+            Math.PI / 2
+        );
+        upper.update(1 / 60);
+    }
+    root.updateMatrixWorld(true);
+    assert.ok(gap() > 0, `racket ${gap()} m from the head`);
+});
+
 test("the other hand takes the handle too, lined up with the holding hand, and lets go", () => {
     const { bones, upper, frame, root } = body();
     const scene = new THREE.Scene();
