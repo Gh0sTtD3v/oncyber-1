@@ -218,7 +218,7 @@ const Container = styled.div<{
     height: ${info.height}px;
     width: ${info.wideWidth}px;
     padding: 0 ${info.padX}px;
-    border-radius: ${game.radius.line + 4}px;
+    border-radius: ${game.radius.line}px;
     display: flex;
     align-items: center;
 

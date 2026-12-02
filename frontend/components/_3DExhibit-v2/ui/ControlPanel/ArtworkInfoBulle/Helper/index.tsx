@@ -128,7 +128,7 @@ const Container = styled.div`
     box-sizing: border-box;
     width: ${info.width}px;
     min-height: ${info.height}px;
-    border-radius: ${game.radius.line + 4}px;
+    border-radius: ${game.radius.line}px;
     display: flex;
     align-items: center;
     font-size: ${info.titleSize}px;
