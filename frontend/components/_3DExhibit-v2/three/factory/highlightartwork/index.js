@@ -18,6 +18,8 @@ import {
 
 import { RenderTarget } from 'three/webgpu'
 
+import { createHighlightBacking } from './backing.js'
+
 const tempPosition = new Vector3()
 
 const tempQuat = new Quaternion()
@@ -100,7 +102,6 @@ class HighlightFactory {
 
 		this.border = opts.instancedBorder
 
-        console.log("this border this border this border this border", this.border)
 
 		if(this.border) {
 
@@ -134,6 +135,23 @@ class HighlightFactory {
 		} )
 
 		this.store( target )
+
+		// The frame (or, with none, a soft shadow) comes along above the
+		// dimmed room, so the work keeps its depth.
+		this.removeBacking()
+		if ( this.is2D ) {
+			this.backing = createHighlightBacking( opts, target )
+			if ( this.backing ) {
+				MainScene.add( this.backing.object )
+				this.backingTween = gsap.to( this.backing.object.scale, {
+					duration : 1.,
+					x : this.backing.object.scale.x * HIGHLIGHT_SCALE,
+					y : this.backing.object.scale.y * HIGHLIGHT_SCALE,
+					z : this.backing.object.scale.z * HIGHLIGHT_SCALE,
+					ease: "power1.inOut",
+				})
+			}
+		}
 
 		return target
 	}
@@ -358,7 +376,21 @@ class HighlightFactory {
 		}
 	}
 
+	removeBacking(){
+		if ( this.backingTween ) {
+			this.backingTween.kill()
+			this.backingTween = null
+		}
+		if ( this.backing ) {
+			MainScene.remove( this.backing.object )
+			this.backing.dispose()
+			this.backing = null
+		}
+	}
+
 	async restore( target ){
+
+		this.removeBacking()
 
 		// drop a palette still being read back
 		this.colorRequest ++
