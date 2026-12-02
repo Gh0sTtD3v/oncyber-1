@@ -89,7 +89,7 @@ export function frameEditorState(
     frame: ArtworkFrame | null | undefined,
     color: string | undefined
 ): FrameEditorState {
-    const value = color || "#141414";
+    const value = color || "#141414"; // tokens-ok: frame paint
     const normal = normalizeFrame(frame);
     if (normal) return { name: "framed", frame: normal, color: value };
     if (isBorderless(value)) return { name: "none", color: value };

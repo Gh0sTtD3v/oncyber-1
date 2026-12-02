@@ -1,3 +1,4 @@
+// tokens-ok-file: label paint drawn in the 3D scene.
 import { LABEL_DEPTH, type GalleryLabelText } from "./galleryFrame";
 
 export type LabelIcon = "x" | "instagram" | "website";

@@ -421,7 +421,11 @@ function Swatches({
                         }}
                         type="color"
                         disabled={disabled}
-                        value={HEX.test(value) ? value : "#ffffff"}
+                        value={
+                            HEX.test(value)
+                                ? value
+                                : "#ffffff" /* tokens-ok: colour input default */
+                        }
                         onChange={(event) => pickCustom(event.target.value)}
                     />
                 </ColorCircle>
@@ -599,10 +603,9 @@ const ColorCircle = styled.button<{
         css`
             background-image: linear-gradient(
                 135deg,
-                rgba(255, 255, 255, 0.55) 0%,
-                rgba(255, 255, 255, 0) 38%,
-                rgba(0, 0, 0, 0) 58%,
-                rgba(0, 0, 0, 0.45) 100%
+                color-mix(in srgb, white 55%, transparent) 0%,
+                transparent 38% 58%,
+                color-mix(in srgb, black 45%, transparent) 100%
             );
         `}
     border: ${(props) =>

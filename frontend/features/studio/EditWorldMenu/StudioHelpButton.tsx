@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import { studioTokens as studio } from "@styles/tokens";
 import { tx } from "@components/context/I18nContext";
 
 /** Where Studio's "?" button sends people: the Oncyber community Discord. */
@@ -55,21 +56,22 @@ const Help = styled.a`
     place-items: center;
     width: 40px;
     height: 40px;
-    border: 1px solid var(--studio-line, #303035);
+    border: 1px solid var(--studio-line, ${studio.color.line});
     border-radius: 50%;
-    background: var(--studio-inset, #101012);
+    background: var(--studio-inset, ${studio.color.inset});
     box-shadow: var(--panel-shadow);
-    color: var(--studio-muted, #a3a3a8);
+    color: var(--studio-muted, ${studio.color.muted});
     transition: color 150ms ease, background-color 150ms ease;
 
     &:hover {
-        color: var(--studio-ink, #f3f3f1);
-        background: var(--studio-hover, #28282c);
+        color: var(--studio-ink, ${studio.color.ink});
+        background: var(--studio-hover, ${studio.color.hover});
     }
 
     &:focus-visible {
-        outline: 2px solid var(--studio-focus, #5b8cff);
-        outline-offset: 2px;
+        outline: ${studio.focus.width}px solid
+            var(--studio-ink, ${studio.color.ink});
+        outline-offset: ${studio.focus.offset}px;
     }
 
     /* Phones: under the map view switch, clear of the bottom sheets. */

@@ -1,3 +1,4 @@
+// tokens-ok-file: label paint drawn in the 3D scene.
 import * as THREE from "three/webgpu";
 import {
     attribute,

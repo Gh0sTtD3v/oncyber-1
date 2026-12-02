@@ -127,21 +127,21 @@ const Container = styled.div`
         pointer-events: none;
         background: linear-gradient(
                 180deg,
-                rgba(4, 5, 7, 0) 70%,
-                rgba(4, 5, 7, 0.7) 100%
+                transparent 70%,
+                color-mix(in srgb, var(--oc-canvas) 70%, transparent) 100%
             ),
             radial-gradient(
                 ellipse 62% 78% at 50% 34%,
-                rgba(4, 5, 7, 0) 50%,
-                rgba(4, 5, 7, 0.55) 80%,
-                rgba(4, 5, 7, 0.9) 100%
+                transparent 50%,
+                color-mix(in srgb, var(--oc-canvas) 55%, transparent) 80%,
+                color-mix(in srgb, var(--oc-canvas) 90%, transparent) 100%
             );
         -webkit-mask-image: linear-gradient(
             to bottom,
             transparent 28%,
-            #000 60%
+            black 60%
         );
-        mask-image: linear-gradient(to bottom, transparent 28%, #000 60%);
+        mask-image: linear-gradient(to bottom, transparent 28%, black 60%);
     }
 `;
 

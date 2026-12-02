@@ -1,3 +1,4 @@
+// tokens-ok-file: dev fixture: a test scene.
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/router";
 import * as THREE from "three/webgpu";

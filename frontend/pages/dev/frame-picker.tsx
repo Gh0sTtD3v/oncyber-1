@@ -1,3 +1,4 @@
+// tokens-ok-file: dev fixture.
 import { useState } from "react";
 import { ArtworkFramePicker } from "@features/studio/EditWorldMenu/AddAsset/EditAsset/EditArtwork/ArtworkFrameColor/ArtworkFramePicker";
 import type { ArtworkFrame } from "@components/_3DExhibit-v2/three/factory/border/galleryFrame";
