@@ -106,3 +106,38 @@ jest.mock("../../constants", () => {
         },
     };
 });
+
+test("third person walks by default and Shift jogs at the authored pace", () => {
+    const { state, tick } = fixture();
+    state.speed = 100;
+    state.keyStates.KeyW = true;
+    tick();
+    expect(state.currentSpeed).toBeCloseTo(50);
+    state.keyStates.ShiftLeft = true;
+    tick();
+    expect(state.currentSpeed).toBe(100);
+});
+
+test("flight and the editor keep the authored pace, Shift still boosts", () => {
+    const { state, tick } = fixture({ editMode: true });
+    state.speed = 100;
+    state.keyStates.KeyW = true;
+    tick();
+    expect(state.currentSpeed).toBe(100);
+    state.keyStates.ShiftLeft = true;
+    tick();
+    expect(state.currentSpeed).toBe(150);
+});
+
+test("a diagonal travels at the straight pace", () => {
+    const pace = (keys) => {
+        const { state, tick } = fixture();
+        state.speed = 100;
+        for (const key of keys) state.keyStates[key] = true;
+        state.veclocity.set(0, 0, 0);
+        tick();
+        return Math.hypot(state.veclocity.x, state.veclocity.z);
+    };
+    expect(pace(["KeyW", "KeyD"])).toBeCloseTo(pace(["KeyW"]), 6);
+    expect(pace(["KeyS", "KeyA"])).toBeCloseTo(pace(["KeyW"]), 6);
+});

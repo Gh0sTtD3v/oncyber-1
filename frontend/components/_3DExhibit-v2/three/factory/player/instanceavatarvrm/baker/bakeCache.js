@@ -19,7 +19,7 @@
  */
 
 /** Bump to discard every cached bake (any change to how bakes are made). */
-export const BAKE_VERSION = 1;
+export const BAKE_VERSION = 2;
 
 export const BAKE_CACHE_LIMITS = {
     // A bake is mostly its float animation texture: 15 to 40 MB.

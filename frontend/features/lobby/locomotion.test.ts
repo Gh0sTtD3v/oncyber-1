@@ -305,3 +305,24 @@ test("stopping directly from a run settles the outgoing run rather than introduc
         secondary: { name: "RUN" },
     });
 });
+
+test("a walk ceiling keeps a brisk pace on the walk clip, faster speeds still run", () => {
+    const pose = (speed: number, walkCeiling?: number) => {
+        const controller = createLobbyLocomotion(LOBBY_LOCOMOTION_DURATIONS);
+        let last;
+        for (let i = 0; i < 90; i++)
+            last = controller.update(1 / 60, {
+                speed,
+                grounded: true,
+                walkCeiling,
+            });
+        return snapshot(last);
+    };
+    expect(pose(2.3).blend).toBeGreaterThan(0.2);
+    const brisk = pose(2.3, 2.4);
+    expect(brisk.primary.name).toBe("WALK");
+    expect(brisk.blend).toBe(0);
+    const jog = pose(5.8, 2.4);
+    expect([jog.primary.name, jog.secondary.name]).toContain("RUN");
+    expect(jog.blend).toBe(0);
+});

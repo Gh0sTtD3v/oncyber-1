@@ -6,8 +6,7 @@
 import { Asset } from "@uitypes/Asset";
 import { WalletConnection } from "./connect";
 import { ObjktMarketplace } from "./ObjktMarketplace";
-// import { OpenseaMarketplace } from "./OpenseaMarketplace";
-import { ReservoirMarketplace } from "./ReservoirMarketplace";
+import { OpenSeaMarketplace } from "./OpenSeaMarketplace";
 import { Marketplace } from "./types/Marketplace";
 
 export type { AssetEvent } from "./types/AssetEvent";
@@ -20,16 +19,14 @@ export type {
     Marketplace,
 } from "./types/Marketplace";
 
-// const openseaMarketplace = new OpenseaMarketplace();
-const reservoirMarketplace = ReservoirMarketplace.getInstance("ethereum");
-const reservoirPolygonMarketplace = ReservoirMarketplace.getInstance("polygon");
+const ethereumMarketplace = new OpenSeaMarketplace("ethereum");
+const polygonMarketplace = new OpenSeaMarketplace("polygon");
 const objktMarketplace = new ObjktMarketplace();
 
 const marketplaces = {
-    // opensea: openseaMarketplace,
     objkt: objktMarketplace,
     // defaults
-    ethereum: reservoirMarketplace,
+    ethereum: ethereumMarketplace,
     tezos: objktMarketplace,
 };
 
@@ -37,11 +34,11 @@ export function selectMarketplace(
     asset: Pick<Asset, "blockchain" | "marketplace">
 ) {
     if (asset.marketplace === "matic" || asset.marketplace === "polygon") {
-        return reservoirPolygonMarketplace;
+        return polygonMarketplace;
     }
 
     if (asset.blockchain === "ethereum") {
-        return reservoirMarketplace;
+        return ethereumMarketplace;
     }
     return marketplaces[asset.marketplace || asset.blockchain];
 }
@@ -51,10 +48,7 @@ export function isValidConnection<W extends WalletConnection, O>(
     connection?: WalletConnection
 ): connection is W {
     if (connection.type === "ethereum") {
-        return (
-            // marketplace instanceof OpenseaMarketplace ||
-            marketplace instanceof ReservoirMarketplace
-        );
+        return marketplace instanceof OpenSeaMarketplace;
     }
     if (connection.type === "tezos") {
         return marketplace instanceof ObjktMarketplace;

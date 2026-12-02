@@ -7,14 +7,9 @@ import {
 import {
     checkServerError,
     fetchMarketplaceRooms,
-    getCyberRoomContractAddresses,
     getOwnedRooms,
     preprocessDestination,
 } from "@dapp/cyberRooms";
-import {
-    ReservoirChain,
-    ReservoirMarketplace,
-} from "@dapp/ReservoirMarketplace";
 import { nodeEnv } from "@env";
 import { useContext, useEffect, useState } from "react";
 import { Destination } from "@uitypes/destinations";
@@ -51,10 +46,6 @@ export interface RoomsContextState {
     rooms: Destination[];
     ownedRooms: Record<string, boolean>;
 
-    roomFloorPrices: Record<
-        ReservoirChain,
-        Record<string, Record<string, number>>
-    >;
     isLoadingRooms: boolean;
     isCheckingBalances: boolean;
     loadingError: string;
@@ -129,13 +120,6 @@ export function RoomsProvider({
         roomCreatingSpace: null,
     });
 
-    const [roomFloorPrices, setRoomFloorPrices] = useState<
-        Record<ReservoirChain, Record<string, Record<string, number>>>
-    >({
-        ethereum: {},
-        polygon: {},
-    });
-
     const loadRef = useRef(deferred());
 
     const [ownedRooms, setOwnedRooms] = useState<Record<string, boolean>>({});
@@ -143,56 +127,6 @@ export function RoomsProvider({
     const [isCheckingBalances, setCheckingBalances] = useState(false);
 
     const [loadingError, setLoadingError] = useState<string>(null);
-
-    useEffect(() => {
-        if (context === "uploader" || context === "world-builder") return;
-
-        async function fetchChainFloorPrices(
-            contracts: string[],
-            chain: ReservoirChain
-        ) {
-            //
-            const addresses = getCyberRoomContractAddresses(contracts);
-
-            let mp = ReservoirMarketplace.getInstance(chain);
-
-            addresses.forEach(async (addr, i) => {
-                //
-                if (addr == null) return;
-
-                const res = await mp.getCollectionFloorPrices(addr);
-
-                if (res.success === true) {
-                    setRoomFloorPrices((state) => ({
-                        ...state,
-                        [chain]: {
-                            ...state[chain],
-                            [contracts[i]]: res.value,
-                        },
-                    }));
-                }
-            });
-        }
-
-        async function fetchFloorPrices() {
-            //
-            const ethContracts = [
-                "factory",
-                "curated",
-                "andfriends",
-                "rtfkt",
-                "oncyber-ethereum-community",
-                "exopods",
-            ];
-
-            const polygonContracts = ["factory-polygon"];
-
-            fetchChainFloorPrices(ethContracts, "ethereum");
-            fetchChainFloorPrices(polygonContracts, "polygon");
-        }
-
-        fetchFloorPrices();
-    }, []);
 
     const ssr = useRef(context === "marketplace");
 
@@ -512,7 +446,6 @@ export function RoomsProvider({
         context,
         rooms,
         ownedRooms,
-        roomFloorPrices,
         isLoadingRooms,
         isCheckingBalances,
         loadingError,

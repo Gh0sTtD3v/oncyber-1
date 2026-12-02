@@ -15,6 +15,7 @@ import { UserContext } from "@components/context/UserContext";
 import { IS_MOBILE } from "@components/_3DExhibit-v2/three/constants";
 import InlineError from "@ui/components/InlineError";
 import useOrderInfo from "../hooks/useOrderInfo";
+import { marketplaceLink } from "@utils/artworks/marketplaceLink";
 
 export interface OrderInfoProps {
     // platform: string;
@@ -51,7 +52,10 @@ export function OrderInfo({
         handleMakeOffer,
     } = useOrderInfo();
 
-    const { asset, isRedirect, purchase } = useArtworkInfo();
+    const { asset, isRedirect, purchase, marketplace } = useArtworkInfo();
+    // Orders on this chain are placed on the marketplace itself.
+    const readOnly = marketplace?.readOnly === true && !isRedirect;
+    const market = readOnly ? marketplaceLink(asset) : null;
 
     let content = null;
 
@@ -124,6 +128,22 @@ export function OrderInfo({
             actions = <Label>You own this artwork</Label>;
         } else if (submitting) {
             actions = <Label>Submitting…</Label>;
+        } else if (readOnly) {
+            actions = market ? (
+                <Inline className="artwork-order-actions">
+                    <MakeOfferBtn
+                        as="a"
+                        strong={true}
+                        primary={false}
+                        href={market.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ textDecoration: "none" }}
+                    >
+                        Open on {market.name}
+                    </MakeOfferBtn>
+                </Inline>
+            ) : null;
         } else {
             actions = (
                 <Inline className="artwork-order-actions">

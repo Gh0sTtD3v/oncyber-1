@@ -12,9 +12,18 @@ import Players from "@components/_3DExhibit-v2/three/factory/player";
 
 // import Camera from '@3camera'
 
-import { AIR_CONTROL, advanceHeading } from "./groundMotion";
+import {
+    AIR_CONTROL,
+    DIAGONAL_SCALE,
+    advanceHeading,
+    walkPaceFrom,
+} from "./groundMotion";
 
 const STILL = { x: 0, z: 0 };
+
+const WALK = walkPaceFrom(
+    typeof window === "undefined" ? "" : window.location.search
+);
 
 export class PlayerState {
     // params to be set on each frame
@@ -144,13 +153,20 @@ export class PlayerState {
 
         this.originalDirection.set(0, 0, 0);
 
-        // Shift sprints at 1.5x, like the lobby's run-to-sprint step. Mobile
-        // portrait keeps its existing always-on boost.
+        // With the avatar in view, visitors walk and Shift jogs at the space's
+        // authored pace, as oncyber always did. First person, flight and the
+        // editor keep the authored pace, and Shift sprints at 1.5x there.
+        // Mobile portrait keeps its existing always-on boost.
+        const walks = !IS_FIRST_PERSON && !this.flyMode &&
+            !this.quidditch && !this.opts?.editMode
         if (this.keyStates["ShiftLeft"] || this.keyStates["ShiftRight"]) {
-            this.currentSpeed *= 1.5
+            if (!walks) this.currentSpeed *= 1.5
         }
         else if (IS_MOBILE && ORIENTATION === PORTRAIT) {
             this.currentSpeed *= 2
+        }
+        else if (walks) {
+            this.currentSpeed *= WALK
         }
 
         if (
@@ -206,7 +222,14 @@ export class PlayerState {
         }
 
         // Air control follows the space's own speed (the default 100 keeps 20).
-        const speed =  this.playerOnFloor ? this.currentSpeed : this.speed * AIR_CONTROL
+        const ahead = !!(this.keyStates["KeyW"] || this.keyStates["ArrowUp"]) !==
+            !!(this.keyStates["KeyS"] || this.keyStates["ArrowDown"])
+        const aside = !!this.keyStates["KeyA"] !== !!this.keyStates["KeyD"]
+        // A diagonal travels at the straight pace, so it never tips a walk
+        // into a jog.
+        const diagonal = ahead && aside ? DIAGONAL_SCALE : 1
+        const speed = diagonal *
+            (this.playerOnFloor ? this.currentSpeed : this.speed * AIR_CONTROL)
 
 
         // console.log(speed)

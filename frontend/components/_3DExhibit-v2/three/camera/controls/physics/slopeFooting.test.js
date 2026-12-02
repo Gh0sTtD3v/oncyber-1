@@ -107,12 +107,12 @@ function slopeFloor(degrees) {
     return mesh;
 }
 
-function world(degrees) {
+function world(degrees, playerSpeed) {
     const camera = new PerspectiveCamera();
     camera.position.set(0, 2.85, 0);
     const physics = new Physics({
         camera,
-        roomParameters: {},
+        roomParameters: playerSpeed ? { playerSpeed } : {},
         space: { bbox: { min: { y: -1000 } } },
     });
     physics.collisions = new OctreeCollisions({
@@ -125,15 +125,16 @@ function world(degrees) {
     return physics;
 }
 
-/** Longest stretch off the floor on the slope (past the crest), in seconds. */
+/** Longest stretch off the floor on the slope (past the crest), in seconds.
+ * Shift jogs at the space's authored pace; "sprint" authors a 1.5x faster space. */
 function longestAirTime(degrees, fps, sprint) {
-    const physics = world(degrees);
+    const physics = world(degrees, sprint ? 150 : undefined);
     const state = physics.playerState;
     const dt = 1 / fps;
     let time = 0;
     for (let i = 0; i < fps; i++) physics.update(dt, (time += dt), 1);
     state.keyStates.KeyW = true;
-    if (sprint) state.keyStates.ShiftLeft = true;
+    state.keyStates.ShiftLeft = true;
     let air = 0,
         longest = 0;
     for (let i = 0; i < fps * 6 && state.position.z > -55; i++) {
@@ -186,7 +187,7 @@ describe.each([10, 30])("walking down a %d degree slope", (degrees) => {
         for (let i = 0; i < 60; i++) physics.update(dt, (time += dt), 1);
         state.keyStates.KeyW = true;
         const drops = [];
-        for (let i = 0; i < 240 && state.position.z > -50; i++) {
+        for (let i = 0; i < 720 && state.position.z > -50; i++) {
             const y = state.position.y;
             physics.update(dt, (time += dt), 1);
             // steady state on the slope, a few strides past the crest
