@@ -986,7 +986,7 @@ shotAtelier({
     for (const mode of ["vault", "mantle", "climb", "leap"] as const) {
         const source =
             made.find((m) => m.atelier === "traversal" && m.role === mode) ??
-            (mode === "vault" || mode === "jump"
+            (mode === "vault"
                 ? standIns.find((m) => m.id === "run-leap")
                 : undefined);
         if (!source) continue;
