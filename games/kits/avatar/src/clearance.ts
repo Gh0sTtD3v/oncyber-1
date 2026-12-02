@@ -59,6 +59,33 @@ export function segmentDistance(
     return c1.distanceTo(c2);
 }
 
+/** Hips to the head bone on a 1.75 m avatar (metres). */
+export const HIPS_TO_HEAD = 0.53;
+
+/**
+ * The head as a capsule from the head bone (at the skull's base) and the
+ * neck, for an avatar `k` times 1.75 m tall. The avatar kit keeps held
+ * things out of this same shape, so what it avoids is what is measured.
+ */
+export function headCapsule(
+    head: THREE.Vector3,
+    neck: THREE.Vector3,
+    k: number,
+    out?: Capsule
+): Capsule {
+    const c = out ?? {
+        name: "head",
+        a: new THREE.Vector3(),
+        b: new THREE.Vector3(),
+        radius: 0,
+    };
+    r.subVectors(head, neck).normalize();
+    c.a.copy(head).addScaledVector(r, 0.07 * k);
+    c.b.copy(head).addScaledVector(r, 0.17 * k);
+    c.radius = 0.095 * k;
+    return c;
+}
+
 /** The body as capsules, from a humanoid's bones (world space). */
 export function bodyCapsules(
     bone: (name: string) => THREE.Object3D | null,
@@ -72,8 +99,13 @@ export function bodyCapsules(
         chest = at("upperChest") ?? at("chest"),
         neck = at("neck"),
         head = at("head");
-    // Sizes from the body's own height, so a child and a giant both fit.
-    const k = (options.height ?? 1.75) / 1.75;
+    // Sizes from the body's own height, so a child and a giant both fit;
+    // without one, from its own hips to head.
+    const k = options.height
+        ? options.height / 1.75
+        : hips && head
+        ? hips.distanceTo(head) / HIPS_TO_HEAD
+        : 1;
     const out: Capsule[] = [];
     const add = (
         name: string,
@@ -83,12 +115,7 @@ export function bodyCapsules(
     ) => {
         if (a && b) out.push({ name, a, b, radius: radius * k });
     };
-    if (head && neck) {
-        // The head bone sits at the skull's base: its middle is above it.
-        const up = head.clone().sub(neck).normalize();
-        const top = head.clone().addScaledVector(up, 0.17 * k);
-        add("head", head.clone().addScaledVector(up, 0.07 * k), top, 0.095);
-    }
+    if (head && neck) out.push(headCapsule(head, neck, k));
     add("neck", chest, head, 0.06);
     add("trunk", hips, chest, 0.13);
     for (const side of ["left", "right"] as const) {

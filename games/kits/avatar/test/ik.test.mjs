@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
 import { createUpperBody, solveTwoBone } from "../src/ik.ts";
+import { bodyCapsules, clearance, heldSegment } from "../src/clearance.ts";
 
 // A small normalized humanoid: identity rest, facing +z, left arm along +x.
 function body(more) {
@@ -192,26 +193,15 @@ test("a held racket is turned out of the head, wherever the clip swings it", () 
     // The hand beside the head, the racket across the face.
     upper.reach("right", new THREE.Vector3(-0.3, 1.8, 0));
     upper.hold("right", racket, { radius: 0.017 });
-    const head = () => {
-        const h = at(bones.head),
-            n = at(bones.neck);
-        const up = h.clone().sub(n).normalize();
-        const shoulders = at(bones.leftUpperArm).distanceTo(
-            at(bones.rightUpperArm)
-        );
-        return {
-            centre: h.addScaledVector(up, shoulders * 0.3),
-            r: shoulders * 0.33,
-        };
-    };
-    const gap = () => {
-        const { centre, r } = head();
-        const a = racket.localToWorld(new THREE.Vector3(0, 0.15, 0));
-        const b = racket.localToWorld(new THREE.Vector3(0, 0.6, 0));
-        const line = new THREE.Line3(a, b);
-        const p = line.closestPointToPoint(centre, true, new THREE.Vector3());
-        return p.distanceTo(centre) - r;
-    };
+    // Measured as the racket atelier measures it.
+    const gap = () =>
+        clearance(
+            ...heldSegment(racket),
+            0.03,
+            bodyCapsules((n) => bones[n] ?? null).filter(
+                (c) => c.name === "head"
+            )
+        ).gap;
     // Turned so the racket points across, through the head.
     for (let i = 0; i < 60; i++) {
         upper.restore();
