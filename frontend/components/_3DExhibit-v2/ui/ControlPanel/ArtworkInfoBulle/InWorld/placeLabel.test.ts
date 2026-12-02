@@ -1,4 +1,4 @@
-import { placeLabel, screenRect } from "./placeLabel";
+import { isFlat, placeLabel, reachAlong, screenRect } from "./placeLabel";
 
 const view = { width: 1440, height: 900 };
 const label = { width: 260, height: 90 };
@@ -36,4 +36,17 @@ test("projects corners to a screen box; behind the eye is null", () => {
         )
     ).toEqual({ left: 250, top: 200, right: 750, bottom: 600 });
     expect(screenRect([{ x: 0, y: 0, z: 1.2 }], view)).toBeNull();
+});
+
+test("a box's reach along a camera axis", () => {
+    const half = { x: 1, y: 2, z: 0.5 };
+    expect(reachAlong(half, { x: 1, y: 0, z: 0 })).toBe(1);
+    expect(reachAlong(half, { x: 0, y: 0, z: -1 })).toBe(0.5);
+    const d = Math.SQRT1_2;
+    expect(reachAlong(half, { x: d, y: 0, z: d })).toBeCloseTo(1.5 * d);
+});
+
+test("a picture is flat, a statue is not", () => {
+    expect(isFlat({ x: 1.2, y: 0.9, z: 0.02 })).toBe(true);
+    expect(isFlat({ x: 0.8, y: 2.4, z: 0.6 })).toBe(false);
 });

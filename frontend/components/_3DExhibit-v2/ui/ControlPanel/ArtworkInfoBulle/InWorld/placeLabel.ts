@@ -55,3 +55,26 @@ export function screenRect(
     }
     return { left, top, right, bottom };
 }
+
+type Vec = { x: number; y: number; z: number };
+
+/**
+ * How far a box with half-sizes `half` reaches along a camera axis (unit
+ * length): its silhouette's half-width as the camera sees it, at its centre.
+ */
+export function reachAlong(half: Vec, axis: Vec) {
+    return (
+        half.x * Math.abs(axis.x) +
+        half.y * Math.abs(axis.y) +
+        half.z * Math.abs(axis.z)
+    );
+}
+
+/**
+ * Whether a box is a flat face (a picture, a video): its thinnest side is
+ * a small share of its widest.
+ */
+export function isFlat(size: Vec) {
+    const sides = [size.x, size.y, size.z].sort((a, b) => a - b);
+    return sides[0] <= sides[2] * 0.08;
+}

@@ -5,7 +5,7 @@ import Camera from "@3/three/camera";
 import { useWorld } from "@components/_3DExhibit-v2/hooks/useWorld";
 import { gameTokens } from "@styles/tokens";
 import useArtworkInfoBulle from "../useArtworkInfoBulle";
-import { placeLabel, screenRect } from "./placeLabel";
+import { isFlat, placeLabel, reachAlong, screenRect } from "./placeLabel";
 
 /**
  * The artwork prompt in the world: beside the artwork's bottom-right
@@ -31,7 +31,16 @@ export default function InWorldArtworkInfoBulle({
 
     useEffect(() => {
         if (!shown) return;
+        // A flat artwork: its face's corners, in its own space. A 3D one:
+        // the box of what is drawn of it, seen as a card facing the camera
+        // at its centre, so its sides are where the eye sees them from
+        // here (a box's own corners project far past a statue's feet).
         const box = new Box3();
+        const part = new Box3();
+        const centre = new Vector3();
+        const half = new Vector3();
+        const right = new Vector3();
+        const up = new Vector3();
         const corner = new Vector3();
         const corners = Array.from({ length: 8 }, () => ({
             x: 0,
@@ -40,54 +49,87 @@ export default function InWorldArtworkInfoBulle({
         }));
         let art: any = null;
         let face: any = null;
-        let local = false;
         let frame = 0;
         let raf = 0;
+        const measure = () => {
+            art = world.current
+                ?.getArtworks?.()
+                ?.find((a: any) => a.userData?.id === artwork?.id);
+            face = null;
+            box.makeEmpty();
+            if (!art) return;
+            const media = art.mesh;
+            const geometry = media?.geometry;
+            if (geometry) {
+                if (!geometry.boundingBox) geometry.computeBoundingBox();
+                geometry.boundingBox.getSize(half);
+                if (isFlat(half)) {
+                    face = media;
+                    box.copy(geometry.boundingBox);
+                    return;
+                }
+            }
+            art.updateMatrixWorld?.();
+            art.traverseVisible?.((object: any) => {
+                if (!object.isMesh || object === art.raycastMesh) return;
+                const g = object.geometry;
+                if (!g) return;
+                if (!g.boundingBox) g.computeBoundingBox();
+                part.copy(g.boundingBox).applyMatrix4(object.matrixWorld);
+                box.union(part);
+            });
+        };
         const tick = () => {
             raf = requestAnimationFrame(tick);
             const el = ref.current;
             const camera = (Camera as any).current;
             if (!el || !camera) return;
-            // The artwork's box, found again now and then (it may load late).
-            if (!art || frame++ % 30 === 0) {
-                art = world.current
-                    ?.getArtworks?.()
-                    ?.find((a: any) => a.userData?.id === artwork?.id);
-                // The picture's own face, in its own space: not what hangs
-                // with it (a stand, a collider reaching the floor), and not a
-                // world-aligned box, whose depth projects below the frame.
-                face = art?.mesh || art?.raycastMesh || art || null;
-                const geometry = face?.geometry;
-                if (geometry) {
-                    if (!geometry.boundingBox) geometry.computeBoundingBox();
-                    box.copy(geometry.boundingBox);
-                    local = true;
-                } else if (face) {
-                    box.setFromObject(face);
-                    local = false;
-                }
-            }
+            // Found again now and then: an artwork may finish loading late.
+            if (!art || frame++ % 30 === 0) measure();
             if (!art || box.isEmpty()) {
                 el.style.opacity = "0";
                 return;
             }
-            for (let i = 0; i < 8; i++) {
-                corner.set(
-                    i & 1 ? box.max.x : box.min.x,
-                    i & 2 ? box.max.y : box.min.y,
-                    i & 4 ? box.max.z : box.min.z
-                );
-                if (local) corner.applyMatrix4(face.matrixWorld);
-                corner.project(camera);
-                corners[i].x = corner.x;
-                corners[i].y = corner.y;
-                corners[i].z = corner.z;
+            let count = 8;
+            if (face) {
+                for (let i = 0; i < 8; i++) {
+                    corner
+                        .set(
+                            i & 1 ? box.max.x : box.min.x,
+                            i & 2 ? box.max.y : box.min.y,
+                            i & 4 ? box.max.z : box.min.z
+                        )
+                        .applyMatrix4(face.matrixWorld)
+                        .project(camera);
+                    corners[i].x = corner.x;
+                    corners[i].y = corner.y;
+                    corners[i].z = corner.z;
+                }
+            } else {
+                box.getCenter(centre);
+                box.getSize(half).multiplyScalar(0.5);
+                right.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+                up.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+                const across = reachAlong(half, right);
+                const tall = reachAlong(half, up);
+                for (let i = 0; i < 2; i++) {
+                    const s = i ? 1 : -1;
+                    corner
+                        .copy(centre)
+                        .addScaledVector(right, s * across)
+                        .addScaledVector(up, -s * tall)
+                        .project(camera);
+                    corners[i].x = corner.x;
+                    corners[i].y = corner.y;
+                    corners[i].z = corner.z;
+                }
+                count = 2;
             }
             const view = {
                 width: window.innerWidth,
                 height: window.innerHeight,
             };
-            const rect = screenRect(corners, view);
+            const rect = screenRect(corners.slice(0, count), view);
             if (!rect) {
                 el.style.opacity = "0";
                 return;
