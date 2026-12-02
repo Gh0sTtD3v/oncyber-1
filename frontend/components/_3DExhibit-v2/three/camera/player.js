@@ -890,7 +890,7 @@ class PlayerCamera extends AbstractCamera {
 
         let side = frame.side;
 
-        if (world && Math.abs(side) > 1e-4) {
+        if (world && walking && Math.abs(side) > 1e-4) {
 
             const left = shoulderLeft(yaw);
 

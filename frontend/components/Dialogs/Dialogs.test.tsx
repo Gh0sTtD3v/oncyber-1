@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import {
     DialogProvider,
     showConfirm,
+    showError,
     showInfo,
     showModal,
     showPrompt,
@@ -205,4 +206,13 @@ test("inside a dark surface a caller's own content gets the dark container too",
     expect(dialog().style.getPropertyValue("--dialog-radius")).toBe(
         "var(--oc-radius-card)"
     );
+});
+
+test("an error dialog shows a thrown Error's message instead of crashing", () => {
+    mount();
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+    act(() => void showError(new Error("The world could not load")));
+    expect(dialog().textContent).toContain("The world could not load");
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
 });

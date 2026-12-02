@@ -258,9 +258,20 @@ export function showInfo(message: string, title?: string) {
     );
 }
 
-export function showError(message: string, title?: string) {
+/** Text for an error dialog from whatever was thrown or passed. */
+export function errorText(error: unknown): string {
+    if (typeof error === "string") return error;
+    const message = (error as { message?: unknown } | null)?.message;
+    if (typeof message === "string" && message) return message;
+    return "Something went wrong. Please try again.";
+}
+
+export function showError(message: unknown, title?: string) {
+    // Callers pass caught errors too (`.catch(showError)`); an Error object
+    // as a React child takes the whole page down.
+    if (typeof message !== "string") console.error(message);
     return showModal<void>(
-        <Alert type="Danger" message={message} title={title} />,
+        <Alert type="Danger" message={errorText(message)} title={title} />,
         alertProps
     );
 }
