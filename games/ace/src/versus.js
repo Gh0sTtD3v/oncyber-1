@@ -290,6 +290,11 @@ export function stepView(view, dt) {
             }
         }
         if (a.pending) a.charge = Math.min(1, a.charge + dt / PLAYER.maxCharge);
+        // Before the first snapshot a fresh engine has no target yet.
+        if (!Number.isFinite(a.tx) || !Number.isFinite(a.tz)) {
+            a.tx = a.x;
+            a.tz = a.z;
+        }
         a.tx += a.vx * dt;
         a.tz += a.vz * dt;
         a.x += (a.tx - a.x) * ease;

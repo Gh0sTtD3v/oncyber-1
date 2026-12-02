@@ -1800,6 +1800,14 @@ export default function createGame(context) {
         const rate =
             state.camMode === "play" ? 5 : state.camMode === "winner" ? 3 : 2;
         const a = 1 - Math.exp(-rate * dt);
+        // A NaN would stick in the eased camera forever (a black court).
+        const finite = (v) =>
+            Number.isFinite(v.x) &&
+            Number.isFinite(v.y) &&
+            Number.isFinite(v.z);
+        if (!finite(camPos) || !finite(camLook)) return;
+        if (!finite(state.cam.pos)) state.cam.pos.copy(camPos);
+        if (!finite(state.cam.look)) state.cam.look.copy(camLook);
         state.cam.pos.lerp(camPos, a);
         state.cam.look.lerp(camLook, a);
         camera.position.copy(state.cam.pos);
