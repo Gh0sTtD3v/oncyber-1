@@ -77,6 +77,8 @@ export interface ArtworkFramePickerProps {
     onFrameChange?: (frame: ArtworkFrame | null, color: string) => void;
     /** Show a frame while a slider is dragged, without saving it. */
     onFramePreview?: (frame: ArtworkFrame | undefined) => void;
+    /** What the label says, edited under the Wall label switch. */
+    labelFields?: React.ReactNode;
 }
 
 type Reduced = { state: FrameEditorState; effect: FrameEditorEffect | null };
@@ -91,6 +93,7 @@ export function ArtworkFramePicker({
     onChange,
     onFrameChange,
     onFramePreview,
+    labelFields = null,
 }: ArtworkFramePickerProps) {
     const [{ state, effect }, dispatch] = useReducer(
         (current: Reduced, event: FrameEditorEvent): Reduced =>
@@ -177,11 +180,10 @@ export function ArtworkFramePicker({
                             }
                         />
                     </Row>
+                    {labelFields}
                     {!hasLabelText ? (
                         <Hint>
-                            {tx(
-                                "Give the artwork a title or fill in Artwork details to show a label."
-                            )}
+                            {tx("Fill in the label to show it on the wall.")}
                         </Hint>
                     ) : null}
                 </>
