@@ -155,6 +155,8 @@ interface Bot {
     /** Where it is walking to, if anywhere. */
     target: { x: number; z: number } | null;
     running: boolean;
+    /** How hard the stick is pushed, 0 to 1: under half is a walk. */
+    pace: number;
     jump: boolean;
     /** A clip it plays in place of walking. */
     emote: string | null;
@@ -215,6 +217,7 @@ function makeBot(x: number, z: number, heading = 0): Bot {
         move,
         target: null,
         running: false,
+        pace: 1,
         jump: false,
         emote: null,
         carried: null,
@@ -252,7 +255,7 @@ function makeBot(x: number, z: number, heading = 0): Bot {
                 bot.arrived = Math.hypot(dx, dz) < 0.25;
                 if (!bot.arrived) {
                     yaw = input.yaw = Math.atan2(-dx, -dz);
-                    input.forward = -1;
+                    input.forward = -bot.pace;
                 }
             }
             const out = move(seconds, input);
@@ -589,6 +592,8 @@ function shotAtelier(config: {
             false
         );
         const bot = makeBot(x, back, Math.PI);
+        // To the line and back at a walk: nobody runs with a bowling ball.
+        bot.pace = 0.45;
         const ballMesh = new THREE.Mesh(
             new THREE.SphereGeometry(config.ball, 28, 18),
             new THREE.MeshStandardMaterial({
@@ -854,7 +859,14 @@ function shotAtelier(config: {
                         s.released = true;
                         letGo(s);
                     }
-                    if (s.clock >= paced.clip.duration - 0.06) {
+                    // The move is over half a second after the ball has gone
+                    // (or where the clip's maker says): what a generated
+                    // clip does after its follow-through is not part of it.
+                    const over = Math.min(
+                        paced.clip.duration - 0.06,
+                        paced.moments.release.time + 0.5
+                    );
+                    if (s.clock >= over) {
                         bot.place(bot.carried.x, bot.carried.z, Math.PI);
                         bot.carried = null;
                         bot.emote = null;

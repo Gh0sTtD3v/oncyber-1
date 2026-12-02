@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { createUpperBody, solveTwoBone } from "../src/ik.ts";
 
 // A small normalized humanoid: identity rest, facing +z, left arm along +x.
-function body() {
+function body(more) {
     const root = new THREE.Group();
     const bones = {};
     const add = (name, parent, x, y, z = 0) => {
@@ -32,6 +32,7 @@ function body() {
             add(`${side}${f}Distal`, i, s * 0.02, 0);
         }
     }
+    more?.(add, bones);
     root.updateMatrixWorld(true);
     const upper = createUpperBody({ bone: (n) => bones[n] ?? null, root });
     const frame = (n = 60) => {
@@ -195,6 +196,99 @@ test("a ball sits on the palm, not in the hand, and each finger closes until it 
     assert.ok(tennis > bowling + 0.2, `tennis ${tennis}`);
     // A bigger avatar's longer fingers wrap further round the same ball.
     assert.ok(hold(0.108, 2) > bowling + 0.1);
+});
+
+test("a thumb lies on a held ball: not inside it, not standing off it", () => {
+    for (const radius of [0.033, 0.108, 0.12]) {
+        const { bones, upper, frame, root } = body((add, bones) => {
+            // The thumb runs forward out of the palm's edge.
+            const m = add(
+                "rightThumbMetacarpal",
+                bones.rightHand,
+                -0.03,
+                0,
+                0.02
+            );
+            const p = add("rightThumbProximal", m, 0, 0, 0.035);
+            const d = add("rightThumbDistal", p, 0, 0, 0.03);
+            add("rightThumbTip", d, 0, 0, 0.025);
+        });
+        const scene = new THREE.Scene();
+        scene.add(root);
+        const ball = new THREE.Object3D();
+        scene.add(ball);
+        upper.hold("right", ball, { grip: "ball", radius });
+        frame(60);
+        const centre = at(ball);
+        for (const name of ["Proximal", "Distal", "Tip"]) {
+            const off = at(bones[`rightThumb${name}`]).distanceTo(centre);
+            assert.ok(off >= radius, `${name} ${off} inside ${radius}`);
+            // A small ball can be out of a joint's reach; a big one never.
+            if (radius > 0.1)
+                assert.ok(off < radius + 0.012, `${name} ${off} off`);
+        }
+    }
+});
+
+test("a held ball stays out of the trunk and the thighs", () => {
+    const { bones, upper, frame, root } = body((add, bones) => {
+        for (const [side, s] of [
+            ["left", 1],
+            ["right", -1],
+        ]) {
+            const leg = add(`${side}UpperLeg`, bones.hips, s * 0.09, -0.05);
+            const shin = add(`${side}LowerLeg`, leg, 0, -0.45);
+            add(`${side}Foot`, shin, 0, -0.45);
+        }
+    });
+    const scene = new THREE.Scene();
+    scene.add(root);
+    const ball = new THREE.Object3D();
+    scene.add(ball);
+    const radius = 0.108;
+    upper.hold("right", ball, { grip: "ball", radius });
+    const line = new THREE.Line3();
+    const near = new THREE.Vector3();
+    const gap = (from, to) => {
+        line.set(at(bones[from]), at(bones[to]));
+        return line
+            .closestPointToPoint(at(ball), true, near)
+            .distanceTo(at(ball));
+    };
+    // The hand sent into the belly, then into the thigh.
+    for (const aim of [
+        new THREE.Vector3(-0.05, 1.15, 0.05),
+        new THREE.Vector3(-0.09, 0.75, 0.02),
+    ]) {
+        upper.reach("right", aim);
+        frame(60);
+        assert.ok(
+            gap("hips", "upperChest") >= 0.09 * 1.9 + radius - 0.01,
+            `trunk ${gap("hips", "upperChest")}`
+        );
+        assert.ok(
+            gap("rightUpperLeg", "rightLowerLeg") >= 0.09 * 1.1 + radius - 0.01,
+            `thigh ${gap("rightUpperLeg", "rightLowerLeg")}`
+        );
+    }
+});
+
+test("a held object is its own size again after the avatar changes size", () => {
+    const { upper, frame, root } = body();
+    const scene = new THREE.Scene();
+    scene.add(root);
+    const ball = new THREE.Object3D();
+    scene.add(ball);
+    upper.hold("right", ball, { grip: "ball", radius: 0.1 });
+    frame(10);
+    root.scale.setScalar(0.6);
+    root.updateMatrixWorld(true);
+    upper.hold("right", null);
+    assert.ok(Math.abs(ball.scale.x - 1) < 1e-6, `scale ${ball.scale.x}`);
+    upper.hold("right", ball, { grip: "ball", radius: 0.1 });
+    frame(10);
+    const scale = ball.getWorldScale(new THREE.Vector3());
+    assert.ok(Math.abs(scale.x - 1) < 1e-6, `world ${scale.x}`);
 });
 
 test("a handle with a radius lies on the palm and the fingers wrap it without going through", () => {

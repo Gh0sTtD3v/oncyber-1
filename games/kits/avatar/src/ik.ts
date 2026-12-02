@@ -240,6 +240,7 @@ export function createUpperBody(options: {
             grip: THREE.Object3D | null;
             held: THREE.Object3D | null;
             heldFrom: THREE.Object3D | null;
+            heldScale: THREE.Vector3;
             reach: Effector;
             closure: number;
             closureGoal: number;
@@ -265,6 +266,7 @@ export function createUpperBody(options: {
             grip: null,
             held: null,
             heldFrom: null,
+            heldScale: new THREE.Vector3(1, 1, 1),
             reach: effector(),
             closure: 0,
             closureGoal: 0,
@@ -326,6 +328,8 @@ export function createUpperBody(options: {
         CURL_Y = new THREE.Vector3(0, 1, 0);
     /** Skin over the bone: a fingertip's bone stops this far off a surface. */
     const SKIN = 0.008;
+    /** How far a thumb turns toward a ball to lie on it. */
+    const THUMB_REACH = 1.0;
     const palmTurn = q(),
         palmNone = q(),
         palmParent = q();
@@ -333,7 +337,8 @@ export function createUpperBody(options: {
         ballCentre = v(),
         joint = v(),
         step3 = v(),
-        chainTurn = q();
+        chainTurn = q(),
+        thumbBone = q();
     /** A held ball in its hand's own space: centre and radius (with skin). */
     const ballInHand = (arm: (typeof arms)[Side]) => {
         if (!arm.grip || !arm.held || arm.held.parent !== arm.grip) return null;
@@ -367,7 +372,8 @@ export function createUpperBody(options: {
         curl: number[],
         about: THREE.Vector3,
         sign: number,
-        open = 0
+        /** A turn of the whole chain in the hand's space, before the curl. */
+        lifted: THREE.Quaternion | null = null
     ) => {
         if (
             !chain.length ||
@@ -377,7 +383,8 @@ export function createUpperBody(options: {
             return 1;
         const clear = (k: number) => {
             joint.copy(chain[0].position);
-            chainTurn.identity();
+            if (lifted) chainTurn.copy(lifted);
+            else chainTurn.identity();
             let nearest = Infinity;
             for (let i = 0; i < chain.length; i++) {
                 chainTurn
@@ -397,21 +404,119 @@ export function createUpperBody(options: {
             }
             return nearest - ball.radius;
         };
-        // `lo` is clear of the ball, `hi` is not. A thumb that rests
-        // inside a big ball opens (below 0) until it is out.
+        // `lo` is clear of the ball, `hi` is not.
         let lo = 0,
             hi = 1;
-        if (clear(0) <= 0) {
-            if (open >= 0 || clear(open) <= 0) return open;
-            lo = open;
-            hi = 0;
-        } else if (clear(1) >= 0) return 1;
+        if (clear(0) <= 0) return 0;
+        if (clear(1) >= 0) return 1;
         for (let i = 0; i < 10; i++) {
             const mid = (lo + hi) / 2;
             if (clear(mid) > 0) lo = mid;
             else hi = mid;
         }
         return lo;
+    };
+
+    /**
+     * A thumb round a ball: each bone in turn swings across itself, toward
+     * the ball or away from it, until its far end lies on the surface.
+     */
+    const wrapThumb = (
+        chain: THREE.Object3D[],
+        ball: { centre: THREE.Vector3; radius: number },
+        weight: number
+    ) => {
+        joint.copy(chain[0].position);
+        chainTurn.identity();
+        for (let i = 0; i < chain.length; i++) {
+            const next = chain[i + 1] ?? chain[i].children[0];
+            if (next) step3.copy(next.position);
+            else step3.copy(chain[i].position).multiplyScalar(0.8);
+            // The bone as the clips left it, in the hand's space.
+            thumbBone.copy(chainTurn).multiply(chain[i].quaternion);
+            local.copy(step3).applyQuaternion(thumbBone);
+            hint.copy(joint).sub(ball.centre);
+            axis.crossVectors(local, hint);
+            let angle = 0;
+            if (axis.lengthSq() > 1e-10) {
+                axis.normalize();
+                const clear = (a: number) =>
+                    local
+                        .copy(step3)
+                        .applyQuaternion(
+                            turn.setFromAxisAngle(axis, a).multiply(thumbBone)
+                        )
+                        .add(joint)
+                        .distanceTo(ball.centre) - ball.radius;
+                let lo = -THUMB_REACH,
+                    hi = 1.4;
+                if (clear(lo) > 0) hi = lo;
+                else
+                    for (let n = 0; n < 9; n++) {
+                        const mid = (lo + hi) / 2;
+                        if (clear(mid) > 0) hi = mid;
+                        else lo = mid;
+                    }
+                angle = hi * weight;
+            }
+            turn.setFromAxisAngle(axis, angle).multiply(thumbBone);
+            joint.add(local.copy(step3).applyQuaternion(turn));
+            chain[i].quaternion.copy(chainTurn.invert().multiply(turn));
+            chainTurn.copy(turn);
+        }
+    };
+
+    const hips = bone("hips");
+    const heldAt = v(),
+        pushed = v(),
+        partA = v(),
+        partB = v(),
+        nearestOn = v();
+    /**
+     * How far a ball at a point (world) must move to be out of the trunk
+     * and the thighs. Returns false when it already is.
+     */
+    const outOfBody = (
+        at: THREE.Vector3,
+        radius: number,
+        out: THREE.Vector3
+    ) => {
+        const l = legs.left.upper,
+            r = legs.right.upper;
+        if (!hips || !l || !r) return false;
+        l.getWorldPosition(partA);
+        r.getWorldPosition(partB);
+        // Half the width between the hip joints sizes the body.
+        const half = partA.distanceTo(partB) / 2;
+        out.set(0, 0, 0);
+        const part = (
+            from: THREE.Object3D | null,
+            to: THREE.Object3D | null,
+            thick: number
+        ) => {
+            if (!from || !to) return;
+            from.getWorldPosition(partA);
+            to.getWorldPosition(partB).sub(partA);
+            const along = clamp(
+                nearestOn.copy(at).add(out).sub(partA).dot(partB) /
+                    Math.max(1e-8, partB.lengthSq()),
+                0,
+                1
+            );
+            nearestOn
+                .copy(at)
+                .add(out)
+                .sub(partA)
+                .addScaledVector(partB, -along);
+            const gap = nearestOn.length();
+            const inside = thick + radius - gap;
+            if (inside > 0 && gap > 1e-5)
+                out.addScaledVector(nearestOn, inside / gap);
+        };
+        part(hips, chest ?? neck ?? head, half * 1.9);
+        part(l, legs.left.lower, half * 1.1);
+        part(r, legs.right.lower, half * 1.1);
+        return out.lengthSq() > 1e-10;
     };
 
     const gripFrame = (side: Side, kind: "handle" | "palm" | "ball") => {
@@ -499,6 +604,9 @@ export function createUpperBody(options: {
             if (arm.held && arm.held !== object) {
                 const was = arm.held;
                 (arm.heldFrom ?? root.parent ?? root).attach(was);
+                // Its own size again, whatever the avatar's scale became
+                // while it was held.
+                was.scale.copy(arm.heldScale);
                 arm.held = arm.heldFrom = null;
                 arm.closureGoal = 0;
                 arm.ball = 0;
@@ -508,6 +616,7 @@ export function createUpperBody(options: {
             if (!grip) return;
             arm.heldFrom = opts.home ?? object.parent;
             arm.held = object;
+            arm.heldScale.copy(object.scale);
             grip.add(object);
             object.position.copy(opts.offset ?? local.set(0, 0, 0));
             if (opts.rotation) object.quaternion.setFromEuler(opts.rotation);
@@ -713,6 +822,33 @@ export function createUpperBody(options: {
                         );
                     }
                 }
+                // A held ball stays out of the body: the hand moves out
+                // by as much as the ball would be inside.
+                if (
+                    arm.ball &&
+                    !arm.handle &&
+                    arm.held &&
+                    arm.upper &&
+                    arm.lower &&
+                    arm.hand
+                )
+                    for (let pass = 0; pass < 2; pass++) {
+                        arm.held.updateWorldMatrix(true, false);
+                        arm.held.getWorldPosition(heldAt);
+                        if (!outOfBody(heldAt, arm.ball, pushed)) break;
+                        arm.hand.getWorldPosition(local).add(pushed);
+                        hint.set(side === "left" ? 0.45 : -0.45, -1, -0.35)
+                            .applyQuaternion(rootRotation)
+                            .normalize();
+                        solveTwoBone(
+                            arm.upper,
+                            arm.lower,
+                            arm.hand,
+                            local,
+                            hint,
+                            1
+                        );
+                    }
                 // Fingers curl toward the palm; round a ball, each one
                 // only until it touches.
                 if (arm.closure > 1e-4) {
@@ -733,19 +869,27 @@ export function createUpperBody(options: {
                             );
                         });
                     });
-                    const k =
-                        arm.closure *
-                        (ball
-                            ? touch(arm.thumb, ball, THUMB_CURL, CURL_Y, -s, -2)
-                            : 1);
-                    arm.thumb.forEach((node, i) => {
-                        node.quaternion.multiply(
-                            turn.setFromAxisAngle(
-                                CURL_Y,
-                                -s * k * THUMB_CURL[i]
-                            )
-                        );
-                    });
+                    if (
+                        ball &&
+                        !ball.along &&
+                        arm.thumb[0]?.parent === arm.hand
+                    )
+                        wrapThumb(arm.thumb, ball, arm.closure);
+                    else {
+                        const k =
+                            arm.closure *
+                            (ball
+                                ? touch(arm.thumb, ball, THUMB_CURL, CURL_Y, -s)
+                                : 1);
+                        arm.thumb.forEach((node, i) => {
+                            node.quaternion.multiply(
+                                turn.setFromAxisAngle(
+                                    CURL_Y,
+                                    -s * k * THUMB_CURL[i]
+                                )
+                            );
+                        });
+                    }
                 }
                 // A held object keeps its own size, whatever the avatar's scale.
                 if (arm.grip && arm.held) {
