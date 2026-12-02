@@ -160,7 +160,7 @@ export default function GalleryLabelsFixture() {
             labels.setShadows(art, layout.shadows);
             const text = galleryLabelText(work.data, work.credit);
             if (text && layout.label)
-                labels.set(art, layout.label, text, false);
+                labels.set(art, layout.label, text, q.round === "1");
             x += layout.outer.w + (all ? 0.9 : 1.6);
         }
 

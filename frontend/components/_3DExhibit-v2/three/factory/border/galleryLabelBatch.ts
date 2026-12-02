@@ -393,7 +393,7 @@ export class GalleryLabelBatch {
         const page = this.pages[0] ?? this.addPage();
         const hw = rect.w / 2,
             hh = rect.h / 2;
-        const radius = rounded ? rect.h * LABEL_CORNER : 0;
+        const radius = rounded ? Math.min(rect.w * LABEL_CORNER, rect.h * 0.3) : 0;
         const bevel = rect.h * 0.0025;
         const corners = [
             [1, 1],
@@ -404,8 +404,8 @@ export class GalleryLabelBatch {
         const profile = (inset: number) =>
             corners.flatMap(([sx, sy], i) => {
                 if (!rounded) return [[sx * (hw - inset), sy * (hh - inset)]];
-                return Array.from({ length: 5 }, (_, j) => {
-                    const angle = ((i + j / 4) * Math.PI) / 2;
+                return Array.from({ length: 9 }, (_, j) => {
+                    const angle = ((i + j / 8) * Math.PI) / 2;
                     return [
                         sx * (hw - radius) + Math.cos(angle) * (radius - inset),
                         sy * (hh - radius) + Math.sin(angle) * (radius - inset),
