@@ -1,3 +1,5 @@
+jest.mock("../../utils/saveToDb", () => ({ getUserByWalletId: jest.fn() }));
+
 import { mergeUserData } from "./useProfile";
 
 test("a wallet with no account keeps its address", () => {
