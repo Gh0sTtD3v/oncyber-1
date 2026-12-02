@@ -72,6 +72,12 @@ export const QUALITY_RESOLUTION_MULTIPLIER = {
     low: LOW_RESOLUTION_MULTIPLIER,
 };
 
+/** Chrome's battery saver holds pages to 30 fps. */
+export const BROWSER_CAP_MS = 1000 / 30;
+
+/** How far over the cap's interval a capped window may average. */
+export const CAP_SLACK_MS = 4;
+
 /** How long after arrival the resolution governor starts counting. */
 export const ARRIVAL_GRACE_MS = 6000;
 
@@ -95,6 +101,10 @@ export const ARRIVAL_GRACE_MS = 6000;
  * - a step up that is followed by a step down sets a ceiling: the governor
  *   does not try that size again, so it cannot keep swinging between two.
  *
+ * - a window held at about 30 fps while `browserCapped()` says the
+ *   browser may be capping frames (on battery, low: Chrome's battery
+ *   saver) is not slow. The cap would hold a smaller canvas to 30 fps too.
+ *
  * - the first `graceMs` of frames after it starts are not counted. Arrival
  *   is the slowest stretch of a visit and says nothing of the device: the
  *   world's first shaders and uploads, a script starting, and in a framed
@@ -116,6 +126,7 @@ export function createResolutionGovernor({
     step = 0.1,
     maxGapMs = MAX_FRAME_GAP_MS,
     graceMs = ARRIVAL_GRACE_MS,
+    browserCapped = /** @type {() => boolean} */ (() => false),
 } = {}) {
     // A capped frame lands on the cap's interval, give or take the jitter
     // the cap itself tolerates (utils/frameCap.ts).
@@ -163,7 +174,13 @@ export function createResolutionGovernor({
                 settling = false;
                 return null;
             }
-            slow = average > slowMs ? slow + 1 : 0;
+            // The browser holding every frame to 30 fps (Chrome's battery
+            // saver) is not a slow device: a smaller canvas only blurs it.
+            // A hitch in the window (a throw, an upload) still averages
+            // near the cap, so allow a little over it.
+            const capped =
+                average < BROWSER_CAP_MS + CAP_SLACK_MS && browserCapped();
+            slow = average > slowMs && !capped ? slow + 1 : 0;
             fast = average < fastMs ? fast + 1 : 0;
             let next = scale;
             if (slow >= slowWindows && scale > minScale)

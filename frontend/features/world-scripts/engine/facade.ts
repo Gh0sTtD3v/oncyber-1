@@ -129,6 +129,20 @@ export async function drawRoomLight(
     }
 }
 
+/**
+ * Builds the shaders `object` needs to be drawn in the world, off the
+ * frame, so its first draw doesn't wait for them.
+ */
+export async function compileForScene(object: Object3D): Promise<void> {
+    const { default: renderer, rendererReady } = await import(
+        "@3/three/renderer"
+    );
+    await rendererReady;
+    const camera = Camera.current;
+    if (!camera) return;
+    await (renderer as any).compileAsync(object, camera, Scene);
+}
+
 /** The world's sky and fog colours, where it has them. */
 export function sceneColors(): { sky?: string; fog?: string } {
     const hex = (color: any) =>

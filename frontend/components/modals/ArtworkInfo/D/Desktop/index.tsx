@@ -133,7 +133,9 @@ const Details = styled.div`
     min-height: 0;
     flex: 1;
     display: grid;
-    grid-template-columns: minmax(0, 420px) minmax(0, 1fr) minmax(0, 280px);
+    /* The side columns match, so the middle (price and buttons) sits on the
+       screen's centre line. */
+    grid-template-columns: minmax(0, 420px) minmax(0, 1fr) minmax(0, 420px);
     align-items: end;
     align-content: safe end;
     gap: clamp(24px, 2.5vw, 48px);
@@ -191,16 +193,18 @@ const Details = styled.div`
     & > .right {
         min-width: 0;
         width: 100%;
+        max-width: 320px;
+        justify-self: end;
     }
     .history-fade {
         flex-direction: column-reverse;
         padding-right: 0;
         width: 100%;
         min-width: 0;
-        max-height: min(300px, 38dvh);
+        max-height: min(460px, 52dvh);
         overflow-y: auto;
         scrollbar-width: thin;
-        mask-image: linear-gradient(to bottom, transparent, #000 30%);
+        mask-image: linear-gradient(to bottom, transparent, #000 16%);
     }
     .history-fade:hover {
         mask-image: none;

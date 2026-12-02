@@ -44,6 +44,12 @@ export interface SafeArea {
  */
 export const GAME_OVERLAY_ATTRIBUTE = "data-game-overlay";
 export const GAME_OVERLAY_EDGE_ATTRIBUTE = "data-game-overlay-edge";
+/**
+ * A selector for the part of an overlay that is solid chrome, measured in
+ * place of the whole element: the chat's composer, not the lines that float
+ * faintly above it.
+ */
+export const GAME_OVERLAY_BOX_ATTRIBUTE = "data-game-overlay-box";
 /** Where the social controls sit unless the catalog moves them. */
 export const CONTROLS_PLACEMENT = { top: 84, left: 20 } as const;
 /**
@@ -153,7 +159,13 @@ export function measureOverlays(frame: HTMLElement): OverlayRect[] {
     const collect = (doc: Document, originX: number, originY: number) => {
         doc.querySelectorAll(`[${GAME_OVERLAY_ATTRIBUTE}]`).forEach(
             (element) => {
-                const rect = element.getBoundingClientRect();
+                const boxSelector = element.getAttribute(
+                    GAME_OVERLAY_BOX_ATTRIBUTE
+                );
+                const solid =
+                    (boxSelector && element.querySelector(boxSelector)) ||
+                    element;
+                const rect = solid.getBoundingClientRect();
                 if (!(rect.width > 0 && rect.height > 0) || !isShown(element))
                     return;
                 const edge = element.getAttribute(GAME_OVERLAY_EDGE_ATTRIBUTE);

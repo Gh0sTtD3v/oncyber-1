@@ -6,6 +6,7 @@ import { ArtworkInfoProvider } from "@components/modals/ArtworkInfo/D/ArtworkCon
 import { Mode, usePanel } from "../context/PanelProvider";
 import BasicArtworkInfoBulle from "./Basic";
 import HelperArtworkInfoBulle from "./Helper";
+import { usesInWorldPrompt } from "./InWorld";
 import MobileArtworkInfoBulle from "./Mobile";
 
 const ArtworkInfoC = dynamic(() => import("@components/modals/ArtworkInfo/C"), {
@@ -116,7 +117,17 @@ export default function ArtworkInfoBulle(props: ArtworkInfoBulleProps) {
 
     ****************************************************************************/
 
-    if (activeArtworkInfoBulle === "helper") {
+    // The prompt in the world is drawn by the panel (InWorldArtworkPrompt),
+    // which outlives this bubble so it can fade out.
+    if (
+        usesInWorldPrompt(
+            props.artwork,
+            activeArtworkInfoBulle,
+            props.selectedMode
+        )
+    ) {
+        artworkInfoBulle = null;
+    } else if (activeArtworkInfoBulle === "helper") {
         artworkInfoBulle = <HelperArtworkInfoBulle {...props} />;
     } else if (activeArtworkInfoBulle === "mobile") {
         artworkInfoBulle = (

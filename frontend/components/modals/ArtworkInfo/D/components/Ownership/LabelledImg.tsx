@@ -1,6 +1,7 @@
 import React from "react";
 import { ArtworkThumbnail } from "../../../ArtworkThumbnail";
 import styled from "styled-components";
+import { baseTokens as base, lobbyTokens as lobby } from "@styles/tokens";
 
 export interface LabelledImgProps {
     label?: string;
@@ -53,47 +54,62 @@ export const LabelledImg = React.forwardRef<HTMLDivElement, LabelledImgProps>(
     }
 );
 
+// The same glass as the chat input and the dock: one 40 px row.
 const Container = styled.div`
     display: flex;
     flex-direction: row;
     cursor: pointer;
     align-items: center;
-    padding: 6px 14px 6px 6px;
+    height: ${lobby.control.size}px;
+    padding: 4px 12px 4px 5px;
     min-width: var(--min-item-width);
     max-width: var(--max-item-width);
     box-sizing: border-box;
 
-    background: #14161bcc;
-    border: 1px solid #ffffff18;
-    border-radius: 12px;
+    color: ${lobby.color.controlInk};
+    background: ${lobby.control.background};
+    border: 1px solid ${lobby.control.border};
+    border-radius: ${base.radius.control}px;
+    -webkit-backdrop-filter: blur(${lobby.glass.blur}px);
+    backdrop-filter: blur(${lobby.glass.blur}px);
+    box-shadow: ${lobby.glass.shadow};
+    transition: border-color ${base.motion.standard}ms ease;
+
+    &:hover {
+        border-color: ${lobby.control.hoverBorder};
+    }
 
     & > .li-img {
-        width: 32px;
-        height: 32px;
+        width: 28px;
+        height: 28px;
+        flex-shrink: 0;
         border-radius: 50%;
         object-fit: cover;
-        margin-right: 10px;
+        margin-right: 8px;
     }
 
     & > .li-desc {
         display: flex;
         flex-direction: column;
         align-items: flex-start;
+        min-width: 0;
 
-        font-weight: 400;
-        font-size: 13px;
-        line-height: 18px;
-        color: #f3f3f1;
+        font-weight: ${base.font.weight.medium};
+        font-size: ${base.font.size.sm}px;
+        line-height: 15px;
 
         & > .li-label {
-            color: #93938e;
-            font-size: 11px;
-            line-height: 14px;
+            color: ${lobby.color.meta};
+            font-size: ${base.font.size.micro}px;
+            font-weight: ${base.font.weight.regular};
+            line-height: 12px;
             max-width: calc(var(--max-item-width) - 80px);
         }
 
         & > .li-link {
             display: inline-block;
+            max-width: 100%;
+            color: inherit;
         }
 
         & .truncated {

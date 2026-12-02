@@ -99,6 +99,10 @@ import {
 
 import { getResolutionScale, setResolutionScale } from './utils/resizer'
 
+import { setLeanUi, shouldLeanUi } from './utils/leanUi'
+
+import { lowBatteryCapped } from './utils/batteryCap'
+
 import { RenderDemand } from './utils/renderDemand'
 
 import Confetti from './external/confetti'
@@ -257,6 +261,14 @@ export default class Api extends EditorApi {
         SET_QUALITY( opts.quality )
 
         Mediator.resize()
+
+        this.syncLeanUi()
+    }
+
+    /** Styles over the world drop blur when frames are scarce (leanUi.ts). */
+    syncLeanUi() {
+
+        setLeanUi( shouldLeanUi( QUALITY, getResolutionScale() ) )
     }
 
     /**
@@ -274,6 +286,8 @@ export default class Api extends EditorApi {
             quality: QUALITY,
 
             capFps: Mediator.frameCap?.maxFps ?? 0,
+
+            browserCapped: lowBatteryCapped,
         })
 
         this._governorConsumer = ( frameMs ) => {
@@ -287,6 +301,8 @@ export default class Api extends EditorApi {
             setResolutionScale( scale )
 
             Mediator.resize()
+
+            this.syncLeanUi()
         }
 
         this._frameConsumers.add( this._governorConsumer )
@@ -306,6 +322,8 @@ export default class Api extends EditorApi {
 
             Mediator.resize()
         }
+
+        this.syncLeanUi()
     }
 
     /** The governor's share of the resolution (1 = the quality's own size). */
@@ -467,6 +485,8 @@ export default class Api extends EditorApi {
                 if( Mediator.lastW > 0 ) Mediator.resize()
             }
         }
+
+        this.syncLeanUi()
 
         return {
             VRM: DEFAULT_VRM,

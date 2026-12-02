@@ -11,7 +11,7 @@ import { useEffect } from "react";
 import dynamic from "next/dynamic";
 import styled from "styled-components";
 import { worldDocument } from "@features/worlds/worldDocument";
-import { baseTokens, lobbyTokens } from "@styles/tokens";
+import { baseTokens, gameTokens, lobbyTokens } from "@styles/tokens";
 import type { HudCorner, WorldScriptRecord } from "./protocol";
 import { createController } from "./controller";
 import { createLocalRuntime, type WorldScriptRuntime } from "./runtime";
@@ -33,6 +33,8 @@ import {
 } from "./store";
 import { useScriptAccess } from "./useScriptAccess";
 import { followSafeArea } from "./safeArea";
+import { hudPieces } from "./hudText";
+import { gameGlass, gameKey } from "@styles/brand/game";
 
 const AiSidebar = dynamic(() => import("./AiSidebar"), { ssr: false });
 
@@ -194,16 +196,24 @@ function Layer({ experience }: { experience: LayerExperience }) {
                     return (
                         <Corner key={corner} data-corner={corner}>
                             {lines.map(([key, line]) => (
-                                <HudLine key={key}>{line.text}</HudLine>
+                                <HudLine key={key}>
+                                    <HudText text={line.text} />
+                                </HudLine>
                             ))}
                         </Corner>
                     );
                 })}
-                {shown.banner && <Banner>{shown.banner.text}</Banner>}
+                {shown.banner && (
+                    <Banner key={shown.banner.text}>
+                        <HudText text={shown.banner.text} />
+                    </Banner>
+                )}
                 {shown.toasts.length > 0 && (
                     <Toasts>
                         {shown.toasts.map((toast) => (
-                            <Toast key={toast.id}>{toast.text}</Toast>
+                            <Toast key={toast.id}>
+                                <HudText text={toast.text} />
+                            </Toast>
                         ))}
                     </Toasts>
                 )}
@@ -212,15 +222,55 @@ function Layer({ experience }: { experience: LayerExperience }) {
     );
 }
 
+/*
+ * The game interface: small soft-glass pills in play, white key glyphs,
+ * one bold banner for big moments. Plus Jakarta Sans ("Oncyber Game Sans").
+ */
+
 const Overlay = styled.div`
     position: fixed;
     inset: 0;
     pointer-events: none;
     z-index: 900;
-    font-family: ${baseTokens.font.sans};
-    color: ${lobbyTokens.color.ink};
-    text-shadow: ${lobbyTokens.glass.textShadow};
+    font-family: ${gameTokens.font.sans};
+    color: ${gameTokens.color.ink};
+    -webkit-font-smoothing: antialiased;
+    transition: opacity 160ms ease;
+    /* Oncyber's own panels (animations, avatars, people, ...) are glass and
+       sit in a lower layer: the game steps out while one is open. */
+    html[data-space-panel] & {
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 120ms ease, visibility 0s 120ms;
+    }
+    /* The dock's labels appear just where the bottom line sits. */
+    html:has(.experience-dock-item:hover) & [data-corner="bottom"],
+    html:has(.experience-dock-item :focus-visible) & [data-corner="bottom"] {
+        opacity: 0;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        & * {
+            animation: none !important;
+        }
+    }
 `;
+
+/** A line's words, with each [Key] drawn as a key glyph. */
+function HudText({ text }: { text: string }) {
+    return (
+        <>
+            {hudPieces(text).map((piece, i) =>
+                piece.kind === "key" ? (
+                    <Key key={i} data-wide={piece.key.length > 1 || undefined}>
+                        {piece.key}
+                    </Key>
+                ) : (
+                    <span key={i}>{piece.text}</span>
+                )
+            )}
+        </>
+    );
+}
 
 /*
  * Each corner sits just inside the space the site's interface leaves
@@ -236,7 +286,7 @@ const Corner = styled.div`
     flex-direction: column;
     gap: 6px;
     max-width: min(420px, calc(100vw - 32px));
-    transition: top 180ms ease, bottom 180ms ease;
+    transition: top 180ms ease, bottom 180ms ease, opacity 120ms ease;
     @media (prefers-reduced-motion: reduce) {
         transition: none;
     }
@@ -253,11 +303,11 @@ const Corner = styled.div`
     }
     &[data-corner="top-left"] {
         top: var(--hud-top);
-        left: calc(var(--oncyber-safe-left, 0px) + 16px);
+        left: calc(var(--oncyber-safe-left, 0px) + ${gameTokens.edge}px);
     }
     &[data-corner="top-right"] {
         top: var(--hud-top);
-        right: calc(var(--oncyber-safe-right, 0px) + 16px);
+        right: calc(var(--oncyber-safe-right, 0px) + ${gameTokens.edge}px);
         align-items: flex-end;
         text-align: right;
     }
@@ -271,33 +321,75 @@ const Corner = styled.div`
 `;
 
 const HudLine = styled.div`
-    padding: 6px 12px;
-    border-radius: ${baseTokens.radius.control}px;
-    background: ${lobbyTokens.glass.tint};
-    border: 1px solid ${baseTokens.color.line.subtle};
-    font-size: ${baseTokens.font.size.body}px;
-    font-weight: ${baseTokens.font.weight.medium};
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 2px;
+    padding: 7px 12px;
+    border-radius: ${gameTokens.radius.line}px;
+    ${gameGlass}
+    font-size: ${gameTokens.font.size.line}px;
+    font-weight: ${gameTokens.font.weight.line};
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+    text-shadow: ${gameTokens.glass.textShadow};
     white-space: pre-wrap;
+    animation: hud-in ${gameTokens.motion.lineIn} both;
+    @keyframes hud-in {
+        from {
+            opacity: 0;
+            transform: translateY(4px) scale(0.97);
+        }
+    }
+`;
+
+/* A key, as the visitor sees it on a pad or keyboard: a white disc. */
+const Key = styled.span`
+    ${gameKey}
+    margin: 0 3px;
+    vertical-align: middle;
+    &:first-child {
+        margin-left: -3px;
+    }
 `;
 
 const Banner = styled.div`
     position: absolute;
-    top: 38%;
+    top: 36%;
     left: 50%;
     transform: translate(-50%, -50%);
     max-width: calc(100vw - 32px);
-    font-size: clamp(32px, 7vw, 72px);
-    font-weight: ${baseTokens.font.weight.bold};
-    letter-spacing: -0.02em;
+    display: flex;
+    align-items: center;
+    gap: 0.15em;
+    font-size: ${gameTokens.banner.size};
+    font-weight: ${gameTokens.font.weight.banner};
+    letter-spacing: -0.015em;
+    line-height: 1.05;
     text-align: center;
-    text-shadow: ${lobbyTokens.speech.textShadow};
+    white-space: nowrap;
+    text-shadow: ${gameTokens.banner.textShadow};
+    animation: banner-in ${gameTokens.motion.bannerIn} both;
+    ${Key} {
+        min-width: 0.9em;
+        height: 0.9em;
+        border-radius: 0.45em;
+        font-size: 0.55em;
+        margin: 0 0.15em;
+    }
+    @keyframes banner-in {
+        from {
+            opacity: 0;
+            transform: translate(-50%, -40%) scale(0.92);
+        }
+    }
 `;
 
 const Toasts = styled.div`
     position: absolute;
     top: 50%;
     left: 50%;
-    transform: translate(-50%, 40px);
+    transform: translate(-50%, 48px);
     display: flex;
     flex-direction: column;
     align-items: center;

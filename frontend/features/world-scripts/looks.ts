@@ -473,11 +473,38 @@ export function createOutlineMaterial(): NodeMaterial {
 export const MAX_LOOKS = 48;
 
 /** Materials shared by key, freed when the last user lets go. */
-export function createLookCache() {
-    const entries = new Map<
-        string,
-        { material: NodeMaterial; users: number }
-    >();
+export function createLookCache({
+    prepare,
+}: {
+    /**
+     * Builds a new surface's shader ahead of its first draw (the renderer's
+     * compileAsync). Until it settles, `take` says the surface isn't ready.
+     */
+    prepare?: (material: NodeMaterial) => Promise<unknown>;
+} = {}) {
+    type Entry = {
+        material: NodeMaterial;
+        users: number;
+        ready: boolean;
+        whenReady: Promise<void>;
+    };
+    const entries = new Map<string, Entry>();
+    const newEntry = (material: NodeMaterial): Entry => {
+        const made: Entry = {
+            material,
+            users: 0,
+            ready: !prepare,
+            whenReady: Promise.resolve(),
+        };
+        if (prepare)
+            made.whenReady = Promise.resolve()
+                .then(() => prepare(material))
+                .catch(() => undefined)
+                .then(() => {
+                    made.ready = true;
+                });
+        return made;
+    };
     // The room's own light (engine/roomLight), once it has been taken.
     let environment: unknown = null;
     const light = (material: NodeMaterial) => {
@@ -493,6 +520,7 @@ export function createLookCache() {
         material.needsUpdate = true;
         return material;
     };
+    const make = (spec: LookSpec) => newEntry(light(createLookMaterial(spec)));
     return {
         /** Every surface, now and from now on, lit by the room. */
         setEnvironment(texture: unknown) {
@@ -509,21 +537,31 @@ export function createLookCache() {
                 return this.takePlain(spec);
             }
             if (!entry) {
-                entry = { material: light(createLookMaterial(spec)), users: 0 };
+                entry = make(spec);
                 entries.set(key, entry);
             }
             entry.users++;
-            return { key, material: entry.material };
+            return {
+                key,
+                material: entry.material,
+                ready: entry.ready,
+                whenReady: entry.whenReady,
+            };
         },
         takePlain(spec: LookSpec) {
             const key = "plain|" + spec.look;
             let entry = entries.get(key);
             if (!entry) {
-                entry = { material: light(createLookMaterial(spec)), users: 0 };
+                entry = make(spec);
                 entries.set(key, entry);
             }
             entry.users++;
-            return { key, material: entry.material };
+            return {
+                key,
+                material: entry.material,
+                ready: entry.ready,
+                whenReady: entry.whenReady,
+            };
         },
         release(key: string) {
             const entry = entries.get(key);

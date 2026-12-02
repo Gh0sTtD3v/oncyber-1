@@ -1,6 +1,9 @@
 import { css } from "styled-components";
 import { baseTokens as base, lobbyTokens as lobby } from "@styles/tokens";
-import { experienceControl } from "@features/content-host/experienceChrome";
+import {
+    experienceDockControl,
+    experienceDockLabel,
+} from "@features/content-host/experienceChrome";
 
 /** Shared dock controls and hover labels. Placement stays with the host. */
 export const lobbyDockStyles = css`
@@ -13,14 +16,7 @@ export const lobbyDockStyles = css`
         bottom: calc(100% + 10px);
         left: 50%;
         transform: translateX(-50%);
-        padding: 6px 10px;
-        border: 1px solid ${lobby.control.border};
-        border-radius: ${base.radius.inset}px;
-        background: ${lobby.control.tooltip};
-        color: ${lobby.color.tooltipInk};
-        font-size: ${base.font.size.sm}px;
-        white-space: nowrap;
-        pointer-events: none;
+        ${experienceDockLabel}
         opacity: 0;
         visibility: hidden;
         transition: opacity ${base.motion.fast}ms ease;
@@ -56,7 +52,7 @@ export const lobbyDockStyles = css`
         visibility: hidden;
     }
     .dock-button {
-        ${experienceControl}
+        ${experienceDockControl}
         padding: 0;
     }
     .dock-button .lobby-dock-icon {

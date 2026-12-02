@@ -79,7 +79,15 @@ export function followSafeArea(
         // Unframed, this document has the header too: its word is whole.
         apply(root, widest(own || NONE, fromPage || NONE));
     };
-    const stopOwn = bridgeGameSafeArea(doc.body as any, "world", {
+    // Overlays are measured against the viewport. Not the body: in a space
+    // everything is fixed, so the body is 0 px tall and every inset came
+    // out 0, which left the HUD under the header.
+    const viewport = doc.createElement("div");
+    viewport.setAttribute("aria-hidden", "true");
+    viewport.style.cssText =
+        "position:fixed;inset:0;visibility:hidden;pointer-events:none;";
+    doc.body.appendChild(viewport);
+    const stopOwn = bridgeGameSafeArea(viewport as any, "world", {
         post(kind, data: any) {
             const insets =
                 kind === "safe-area" ? readInsets(data?.insets) : null;
@@ -101,6 +109,7 @@ export function followSafeArea(
     return () => {
         stopOwn();
         stopPage();
+        viewport.remove();
         clear(root);
     };
 }
