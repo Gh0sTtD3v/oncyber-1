@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { Toggle } from "@features/studio/components/Toggle";
 import styled from "styled-components";
 import { Field } from "@features/studio/styles/Field";
 import { Label } from "@features/studio/styles/Label";
@@ -50,25 +51,63 @@ export const CREDIT_INPUTS: {
  */
 export function ArtworkDetails() {
     const mesh = useSelectedArtwork();
-    const { handleUpdateArtworkData } = useEditWorld();
     const data = mesh?.userData as any;
     if (!mesh) return null;
+    return <ArtworkDetailsSwitch key={data?.id} mesh={mesh} />;
+}
+
+/**
+ * On while the artwork has details. Turning it off removes them from the
+ * artwork; the fields are kept here, so turning it back on restores them.
+ */
+function ArtworkDetailsSwitch({ mesh }: { mesh: any }) {
+    const { handleUpdateArtworkData } = useEditWorld();
+    const data = mesh.userData as any;
+    const initial = artworkCredit(data);
+    const [enabled, setEnabled] = useState(!!initial);
+    const kept = useRef<GalleryCredit | null>(initial);
+
+    const save = (credit: GalleryCredit | null) => {
+        mesh.setCredit?.(credit);
+        handleUpdateArtworkData({
+            targetMesh: mesh,
+            data: { credit } as any,
+            analytics: { edited: ["credit"] },
+        });
+    };
+
     return (
-        <CreditFields
-            key={data?.id}
-            credit={artworkCredit(data)}
-            // Uploads have their own Title section.
-            hide={data?.source?.api === "oncyber" ? ["title"] : []}
-            onPreview={(credit) => mesh.setCredit?.(credit)}
-            onSave={(credit) => {
-                mesh.setCredit?.(credit);
-                handleUpdateArtworkData({
-                    targetMesh: mesh,
-                    data: { credit } as any,
-                    analytics: { edited: ["credit"] },
-                });
-            }}
-        />
+        <Grid>
+            <Row>
+                <Label className="component-label">
+                    {tx("Show artwork details")}
+                </Label>
+                <Toggle
+                    label={tx("Show artwork details")}
+                    value={enabled}
+                    onChange={(on) => {
+                        setEnabled(on);
+                        if (on) {
+                            if (kept.current) save(kept.current);
+                        } else if (artworkCredit(mesh.userData)) {
+                            save(null);
+                        }
+                    }}
+                />
+            </Row>
+            {enabled ? (
+                <CreditFields
+                    credit={kept.current}
+                    // Uploads have their own Title section.
+                    hide={data?.source?.api === "oncyber" ? ["title"] : []}
+                    onPreview={(credit) => mesh.setCredit?.(credit)}
+                    onSave={(credit) => {
+                        kept.current = credit;
+                        save(credit);
+                    }}
+                />
+            ) : null}
+        </Grid>
     );
 }
 
@@ -163,6 +202,13 @@ const Grid = styled.div`
     display: flex;
     flex-direction: column;
     gap: 8px;
+`;
+
+const Row = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 32px;
 `;
 
 const Hint = styled.div`

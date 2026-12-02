@@ -8,6 +8,7 @@ import { TextArea } from "@features/studio/styles/Input";
 import { useEditWorld } from "@features/studio/EditWorldMenu/context/WorldEditContext";
 import { useEventCallback } from "@components/hooks/useEventCallback";
 import { tx } from "@components/context/I18nContext";
+import { Toggle } from "@features/studio/components/Toggle";
 
 export function CuratorNotes() {
     //
@@ -22,6 +23,25 @@ export function CuratorNotes() {
     const [curatorNotes, setCuratorNotes] = useState(
         selectedMesh?.userData?.curatorNotes || ""
     );
+
+    // On while the artwork has a note; turning it off removes the note
+    // (the text stays here, so turning it back on restores it).
+    const [enabled, setEnabled] = useState(
+        !!selectedMesh?.userData?.curatorNotes
+    );
+
+    const handleToggle = useEventCallback(async (on: boolean) => {
+        setEnabled(on);
+        const next = on ? curatorNotes : "";
+        if (next == (selectedMesh?.userData?.curatorNotes || "")) return;
+        try {
+            setLoading(true);
+            await handleUpdateCuratorNotes({ curatorNotes: next });
+            setNotesSaved(true);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
 
     const handleSave = useEventCallback(async () => {
         //
@@ -42,34 +62,60 @@ export function CuratorNotes() {
 
     return (
         <Field>
-            <SaveTitle
-                isSaved={
-                    curatorNotes != selectedMesh?.userData?.curatorNotes &&
-                    !loading &&
-                    !notesSaved
-                }
-            >
-                <Label className="component-label">{tx("Curator Notes")}</Label>
-                <a onClick={handleSave}>
-                    {curatorNotes != selectedMesh?.userData?.curatorNotes &&
-                    !notesSaved
-                        ? loading
-                            ? tx("Saving...")
-                            : tx("Save")
-                        : tx("Saved")}
-                </a>
-            </SaveTitle>
-            <TextArea
-                value={curatorNotes}
-                onChange={(e) => {
-                    setNotesSaved(false);
-                    setCuratorNotes(e.target.value);
-                }}
-                placeholder={tx("Additional notes about the artwork")}
-            />
+            <Row>
+                <Label className="component-label">
+                    {tx("Show curator note")}
+                </Label>
+                <Toggle
+                    label={tx("Show curator note")}
+                    value={enabled}
+                    disabled={loading}
+                    onChange={handleToggle}
+                />
+            </Row>
+            {enabled ? (
+                <>
+                    <SaveTitle
+                        isSaved={
+                            curatorNotes !=
+                                selectedMesh?.userData?.curatorNotes &&
+                            !loading &&
+                            !notesSaved
+                        }
+                    >
+                        <Label className="component-label">
+                            {tx("Curator Notes")}
+                        </Label>
+                        <a onClick={handleSave}>
+                            {curatorNotes !=
+                                selectedMesh?.userData?.curatorNotes &&
+                            !notesSaved
+                                ? loading
+                                    ? tx("Saving...")
+                                    : tx("Save")
+                                : tx("Saved")}
+                        </a>
+                    </SaveTitle>
+                    <TextArea
+                        value={curatorNotes}
+                        onChange={(e) => {
+                            setNotesSaved(false);
+                            setCuratorNotes(e.target.value);
+                        }}
+                        placeholder={tx("Additional notes about the artwork")}
+                    />
+                </>
+            ) : null}
         </Field>
     );
 }
+
+const Row = styled.div`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 32px;
+`;
 
 const SaveTitle = styled.div<{
     isSaved: boolean;

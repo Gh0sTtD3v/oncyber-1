@@ -24,7 +24,14 @@ export const FRAME_STYLES = [
     "metal",
 ] as const;
 
-export type FrameStyle = (typeof FRAME_STYLES)[number];
+/**
+ * No frame at all (shown as "No frame"). Stored only so a frameless
+ * artwork can keep its wall label and frame settings; a client that
+ * doesn't know it draws the artwork borderless, as its colour says.
+ */
+export const BARE_FRAME = "bare";
+
+export type FrameStyle = (typeof FRAME_STYLES)[number] | typeof BARE_FRAME;
 
 export interface ArtworkFrame {
     style: FrameStyle;
@@ -119,6 +126,7 @@ export const FRAME_STYLE_DEFAULTS: Record<
     FrameStyle,
     { width: number; depth: number; padding: number; color: string }
 > = {
+    bare: { width: 0.5, depth: 1, padding: 0, color: "#141414" },
     flat: { width: 3, depth: 1, padding: 0, color: "#141414" },
     gallery: { width: 5, depth: 1, padding: 12, color: "#141414" },
     lobby: { width: 16, depth: 1, padding: 0, color: "#b8832e" },
@@ -156,6 +164,7 @@ export const GALLERY_FRAME_COLORS = [
 
 /** Colours each style offers first in Studio; the first is its default. */
 export const FRAME_STYLE_COLORS: Record<FrameStyle, string[]> = {
+    bare: [],
     flat: ["#141414", "#f2f0eb", "#5d4e43", "#cba781", "#8b1e24"],
     gallery: ["#141414", "#f2f0eb", "#5d4e43", "#cba781", "#3b2a20"],
     // Gilded: gold, old gold, silver leaf, bronze, ebony.
@@ -199,7 +208,10 @@ function hex(value: unknown, fallback: string) {
 }
 
 export function isFrameStyle(style: unknown): style is FrameStyle {
-    return FRAME_STYLES.includes(style as FrameStyle);
+    return (
+        style === BARE_FRAME ||
+        (FRAME_STYLES as readonly unknown[]).includes(style)
+    );
 }
 
 /**
@@ -471,9 +483,10 @@ export function galleryFrameLayout({
     const H = height * scale.y;
     const ref = referenceSide(W, H);
 
-    const frameWidth = (ref * frame.width) / 100;
-    const padding = (ref * frame.padding) / 100;
     const style = frame.style;
+    const bare = style === BARE_FRAME;
+    const frameWidth = bare ? 0 : (ref * frame.width) / 100;
+    const padding = (ref * frame.padding) / 100;
 
     const zBack = (-depth / 2) * scale.z;
     const zArt = (depth / 2) * scale.z;
@@ -503,15 +516,17 @@ export function galleryFrameLayout({
 
     // Behind the art: shows through transparent images instead of the wall.
     const gap = ref * 0.001;
-    boxes.push({
-        part: "backing",
-        x: 0,
-        y: 0,
-        z: (zBack + zArt - gap) / 2,
-        w: W,
-        h: H,
-        d: zArt - gap - zBack,
-    });
+    // With no frame the wall shows through, as on a borderless artwork.
+    if (!bare)
+        boxes.push({
+            part: "backing",
+            x: 0,
+            y: 0,
+            z: (zBack + zArt - gap) / 2,
+            w: W,
+            h: H,
+            d: zArt - gap - zBack,
+        });
 
     if (padding > 0) boxes.push(...ring(W, H, padding, zBack, zPad, "padding"));
 
@@ -569,7 +584,7 @@ export function galleryFrameLayout({
             unit,
             z,
         };
-    } else {
+    } else if (!bare) {
         // flat and shadow box: one plain section.
         boxes.push(...ring(openW, openH, frameWidth, zBack, zFront, "frame"));
     }
@@ -577,6 +592,9 @@ export function galleryFrameLayout({
     const outer = { w: openW + 2 * frameWidth, h: openH + 2 * frameWidth };
 
     let label: GalleryFrameLayout["label"] = null;
+
+    // The plane through the middle of the art.
+    const zLabelWall = 0;
 
     if (withLabel) {
         // A wall label has a printed size, not a share of the art: a small
@@ -589,7 +607,10 @@ export function galleryFrameLayout({
         const x = outer.w / 2 + Math.max(w * 0.3, ref * 0.08) + w / 2;
         // Beside the frame, its bottom edge level with the frame's.
         const bottom = -outer.h / 2;
-        label = { x, y: bottom + h / 2, z: zBack + thick, w, h, bottom };
+        // Mounted on the art's middle plane, not its back: Studio can leave
+        // an artwork sunk halfway into its wall, and a card on the back
+        // plane would then sit inside the wall.
+        label = { x, y: bottom + h / 2, z: zLabelWall + thick, w, h, bottom };
     }
 
     // The light is above: the frame's shadow falls a little low on the wall.
@@ -597,24 +618,28 @@ export function galleryFrameLayout({
         ? ornate.z + ornate.unit * 0.041 - zBack
         : zFront - zBack;
     const frameSpread = Math.max(0.02, reach * 1.4 + ref * 0.012);
-    const shadows: WallShadow[] = [
-        {
-            x: 0,
-            y: -frameSpread * 0.35,
-            z: zBack,
-            w: outer.w,
-            h: outer.h,
-            spread: frameSpread,
-            strength: 0.42,
-        },
-    ];
+    // A bare print casts none, unless it sits in a padding.
+    const shadows: WallShadow[] =
+        bare && padding <= 0
+            ? []
+            : [
+                  {
+                      x: 0,
+                      y: -frameSpread * 0.35,
+                      z: zBack,
+                      w: outer.w,
+                      h: outer.h,
+                      spread: frameSpread,
+                      strength: 0.42,
+                  },
+              ];
     if (label) {
         // A thin card standing off the wall: a tight, faint shadow. Its height
         // is settled later by its lines, so the label batch sizes it.
         shadows.push({
             x: label.x,
             y: label.y,
-            z: zBack,
+            z: zLabelWall,
             w: label.w,
             h: label.h,
             spread: label.w * 0.035,
