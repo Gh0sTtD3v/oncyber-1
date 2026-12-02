@@ -171,6 +171,74 @@ test("running at a low fence and jumping vaults it, landing beyond", () => {
     assert.equal(out.base, 0);
 });
 
+test("walking off a high edge falls for as long as gravity takes, not faster", () => {
+    let air = 0,
+        top = 0;
+    run([[-2, 0, -3, 2, 2.1, 2]], {
+        frames: 200,
+        setup: (i, o) => {
+            top = Math.max(top, o.base);
+            if (o.mode === "air") air++;
+        },
+    });
+    assert.ok(top > 2, `started on top (${top})`);
+    // 2.1 m at the walker's gravity (18 m/s², for a 1.75 m avatar):
+    // 0.49 s. Counting gravity twice whenever the ground under the fall
+    // changed made every drop a quarter shorter.
+    const real = Math.sqrt((2 * 2.1) / (18 * (1.75 / 1.8)));
+    assert.ok(
+        Math.abs(air / 60 - real) < 0.06,
+        `fell for ${air / 60} s, real is ${real.toFixed(2)} s`
+    );
+});
+
+test("ground changing under a fall leaves the walker's own speed alone", () => {
+    // The frame draws a little ahead of the walker's last whole step.
+    // Handing that drawn speed back as the walker's, each time the ground
+    // under a fall changed, counted gravity again: drops ran at 1.2 g.
+    const make = () => {
+        const w = createWalker({ x: 0, z: 0 });
+        w.state.y = 5;
+        w.state.floor = false;
+        return w;
+    };
+    const alone = make(),
+        over = make();
+    const changing = {
+        mode: "air",
+        step: (dt, i) => ({
+            mode: "air",
+            heading: i.heading,
+            release: {
+                x: i.x,
+                z: i.z,
+                lift: i.lift,
+                vx: i.vx,
+                vy: i.vy,
+                vz: i.vz,
+                rebase: 0,
+            },
+        }),
+    };
+    const update = walkTraversal(over, changing);
+    const input = {
+        strafe: 0,
+        forward: 0,
+        yaw: 0,
+        running: false,
+        jump: false,
+    };
+    for (let i = 0; i < 30; i++) {
+        alone.advance(1 / 90, input);
+        update(1 / 90, input);
+    }
+    assert.ok(alone.state.vy < -3);
+    assert.ok(
+        Math.abs(over.state.vy - alone.state.vy) < 1e-9,
+        `${over.state.vy} against ${alone.state.vy}`
+    );
+});
+
 test("pushing against a waist-high crate climbs onto it", () => {
     let inside = 0,
         took = 0;

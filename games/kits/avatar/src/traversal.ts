@@ -115,6 +115,12 @@ export interface TraversalOutput {
         vx: number;
         vy: number;
         vz: number;
+        /**
+         * Only the ground changed under a body in the air, by this much
+         * (old ground minus new): the walker keeps its own position and
+         * speed and is that much higher over it.
+         */
+        rebase?: number;
     };
     /** The ground under the feet, world y (what the walker's `y` is over). */
     base: number;
@@ -583,8 +589,9 @@ export function createTraversal(options: TraversalOptions) {
                         vy: 0,
                         vz: input.vz,
                     };
-                } else if (under !== null && under !== base) {
+                } else if (under !== null && Math.abs(under - base) > 1e-4) {
                     const y = feet.y;
+                    const was = base;
                     base = under;
                     output.release = {
                         x: feet.x,
@@ -593,6 +600,7 @@ export function createTraversal(options: TraversalOptions) {
                         vx: input.vx,
                         vy: input.vy,
                         vz: input.vz,
+                        rebase: was - base,
                     };
                 }
                 // Catch a ledge on the way: hands at its edge.
@@ -1178,7 +1186,14 @@ export function walkTraversal(walker: WalkerLike, traversal: Traversal) {
             intent,
             jump: pressed,
         });
-        if (out.release) {
+        if (out.release && typeof out.release.rebase === "number") {
+            // Falling past an edge: what the frame drew is ahead of the
+            // walker's own step, so taking its speed back would count
+            // gravity twice. Only the height over the new ground changes.
+            const s = walker.state;
+            s.y = Math.max(0, s.y + out.release.rebase);
+            s.floor = s.y === 0 && s.vy <= 0;
+        } else if (out.release) {
             const s = walker.state;
             const local = toCamera(input.yaw, out.release.vx, out.release.vz);
             s.x = out.release.x;
