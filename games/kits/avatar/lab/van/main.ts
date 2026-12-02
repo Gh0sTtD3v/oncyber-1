@@ -47,7 +47,7 @@ const look =
     params.get("look") === "off"
         ? null
         : createLook(renderer, scene, camera, {
-              ink: { width: 1.1, strength: 0.85, fadeNear: 30, fadeFar: 90 },
+              ink: { width: 0.8, strength: 0.7, fadeNear: 30, fadeFar: 90 },
               tintedInk: 0.55,
           });
 function resize() {
@@ -78,6 +78,7 @@ const people: Person[] = [
         scene,
         {
             name: "Ines",
+            lean: 0.22,
             shirt: PAINT.yellow,
             seed: 3,
             hair: "bob",
@@ -98,6 +99,7 @@ const people: Person[] = [
         scene,
         {
             name: "Theo",
+            lean: 0.18,
             shirt: 0xffffff,
             seed: 8,
             hair: "short",
@@ -118,6 +120,7 @@ const people: Person[] = [
         scene,
         {
             name: "Sam",
+            lean: 0.4,
             shirt: PAINT.teal,
             seed: 5,
             hair: "sakurada",
@@ -145,6 +148,7 @@ const people: Person[] = [
             outfit: "stagehand",
             at: s.chairA,
             heading: s.chairAHeading.x,
+            lean: 0.12,
             pose: "SITTING",
             seat: s.chairA.y,
             hat: "cap",
@@ -181,9 +185,9 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 const VIEWS = {
     inside: {
-        position: new THREE.Vector3(0.18, 1.55, 2.25),
-        target: new THREE.Vector3(-0.05, 1.32, -0.9),
-        fov: 64,
+        position: new THREE.Vector3(-0.28, 1.38, 1.2),
+        target: new THREE.Vector3(-0.3, 1.5, -0.9),
+        fov: 66,
     },
     outside: {
         position: new THREE.Vector3(8.2, 2.4, 6.4),

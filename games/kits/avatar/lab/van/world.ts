@@ -852,7 +852,7 @@ export function buildVan(scene: THREE.Scene): Van {
 
     // The lamp.
     const lamp = new THREE.Group();
-    lamp.position.set(0, ROOF - 0.04, 0.35);
+    lamp.position.set(-0.3, ROOF - 0.04, -0.05);
     root.add(lamp);
     mesh(
         new THREE.CylinderGeometry(0.05, 0.07, 0.03, 16),
@@ -910,7 +910,7 @@ export function buildVan(scene: THREE.Scene): Van {
     lampLight.shadow.bias = -0.002;
     lampLight.shadow.camera.near = 0.08;
     lamp.add(lampLight);
-    spots.lamp = new THREE.Vector3(0, ROOF - 0.6, 0.35);
+    spots.lamp = new THREE.Vector3(-0.3, ROOF - 0.6, -0.05);
 
     // ---------------------------------------------------------- outside
     const out = new THREE.Group();
@@ -1185,7 +1185,7 @@ export function buildVan(scene: THREE.Scene): Van {
     };
     chair(camp.x + 1.25, camp.z + 0.5, -2.0, PAINT.teal);
     spots.chairA = new THREE.Vector3(camp.x + 1.25, 0.44, camp.z + 0.5);
-    spots.chairAHeading = new THREE.Vector3(-2.0 + Math.PI, 0, 0);
+    spots.chairAHeading = new THREE.Vector3(-2.0, 0, 0);
     chair(camp.x + 0.1, camp.z + 1.4, -2.9 + Math.PI, PAINT.yellow);
     const cooler = new THREE.Group();
     box([0.6, 0.38, 0.38], [0, 0.19, 0], mat(PAINT.teal), cooler, 0.05);

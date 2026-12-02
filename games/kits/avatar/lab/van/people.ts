@@ -43,6 +43,8 @@ export interface PersonSpec {
     /** Where the typing hands go and the eyes rest. */
     keys?: THREE.Vector3;
     screen?: THREE.Vector3;
+    /** Leaning forward from the clip's pose, radians (a stool has no back). */
+    lean?: number;
     /** How much this one talks, 0 to 1. */
     chatty: number;
     group: string;
@@ -234,6 +236,18 @@ export function createPerson(
     const forward = new THREE.Vector3();
     const rightV = new THREE.Vector3();
 
+    if (spec.lean)
+        avatar.adjust = (bone) => {
+            const turn = new THREE.Quaternion().setFromAxisAngle(
+                // Forward is a turn about -x on these normalized bones.
+                new THREE.Vector3(1, 0, 0),
+                -spec.lean! / 2,
+            );
+            for (const name of ["spine", "chest"]) {
+                const b = bone(name);
+                if (b) b.quaternion.premultiply(turn);
+            }
+        };
     const style = variedLook(STAGEHAND_STYLE, spec.seed);
     const person: Person = {
         spec,
