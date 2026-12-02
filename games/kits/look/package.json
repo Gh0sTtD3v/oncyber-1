@@ -1,0 +1,17 @@
+{
+    "name": "@oncyber/kit-look",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Optional kit: Oncyber's toon look for three.js games. Untouched colours (no tone mapping), light with a cool shadow side, hand-drawn ink lines that fade with distance, a soft bloom and SMAA, at a sharp pixel ratio. TypeScript source; the game bundles it and supplies three.js.",
+    "exports": {
+        ".": "./src/index.ts",
+        "./three": "./src/three.ts"
+    },
+    "scripts": {
+        "test": "node --experimental-strip-types --test test/*.test.mjs"
+    },
+    "peerDependencies": {
+        "three": ">=0.170.0"
+    }
+}

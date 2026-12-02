@@ -28,8 +28,8 @@ area only when you use that area.
     origin): no cookies, no storage, no forms, no popups, no microphone, and
     only the network hosts the game declares in `game.json` → `network`.
 -   **The SDK** is `games/runtime/src/` (imported as
-    `@oncyber/game-runtime/<module>`) plus three optional kits in
-    `games/kits/`: `avatar`, `locomotion`, `ui`.
+    `@oncyber/game-runtime/<module>`) plus optional kits in
+    `games/kits/`: `avatar`, `locomotion`, `physics`, `ui`, `look`.
 
 ## Start
 
@@ -133,20 +133,20 @@ In both places the checks run a real browser. On a machine with no GPU set
 
 ## Required of every game
 
-| What                 | How                                                                                                                                                                                                                                                                                                | Page                                |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| The lifecycle        | The game module's default export returns `prepare`, `enter`, `update`, `suspend`, `restore`, `dispose`, `inspect`. The host owns the clock: no `requestAnimationFrame` or timers for gameplay; count `update(seconds)`.                                                                            | `docs/games/contract.md`            |
-| One message contract | Talk to the page only through `connectPage()` (`@oncyber/game-runtime/page`). Every message is `oncyber:game:<kind>`.                                                                                                                                                                              | `docs/games/contract.md`            |
-| Declared input       | Every action is in `game.json` → `runtime.input` with its keyboard, touch and gamepad binding. Read `context.input`, `context.pressed`, `context.deltas`. No raw key, touch or gamepad listeners.                                                                                                  | `docs/games/keys-focus.md`          |
-| The page's keys      | Escape, Enter and NumpadEnter belong to the page; M is yours (the page takes it only with Cmd or Ctrl). Typing in chat must not move the player.                                                                                                                                                   | `docs/games/keys-focus.md`          |
-| Devices              | `game.json` → `devices` lists what works: `desktop`, `phone`, `gamepad`. The site offers the game only on those. Claim a device only when it passes.                                                                                                                                               | `docs/games/devices.md`             |
-| Loading and pausing  | Report progress; the page shows the loading. Never make a loading screen, splash, spinner or progress bar of your own unless your human explicitly asks for one. Signal the first frame before `ready`, redraw on resize. One pause path: a solo game suspends, a match between people never does. | `docs/games/loading-and-pausing.md` |
-| Sound                | All sound goes through the SDK's one output (`connectGameAudio`). The page owns volume, mute and the first gesture. No private mute.                                                                                                                                                               | `docs/games/sound.md`               |
-| Screen space         | Keep the HUD inside the page's safe areas (`--oncyber-safe-*`).                                                                                                                                                                                                                                    | `docs/games/safe-area.md`           |
-| Chat and voice       | Never build your own. No `getUserMedia`, no `RTCPeerConnection`, no chat box.                                                                                                                                                                                                                      | `docs/games/voice-chat.md`          |
-| A party statement    | `game.json` → `party` says what a party of 1 to 8 is offered and what late, dropped and extra players get. A solo option at every size. A solo-only game states that; it still needs the statement.                                                                                                | `docs/games/party.md`               |
-| A bot                | `scenario.json` and `bot.json` play the game with nobody at the keyboard, reading `inspect()`.                                                                                                                                                                                                     | `docs/games/good-game.md` rule 5    |
-| Credits              | Every bundled file that is not yours has an author and a licence; original and procedural assets need nothing.                                                                                                                                                                                     | `docs/games/credits.md`             |
+| What                 | How                                                                                                                                                                                                                     | Page                                |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| The lifecycle        | The game module's default export returns `prepare`, `enter`, `update`, `suspend`, `restore`, `dispose`, `inspect`. The host owns the clock: no `requestAnimationFrame` or timers for gameplay; count `update(seconds)`. | `docs/games/contract.md`            |
+| One message contract | Talk to the page only through `connectPage()` (`@oncyber/game-runtime/page`). Every message is `oncyber:game:<kind>`.                                                                                                   | `docs/games/contract.md`            |
+| Declared input       | Every action is in `game.json` → `runtime.input` with its keyboard, touch and gamepad binding. Read `context.input`, `context.pressed`, `context.deltas`. No raw key, touch or gamepad listeners.                       | `docs/games/keys-focus.md`          |
+| The page's keys      | Escape, Enter and NumpadEnter belong to the page; M is yours (the page takes it only with Cmd or Ctrl). Typing in chat must not move the player.                                                                                                                           | `docs/games/keys-focus.md`          |
+| Devices              | `game.json` → `devices` lists what works: `desktop`, `phone`, `gamepad`. The site offers the game only on those. Claim a device only when it passes.                                                                    | `docs/games/devices.md`             |
+| Loading and pausing  | Report progress; the page shows the loading. Never make a loading screen, splash, spinner or progress bar of your own unless your human explicitly asks for one. Signal the first frame before `ready`, redraw on resize. One pause path: a solo game suspends, a match between people never does.                                                                      | `docs/games/loading-and-pausing.md` |
+| Sound                | All sound goes through the SDK's one output (`connectGameAudio`). The page owns volume, mute and the first gesture. No private mute.                                                                                    | `docs/games/sound.md`               |
+| Screen space         | Keep the HUD inside the page's safe areas (`--oncyber-safe-*`).                                                                                                                                                         | `docs/games/safe-area.md`           |
+| Chat and voice       | Never build your own. No `getUserMedia`, no `RTCPeerConnection`, no chat box.                                                                                                                                           | `docs/games/voice-chat.md`          |
+| A party statement    | `game.json` → `party` says what a party of 1 to 8 is offered and what late, dropped and extra players get. A solo option at every size. A solo-only game states that; it still needs the statement.                     | `docs/games/party.md`               |
+| A bot                | `scenario.json` and `bot.json` play the game with nobody at the keyboard, reading `inspect()`.                                                                                                                          | `docs/games/good-game.md` rule 5    |
+| Credits              | Every bundled file that is not yours has an author and a licence; original and procedural assets need nothing.                                                                                                          | `docs/games/credits.md`             |
 
 Every message kind, who sends it and the file on each side that handles it
 is one list: `games/runtime/messages.json`. A game never posts a kind that
@@ -408,6 +408,41 @@ Use the `oui-` classes and `--oui-*` variables; never copy a colour, radius
 or duration out of the kit. One white button per screen for the main action.
 Drive menus from declared actions, not the kit's own key listeners.
 Page: `docs/games/ui-kit.md`.
+
+### The toon look
+
+A toon game (stylised, flat colours, outlines) uses the look kit, so every
+Oncyber toon game has the same crisp colours: the colours you pick appear
+as picked, the shadow side is a cooler version of the surface instead of a
+grey one, ink lines are drawn on silhouettes and creases and fade with
+distance, a light bloom, SMAA, at the screen's own pixel density.
+
+```js
+import * as THREE from "three";
+import {
+    LOOK_RENDERER_OPTIONS,
+    addLookLights,
+    createLook,
+    toonMaterial,
+} from "@oncyber/kit-look/three";
+
+const renderer = new THREE.WebGLRenderer({ canvas, ...LOOK_RENDERER_OPTIONS });
+const look = createLook({ renderer, scene, camera });
+const { sun } = addLookLights(scene); // aim it, give it a shadow
+const grass = toonMaterial(0x3fbf5a); // MeshToonMaterial on the look's ramp
+look.setSize(width, height, phone); // where the game resizes
+look.render(); // in place of renderer.render(scene, camera)
+```
+
+-   Pick colours as you want them seen: there is no tone mapping, so a
+    colour is not dimmed or shifted on screen.
+-   Light with `addLookLights` (or `LIGHT` from `@oncyber/kit-look` on your
+    own lights) and nothing else bright: extra light washes colours out.
+-   Don't add outline shells or an outline pass: the look draws the ink.
+-   Don't turn on the renderer's antialias, set a pixel ratio or a tone
+    mapping yourself: `createLook` and `look.setSize` do.
+
+Page: `docs/games/look.md`.
 
 ## Make it good, not only correct
 

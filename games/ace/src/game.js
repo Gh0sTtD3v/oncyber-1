@@ -53,6 +53,9 @@ import {
 } from "./saved.js";
 import { rallyTarget } from "./shots.js";
 import { cheer, createWorld, updateWorld } from "./world.js";
+import { LIGHT } from "@oncyber/kit-look";
+import { createLook, LOOK_RENDERER_OPTIONS } from "@oncyber/kit-look/three";
+import { useLook } from "./toon.js";
 import { attachVRM, avatarTextures, driveVRM } from "./vrm.js";
 import { createAvatar, createAvatarKit, loadVRM } from "@oncyber/avatar-kit";
 import {
@@ -134,20 +137,34 @@ export default function createGame(context) {
     // --------------------------------------------------------------- renderer
 
     const canvas = graphics.canvas;
+    // Oncyber's toon look (games/kits/look): colours as picked, ink lines,
+    // a light bloom and SMAA. `?look=off` shows the earlier look, to compare.
+    // The party check runs two copies on a software renderer: no look there.
+    const lookOn =
+        new URLSearchParams(location.search).get("look") !== "off" &&
+        new URLSearchParams(location.search).get("check") !== "party";
+    useLook(lookOn);
     const renderer = new THREE.WebGLRenderer({
         canvas,
-        antialias: true,
-        powerPreference: "high-performance",
+        ...(lookOn
+            ? LOOK_RENDERER_OPTIONS
+            : { antialias: true, powerPreference: "high-performance" }),
     });
     renderer.setPixelRatio(graphics.pixelRatio || 1);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Hard-edged shadows suit the look; soft ones the earlier one.
+    renderer.shadowMap.type = lookOn
+        ? THREE.PCFShadowMap
+        : THREE.PCFSoftShadowMap;
     const scene = new THREE.Scene();
     scene.fog = new THREE.Fog(0xcfeaff, 90, 320);
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 900);
+    const look = lookOn ? createLook({ renderer, scene, camera }) : null;
+    const draw = () => (look ? look.render() : renderer.render(scene, camera));
+    const phone = !!globalThis.matchMedia?.("(pointer: coarse)").matches;
 
     // ---------------------------------------------------------------- avatars
     // The avatar kit shows the visitor and the rest of their party as their
@@ -183,7 +200,8 @@ export default function createGame(context) {
     function resize() {
         const w = (size.w = graphics.width || 1);
         const h = (size.h = graphics.height || 1);
-        renderer.setSize(w, h, false);
+        if (look) look.setSize(w, h, phone);
+        else renderer.setSize(w, h, false);
         camera.aspect = w / h;
         // Keep the whole court in frame on tall screens. The arrival view keeps
         // the lobby's own field of view instead (set in placeArrivalCamera).
@@ -195,7 +213,7 @@ export default function createGame(context) {
         // The lobby's field of view depends on the width.
         if (state?.camMode === "arrive" && state.engine) placeArrivalCamera();
         if (leaving.active) renderLeaving();
-        else renderer.render(scene, camera);
+        else draw();
     }
 
     const CPU_ROSTER = {
@@ -347,6 +365,15 @@ export default function createGame(context) {
 
     function buildScene() {
         world = createWorld(scene);
+        if (look) {
+            // The look's light levels: a lit surface shows its own colour.
+            world.sun.color.setHex(LIGHT.sunColor);
+            world.sun.intensity = LIGHT.sunIntensity;
+            world.sun.shadow.radius = 1;
+            world.sky.color.setHex(LIGHT.skyColor);
+            world.sky.groundColor.setHex(LIGHT.groundColor);
+            world.sky.intensity = LIGHT.skyIntensity;
+        }
         setBoot(0.5, "Seating the crowd…");
         fx = createFx(scene);
         const human = createCharacter(PALETTES[0]);
@@ -2111,7 +2138,7 @@ export default function createGame(context) {
             e.ballVisible && e.phase !== "idle" && e.phase !== "intro"
         );
         if (leaving.active) renderLeaving();
-        else renderer.render(scene, camera);
+        else draw();
     }
 
     // -------------------------------------------------------------- departure
@@ -2327,6 +2354,7 @@ export default function createGame(context) {
         foeAvatar?.dispose();
         kit.dispose();
         avatarKtx?.dispose();
+        look?.dispose();
         renderer.dispose();
         delete debugHooks.game;
         delete pageRoom.peers;

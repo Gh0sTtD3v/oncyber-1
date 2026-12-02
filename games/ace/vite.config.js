@@ -52,6 +52,15 @@ export default defineConfig({
                 find: /^@oncyber\/game-runtime$/,
                 replacement: `${runtime}/index.ts`,
             },
+            // The look kit: Oncyber's toon look (games/kits/look).
+            {
+                find: /^@oncyber\/kit-look\/three$/,
+                replacement: resolve("../kits/look/src/three.ts"),
+            },
+            {
+                find: /^@oncyber\/kit-look$/,
+                replacement: resolve("../kits/look/src/index.ts"),
+            },
             // The locomotion kit is TypeScript source in games/kits too.
             {
                 find: /^@oncyber\/kit-locomotion$/,
