@@ -34,7 +34,7 @@ import locomotionUrl from "@oncyber/avatar-kit/motion/locomotion.json?url";
 import coreUrl from "@oncyber/avatar-kit/motion/lobby-core.lcp?url";
 import airUrl from "@oncyber/avatar-kit/motion/lobby-air.lcp?url";
 import { createBodySync, createPhysicsWorld } from "@oncyber/kit-physics";
-import { createWalker } from "@oncyber/kit-locomotion";
+import { createWalker, REAL_JUMP } from "@oncyber/kit-locomotion";
 import {
     FIGURE_URLS,
     STAGEHAND_STYLE,
@@ -186,7 +186,12 @@ function makeBot(x: number, z: number, heading = 0): Bot {
     const traversal = createTraversal({ world: physics, height: HEIGHT });
     const walker = createWalker(
         { x, z, rotation: heading - Math.PI },
-        { scale: HEIGHT / 1.8, constrain: (s) => traversal.constrain(s) }
+        {
+            scale: HEIGHT / 1.8,
+            constrain: (s) => traversal.constrain(s),
+            // People here jump as people do, not as the lobby does.
+            jump: REAL_JUMP,
+        }
     );
     traversal.place(x, z);
     const move = walkTraversal(walker, traversal);
@@ -265,9 +270,16 @@ function makeBot(x: number, z: number, heading = 0): Bot {
                     input.yaw = yaw;
                     // Slowly while it is still turning, so the arc is
                     // small and never circles a target that is close.
+                    // And easing off over the last strides: nobody goes
+                    // from a sprint to standing in one step.
+                    const near = Math.hypot(dx, dz);
                     input.forward =
                         -bot.pace *
-                        Math.max(0.2, Math.cos(Math.min(1.5, Math.abs(off))));
+                        Math.max(0.2, Math.cos(Math.min(1.5, Math.abs(off)))) *
+                        (bot.running
+                            ? Math.max(0.3, Math.min(1, near / 2.5))
+                            : 1);
+                    if (near < 2.5) input.running = false;
                 }
             }
             const out = move(seconds, input);

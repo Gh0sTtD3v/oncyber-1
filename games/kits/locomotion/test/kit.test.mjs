@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CAMERA, MOTION } from "../src/constants.ts";
+import { CAMERA, MOTION, REAL_JUMP } from "../src/constants.ts";
 import { createWalker, distanceFromRest } from "../src/motion.ts";
 import {
     createJumpInput,
@@ -99,6 +99,29 @@ test("jump, double jump, then no third until landing; a held key does not repeat
         String(top)
     );
     assert.equal(one.state.jumpCount, 0);
+});
+
+test("a walker given the real jump rises half a metre, once, and falls as things fall", () => {
+    const peak = (options) => {
+        const w = createWalker({}, options);
+        const idle = { strafe: 0, forward: 0, yaw: 0, running: false };
+        let top = 0,
+            air = 0;
+        w.advance(1 / 60, { ...idle, jump: true });
+        for (let i = 0; i < 240; i++) {
+            // A second press at the top: the lobby's jump takes it.
+            const s = w.advance(1 / 60, { ...idle, jump: i === 12 });
+            w.advance(0, { ...idle, jump: false });
+            top = Math.max(top, s.y);
+            if (s.y > 0) air++;
+        }
+        return { top, air: air / 60 };
+    };
+    const real = peak({ jump: REAL_JUMP });
+    assert.ok(real.top > 0.42 && real.top < 0.55, `rose ${real.top}`);
+    assert.ok(real.air > 0.55 && real.air < 0.72, `in the air ${real.air}`);
+    // The lobby's own is untouched: twice as high, and a second jump.
+    assert.ok(peak().top > 0.95, `lobby rose ${peak().top}`);
 });
 
 test("place keeps the clock running forward", () => {

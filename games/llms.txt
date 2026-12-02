@@ -312,6 +312,9 @@ const pose = walker.advance(seconds, controls.read(seconds)); // each frame
 ```
 
 -   Don't write a walk controller or copy the speeds.
+-   The jump is the lobby's: a metre up, a second jump in the air. A game
+    where people should jump as people do passes `jump: REAL_JUMP` to
+    `createWalker` (half a metre, real gravity, one jump).
 -   Stop the walker when input is paused (`walker.place({})`), or typing in
     chat slides the visitor.
 -   A game about another way of moving (skating, driving, a fixed court)

@@ -7,6 +7,8 @@ export {
     GAMEPAD,
     KEYS,
     MOTION,
+    REAL_JUMP,
+    type JumpFeel,
     TOUCH,
 } from "./constants.ts";
 export {
