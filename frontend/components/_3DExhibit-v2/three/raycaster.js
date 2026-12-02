@@ -35,7 +35,7 @@ const _lookSize = new Vector3()
 const BIG_LOOK_BOX = 8
 
 /** How long a big model's exact hit test is reused, in ms. */
-const EXACT_HIT_MS = 120
+const EXACT_HIT_MS = 50
 
 /**
  * Whether a 3D model's look box is bigger than a room. Its box then holds a
