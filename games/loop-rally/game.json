@@ -1,0 +1,174 @@
+{
+    "name": "Loop Rally",
+    "avatar": "none",
+    "listing": {
+        "tagline": "toy car racing through loops",
+        "description": "Race toy cars round an orange track through a toy city: loop-the-loops, banked curves and hills. Hit the arrows for a boost and drift the corners to charge another. Every track, city and car is built from a seed.",
+        "players": {
+            "min": 1,
+            "max": 8
+        },
+        "tags": ["racing", "arcade", "cars"]
+    },
+    "page": {
+        "socialRoom": "oncyber-loop-rally-social-v1",
+        "crowdLabel": "at the track"
+    },
+    "network": [],
+    "format": "match",
+    "devices": ["desktop", "phone", "gamepad"],
+    "avatars": {
+        "others": "other",
+        "why": "Racers are drawn as their cars, not as avatars.",
+        "arrival": "none",
+        "arrivalWhy": "The game opens in the garage, on the visitor's car, not on a standing avatar."
+    },
+    "arrival": {
+        "walkable": false
+    },
+    "departure": "matched",
+    "party": {
+        "sizes": [1, 8],
+        "formats": [
+            {
+                "id": "solo",
+                "label": "Race the CPU",
+                "sizes": [1, 2, 3, 4, 5, 6, 7, 8]
+            }
+        ],
+        "solo": "solo",
+        "play": "solo",
+        "late": "A member who arrives while others race starts their own race against the CPU from the garage.",
+        "dropped": "Each member races on their own against the CPU, so a member leaving stops nothing.",
+        "extra": "Everyone in the party races their own race against five CPU cars; racing each other is not built yet."
+    },
+    "keysCheck": {
+        "start": ["KeyE", "KeyE"],
+        "ready": {
+            "screen": "match",
+            "phase": "racing"
+        },
+        "move": "KeyW"
+    },
+    "results": {
+        "match": "autoplay&round=20",
+        "timeoutSeconds": 240
+    },
+    "runtime": {
+        "profile": "portable-v1",
+        "version": "1",
+        "platforms": ["web"],
+        "entries": {
+            "web": "index.html",
+            "game": "src/game.js",
+            "scenario": "scenario.json"
+        },
+        "capabilities": ["audio", "results", "travel"],
+        "assets": [],
+        "input": {
+            "gas": {
+                "keyboard": ["KeyW", "ArrowUp"],
+                "touch": "button:Gas",
+                "gamepad": ["right-trigger", "button-a"]
+            },
+            "brake": {
+                "keyboard": ["KeyS", "ArrowDown"],
+                "touch": "button:Brake",
+                "gamepad": ["left-trigger"]
+            },
+            "left": {
+                "keyboard": ["KeyA", "ArrowLeft"],
+                "touch": "stick-left",
+                "gamepad": ["left-stick-left", "dpad-left"]
+            },
+            "right": {
+                "keyboard": ["KeyD", "ArrowRight"],
+                "touch": "stick-right",
+                "gamepad": ["left-stick-right", "dpad-right"]
+            },
+            "drift": {
+                "keyboard": ["ShiftLeft", "ShiftRight", "Space"],
+                "touch": "button:Drift",
+                "gamepad": ["right-bumper", "left-bumper", "button-x"]
+            },
+            "reset": {
+                "keyboard": ["KeyR"],
+                "gamepad": "button-y"
+            },
+            "camera": {
+                "keyboard": ["KeyC"],
+                "gamepad": "button-select"
+            },
+            "confirm": {
+                "keyboard": ["KeyE", "KeyJ"],
+                "touch": "button:OK",
+                "gamepad": "button-a"
+            },
+            "back": {
+                "keyboard": ["Backspace"],
+                "gamepad": "button-b"
+            },
+            "newTrack": {
+                "keyboard": ["KeyT"],
+                "gamepad": "right-stick-press"
+            },
+            "lookX": {
+                "touch": "drag",
+                "gamepad": "right-stick-x"
+            }
+        }
+    },
+    "credits": [
+        {
+            "title": "three.js",
+            "kind": "library",
+            "package": "three",
+            "author": "three.js authors",
+            "source": "https://github.com/mrdoob/three.js",
+            "license": "MIT",
+            "licenseFile": "licenses/three-MIT.txt"
+        },
+        {
+            "title": "three-vrm",
+            "kind": "library",
+            "package": "@pixiv/three-vrm",
+            "author": "pixiv Inc.",
+            "source": "https://github.com/pixiv/three-vrm",
+            "license": "MIT",
+            "licenseFile": "licenses/three-vrm-MIT.txt"
+        },
+        {
+            "title": "Basis Universal transcoder",
+            "kind": "library",
+            "files": [
+                "assets/basis_transcoder-*.js",
+                "assets/basis_transcoder-*.wasm"
+            ],
+            "author": "Binomial LLC",
+            "source": "https://github.com/BinomialLLC/basis_universal",
+            "license": "Apache-2.0",
+            "licenseFile": "licenses/basis-universal-Apache-2.0.txt",
+            "note": "Shipped inside the three.js package; decodes compressed avatar textures."
+        },
+        {
+            "title": "Space Grotesk",
+            "kind": "font",
+            "files": ["assets/SpaceGrotesk-*.woff2"],
+            "author": "The Space Grotesk Project Authors",
+            "source": "https://github.com/floriankarsten/space-grotesk",
+            "license": "OFL-1.1",
+            "licenseFile": "licenses/SpaceGrotesk-OFL-1.1.txt",
+            "note": "Regular and Medium, bundled from Oncyber's UI kit (games/kits/ui/fonts)."
+        },
+        {
+            "title": "Space Mono",
+            "kind": "font",
+            "files": ["assets/SpaceMono-*.woff2"],
+            "author": "The Space Mono Project Authors",
+            "source": "https://github.com/googlefonts/spacemono",
+            "license": "OFL-1.1",
+            "licenseFile": "licenses/SpaceMono-OFL-1.1.txt",
+            "note": "Regular, bundled from Oncyber's UI kit (games/kits/ui/fonts)."
+        }
+    ]
+}
