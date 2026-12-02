@@ -136,16 +136,22 @@ test("finds a ledge: height, depth, a face toward the body, room on top", () => 
 });
 
 test("running at a low fence and jumping vaults it, landing beyond", () => {
-    let overFence = Infinity;
+    let overFence = Infinity,
+        hipsOver = Infinity,
+        hands = 0;
+    const over = (z) => z < -2.95 && z > -3.2;
     const { modes, out } = run([[-3, 0, -3.15, 3, 0.95, -3]], {
         frames: 220,
         setup: (i, o) => {
-            if (
-                o.mode === "vault" &&
-                o.position.z < -2.95 &&
-                o.position.z > -3.2
-            )
-                overFence = Math.min(overFence, o.position.y);
+            if (o.mode !== "vault") return;
+            // The legs go over first, in front of the body, then the hips.
+            for (const foot of [o.feet.left, o.feet.right])
+                if (foot && over(foot.z))
+                    overFence = Math.min(overFence, foot.y - 0.09);
+            if (over(o.position.z)) {
+                hipsOver = Math.min(hipsOver, o.position.y + 0.95);
+                if (o.hands.left && o.hands.right) hands++;
+            }
         },
         input: (i, last) => ({
             running: true,
@@ -157,13 +163,32 @@ test("running at a low fence and jumping vaults it, landing beyond", () => {
     // The feet clear the fence's top on the way over.
     assert.ok(Number.isFinite(overFence), "crossed during the vault");
     assert.ok(overFence >= 0.95, `over ${overFence}`);
+    // On the hands, hips a hand over the top: not the whole body lifted
+    // over standing, which reads as a hop.
+    assert.ok(hipsOver >= 0.95 + 0.1, `hips ${hipsOver}`);
+    assert.ok(hipsOver < 0.95 + 0.35, `hips ${hipsOver}`);
+    assert.ok(hands > 0, "hands on the top");
     assert.equal(out.base, 0);
 });
 
 test("pushing against a waist-high crate climbs onto it", () => {
+    let inside = 0,
+        took = 0;
     const { modes, out } = run([[-3, 0, -6, 3, 1.1, -2.5]], {
-        frames: 160,
+        frames: 185,
+        setup: (i, o) => {
+            if (o.mode !== "mantle") return;
+            took++;
+            // A foot below the top is this side of the face, with room
+            // for its toes: never through the crate on its way up.
+            for (const foot of [o.feet.left, o.feet.right])
+                if (foot && foot.y - 0.09 < 1.1 - 0.01 && foot.z < -2.5 + 0.08)
+                    inside++;
+        },
     });
+    assert.equal(inside, 0, "a foot went through the crate");
+    // From the ground onto a waist-high crate takes over a second.
+    assert.ok(took / 60 > 1.05 && took / 60 < 1.7, `took ${took / 60} s`);
     assert.ok(modes.has("mantle"), [...modes].join());
     assert.equal(out.mode, "walk");
     assert.ok(Math.abs(out.base - 1.1) < 1e-6, `base ${out.base}`);

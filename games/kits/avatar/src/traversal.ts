@@ -138,6 +138,8 @@ const smooth = (t: number) => {
 };
 const flatLength = (a: { x: number; z: number }) => Math.hypot(a.x, a.z);
 /** Quadratic Bézier: a start, a control and an end. */
+/** The hips over the feet when standing, in avatar heights of 1.8 m. */
+const HIPS = 0.95;
 const curve = (a: Vec, c: Vec, b: Vec, t: number) =>
     lerp(lerp(a, c, t), lerp(c, b, t), t);
 
@@ -409,6 +411,8 @@ export function createTraversal(options: TraversalOptions) {
         // body, clear of the wall, not tucked as in a jump.
         // One foot a little up the face as if pushing off it, the other
         // lower: two legs that hang alike read as a plank.
+        // The ankle a foot's length off the face, so the toes meet the
+        // wall and don't go into it.
         const under = (side: number) =>
             add(
                 add(
@@ -421,18 +425,37 @@ export function createTraversal(options: TraversalOptions) {
                     side * 0.1 * k
                 ),
                 l.normal,
-                side > 0 ? 0 : 0.05 * k
+                (side > 0 ? 0.1 : 0.14) * k
             );
+        // From under the body to its place on the top a foot goes out
+        // round the edge and over it. Straight there is through the corner.
+        const round = (side: number, onTop: Vec, s: number) => {
+            const low = under(side);
+            if (s <= 0) return low;
+            if (s >= 1) return onTop;
+            const corner = add(
+                add(
+                    v(g.centre.x, l.edge.y + 0.45 * k, g.centre.z),
+                    l.along,
+                    side * 0.11 * k
+                ),
+                l.normal,
+                0.26 * k
+            );
+            return curve(low, corner, onTop, s);
+        };
         // The lead foot goes up as soon as the leg can reach the top; the
         // other follows it over the edge and on to where the body will stand.
-        output.feet.left =
-            y > l.edge.y - 0.8 * k
-                ? place(1, Math.min(0.3 * k, reach * 0.6))
-                : under(1);
-        output.feet.right =
-            t > a + 0.04
-                ? place(-1, 0.06 * k + (reach - 0.06 * k) * on)
-                : under(-1);
+        output.feet.left = round(
+            1,
+            place(1, Math.min(0.3 * k, reach * 0.6)),
+            smooth((y - (l.edge.y - 0.8 * k)) / (0.3 * k))
+        );
+        output.feet.right = round(
+            -1,
+            place(-1, 0.06 * k + (reach - 0.06 * k) * on),
+            smooth((t - (a + 0.04)) / 0.22)
+        );
         output.crouch = 0;
     }
     /** The pace out of a climb: walking on when that is where the player is headed. */
@@ -450,8 +473,17 @@ export function createTraversal(options: TraversalOptions) {
             : add(l.edge, l.normal, -(l.depth + 0.7));
         to = land;
         const over = add(l.edge, l.normal, -l.depth * 0.5);
-        // The feet clear the top by a hand, highest over the obstacle.
-        control = v(over.x, l.edge.y + 0.3 * k, over.z);
+        // The hips clear the top by a hand, lowest over the obstacle that
+        // lets them: a vault goes over on the hands with the legs brought
+        // up in front, it doesn't lift the whole standing body over.
+        control = v(
+            over.x,
+            Math.max(
+                Math.max(from.y, land.y) + 0.02 * k,
+                l.edge.y + (0.17 - HIPS) * k
+            ),
+            over.z
+        );
         const all = Math.hypot(to.x - from.x, to.z - from.z) || 1;
         crossing = clamp(
             Math.hypot(over.x - from.x, over.z - from.z) / all,
@@ -467,7 +499,10 @@ export function createTraversal(options: TraversalOptions) {
         from = v(at.x, at.y, at.z);
         const g = grips(l, at);
         to = add(v(g.centre.x, l.edge.y, g.centre.z), l.normal, -0.45 * k);
-        begin("mantle", 0.55 + l.height * 0.35);
+        // As long as it takes to get up that far: a second and a third
+        // onto a chest-high box from the ground, less when a jump has
+        // already carried the body part of the way.
+        begin("mantle", 0.5 + (Math.max(0, l.edge.y - at.y) / k) * 0.75);
     }
     /**
      * Leap up to hang from a ledge. False when there is no hanging from it:
@@ -651,13 +686,48 @@ export function createTraversal(options: TraversalOptions) {
                     from.z + (to.z - from.z) * u
                 );
                 output.position = p;
-                // The lead hand on the top while the body passes over it.
-                if (t > 0.12 && t < 0.62) output.hands.left = g.centre;
-                // Tucked over the top, and landing on bent legs, not locked ones.
-                output.crouch = Math.max(
-                    Math.sin(Math.PI * t) * 0.85,
-                    t > 0.5 ? 0.3 : 0
-                );
+                // Both hands on the top while the body passes over them.
+                if (t > 0.15 && t < 0.66) {
+                    const hold = (side: number) =>
+                        add(
+                            v(g.centre.x, l.edge.y + 0.02, g.centre.z),
+                            l.along,
+                            side * 0.24 * k
+                        );
+                    output.hands.left = hold(1);
+                    output.hands.right = hold(-1);
+                }
+                // The legs come up in front and go over first, then down
+                // to land: up by the fifth, down from two thirds.
+                const up = smooth(t / 0.2) * (1 - smooth((t - 0.66) / 0.3));
+                if (up > 0.05) {
+                    const f = forwardOf(heading);
+                    const leg = (side: number) => {
+                        const down = add(
+                            v(p.x, p.y + 0.09 * k, p.z),
+                            l.along,
+                            side * 0.1 * k
+                        );
+                        const ahead = add(
+                            v(
+                                p.x + f.x * 0.5 * k,
+                                p.y + (HIPS + 0.08) * k,
+                                p.z + f.z * 0.5 * k
+                            ),
+                            l.along,
+                            side * 0.08 * k
+                        );
+                        return v(
+                            down.x + (ahead.x - down.x) * up,
+                            down.y + (ahead.y - down.y) * up,
+                            down.z + (ahead.z - down.z) * up
+                        );
+                    };
+                    output.feet.left = leg(1);
+                    output.feet.right = leg(-1);
+                }
+                // Landing on bent legs, not locked ones.
+                output.crouch = t > 0.7 ? 0.3 : 0;
                 output.motion = "air";
                 if (t >= 1) {
                     // Out at the pace it came in: a run stays a run.
@@ -773,7 +843,9 @@ export function createTraversal(options: TraversalOptions) {
                         // walk takes it back, still lands on the top.
                         -0.6 * k
                     );
-                    begin("climb", 0.95);
+                    // A pull-up and a leg over: nobody does it in under
+                    // a second and a half.
+                    begin("climb", 1.6);
                 } else if (up < -0.6 || (input.jump && up <= -0.5)) {
                     // Let go: fall from here, a little away from the wall.
                     const at = add(hangAt, l.normal, 0.08);
