@@ -1,5 +1,5 @@
 {
-    "total": 404,
+    "total": 403,
     "errors": {
         "components/DesignSystem/menus/tabs.tsx TS2339": 6,
         "components/DesignSystem/menus/tabs.tsx TS2769": 1,
@@ -112,7 +112,6 @@
         "components/_3DExhibit-v2/three/utils/three.js TS1110": 1,
         "components/_3DExhibit-v2/three/utils/three.js TS2304": 1,
         "components/_3DExhibit-v2/three/utils/three.js TS2339": 3,
-        "components/_3DExhibit-v2/three/world3D.js TS2304": 1,
         "components/_3DExhibit-v2/three/world3D.js TS2339": 3,
         "components/_3DExhibit-v2/three/world3D.js TS2353": 2,
         "components/_3DExhibit-v2/ui/AssetsMenu/AddAsset/AddWebsite/buttonsArea.tsx TS2322": 3,

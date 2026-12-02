@@ -1282,7 +1282,7 @@ export default class World3D {
 
         const then = performance.now()
 
-        if ( scene.matrixWorldAutoUpdate === true ) Scene.updateMatrixWorld();
+        if ( Scene.matrixWorldAutoUpdate === true ) Scene.updateMatrixWorld();
 
         if (STATS) {
 
