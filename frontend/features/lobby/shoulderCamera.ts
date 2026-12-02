@@ -146,7 +146,7 @@ export function advanceShoulderCamera(
     const scale = settings.near + (settings.far - settings.near) * state.facing;
     return {
         distanceScale: 1 + (scale - 1) * state.blend,
-        side: settings.side * baseDistance * state.blend,
+        side: settings.side * baseDistance * state.blend || 0,
     };
 }
 

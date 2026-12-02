@@ -8,8 +8,9 @@
  * 1 is the strongest). `?mbsamples=` caps the taps per pixel (4 to 32,
  * default 8; short streaks use fewer). `?mbedges=` (0 to 1, default 1)
  * keeps the middle of the view crisp and puts the blur at the edges; 0 blurs
- * the whole view evenly. `?mbmove=` (0 to 1, default 0.35) is how much
- * walking blurs next to turning. `?camera=shoulder` turns the blur on too.
+ * the whole view evenly. `?mbmove=` (0 to 4, default 2) is how much
+ * walking and running blur next to turning (1: true to the exposure, more:
+ * a stronger sense of speed). `?camera=shoulder` turns the blur on too.
  */
 
 export const DEFAULT_SHUTTER = 0.4;
@@ -39,11 +40,11 @@ export interface MotionBlurOptions {
     shutter: number;
     samples: number;
     edges: number;
-    /** How much the camera's travel blurs next to its turning (0 to 1). */
+    /** How much the camera's travel blurs next to its turning (0 to 4). */
     move: number;
 }
 
-export const DEFAULT_MOVE = 0.35;
+export const DEFAULT_MOVE = 2;
 
 const ON = new Set(["1", "on", "true", "yes"]);
 
@@ -75,7 +76,7 @@ export function motionBlurOptions(search: string = ""): MotionBlurOptions {
             numberIn(params.get("mbsamples"), DEFAULT_SAMPLES, 4, 32)
         ),
         edges: numberIn(params.get("mbedges"), DEFAULT_EDGES, 0, 1),
-        move: numberIn(params.get("mbmove"), DEFAULT_MOVE, 0, 1),
+        move: numberIn(params.get("mbmove"), DEFAULT_MOVE, 0, 4),
     };
 }
 

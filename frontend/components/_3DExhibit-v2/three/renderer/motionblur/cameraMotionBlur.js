@@ -69,12 +69,12 @@ import { isCameraCut, tileSize } from "./settings"
  */
 export class CameraMotionBlur {
 
-	constructor({ shutter = 0.4, samples = 8, edges = 1, move = 0.35 } = {}) {
+	constructor({ shutter = 0.4, samples = 8, edges = 1, move = 2 } = {}) {
 
 		this.shutter = shutter
 
-		// How much the camera's own travel blurs, next to its turning (1: as
-		// much). Games keep walking forward fairly sharp and blur turns.
+		// How much the camera's own travel blurs, next to its turning (1: true
+		// to the exposure; 2 stretches it so running reads as speed).
 		this.move = move
 
 		this.samples = samples
@@ -593,9 +593,10 @@ export class CameraMotionBlur {
 
 		u.projectionInverse.value.copy( camera.projectionMatrixInverse )
 
-		// World blur: the previous frame's view, but only `move` of the
-		// camera's travel, so turning blurs fully and walking much less.
-		if ( cut || this.move >= 1 ) {
+		// World blur: the previous frame's view, with the camera's travel
+		// scaled by `move` (over 1 stretches it: running reads as speed at
+		// the edges of the view while the middle stays sharp).
+		if ( cut || this.move === 1 ) {
 
 			u.reprojection.value.copy( this.previousViewProjection ).multiply( camera.matrixWorld )
 
