@@ -7,6 +7,7 @@ import { Profile } from "./Profile";
 import { Owners } from "./Owners";
 import { useArtworkInfo } from "../../ArtworkContext";
 import { Creator } from "./Creator";
+import { artworkCredit } from "@components/_3DExhibit-v2/three/factory/border/galleryFrame";
 
 import { useCyberTranslation } from "@components/context/I18nContext";
 
@@ -26,7 +27,8 @@ export function Ownership({
 
     const { t } = useCyberTranslation();
 
-    const hasCreator = asset?.creator?.address != null;
+    const hasCreator =
+        asset?.creator?.address != null || !!artworkCredit(asset)?.artist;
     // A zero prefix is valid; only the full zero address lacks a collector.
     const hasOwner =
         !!asset?.owner?.address && !/^0x0{40}$/i.test(asset.owner.address);

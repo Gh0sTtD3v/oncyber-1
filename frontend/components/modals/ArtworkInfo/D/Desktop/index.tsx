@@ -10,7 +10,10 @@ import { ShareButton } from "../components/ShareButton";
 import { Ownership } from "../components/Ownership";
 import { ArtworkInfoProps } from "../../types";
 import { useArtworkInfo } from "../ArtworkContext";
-import { ArtworkCredit } from "../components/ArtworkCredit";
+import {
+    ArtworkCreditAction,
+    ArtworkCreditFacts,
+} from "../components/ArtworkCredit";
 import { artworkCredit } from "@components/_3DExhibit-v2/three/factory/border/galleryFrame";
 
 export function ArtworkInfoDesktop({
@@ -67,9 +70,14 @@ export function ArtworkInfoDesktop({
                     <Ownership />
                 </div>
                 {!marketplace && credit && (
-                    <div className="center">
-                        <ArtworkCredit credit={credit} />
-                    </div>
+                    <>
+                        <div className="center">
+                            <ArtworkCreditFacts credit={credit} />
+                        </div>
+                        <div className="right credit-action">
+                            <ArtworkCreditAction credit={credit} />
+                        </div>
+                    </>
                 )}
                 {marketplace && (
                     <>
@@ -216,8 +224,11 @@ const Details = styled.div`
 
     @media (max-width: 1100px) {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        & > .right {
+        & > .right:not(.credit-action) {
             display: none;
+        }
+        & > .right.credit-action {
+            grid-column: 1 / -1;
         }
     }
 
