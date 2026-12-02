@@ -37,6 +37,10 @@ const walker = createWalker(
 );
 const controls = bindControls({ view: canvas, camera: arrived.camera });
 
+// The jump is the lobby's (a metre up, a second jump in the air). For a
+// jump as a person makes one, add `jump: REAL_JUMP` to the options above:
+// half a metre up, real gravity, one jump.
+
 // 2. Every frame (the host owns the clock; pass its seconds).
 const input = controls.read(seconds); // keys, drag, wheel, touch stick, gamepad
 const pose = walker.advance(seconds, input); // x, y (jump height), z, rotation

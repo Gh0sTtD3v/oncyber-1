@@ -73,6 +73,10 @@ export function createAirMotion(clips: Record<string, LobbyClipMetadata>) {
                     : `JUMP_${band}`;
             begin(clips[next] ? next : "JUMP_IDLE", pose);
             sinceLaunch = 0;
+        } else if (!inAir && airborne && input.setDown) {
+            // Nothing was fallen from: a landing's bow would read as a stumble.
+            name = "";
+            count = 0;
         } else if (!inAir && airborne) {
             // Native worlds may author a faster single jump than the lobby.
             // Its impact speed alone must not turn a first jump into a roll.

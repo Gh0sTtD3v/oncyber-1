@@ -23,6 +23,11 @@ export interface LobbyMotionInput {
     turnRate?: number;
     /** Number of launches since last landing, when supplied by local physics. */
     jumpCount?: number;
+    /**
+     * Back on its feet without an impact (climbed onto something, set
+     * down): no landing plays, the body goes straight to standing.
+     */
+    setDown?: boolean;
     /** Signed movement-heading error, in radians. */
     headingError?: number;
     /** Desired heading relative to the body, before velocity smoothing. */

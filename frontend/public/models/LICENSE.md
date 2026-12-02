@@ -16,10 +16,12 @@ holder. The license column is read from each file's embedded VRM metadata
 The following models are dedicated to the public domain (CC0) by their author
 and may be reused freely. `Seed-san.vrm` (VirtualCast, Inc.) is under the
 VRM Public License 1.0 and allows redistribution and modification, with
-credit:
+credit. `figure_male.vrm` is that author's `Base_Male` cut down to its skin
+and face, with no images, by `tasks/avatar-figure`:
 
 | File | Title | Author (from metadata) | Declared license |
 | --- | --- | --- | --- |
+| `figure_male.vrm` | Base_Male | VRoidプロジェクト | CC0; commercial use: Allow |
 | `Summer_L1.vrm` | summer.jpg | NeonGlitch86 | CC0; commercial use: Allow |
 | `Summer_Unlit_1.vrm` | summer.jpg | NeonGlitch86 | CC0; commercial use: Allow |
 | `big.vrm` | summer.jpg | NeonGlitch86 | CC0; commercial use: Allow |
@@ -31,6 +33,26 @@ credit:
 | `summer_unlit_fixed_scaled2.vrm` | summer.jpg | NeonGlitch86 | CC0; commercial use: Allow |
 | `testscale2.vrm` | summer.jpg | NeonGlitch86 | CC0; commercial use: Allow |
 | `Seed-san.vrm` | Seed-san | VirtualCast, Inc. | VRM Public License 1.0; redistribution allowed; commercial use: corporation |
+
+The hair in `hair/` is taken from other models and cut down by
+`tasks/avatar-figure` (`npm run hair`), with no images. Each keeps its
+model's terms:
+
+| File | Taken from | Author (from metadata) | Declared license |
+| --- | --- | --- | --- |
+| `hair/sakurada.glb` | `Sakurada Fumiriya.vrm` (VRoid Hub), sha256 `a36e91b8…44b283f3` | VRoidプロジェクト | Redistribution and modification allowed; commercial use allowed; credit not required |
+| `hair/bob.glb` | `AvatarSample_A.vrm`, sha256 `b86b0b8a…58ac346e` | VRoid | VRoid sample model; licence field "Other", no URL in the file |
+| `hair/short.glb` | `AvatarSample_C.vrm`, sha256 `395d5b04…1688045b8a` | VRoid | VRoid sample model; licence field "Other", no URL in the file |
+
+The shirt, trousers and shoes in `clothes/stagehand.glb` are taken from
+the same Sakurada model by `tasks/avatar-figure` (`npm run clothes`):
+fitted to the figure, the shirt given long sleeves and repainted white,
+the trousers widened, cropped and recoloured. The tie, badge,
+headphones and socks in that file are Oncyber's own.
+
+| File | Taken from | Author (from metadata) | Declared license |
+| --- | --- | --- | --- |
+| `clothes/stagehand.glb` (shirt, trousers, shoes and their texture) | `Sakurada Fumiriya.vrm` (VRoid Hub), sha256 `a36e91b8…44b283f3` | VRoidプロジェクト | Redistribution and modification allowed; commercial use allowed; credit not required |
 
 ## Used by Oncyber with permission
 

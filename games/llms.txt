@@ -66,6 +66,14 @@ Know before you start:
     budget is a `warning SCENE_...` line that says what to change
     (`docs/games/scene-profile.md`). Warnings do not block a publish; work
     them down anyway, because each budget is where real visits get slow.
+-   The check also play tests the build on a phone and a desktop screen
+    from outside, like a visitor, and warns about flicker, small or faint
+    text, controls too small or covered, hitches and slow frames
+    (`PLAYTEST_*`; `docs/games/playtest.md`). Open
+    `.check/playtest/report.html` and look at it. A `playtest.json` (or
+    `oncyber playtest --record`) plays your game's path; `shot` steps with
+    committed reference pictures block a publish when the look changes.
+    `oncyber playtest --ai` adds an AI review of the screenshots (credits).
 -   Publishing is not the end. The check ran on your machine;
     `oncyber health` says how the game starts and runs on visitors'
     machines, for each kind of device, and what that asks for, as findings
@@ -234,12 +242,54 @@ avatars.on((avatar) => kit.wear(avatar.url)); // swapped in place
     (`AVATAR_CHANGE`).
 -   Worked example: the Avatar button in `games/lantern-tag/src/host.js`.
 
+Moving through the world (optional, on top of the clips):
+
+```js
+const traversal = createTraversal({ world: physics, height: 1.75 });
+kit.self.setGround(traversal.ground); // feet on steps and slopes
+const move = walkTraversal(walker, traversal); // walker's constrain: traversal.constrain
+const out = move(seconds, input); // vault, mantle, hang, climb, jumpTo(point)
+applyTraversal(kit.self, out, seconds);
+kit.self.lookAt(ball); // and hold(side, object), reach(side, target), reachFoot, grip
+kit.self.hold("right", ball, { grip: "ball", radius: 0.108 }); // palm on its surface, fingers closed to it
+kit.self.hold("right", racket, { radius: 0.017, lean: 0.9 }); // diagonally across the palm
+kit.self.support("right", 0.1); // the left hand on the same handle, 10 cm up (two-handed); null lets go
+kit.style({ toon: 3, outline: { width: 0.01 } }); // the game's look on every avatar
+const packet = kit.intent(); // look, hands, feet to other players; kit.applyIntent(from, packet)
+```
+
+-   Never send bones: send `kit.intent()` in `net` packets and let each
+    device run the IK.
+-   Try it in the IK lab: `npm run lab` in `games/kits/avatar`.
+-   A move the lobby's clips lack (a serve, a bowl, a vault): ask for it in
+    words with `createMoves`, then play it with `motion.emote = name`. The
+    library's closest move plays at once. `checkKimodo` and `kimodoClip`
+    are the pieces underneath.
+-   A move is one action in place (the throw, not the walk up to it); the
+    walker brings the avatar there. A made move with a walk in it is
+    refused.
+-   A made vault, leap or climb goes through `fitMove` and
+    `applyTraversal(avatar, out, seconds, { moves })`, so it follows the
+    real obstacle. Played as made, it floats.
+-   A harder or softer shot is the same move at another pace: `paceMove`
+    speeds or slows each stretch (wind-up, swing) and moves the release
+    with it. Don't ask for a new move per strength.
+-   Walking, running and jumping stay the lobby's own clips; a made move
+    is only for what they lack. A body you set down on its feet yourself
+    passes `setDown: true` in its motion so no landing clip plays.
+-   Check motion only after `avatar.lobbyMotion` is true. Before that the
+    stand-in idle and walk play and hide what the real walk does.
+
 Page: `docs/games/avatar-kit.md`.
 
 ### Animations
 
--   The kit plays the lobby's idle, walk, run, jump and wave, and lobby
-    emotes with `kit.emote("<name>")`, from clip files under
+-   The kit plays the lobby's own motion: pass
+    `lobbyMotionSource({ basic, packs })` as `motion` and set
+    `kit.self.motion = walkerMotion(pose, input)` each frame, and the
+    lobby's motion clock and finishing pass drive the body (turns,
+    acceleration, jumps, landings, planted feet), as in Ace. Lobby emotes
+    play with `kit.emote("<name>")`. The clip files are under
     `games/kits/avatar/motion/`.
 -   **Those clip files have no recorded licence yet.** Bundling them needs
     an exception in `games/licenses.json`, which is a person's decision, not
@@ -269,6 +319,9 @@ const pose = walker.advance(seconds, controls.read(seconds)); // each frame
 ```
 
 -   Don't write a walk controller or copy the speeds.
+-   The jump is the lobby's: a metre up, a second jump in the air. A game
+    where people should jump as people do passes `jump: REAL_JUMP` to
+    `createWalker` (half a metre, real gravity, one jump).
 -   Stop the walker when input is paused (`walker.place({})`), or typing in
     chat slides the visitor.
 -   A game about another way of moving (skating, driving, a fixed court)

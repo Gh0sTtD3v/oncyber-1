@@ -39,6 +39,25 @@ export const MOTION = {
     referenceHeight: 1.8,
 } as const;
 
+/**
+ * A jump as a person makes one, for games that want it instead of the
+ * lobby's: half a metre up, a fall at real gravity, no second jump in the
+ * air. Not a copy of anything in the lobby: pass it to `createWalker` as
+ * `jump`. The time in the air is about the lobby's (0.63 s against 0.67),
+ * so the lobby's jump clips fit it.
+ */
+export const REAL_JUMP = { jumpSpeed: 3.1, gravity: 9.8, maxJumps: 1 } as const;
+
+/** How a walker jumps and falls: the lobby's (`MOTION`) unless given. */
+export interface JumpFeel {
+    /** Launch speed, metres a second. */
+    jumpSpeed: number;
+    /** Metres a second, each second. */
+    gravity: number;
+    /** Jumps allowed before landing. */
+    maxJumps: number;
+}
+
 /** Speeds the lobby's walk and run clips are authored at
  * (frontend/features/lobby/locomotion.ts), for picking a clip by speed. */
 export const GAIT = { walk: 1.6, run: 4.5 } as const;

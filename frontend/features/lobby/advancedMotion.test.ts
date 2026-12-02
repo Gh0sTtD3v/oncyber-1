@@ -112,6 +112,28 @@ test("contact baking restores the rig and measures different support timing for 
     expect(metadata.WALK.speed).toBeGreaterThan(0.8);
     expect(metadata.RUN.speed).toBeGreaterThan(metadata.WALK.speed);
 });
+test("contact baking never leaves a measuring pose for the page to draw", async () => {
+    const { root, bone, clips, metadata } = library();
+    // An avatar that is on screen keeps its pose between clips: whatever
+    // the page draws while the bake gives it a turn is that pose.
+    const knee = bone("leftLowerLeg");
+    knee.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.4);
+    const posed = knee.quaternion.clone();
+    let worst = 0,
+        turns = 0;
+    let watching = true;
+    const watch = () => {
+        if (!watching) return;
+        turns++;
+        worst = Math.max(worst, knee.quaternion.angleTo(posed));
+        setTimeout(watch, 0);
+    };
+    setTimeout(watch, 0);
+    await calibrateLobbyContacts(THREE, root, clips, metadata, bone);
+    watching = false;
+    expect(turns).toBeGreaterThan(3);
+    expect(worst).toBeLessThan(1e-4);
+});
 test("remaining distance selects monotonically advancing stop frames", () => {
     const curve = [1, 0.7, 0.3, 0, 0];
     let previous = 0;

@@ -119,6 +119,40 @@ test("the crouch lowers the hips and keeps the feet on the floor", async () => {
     );
 });
 
+test("an avatar put on while standing on a platform stands on it, not sunk into it", async () => {
+    const low = createAvatar({ height: 1.75 });
+    low.attach(await loadVRM(bytes()));
+    low.addClips(locomotion);
+    settle(low);
+    const high = createAvatar({ height: 1.75 });
+    high.root.position.y = 1.36;
+    high.attach(await loadVRM(bytes()));
+    high.addClips(locomotion);
+    settle(high);
+    assert.ok(
+        Math.abs(footY(high) - 1.36 - footY(low)) < 0.02,
+        `feet on the platform (${footY(high) - 1.36} vs ${footY(low)})`
+    );
+    low.dispose();
+    high.dispose();
+});
+
+test("an update of no time leaves the pose alone (a paused game does not sink the avatar)", async () => {
+    const avatar = createAvatar({ height: 1.75 });
+    avatar.attach(await loadVRM(bytes()));
+    avatar.addClips(locomotion);
+    avatar.motion = { air: true, speed: 2 };
+    settle(avatar);
+    const before = hipsY(avatar);
+    for (let i = 0; i < 20; i++) avatar.drive(0);
+    avatar.root.updateMatrixWorld(true);
+    assert.ok(
+        Math.abs(hipsY(avatar) - before) < 0.005,
+        `hips moved ${hipsY(avatar) - before} m over 20 empty updates`
+    );
+    avatar.dispose();
+});
+
 test("name tag: shows the name, and the talking indicator only while talking", () => {
     const tag = createNameTag("Ada", { canvas });
     const [label, icon] = tag.object.children;
@@ -389,4 +423,243 @@ test("kit: no avatar service or no avatar leaves a stand-in, not a crash", async
     assert.equal(facts.avatarOthersDrawn, 1);
     assert.equal(facts.avatarOthersVrm, 0);
     kit.dispose();
+});
+
+test("with the lobby's packs, the lobby's own motion clock and finishing pass drive the avatar", async () => {
+    const { decodeLobbyMotion, walkerMotion } = await import("../src/index.ts");
+    const packs = ["lobby-core.lcp", "lobby-air.lcp"].map((name) =>
+        readFileSync(file(`../motion/${name}`))
+    );
+    const avatar = createAvatar({ height: 1.75 });
+    avatar.attach(await loadVRM(bytes()));
+    avatar.addClips({ ...locomotion, ...decodeLobbyMotion(packs) });
+    for (let i = 0; i < 200 && !avatar.lobbyMotion; i++)
+        await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.ok(avatar.lobbyMotion, "the lobby clock prepares this rig");
+    const state = {
+        vx: 0,
+        vz: 0,
+        vy: 0,
+        rotation: 0,
+        jumpCount: 0,
+        floor: true,
+    };
+    const seen = new Set();
+    for (let frame = 0; frame < 150; frame++) {
+        // Forward from rest, then a hard left turn while running.
+        const input = { strafe: frame > 90 ? -1 : 0, forward: -1, yaw: 0 };
+        state.vz = Math.max(-4.5, state.vz - 0.15);
+        if (frame > 90) state.vx = Math.max(-3, state.vx - 0.2);
+        state.rotation += frame > 90 ? 0.03 : 0;
+        avatar.root.rotation.y = state.rotation;
+        avatar.motion = walkerMotion(state, input);
+        avatar.drive(1 / 60);
+        seen.add(avatar.playing);
+        avatar.root.updateMatrixWorld(true);
+        assert.ok(
+            Number.isFinite(hipsY(avatar)) && Number.isFinite(footY(avatar))
+        );
+    }
+    assert.ok(seen.has("RUN") || seen.has("SPRINT"), [...seen].join(","));
+    assert.ok(
+        [...seen].some(
+            (name) => name !== "IDLE" && name !== "WALK" && name !== "RUN"
+        ),
+        `the clock adds lobby-only clips (starts, turns): ${[...seen].join(
+            ","
+        )}`
+    );
+    // An emote still plays from the kit's own clips.
+    avatar.addClips(emotes);
+    avatar.motion = { emote: "HIPHOP" };
+    for (let i = 0; i < 40; i++) avatar.drive(1 / 30);
+    assert.equal(avatar.playing, "HIPHOP");
+    avatar.dispose();
+});
+
+test("walkerMotion gives the lobby clock the walker's travel and steering", async () => {
+    const { walkerMotion } = await import("../src/index.ts");
+    const m = walkerMotion(
+        { vx: 0, vz: -3, vy: 0, rotation: 0, jumpCount: 0, floor: true },
+        { strafe: -1, forward: 0, yaw: 0 }
+    );
+    assert.equal(m.grounded, true);
+    assert.equal(m.stopping, false);
+    assert.ok(Math.abs(m.headingError) < 1e-9);
+    assert.ok(Math.abs(m.turnIntent - Math.PI / 2) < 1e-9);
+    const still = walkerMotion(
+        { vx: 0, vz: 0, vy: 0, rotation: 0, jumpCount: 0, floor: true },
+        { strafe: 0, forward: 0, yaw: 0 }
+    );
+    assert.equal(still.stopping, true);
+    assert.equal(still.turnIntent, 0);
+});
+
+test("kit: intent carries look, reach and hold to another player's avatar", async () => {
+    const a = kitFor();
+    const b = kitFor();
+    assert.equal(await a.kit.loadSelf(), true);
+    b.kit.setPeers([{ id: "a", vrm: "/a.vrm", x: 0, y: 0, z: 0, h: 0, a: 0 }]);
+    for (let i = 0; i < 5; i++) {
+        await idle();
+        b.frame();
+    }
+    const racket = new THREE.Object3D();
+    racket.userData.netId = "racket";
+    a.kit.self.hold("right", racket);
+    a.kit.self.lookAt(new THREE.Vector3(2, 1.6, 2));
+    a.frame();
+    const packet = a.kit.intent();
+    assert.ok(packet, "first packet");
+    assert.equal(a.kit.intent(), null, "nothing new");
+    // Through JSON, as the room would carry it.
+    const theirs = new THREE.Object3D();
+    const applied = b.kit.applyIntent(
+        "a",
+        JSON.parse(JSON.stringify(packet)),
+        (id) => (id === "racket" ? theirs : null)
+    );
+    assert.equal(applied, true);
+    const other = b.kit.others.get("a").avatar;
+    assert.equal(other.held("right"), theirs);
+    assert.deepEqual(other.looking.toArray(), [2, 1.6, 2]);
+    assert.equal(b.kit.applyIntent("nobody", packet), false);
+    assert.equal(b.kit.applyIntent("a", { k: "other" }), false);
+});
+
+test("a move added before the motion set is sized like the rest, and the same name again replaces it", async () => {
+    const avatar = createAvatar({ height: 1.75 });
+    // A made move first (hips in the lobby's centimetres), the body next,
+    // the lobby's clips last: the order a game gets them in.
+    const still = (name, lean) => ({
+        name,
+        duration: 1,
+        tracks: [
+            {
+                name: "mixamorigHips.position",
+                times: [0, 1],
+                values: [0, 96.7448, 0, 0, 96.7448, 0],
+            },
+            {
+                name: "mixamorigSpine.quaternion",
+                times: [0, 1],
+                values: [lean, 0, 0, Math.sqrt(1 - lean * lean)].concat([
+                    lean,
+                    0,
+                    0,
+                    Math.sqrt(1 - lean * lean),
+                ]),
+            },
+        ],
+    });
+    avatar.addClips({ BOWL: still("BOWL", 0.2) });
+    avatar.attach(await loadVRM(bytes()));
+    avatar.addClips(locomotion);
+    avatar.motion = { emote: "BOWL" };
+    settle(avatar);
+    assert.equal(avatar.playing, "BOWL");
+    const hips = hipsY(avatar);
+    assert.ok(hips > 0.6 && hips < 1.2, `hips at hip height (${hips})`);
+    const spine = avatar.vrm.humanoid.getNormalizedBoneNode("spine");
+    const before = spine.quaternion.angleTo(new THREE.Quaternion());
+    avatar.addClips({ BOWL: still("BOWL", 0.5) });
+    settle(avatar);
+    assert.equal(avatar.playing, "BOWL");
+    assert.ok(
+        spine.quaternion.angleTo(new THREE.Quaternion()) > before + 0.3,
+        "the new clip plays under the old name"
+    );
+    avatar.dispose();
+});
+
+test("with the lobby's packs, a made move still moves the body (one mixer slot per bone)", async () => {
+    const { decodeLobbyMotion, kimodoClip } = await import("../src/index.ts");
+    const { readNpz } = await import("../src/kimodo.ts");
+    const packs = ["lobby-core.lcp", "lobby-air.lcp"].map((name) =>
+        readFileSync(file(`../motion/${name}`))
+    );
+    const fx = readFileSync(file("./fixtures/kimodo/run-leap.npz"));
+    const clip = kimodoClip(
+        readNpz(fx.buffer.slice(fx.byteOffset, fx.byteOffset + fx.byteLength)),
+        { name: "SHOT" }
+    ).clip;
+    const hand = (avatar) =>
+        avatar.vrm.humanoid
+            .getRawBoneNode("rightHand")
+            .getWorldPosition(new THREE.Vector3());
+    const path = async (withLobby) => {
+        const avatar = createAvatar({ height: 1.75 });
+        avatar.attach(await loadVRM(bytes()));
+        avatar.addClips(
+            withLobby
+                ? { ...locomotion, ...decodeLobbyMotion(packs) }
+                : locomotion
+        );
+        for (let i = 0; withLobby && i < 200 && !avatar.lobbyMotion; i++)
+            await new Promise((resolve) => setTimeout(resolve, 5));
+        assert.equal(avatar.lobbyMotion, withLobby);
+        settle(avatar);
+        avatar.addClips({ SHOT: clip });
+        avatar.motion = { emote: "SHOT" };
+        const out = [];
+        for (let i = 0; i < 110; i++) {
+            avatar.drive(1 / 60);
+            avatar.root.updateMatrixWorld(true);
+            if (i >= 50 && i % 10 === 0) out.push(hand(avatar));
+        }
+        avatar.dispose();
+        return out;
+    };
+    const basic = await path(false);
+    const lobby = await path(true);
+    // Once blended in, the hand is where the move alone puts it.
+    lobby.forEach((p, i) =>
+        assert.ok(
+            p.distanceTo(basic[i]) < 0.03,
+            `sample ${i}: ${p.distanceTo(basic[i]).toFixed(2)} m from the move`
+        )
+    );
+    assert.ok(lobby[0].distanceTo(lobby[3]) > 0.1, "and it is moving");
+});
+
+test("a made move that ends hands the body back without a snap", async () => {
+    const { decodeLobbyMotion, kimodoClip } = await import("../src/index.ts");
+    const { readNpz } = await import("../src/kimodo.ts");
+    const packs = ["lobby-core.lcp", "lobby-air.lcp"].map((name) =>
+        readFileSync(file(`../motion/${name}`))
+    );
+    const fx = readFileSync(file("./fixtures/kimodo/run-leap.npz"));
+    const clip = kimodoClip(
+        readNpz(fx.buffer.slice(fx.byteOffset, fx.byteOffset + fx.byteLength)),
+        { name: "SHOT" }
+    ).clip;
+    const avatar = createAvatar({ height: 1.75 });
+    avatar.attach(await loadVRM(bytes()));
+    avatar.addClips({ ...locomotion, ...decodeLobbyMotion(packs) });
+    for (let i = 0; i < 200 && !avatar.lobbyMotion; i++)
+        await new Promise((resolve) => setTimeout(resolve, 5));
+    settle(avatar);
+    avatar.addClips({ SHOT: clip });
+    const hand = () =>
+        avatar.vrm.humanoid
+            .getRawBoneNode("rightHand")
+            .getWorldPosition(new THREE.Vector3());
+    // To three frames from the move's end, then the game lets go of it:
+    // played on while it fades, it would run off its end and start again.
+    avatar.motion = { emote: "SHOT" };
+    const frames = Math.floor(clip.duration * 60) - 3;
+    for (let i = 0; i < frames; i++) avatar.drive(1 / 60);
+    avatar.root.updateMatrixWorld(true);
+    let last = hand(),
+        worst = 0;
+    avatar.motion = { speed: 0 };
+    for (let i = 0; i < 60; i++) {
+        avatar.drive(1 / 60);
+        avatar.root.updateMatrixWorld(true);
+        const now = hand();
+        worst = Math.max(worst, now.distanceTo(last));
+        last = now;
+    }
+    assert.ok(worst < 0.02, `the hand moved ${worst.toFixed(3)} m in a frame`);
+    avatar.dispose();
 });

@@ -24,6 +24,15 @@ import {
 } from "./rig.ts";
 import { createNameTag, type CanvasFactory, type NameTag } from "./tag.ts";
 import { loadVRM } from "./vrm.ts";
+import type { AvatarStyle } from "./style.ts";
+import {
+    emptyIntent,
+    encodeIntent,
+    readIntent,
+    sameIntent,
+    type AvatarIntent,
+    type P3,
+} from "./intent.ts";
 
 export * from "./arrival.ts";
 export * from "./facts.js";
@@ -38,7 +47,104 @@ export {
     type ClipData,
 } from "./rig.ts";
 export { createNameTag, type NameTag } from "./tag.ts";
+export {
+    decodeLobbyMotion,
+    isLobbyMotion,
+    lobbyMotionSource,
+    walkerMotion,
+    type LobbyMotion,
+} from "./lobby.ts";
 export { loadVRM } from "./vrm.ts";
+export {
+    createUpperBody,
+    solveTwoBone,
+    type Aim,
+    type HoldOptions,
+    type LookOptions,
+    type ReachOptions,
+    type Side,
+    type UpperBody,
+    type UpperBodyState,
+} from "./ik.ts";
+export {
+    createTraversal,
+    findLedge,
+    walkTraversal,
+    type Ledge,
+    type Traversal,
+    type TraversalInput,
+    type TraversalMode,
+    type TraversalOptions,
+    type TraversalOutput,
+    type WalkerLike,
+} from "./traversal.ts";
+export { applyTraversal, type TraversalMoves } from "./traverse.ts";
+export {
+    checkKimodo,
+    kimodoClip,
+    kimodoMoments,
+    fitMove,
+    smoothKimodo,
+    type FittedMove,
+    readNpz,
+    type KimodoBeat,
+    type KimodoClip,
+    type KimodoMoment,
+    type KimodoMomentSpec,
+    type KimodoSwing,
+    type KimodoPin,
+    type KimodoReport,
+    type KimodoContacts,
+    type KimodoOptions,
+    somaNames,
+} from "./kimodo.ts";
+export {
+    compareMoves,
+    trackFromKimodo,
+    TRACK_JOINTS,
+    type MotionTrack,
+    type MoveComparison,
+    type MoveTraits,
+    type TrackJoint,
+} from "./compare.ts";
+export {
+    bodyCapsules,
+    clearance,
+    heldSegment,
+    segmentDistance,
+    type Capsule,
+    type Clearance,
+} from "./clearance.ts";
+export {
+    createMoves,
+    matchMoves,
+    moveWords,
+    paceMove,
+    type LoadedMove,
+    type MoveCatalogue,
+    type MoveEntry,
+    type MoveMatch,
+    type MovePace,
+    type PacedMove,
+    type MoveRequest,
+    type Moves,
+    type MovesOptions,
+} from "./moves.ts";
+export { applyStyle, type AvatarStyle } from "./style.ts";
+export {
+    INTENT_KIND,
+    emptyIntent,
+    encodeIntent,
+    readIntent,
+    sameIntent,
+    type AvatarIntent,
+} from "./intent.ts";
+export {
+    groundFromHeight,
+    groundFromPhysics,
+    type GroundProbe,
+    type RayWorld,
+} from "./ground.ts";
 
 type Clips = Record<string, ClipData>;
 
@@ -107,6 +213,28 @@ export interface AvatarKit {
     ): { x: number; y: number; z: number; h: number; a: number };
     /** Once a frame, before rendering. */
     update(seconds: number, camera: THREE.Camera): void;
+    /**
+     * The game's look on every avatar, the visitor's and everyone else's,
+     * now and as they arrive: toon bands, an outline, a tint, a glow, a
+     * scale. `null` puts the avatars back as they are.
+     */
+    style(style: AvatarStyle | null): void;
+    /**
+     * The visitor's look, reach, hold, foot and crouch as a small packet for
+     * the game's `net` messages, or null when nothing changed since the
+     * last one (and a second hasn't passed). `idOf` names a held object.
+     */
+    intent(idOf?: (object: THREE.Object3D) => string): object | null;
+    /**
+     * Another player's packet from `intent()`: their avatar looks, reaches
+     * and holds the same, its IK run here. `objectFor` finds the object a
+     * held id names, for that player (their racket, their torch).
+     */
+    applyIntent(
+        playerId: string,
+        packet: unknown,
+        objectFor?: (id: string, playerId: string) => THREE.Object3D | null
+    ): boolean;
     /** Spread into the game's `inspect()`. */
     inspect(): AvatarFacts;
     dispose(): void;
@@ -143,6 +271,11 @@ export function createAvatarKit(options: AvatarKitOptions): AvatarKit {
     const worn = new Map<Avatar, string>();
     let wearing = 0,
         changes = 0;
+    let look: AvatarStyle | null = null;
+    let sent: AvatarIntent | null = null,
+        sentAt = 0;
+    const now_ = now;
+    const remote = new WeakMap<Avatar, Record<string, THREE.Vector3 | null>>();
 
     let motion: Promise<Clips | null> | null = null,
         emotes: Promise<Clips | null> | null = null;
@@ -243,6 +376,7 @@ export function createAvatarKit(options: AvatarKitOptions): AvatarKit {
 
     const addOther = (id: string): OtherPlayer => {
         const avatar = createAvatar({ height, color: colorFor(id) });
+        avatar.setStyle(look);
         const tag = createNameTag("…", { canvas: options.canvas });
         tag.object.position.y = height + 0.22;
         avatar.root.add(tag.object);
@@ -311,6 +445,81 @@ export function createAvatarKit(options: AvatarKitOptions): AvatarKit {
                 player.avatar.dispose();
                 others.delete(player.id);
             }
+        },
+        intent(idOf) {
+            const state = self.upper?.state();
+            const p = (v: THREE.Vector3 | null): P3 | null =>
+                v ? [v.x, v.y, v.z] : null;
+            const name = (o: THREE.Object3D | null) =>
+                o ? (idOf ? idOf(o) : o.userData?.netId ?? o.name ?? "") : "";
+            const now: AvatarIntent = state
+                ? {
+                      look: p(state.look),
+                      reach: {
+                          left: p(state.reach.left),
+                          right: p(state.reach.right),
+                      },
+                      foot: {
+                          left: p(state.foot.left),
+                          right: p(state.foot.right),
+                      },
+                      hold: {
+                          left: name(state.hold.left),
+                          right: name(state.hold.right),
+                      },
+                      grip: { ...state.grip },
+                      crouch: self.crouch || 0,
+                  }
+                : emptyIntent();
+            const t = now_();
+            if (sent && sameIntent(sent, now) && t - sentAt < 1) return null;
+            sent = now;
+            sentAt = t;
+            return encodeIntent(now);
+        },
+        applyIntent(playerId, packet, objectFor) {
+            const intent = readIntent(packet);
+            const player = others.get(playerId);
+            if (!intent || !player) return false;
+            const avatar = player.avatar;
+            let goals = remote.get(avatar);
+            if (!goals) remote.set(avatar, (goals = {}));
+            const aim = (
+                key: string,
+                at: P3 | null,
+                set: (v: THREE.Vector3 | null) => void
+            ) => {
+                if (!at) {
+                    if (goals![key]) set(null);
+                    goals![key] = null;
+                    return;
+                }
+                if (!goals![key]) {
+                    goals![key] = new THREE.Vector3();
+                    set(goals![key]);
+                }
+                goals![key]!.set(at[0], at[1], at[2]);
+            };
+            aim("look", intent.look, (v) => avatar.lookAt(v));
+            for (const side of ["left", "right"] as const) {
+                aim(`reach-${side}`, intent.reach[side], (v) =>
+                    avatar.reach(side, v)
+                );
+                aim(`foot-${side}`, intent.foot[side], (v) =>
+                    avatar.reachFoot(side, v)
+                );
+                const id = intent.hold[side];
+                const object = id && objectFor ? objectFor(id, playerId) : null;
+                if (avatar.held(side) !== object) avatar.hold(side, object);
+                if (!object) avatar.grip(side, intent.grip[side]);
+            }
+            avatar.crouch = intent.crouch;
+            return true;
+        },
+        style(next) {
+            look = next ?? null;
+            self.setStyle(look);
+            for (const player of others.values()) player.avatar.setStyle(look);
         },
         emote(name) {
             self.motion = name ? { emote: name } : {};

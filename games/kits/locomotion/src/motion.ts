@@ -2,7 +2,7 @@
 // The step is the lobby's own (multiplayer/protocol/movement.js) with two
 // additions a game needs: a scale for avatars that are not 1.8 m tall, and
 // a `constrain` hook for the game's walls.
-import { MOTION } from "./constants.ts";
+import { MOTION, type JumpFeel } from "./constants.ts";
 
 /** One frame of controls, in the lobby's own terms. */
 export interface MoveInput {
@@ -89,7 +89,8 @@ export function stepWalker(
     s: WalkerState,
     i: MoveInput,
     dt: number = STEP,
-    scale = 1
+    scale = 1,
+    jump: JumpFeel = MOTION
 ): WalkerState {
     dt = clamp(finite(dt), 0, STEP);
     const yaw = finite(i.yaw);
@@ -101,13 +102,13 @@ export function stepWalker(
         dt
     );
     if (!s.y && s.vy <= 0) s.jumpCount = 0;
-    if (i.jump && !s.jumpHeld && s.jumpCount < MOTION.maxJumps) {
-        s.vy = MOTION.jumpSpeed;
+    if (i.jump && !s.jumpHeld && s.jumpCount < jump.maxJumps) {
+        s.vy = jump.jumpSpeed;
         s.jumpCount++;
     }
     s.jumpHeld = !!i.jump;
     if (s.y > 0 || s.vy > 0) {
-        s.vy -= MOTION.gravity * dt;
+        s.vy -= jump.gravity * dt;
         s.y = Math.max(0, s.y + s.vy * dt * scale);
         if (!s.y) {
             s.vy = 0;
@@ -134,6 +135,8 @@ export interface WalkerOptions {
     scale?: number;
     /** Keep the walker inside the game's walls: adjust `state.x` and `state.z`. */
     constrain?(state: WalkerState): void;
+    /** How it jumps and falls. The lobby's unless given (`REAL_JUMP`). */
+    jump?: JumpFeel;
 }
 
 export interface Walker {
@@ -176,7 +179,7 @@ export function createWalker(
             );
             while (accumulator + 1e-9 >= STEP) {
                 accumulator -= STEP;
-                stepWalker(state, input, STEP, walker.scale);
+                stepWalker(state, input, STEP, walker.scale, options.jump);
                 options.constrain?.(state);
                 if (!state.vx && !state.vz)
                     rest = { x: state.x, z: state.z, time: state.time };
@@ -186,7 +189,8 @@ export function createWalker(
                 { ...state },
                 input,
                 accumulator,
-                walker.scale
+                walker.scale,
+                options.jump
             );
             options.constrain?.(shown);
             return shown;

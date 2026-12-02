@@ -10,11 +10,15 @@
         "./page": "./src/page.ts",
         "./probe": "./src/probe.js",
         "./motion/locomotion.json": "./motion/locomotion.json",
-        "./motion/emotes.json": "./motion/emotes.json"
+        "./motion/emotes.json": "./motion/emotes.json",
+        "./motion/lobby-core.lcp": "./motion/lobby-core.lcp",
+        "./motion/lobby-air.lcp": "./motion/lobby-air.lcp"
     },
     "scripts": {
-        "test": "node --experimental-strip-types --test test/*.test.mjs",
-        "motion": "node scripts/sync-motion.mjs"
+        "test": "node --experimental-strip-types --import ./test/lobby-resolve.mjs --test test/*.test.mjs",
+        "motion": "node scripts/sync-motion.mjs",
+        "lab": "vite --config lab/vite.config.js",
+        "rank": "node --experimental-strip-types --import ./test/lobby-resolve.mjs scripts/rank-moves.mjs"
     },
     "peerDependencies": {
         "@pixiv/three-vrm": "^3.0.0",
@@ -22,6 +26,11 @@
     },
     "devDependencies": {
         "@pixiv/three-vrm": "3.5.5",
-        "three": "0.180.0"
+        "three": "file:../../../vendor/three/three-0.187.0-dev.d90ae4b.tgz",
+        "tumble.js": "0.0.0-canary-20261123-89d3af2b",
+        "vite": "6.4.1"
+    },
+    "overrides": {
+        "three": "$three"
     }
 }

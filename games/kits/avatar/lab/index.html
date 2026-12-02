@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>IK lab</title>
+        <style>
+            html,
+            body {
+                margin: 0;
+                height: 100%;
+                overflow: hidden;
+                background: #101216;
+                color: #f2f3f5;
+                font: 13px/1.45 system-ui, sans-serif;
+            }
+            canvas {
+                display: block;
+                width: 100%;
+                height: 100%;
+                touch-action: none;
+            }
+            #panel {
+                position: fixed;
+                left: 12px;
+                top: 12px;
+                max-width: 300px;
+                padding: 10px 12px;
+                border-radius: 10px;
+                background: rgba(16, 18, 22, 0.78);
+                backdrop-filter: blur(6px);
+            }
+            #panel b {
+                font-weight: 600;
+            }
+            #mode {
+                margin-top: 6px;
+                font-variant-numeric: tabular-nums;
+                opacity: 0.85;
+            }
+            kbd {
+                padding: 0 4px;
+                border-radius: 4px;
+                background: rgba(255, 255, 255, 0.12);
+                font: inherit;
+            }
+        </style>
+    </head>
+    <body>
+        <div id="panel">
+            <b>IK lab</b><br />
+            <kbd>WASD</kbd> walk, <kbd>Shift</kbd> run, <kbd>Space</kbd> jump,
+            drag to look.<br />
+            Walk or jump into things to vault, climb, hang. Hanging:
+            <kbd>A</kbd>/<kbd>D</kbd> shimmy, <kbd>Space</kbd> climb up,
+            <kbd>S</kbd> drop.<br />
+            Click a block top to jump to it.<br />
+            <kbd>R</kbd> racket, <kbd>L</kbd> look at the ball,
+            <kbd>E</kbd> grab the lever, <kbd>K</kbd> kick the ball,
+            <kbd>I</kbd> show IK targets, <kbd>G</kbd> feet IK on/off
+            <div id="mode"></div>
+        </div>
+        <script type="module" src="./main.ts"></script>
+    </body>
+</html>
