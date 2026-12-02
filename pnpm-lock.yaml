@@ -86,9 +86,6 @@ importers:
       '@pixiv/three-vrm':
         specifier: 3.5.5
         version: 3.5.5(three@file:vendor/three/three-0.187.0-dev.d90ae4b.tgz)
-      '@reservoir0x/reservoir-sdk':
-        specifier: ^0.3.2
-        version: 0.3.7(ethers@5.8.0(bufferutil@4.1.0)(utf-8-validate@5.0.10))
       '@solana/wallet-adapter-base':
         specifier: ^0.9.18
         version: 0.9.27(@solana/web3.js@1.73.5(bufferutil@4.1.0)(utf-8-validate@5.0.10))
@@ -1809,11 +1806,6 @@ packages:
     resolution: {integrity: sha512-W4/vbwUOYOjco0x3toB8QCr7EjIP6nE9G7o8PMguvvjYT5Awg09lyV4enACRx4s++PPulBiBSjL0KTFx2u0Z/g==}
     peerDependencies:
       react-native: ^0.0.0-0 || >=0.60 <1.0
-
-  '@reservoir0x/reservoir-sdk@0.3.7':
-    resolution: {integrity: sha512-7S2xhnMbEs1uRBjC2mxyLrQAsX7KfvSBqTgyP5+bGtibegJHnqG32pzaE464MvW7hu5GSxvB7hpKf+23wIdlYw==}
-    peerDependencies:
-      ethers: ^5.6.1
 
   '@rollup/rollup-darwin-arm64@4.60.2':
     resolution: {integrity: sha512-UwRE7CGpvSVEQS8gUMBe1uADWjNnVgP3Iusyda1nSRwNDCsRjnGc7w6El6WLQsXmZTbLZx9cecegumcitNfpmA==}
@@ -8625,14 +8617,6 @@ snapshots:
     dependencies:
       merge-options: 3.0.4
     optional: true
-
-  '@reservoir0x/reservoir-sdk@0.3.7(ethers@5.8.0(bufferutil@4.1.0)(utf-8-validate@5.0.10))':
-    dependencies:
-      axios: 1.21.1
-      ethers: 5.8.0(bufferutil@4.1.0)(utf-8-validate@5.0.10)
-    transitivePeerDependencies:
-      - debug
-      - supports-color
 
   '@rollup/rollup-darwin-arm64@4.60.2':
     optional: true

@@ -21,6 +21,11 @@ export interface Marketplace<
     W extends WalletConnection = WalletConnection
 > {
     name: string;
+    /**
+     * True when orders can't be placed in Oncyber: the artwork window shows
+     * the marketplace link instead of Buy and Offer.
+     */
+    readOnly?: boolean;
     getSellOrder(asset: Asset): Promise<SellOrder<O>>;
     getSellOrders(asset: Asset): Promise<SellOrder<O>[]>;
     getBuyOrders(asset: Asset): Promise<BuyOrder[]>;

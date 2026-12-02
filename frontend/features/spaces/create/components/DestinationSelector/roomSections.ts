@@ -7,8 +7,7 @@ const skip = ["vipekit", "galaxy-kit", "genesis-kit", "canvas-kit"];
 export function roomSections(
     filteredRooms: Destination[],
     ownedRooms: Record<string, boolean>,
-    context: string,
-    roomFloorPrices: Record<string, any> = {}
+    context: string
 ) {
     let result: Record<"owned" | "purchase" | "uploaded", Destination[]> = {
         owned: [],
@@ -60,16 +59,6 @@ export function roomSections(
                 (purchase[room.contractName] ||= []).push(room);
             }
         }
-    });
-
-    owned.sort((a, b) => {
-        const aprice =
-            roomFloorPrices[a.blockchain]?.[a.contractName]?.[a.token_id] ?? 0;
-
-        const bprice =
-            roomFloorPrices[b.blockchain]?.[b.contractName]?.[b.token_id] ?? 0;
-
-        return bprice - aprice;
     });
 
     free = free.filter((it) => !skip.includes(it.slug));

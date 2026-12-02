@@ -37,10 +37,6 @@ export const nodeEnv = {
     // Default eth chain
     DEFAULT_CHAIN: "default" as const,
     DEFAULT_ETH_CHAIN: "default" as const, // "default" for OpenSea
-    RESERVOIR_API:
-        process.env.NODE_ENV === "development"
-            ? "https://api.reservoir.tools"
-            : "https://api.reservoir.tools",
 
     // Solana RPC. Owned/created NFT listings need an RPC with the Metaplex DAS
     // API (for example Helius or Triton); the public endpoint only covers
@@ -98,7 +94,6 @@ export const nodeEnv = {
     ...firebaseConfig,
 
     OPENSEA_X_API_KEY: process.env.OPENSEA_X_API_KEY,
-    RESERVOIR_API_KEY: process.env.NEXT_PUBLIC_RESERVOIR_API_KEY,
     YOUTUBE_API_KEY_SEARCH: process.env.NEXT_PUBLIC_YOUTUBE_API_KEY,
     YOUTUBE_API_KEY_GET: process.env.NEXT_PUBLIC_YOUTUBE_API_KEY,
     // Server-only: never expose a Pinata JWT with a NEXT_PUBLIC_ prefix.

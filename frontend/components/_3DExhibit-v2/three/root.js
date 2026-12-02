@@ -82,6 +82,7 @@ import { BACK_PORTAL_MESSAGE } from "@3factory/portal/constants";
 import PortalHistory from '@3history';
 
 import gsap from "gsap";
+import { dissolveAvatar } from "./utils/avatarDissolve";
 
 import renderer from "./renderer";
 
@@ -239,6 +240,14 @@ class Root extends Group {
                 this.pano.hide()
 
                 this.pano.panoSpaceArtwork.closePano()
+            }
+
+            // The visitor's avatar dissolves while the camera flies to an
+            // artwork's details, and is back anywhere else.
+            if (STATE === APP_STATES.TRANSITION && opts?.highlight) {
+                dissolveAvatar(Players.main, 0)
+            } else if (STATE !== APP_STATES.EXPOSITION && STATE !== APP_STATES.TRANSITION) {
+                dissolveAvatar(Players.main, 1)
             }
 
             switch (STATE) {

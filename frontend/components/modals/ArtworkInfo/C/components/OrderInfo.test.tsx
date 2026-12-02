@@ -248,3 +248,21 @@ it("uses the light surface only when the panel says so", async () => {
     await show("light");
     expect(failure().getAttribute("data-surface")).toBe("light");
 });
+
+it("links to the marketplace instead of Buy and Offer on a read-only chain", async () => {
+    mockMarketplace = {
+        readOnly: true,
+        getSellOrders: jest.fn(async () => null),
+        getBuyOrders: jest.fn(async () => null),
+        fullfillOrder: jest.fn(),
+        makeOffer: jest.fn(),
+    };
+    await show(undefined, { ...artwork, token_id: "8" });
+    expect(button("Buy now")).toBeUndefined();
+    expect(button("Make Offer")).toBeUndefined();
+    const link = controls().querySelector("a");
+    expect(link.textContent).toBe("Open on OpenSea");
+    expect(link.getAttribute("href")).toBe(
+        "https://opensea.io/assets/ethereum/0xabc/8"
+    );
+});

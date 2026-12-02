@@ -23,6 +23,8 @@ import PipeLineSprite from "../../abstract/pipelinesprite"
 
 import { LABEL_CANVAS_SIZE } from "./constants"
 
+import { SCENE_RENDER_ORDER } from "../../utils/sceneRenderOrder"
+
 
 /**
  * A label's texture before its text is drawn: transparent, and the size every
@@ -59,6 +61,8 @@ class Label {
             visibleOnOcclusion: false
         })
 
+        mesh.renderOrder = SCENE_RENDER_ORDER.label
+
         return new SpaceLabel({ mesh })
     }
 
@@ -73,6 +77,8 @@ class Label {
         const mesh = new PipeLineSprite(  material,{
             visibleOnOcclusion: false
         })
+
+        mesh.renderOrder = SCENE_RENDER_ORDER.label
 
         return new BillboardLabel({ mesh })
     }

@@ -32,6 +32,9 @@ export interface LobbyMotionInput {
     quality?: "full" | "crowd";
     /** Set only by the live skeletal adapter, never by GPU instances. */
     warping?: boolean;
+    /** Highest pure-walk speed (m/s). Spaces walk briskly; the lobby keeps
+     * its own 1.6 m/s anchor when this is omitted. */
+    walkCeiling?: number;
 }
 
 export type LobbyGait = string;
@@ -209,9 +212,13 @@ export function createLobbyLocomotion(
                 : 0;
             const lowGait = sprintMix > 0 ? "RUN" : "WALK";
             const highGait = sprintMix > 0 ? "SPRINT" : "RUN";
+            const walkAnchor = clamp(
+                finite(input.walkCeiling, LOBBY_GAIT_SPEEDS.WALK),
+                LOBBY_GAIT_SPEEDS.WALK,
+                runAnchor - 0.5
+            );
             const runMix = clamp(
-                (speed - LOBBY_GAIT_SPEEDS.WALK) /
-                    (runAnchor - LOBBY_GAIT_SPEEDS.WALK),
+                (speed - walkAnchor) / (runAnchor - walkAnchor),
                 0,
                 1
             );
@@ -236,7 +243,7 @@ export function createLobbyLocomotion(
                     ? clamp(actualSpeed / naturalSpeed, 0.82, 1.15)
                     : 1;
             if (input.quality === "crowd") {
-                const midpoint = (LOBBY_GAIT_SPEEDS.WALK + runAnchor) / 2;
+                const midpoint = (walkAnchor + runAnchor) / 2;
                 const next: LobbyGait =
                     targetSpeed < (coarse === "IDLE" ? 0.08 : 0.04)
                         ? "IDLE"
@@ -301,7 +308,7 @@ export function createLobbyLocomotion(
                     set(previousCoarse, coarse, smooth(coarseFade));
                 else set(coarse);
             } else {
-                if (speed < LOBBY_GAIT_SPEEDS.WALK) set("WALK");
+                if (speed < walkAnchor) set("WALK");
                 else if (gaitMix >= 1) set(highGait);
                 else set(lowGait, highGait, gaitMix);
                 if (moveWeight < 1) {

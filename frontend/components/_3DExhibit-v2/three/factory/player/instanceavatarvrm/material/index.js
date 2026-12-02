@@ -71,6 +71,8 @@ import {
 
 	positionView,
 
+	screenCoordinate,
+
 	normalLocal,
 
 	varyingProperty,
@@ -385,6 +387,15 @@ function fadeDiscard( material ) {
 	) )
 
 	If( min( fades.x.mul( fades.y ).mul( fades.z ), vOpacity ).lessThan( 0.01 ), () => {
+
+		Discard()
+	} )
+
+	// Below full opacity the avatar dissolves through a fixed screen
+	// dither (interleaved gradient noise) instead of turning see-through.
+	const dither = fract( tslFloat( 52.9829189 ).mul( fract( dot( screenCoordinate.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) )
+
+	If( dither.greaterThanEqual( vOpacity ), () => {
 
 		Discard()
 	} )

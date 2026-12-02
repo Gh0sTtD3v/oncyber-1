@@ -5,6 +5,7 @@ import { getUserByWalletId } from "../../utils/saveToDb";
 export function mergeUserData(user: Partial<User>, newUser: Partial<User>) {
     //
     let result = { ...newUser };
+    result.id ??= user.id;
     result.avatar ??= user.avatar;
     result.username ??= user.username;
 
@@ -25,7 +26,9 @@ export function useProfile(user: {
                 // we search getUserByWalletId when theres an @
                 const d = await getUserByWalletId("@" + user.id);
 
-                if (d.success) {
+                // A wallet with no Oncyber account comes back as a success
+                // with no user: keep what we had (its address included).
+                if (d.success && d.user) {
                     const newUser = mergeUserData(user, d.user);
                     setProfile(newUser);
                 }

@@ -23,7 +23,6 @@ jest.mock(
     }),
     { virtual: true }
 );
-jest.mock("@dapp/ReservoirMarketplace", () => ({}), { virtual: true });
 jest.mock("@api/destinations/_api", () => ({}), { virtual: true });
 jest.mock("@env", () => ({ nodeEnv: {} }));
 jest.mock("@utils/analytics", () => ({}));

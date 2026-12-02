@@ -36,7 +36,6 @@
         "@metaplex/js": "^4.7.0",
         "@pinata/sdk": "^1.1.23",
         "@pixiv/three-vrm": "3.5.5",
-        "@reservoir0x/reservoir-sdk": "^0.3.2",
         "@solana/wallet-adapter-base": "^0.9.18",
         "@solana/wallet-adapter-phantom": "^0.9.30",
         "@solana/wallet-adapter-react": "^0.15.20",

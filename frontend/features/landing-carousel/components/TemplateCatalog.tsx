@@ -82,7 +82,6 @@ function Catalog({ onChange, query, category, active }: CatalogProps) {
     const {
         rooms,
         ownedRooms,
-        roomFloorPrices,
         isLoadingRooms,
         isCheckingBalances,
         loadingError,
@@ -102,8 +101,8 @@ function Catalog({ onChange, query, category, active }: CatalogProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     const { t } = useCyberTranslation();
     const groups = useMemo(
-        () => roomSections(rooms, ownedRooms, "template", roomFloorPrices),
-        [rooms, ownedRooms, roomFloorPrices]
+        () => roomSections(rooms, ownedRooms, "template"),
+        [rooms, ownedRooms]
     );
     const cards = useMemo(
         () =>

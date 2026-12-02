@@ -3,11 +3,9 @@ import CircularButton from "@ui/components/CircularButton";
 import IconImg from "@ui/components/IconImg";
 import { Destination } from "@uitypes/destinations";
 import { Experience } from "@uitypes/experience";
-import { amplitude_logAnalyticsEvent } from "@utils/analytics";
 import { noop } from "@utils/js";
 import { useRef } from "react";
 import styled from "styled-components";
-import { RoomBuyNowPrvider } from "./BuyNowContext";
 import { DestinationList } from "./DestinationList";
 import { UploaderProvider } from "./Uploader/UploaderProvider";
 import { RoomsProvider } from "./useRooms";
@@ -40,15 +38,6 @@ export default function DestinationSelector({
     //
     const scrollRef = useRef<HTMLDivElement>();
 
-    function onEvent(type, data) {
-        const { room, ...rest } = data;
-
-        amplitude_logAnalyticsEvent(type, {
-            ...room,
-            ...rest,
-        });
-    }
-
     return (
         <RoomsProvider
             context={context}
@@ -56,36 +45,34 @@ export default function DestinationSelector({
             rooms={rooms}
             onCreateEmptyStudioSpace={onCreateEmptyStudioSpace}
         >
-            <RoomBuyNowPrvider onEvent={onEvent}>
-                <UploaderProvider>
-                    <Container
-                        className={className}
-                        style={style}
-                        isModal={isModal}
-                        ref={scrollRef}
-                    >
-                        {/* <button className="close-btn">
+            <UploaderProvider>
+                <Container
+                    className={className}
+                    style={style}
+                    isModal={isModal}
+                    ref={scrollRef}
+                >
+                    {/* <button className="close-btn">
                 <IconImg name="x-circle" size={40} />
             </button> */}
-                        {isModal && (
-                            <CircularButton
-                                style={{ marginTop: "30px" }}
-                                onClick={handleClose}
-                            >
-                                <IconImg name="x" style={{ opacity: 0.65 }} />
-                            </CircularButton>
-                        )}
-                        <Header>
-                            <h1 className="title">{title}</h1>
-                            <p className="desc">{description}</p>
-                        </Header>
+                    {isModal && (
+                        <CircularButton
+                            style={{ marginTop: "30px" }}
+                            onClick={handleClose}
+                        >
+                            <IconImg name="x" style={{ opacity: 0.65 }} />
+                        </CircularButton>
+                    )}
+                    <Header>
+                        <h1 className="title">{title}</h1>
+                        <p className="desc">{description}</p>
+                    </Header>
 
-                        <DestinationList scrollRef={scrollRef} />
+                    <DestinationList scrollRef={scrollRef} />
 
-                        <HomeFooter />
-                    </Container>
-                </UploaderProvider>
-            </RoomBuyNowPrvider>
+                    <HomeFooter />
+                </Container>
+            </UploaderProvider>
         </RoomsProvider>
     );
 }
