@@ -982,7 +982,8 @@ shotAtelier({
     // Without generated ones, the kit's leap stands in over the fence.
     const fitted: TraversalMoves = {};
     const sources: string[] = [];
-    for (const mode of ["vault", "mantle", "climb", "leap", "jump"] as const) {
+    // Walking, running and jumping stay the lobby's own animations.
+    for (const mode of ["vault", "mantle", "climb", "leap"] as const) {
         const source =
             made.find((m) => m.atelier === "traversal" && m.role === mode) ??
             (mode === "vault" || mode === "jump"
