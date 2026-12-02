@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Box3, Vector3 } from "three";
 import styled from "styled-components";
 import Camera from "@3/three/camera";
+import ExperienceControlIcon from "@ui/components/ExperienceControlIcon";
 import { useWorld } from "@components/_3DExhibit-v2/hooks/useWorld";
 import { gameTokens } from "@styles/tokens";
 import useArtworkInfoBulle from "../useArtworkInfoBulle";
@@ -171,18 +172,11 @@ export default function InWorldArtworkInfoBulle({
                     E
                 </span>
             )}
-            <svg
+            <ExperienceControlIcon
+                name="info"
+                size={gameTokens.prompt.iconSize}
                 className="info"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-            >
-                <circle cx="12" cy="12" r="10" />
-                <path d="M12 16v-4M12 8h.01" />
-            </svg>
+            />
             <span className="title">{title}</span>
         </Prompt>
     );
@@ -236,8 +230,6 @@ const Prompt = styled.div`
     }
     .info {
         flex: 0 0 auto;
-        width: ${P.iconSize}px;
-        height: ${P.iconSize}px;
         filter: ${P.iconShadow};
     }
     .title {
