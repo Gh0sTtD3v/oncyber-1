@@ -137,6 +137,22 @@ test("an avatar put on while standing on a platform stands on it, not sunk into 
     high.dispose();
 });
 
+test("an update of no time leaves the pose alone (a paused game does not sink the avatar)", async () => {
+    const avatar = createAvatar({ height: 1.75 });
+    avatar.attach(await loadVRM(bytes()));
+    avatar.addClips(locomotion);
+    avatar.motion = { air: true, speed: 2 };
+    settle(avatar);
+    const before = hipsY(avatar);
+    for (let i = 0; i < 20; i++) avatar.drive(0);
+    avatar.root.updateMatrixWorld(true);
+    assert.ok(
+        Math.abs(hipsY(avatar) - before) < 0.005,
+        `hips moved ${hipsY(avatar) - before} m over 20 empty updates`
+    );
+    avatar.dispose();
+});
+
 test("name tag: shows the name, and the talking indicator only while talking", () => {
     const tag = createNameTag("Ada", { canvas });
     const [label, icon] = tag.object.children;

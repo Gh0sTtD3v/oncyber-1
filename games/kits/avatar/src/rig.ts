@@ -550,6 +550,9 @@ export function createAvatar(
                 : given.some((data) => name in data);
         },
         drive(seconds, given = 0) {
+            // A paused game passes no time: the pose stays as it is. Posing
+            // again with none would add the hips' lowering each call.
+            if (!(seconds > 0)) return;
             const motion = avatar.motion;
             const crouch = Math.min(
                 1,

@@ -106,7 +106,7 @@ export interface TraversalOutput {
     /** Where the eyes go, or null. */
     look: Vec | null;
     /** The clip family to play: on the ground, in the air, or hanging still. */
-    motion: "ground" | "air" | "hang";
+    motion: "ground" | "air" | "hang" | "walk";
     /** Set once when an action ends: put the walker here with this velocity. */
     release: null | {
         x: number;
@@ -356,7 +356,7 @@ export function createTraversal(options: TraversalOptions) {
      * 3. standing up out of that squat, hands off the edge.
      */
     function mount(l: Ledge, g: ReturnType<typeof grips>, t: number) {
-        const a = 0.5;
+        const a = 0.56;
         // Beside the wall, close enough that the hips are over the hands.
         const near = add(v(g.centre.x, 0, g.centre.z), l.normal, 0.17 * k);
         const squat = Math.max(from.y, l.edge.y - 0.66 * k);
@@ -388,7 +388,9 @@ export function createTraversal(options: TraversalOptions) {
             output.hands.right = wide(-1);
         }
         // Until the feet are on the top the body hangs from its hands.
-        output.motion = t < a ? "hang" : "ground";
+        // Standing up, the body is already on its way if it is going on.
+        output.motion =
+            t < a ? "hang" : t > 0.8 && onward() > 0 ? "walk" : "ground";
         // A foot's place on the top, at the ankle's height over it.
         const place = (side: number, inward: number) => {
             const p = add(
@@ -405,11 +407,21 @@ export function createTraversal(options: TraversalOptions) {
         const reach = Math.hypot(to.x - g.centre.x, to.z - g.centre.z);
         // Until a foot has its place on the top it hangs long under the
         // body, clear of the wall, not tucked as in a jump.
+        // One foot a little up the face as if pushing off it, the other
+        // lower: two legs that hang alike read as a plank.
         const under = (side: number) =>
             add(
-                v(output.position.x, y + 0.09 * k, output.position.z),
-                l.along,
-                side * 0.1 * k
+                add(
+                    v(
+                        output.position.x,
+                        y + (side > 0 ? 0.3 : 0.12) * k,
+                        output.position.z
+                    ),
+                    l.along,
+                    side * 0.1 * k
+                ),
+                l.normal,
+                side > 0 ? 0 : 0.05 * k
             );
         // The lead foot goes up as soon as the leg can reach the top; the
         // other follows it over the edge and on to where the body will stand.
@@ -439,7 +451,7 @@ export function createTraversal(options: TraversalOptions) {
         to = land;
         const over = add(l.edge, l.normal, -l.depth * 0.5);
         // The feet clear the top by a hand, highest over the obstacle.
-        control = v(over.x, l.edge.y + 0.14 * k, over.z);
+        control = v(over.x, l.edge.y + 0.3 * k, over.z);
         const all = Math.hypot(to.x - from.x, to.z - from.z) || 1;
         crossing = clamp(
             Math.hypot(over.x - from.x, over.z - from.z) / all,
@@ -736,7 +748,11 @@ export function createTraversal(options: TraversalOptions) {
                 const wallFoot = (s: number) =>
                     add(
                         add(
-                            v(hangAt.x, hangAt.y + 0.2 * k, hangAt.z),
+                            v(
+                                hangAt.x,
+                                hangAt.y + (s > 0 ? 0.32 : 0.12) * k,
+                                hangAt.z
+                            ),
                             l.along,
                             s * 0.13 * k
                         ),
