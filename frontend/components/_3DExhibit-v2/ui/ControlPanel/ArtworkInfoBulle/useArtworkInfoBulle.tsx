@@ -9,6 +9,7 @@ import { getMime } from "@utils/formatAssets";
 import { artworkCredit } from "@components/_3DExhibit-v2/three/factory/border/galleryFrame";
 
 import { useProfile } from "@components/hooks/useProfile";
+import { shortName } from "./shortName";
 type AssetType = "Nft" | "Youtube" | "Website" | "Unknown" | "Text" | "Upload";
 
 export default function useArtworkInfoBulle({
@@ -23,17 +24,21 @@ export default function useArtworkInfoBulle({
     const creatorProfile = useProfile({ id: artwork?.creator?.address });
 
     const creator =
-        creatorProfile?.username ||
         (artwork?.creator?.address &&
-            (artwork?.creator?.user?.username ||
-                artwork?.creator?.username ||
-                artwork?.creator?.address?.slice(0, 10) + "..."));
+            shortName(
+                creatorProfile?.username ||
+                    artwork?.creator?.user?.username ||
+                    artwork?.creator?.username ||
+                    artwork?.creator?.address
+            )) ||
+        creatorProfile?.username;
 
     const owner =
-        artwork?.owner?.user?.username ||
-        (artwork?.owner?.address
-            ? artwork.owner.address.slice(0, 9) + "..."
-            : null);
+        artwork?.owner?.user?.username === "NullAddress"
+            ? "NullAddress"
+            : shortName(
+                  artwork?.owner?.user?.username || artwork?.owner?.address
+              ) || null;
 
     const ownerImg =
         artwork?.owner?.user?.profile_img_url || "/images/opensea-black.png";
