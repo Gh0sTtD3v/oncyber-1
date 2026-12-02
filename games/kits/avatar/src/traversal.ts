@@ -359,7 +359,7 @@ export function createTraversal(options: TraversalOptions) {
         const a = 0.5;
         // Beside the wall, close enough that the hips are over the hands.
         const near = add(v(g.centre.x, 0, g.centre.z), l.normal, 0.17 * k);
-        const squat = Math.max(from.y, l.edge.y - 0.5 * k);
+        const squat = Math.max(from.y, l.edge.y - 0.66 * k);
         const up = smooth(t / a);
         const on = smooth((t - a) / (1 - a));
         const along = smooth((t - 0.1) / (a - 0.1));
@@ -370,10 +370,25 @@ export function createTraversal(options: TraversalOptions) {
         const x0 = from.x + (near.x - from.x) * along,
             z0 = from.z + (near.z - from.z) * along;
         output.position = v(x0 + (to.x - x0) * on, y, z0 + (to.z - z0) * on);
-        if (t < a + 0.22) {
-            output.hands.left = g.left;
-            output.hands.right = g.right;
+        // The hands press on the top until the body stands over its feet,
+        // a little apart and in from the edge so the arms show.
+        if (t < 0.86) {
+            const press = Math.min(1, t / a);
+            const wide = (s: number) =>
+                add(
+                    add(
+                        v(g.centre.x, l.edge.y + 0.02, g.centre.z),
+                        l.along,
+                        s * (0.2 + 0.08 * press) * k
+                    ),
+                    l.normal,
+                    -(0.03 + 0.07 * press) * k
+                );
+            output.hands.left = wide(1);
+            output.hands.right = wide(-1);
         }
+        // Until the feet are on the top the body hangs from its hands.
+        output.motion = t < a ? "hang" : "ground";
         // A foot's place on the top, at the ankle's height over it.
         const place = (side: number, inward: number) => {
             const p = add(
@@ -388,14 +403,32 @@ export function createTraversal(options: TraversalOptions) {
             return p;
         };
         const reach = Math.hypot(to.x - g.centre.x, to.z - g.centre.z);
+        // Until a foot has its place on the top it hangs long under the
+        // body, clear of the wall, not tucked as in a jump.
+        const under = (side: number) =>
+            add(
+                v(output.position.x, y + 0.09 * k, output.position.z),
+                l.along,
+                side * 0.1 * k
+            );
         // The lead foot goes up as soon as the leg can reach the top; the
         // other follows it over the edge and on to where the body will stand.
-        if (y > l.edge.y - 0.8 * k)
-            output.feet.left = place(1, Math.min(0.3 * k, reach * 0.6));
-        if (t > a + 0.04)
-            output.feet.right = place(-1, 0.06 * k + (reach - 0.06 * k) * on);
+        output.feet.left =
+            y > l.edge.y - 0.8 * k
+                ? place(1, Math.min(0.3 * k, reach * 0.6))
+                : under(1);
+        output.feet.right =
+            t > a + 0.04
+                ? place(-1, 0.06 * k + (reach - 0.06 * k) * on)
+                : under(-1);
         output.crouch = 0;
     }
+    /** The pace out of a climb: walking on when that is where the player is headed. */
+    let wish: Vec | null = null;
+    const onward = () => {
+        const f = forwardOf(heading);
+        return wish && wish.x * f.x + wish.z * f.z > 0.3 ? 1.8 : 0;
+    };
     function startVault(l: Ledge, at: Vec, speed: number) {
         ledge = l;
         heading = headingOf(v(-l.normal.x, 0, -l.normal.z));
@@ -460,6 +493,7 @@ export function createTraversal(options: TraversalOptions) {
         const feet = v(input.x, base + input.lift, input.z);
         const intent = flatLength(input.intent) > 0.2 ? input.intent : null;
         const towards = intent ? norm(v(intent.x, 0, intent.z)) : null;
+        wish = towards;
 
         if (mode === "walk" || mode === "air") {
             heading = input.heading;
@@ -628,7 +662,8 @@ export function createTraversal(options: TraversalOptions) {
                 if (t < 0.2)
                     output.crouch = Math.sin((Math.PI * t) / 0.2) * 0.35;
                 output.look = add(l.edge, l.normal, -0.6);
-                if (t >= 1) finish(to, v(0, 0, 0), forwardOf(heading), 0.9);
+                if (t >= 1)
+                    finish(to, v(0, 0, 0), forwardOf(heading), onward());
             } else if (mode === "leap") {
                 const c = v(
                     (from.x + to.x) / 2,
@@ -710,7 +745,7 @@ export function createTraversal(options: TraversalOptions) {
                     );
                 output.feet.left = wallFoot(1);
                 output.feet.right = wallFoot(-1);
-                output.crouch = 0.25;
+                output.crouch = 0;
                 output.position = hangAt;
                 output.look = add(l.edge, l.normal, -0.5);
                 if (input.jump && up > -0.5 && l.room > 0.9 * k) {
@@ -737,7 +772,8 @@ export function createTraversal(options: TraversalOptions) {
             } else if (mode === "climb") {
                 mount(l, grips(l, from), t);
                 output.look = add(l.edge, l.normal, -0.8);
-                if (t >= 1) finish(to, v(0, 0, 0), forwardOf(heading), 0.9);
+                if (t >= 1)
+                    finish(to, v(0, 0, 0), forwardOf(heading), onward());
             } else if (mode === "jump") {
                 output.position = curve(from, control, to, t);
                 output.motion = "air";

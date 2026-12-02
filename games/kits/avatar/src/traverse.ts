@@ -164,9 +164,11 @@ export function applyTraversal(
     // The clips under the IK: still while hanging or pulling up, the
     // jump's clip while flying over something.
     if (out.driving) {
+        // Hanging is not landing: the body stays in its airborne pose, long
+        // under the hands, until its feet are on something.
         avatar.motion =
-            out.motion === "air"
-                ? { air: true, speed: 2 }
-                : { speed: 0, stopping: true };
+            out.motion === "ground"
+                ? { speed: 0, stopping: true }
+                : { air: true, speed: out.motion === "air" ? 2 : 0 };
     }
 }

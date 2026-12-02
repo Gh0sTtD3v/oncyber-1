@@ -983,12 +983,11 @@ shotAtelier({
     const fitted: TraversalMoves = {};
     const sources: string[] = [];
     // Walking, running and jumping stay the lobby's own animations.
-    for (const mode of ["vault", "mantle", "climb", "leap"] as const) {
-        const source =
-            made.find((m) => m.atelier === "traversal" && m.role === mode) ??
-            (mode === "vault"
-                ? standIns.find((m) => m.id === "run-leap")
-                : undefined);
+    // The fence is taken with the lobby's own jump.
+    for (const mode of ["mantle", "climb", "leap"] as const) {
+        const source = made.find(
+            (m) => m.atelier === "traversal" && m.role === mode
+        );
         if (!source) continue;
         sources.push(
             `${mode}: ${source.id}${source.standIn ? " (stand-in)" : ""}`
@@ -1004,9 +1003,9 @@ shotAtelier({
             { key: "running", label: "Running", toggle: true, value: true },
             {
                 key: "made",
-                label: "Made moves on the obstacles",
+                label: "Generated clips on mantle, climb and leap",
                 toggle: true,
-                value: true,
+                value: false,
             },
             {
                 key: "feet",
