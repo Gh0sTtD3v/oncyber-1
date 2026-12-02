@@ -124,7 +124,10 @@ export default function GalleryLabelsFixture() {
                 ...(q.padding ? { padding: Number(q.padding) } : {}),
                 ...(q.depth ? { depth: Number(q.depth) } : {}),
             })!;
-            const color = FRAME_STYLE_DEFAULTS[frame.style]?.color ?? "#141414";
+            // ?color=b9bcbf recolours every frame.
+            const color = q.color
+                ? `#${q.color}`
+                : FRAME_STYLE_DEFAULTS[frame.style]?.color ?? "#141414";
             const [w, h] = work.size;
             const art = new THREE.Group();
             const depth = 0.04;

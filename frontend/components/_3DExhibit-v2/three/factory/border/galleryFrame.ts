@@ -18,6 +18,7 @@
 export const FRAME_STYLES = [
     "flat",
     "gallery",
+    // Shown as "Renaissance": the lobby's carved gilt frame.
     "lobby",
     "shadowbox",
     "metal",
@@ -152,6 +153,19 @@ export const GALLERY_FRAME_COLORS = [
     "#b8832e",
     "#b9bcbf",
 ];
+
+/** Colours each style offers first in Studio; the first is its default. */
+export const FRAME_STYLE_COLORS: Record<FrameStyle, string[]> = {
+    flat: ["#141414", "#f2f0eb", "#5d4e43", "#cba781", "#8b1e24"],
+    gallery: ["#141414", "#f2f0eb", "#5d4e43", "#cba781", "#3b2a20"],
+    // Gilded: gold, old gold, silver leaf, bronze, ebony.
+    lobby: ["#b8832e", "#8a6a2f", "#b9bcbf", "#8c5a35", "#2a2420"],
+    shadowbox: ["#2b2724", "#141414", "#f2f0eb", "#cba781", "#5d4e43"],
+    metal: ["#b9bcbf", "#c9a54e", "#8c5a35", "#2a2a2c", "#d8d4cc"],
+};
+
+/** Styles drawn as polished metal; Studio shows their swatches as metal. */
+export const METALLIC_STYLES: readonly FrameStyle[] = ["lobby", "metal"];
 
 /** The frame colour: the artwork's frame colour, or near-black. */
 export function galleryMouldingColor(borderColor: unknown) {
