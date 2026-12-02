@@ -36,6 +36,7 @@ export function ArtworkFrameColor() {
                     color,
                     frame,
                     targetMeshes: [mesh],
+                    isRemove: color.endsWith("-borderless"),
                 })
             }
             onFramePreview={(frame) => mesh?.previewFrame(frame)}

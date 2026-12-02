@@ -7,6 +7,12 @@ import {
     normalizeFrame,
 } from "@3/three/factory/border/galleryFrame";
 import { GalleryLabelBatch } from "@3/three/factory/border/galleryLabelBatch";
+import { OrnateFrames } from "@3/three/factory/border/ornateFrames";
+import OrnateFrameMaterial from "@3/three/factory/border/ornateframematerial";
+import {
+    FRAME_STYLES,
+    FRAME_STYLE_DEFAULTS,
+} from "@3/three/factory/border/galleryFrame";
 
 /** Artworks as the space stores them: a wallet NFT, an upload, a credit. */
 const WORKS = [
@@ -97,9 +103,28 @@ export default function GalleryLabelsFixture() {
         scene.add(floor);
 
         const labels = new GalleryLabelBatch(scene);
-        const frame = normalizeFrame({ style: "gallery", label: true })!;
-        let x = -4.5;
-        for (const work of WORKS) {
+        const ornate = new OrnateFrames(scene, new OrnateFrameMaterial());
+        // ?styles=1 hangs one work per frame style; ?style= picks one for all.
+        const all = q.styles === "1";
+        const works = all
+            ? FRAME_STYLES.map((style, i) => ({
+                  ...WORKS[i % 2],
+                  size: [1, 1.3] as number[],
+                  style,
+              }))
+            : WORKS.map((it) => ({
+                  ...it,
+                  style: (q.style as string) || "gallery",
+              }));
+        let x = all ? -6 : -4.5;
+        for (const work of works) {
+            const frame = normalizeFrame({
+                style: work.style,
+                label: !all,
+                ...(q.padding ? { padding: Number(q.padding) } : {}),
+                ...(q.depth ? { depth: Number(q.depth) } : {}),
+            })!;
+            const color = FRAME_STYLE_DEFAULTS[frame.style]?.color ?? "#141414";
             const [w, h] = work.size;
             const art = new THREE.Group();
             const depth = 0.04;
@@ -116,7 +141,7 @@ export default function GalleryLabelsFixture() {
                 const mesh = new THREE.Mesh(
                     new THREE.BoxGeometry(box.w, box.h, box.d),
                     new THREE.MeshStandardNodeMaterial({
-                        color: box.part === "frame" ? "#141414" : "#ece8e1",
+                        color: box.part === "frame" ? color : "#ece8e1",
                     })
                 );
                 mesh.position.set(box.x, box.y, box.z);
@@ -131,11 +156,12 @@ export default function GalleryLabelsFixture() {
             picture.position.z = depth / 2 + 0.001;
             art.add(picture);
             art.updateMatrixWorld();
+            if (layout.ornate) ornate.set(art, layout.ornate, color, art);
             labels.setShadows(art, layout.shadows);
             const text = galleryLabelText(work.data, work.credit);
             if (text && layout.label)
                 labels.set(art, layout.label, text, false);
-            x += layout.outer.w + 1.6;
+            x += layout.outer.w + (all ? 0.9 : 1.6);
         }
 
         const fit = () => {
@@ -154,12 +180,14 @@ export default function GalleryLabelsFixture() {
             camera.position.set(camX, 1.6, distance);
             camera.lookAt(camX + (Number(q.look) || 0), 1.45, 0);
             labels.flush();
+            ornate.flush();
             renderer.render(scene, camera);
         });
         return () => {
             renderer.setAnimationLoop(null);
             resize.disconnect();
             labels.dispose();
+            ornate.dispose();
             renderer.dispose();
             renderer.domElement.remove();
         };
