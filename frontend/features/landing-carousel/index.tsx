@@ -748,11 +748,7 @@ function LandingContent(props: LandingPageProps) {
                                             update: filterSpaces,
                                         }
                                       : undefined,
-                              update: (category) =>
-                                  updateTemplates({
-                                      templateCategory: category,
-                                      create: "gallery",
-                                  }),
+                              update: filterTemplates,
                           }
                         : undefined
                 }
