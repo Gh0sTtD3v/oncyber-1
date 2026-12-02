@@ -13,6 +13,10 @@ import {
     snapshot,
     standIn,
     stepView,
+    createPredictor,
+    measureRtt,
+    predictSelf,
+    reconcile,
     wireEvents,
 } from "./versus.js";
 
@@ -86,6 +90,10 @@ export function createDuel({
     let wantAt = 0;
     let liveAt = 0;
     let stateAt = 0;
+    // The guest's prediction (versus.js), and the newest input stamp the
+    // authority has had from the guest, echoed back with each snapshot.
+    let pred = createPredictor();
+    let inputStamp = null;
     let snapTime = 0;
     let authority = "";
     let adopted = false;
@@ -129,6 +137,8 @@ export function createDuel({
     function begin(role, players, games, resume) {
         duel.state = "playing";
         duel.role = role;
+        pred = createPredictor();
+        inputStamp = null;
         duel.players = players;
         duel.foe = players.find((id) => id !== self()) ?? "";
         duel.games = games;
@@ -384,6 +394,11 @@ export function createDuel({
                     ) {
                         stateAt = now();
                         snapTime = duel.engine.time;
+                        if (duel.role === "guest") {
+                            if (typeof d.a === "number")
+                                measureRtt(pred, d.a, stateAt);
+                            reconcile(pred, duel.engine, stateAt);
+                        }
                     }
                 } else if (
                     fromFoe &&
@@ -420,8 +435,10 @@ export function createDuel({
                 }
                 break;
             case "in":
-                if (fromFoe && duel.role === "authority")
+                if (fromFoe && duel.role === "authority") {
                     applyRivalMove(duel.engine, d.i);
+                    if (Number.isFinite(d.c)) inputStamp = d.c;
+                }
                 break;
             case "press":
             case "release":
@@ -501,7 +518,12 @@ export function createDuel({
                 // over it. Alone against the CPU it can wait.
                 if (!paused || !duel.standIn) {
                     out = [...update(e, input, dt)];
-                    channel.state({ t: "s", n: duel.n, s: snapshot(e) });
+                    channel.state({
+                        t: "s",
+                        n: duel.n,
+                        s: snapshot(e),
+                        ...(inputStamp === null ? {} : { a: inputStamp }),
+                    });
                     if (out.length) {
                         const point = out.some(
                             (x) => x.type === "point" || x.type === "match"
@@ -525,11 +547,18 @@ export function createDuel({
                 }
             } else {
                 stepView(e, dt);
+                if (duel.role === "guest")
+                    predictSelf(pred, e, input, dt, time);
                 out = events;
                 events = [];
                 if (duel.role === "guest") {
                     e.humanAim = input.aim;
-                    channel.state({ t: "in", n: duel.n, i: packInput(input) });
+                    channel.state({
+                        t: "in",
+                        n: duel.n,
+                        i: packInput(input),
+                        c: Math.round(time * 10) / 10,
+                    });
                     const gauge =
                         e.phase === "toss" && e.match.server === 0
                             ? serveGaugeAt(e.time - e.tossAt)

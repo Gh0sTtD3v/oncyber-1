@@ -1,6 +1,7 @@
 import { PLAYER } from "./config.js";
 import { setupPoint } from "./engine.js";
 import { stepBall } from "./physics.js";
+import { seek, steer } from "./athlete.js";
 
 // 1 v 1 between two party members. One of them, the authority, runs the
 // real engine with the other steering the far athlete. This file is the
@@ -298,6 +299,122 @@ export function stepView(view, dt) {
     }
     if (["toss", "rally", "dead", "between", "over"].includes(view.phase))
         stepBall(view.ball, dt, []);
+}
+
+// ------------------------------------------------------------ prediction
+//
+// Without it the guest feels a full round trip on everything: their stick
+// goes to the authority and their athlete comes back in a snapshot. With
+// it the guest's own athlete moves from their own stick at once (the same
+// steering the engine runs), and is only nudged toward where the authority
+// had them one round trip ago. The ball and the far athlete are carried
+// forward by half a round trip, to where they are on the authority now.
+
+const PREDICT_PHASES = new Set(["rally", "toss"]);
+const RTT_MAX = 1500;
+const LEAD_MAX = 0.3;
+const SNAP_DISTANCE = 2.5;
+const CORRECT = 0.15;
+
+export function createPredictor() {
+    return { rtt: 0, x: null, z: null, vx: 0, vz: 0, hist: [] };
+}
+
+/** A round trip measured from an input stamp the authority echoed. */
+export function measureRtt(pred, sentAt, at) {
+    const sample = at - sentAt;
+    if (!Number.isFinite(sample) || sample < 0 || sample > RTT_MAX) return;
+    pred.rtt = pred.rtt ? pred.rtt * 0.85 + sample * 0.15 : sample;
+}
+
+/** Seconds the authority is ahead of a snapshot when it lands here. */
+export const leadOf = (pred) => Math.min(LEAD_MAX, pred.rtt / 2000);
+
+/**
+ * After a snapshot: run the ball and the far athlete forward to the
+ * authority's present, and pull the guest's predicted athlete toward the
+ * authority's word, compared with where it was one round trip ago.
+ */
+export function reconcile(pred, view, at) {
+    const lead = leadOf(pred);
+    if (lead > 0 && PREDICT_PHASES.has(view.phase) && !view.ball.held) {
+        const step = 1 / 120;
+        for (let t = 0; t < lead; t += step)
+            stepBall(view.ball, Math.min(step, lead - t), []);
+    }
+    const far = view.athletes[1];
+    far.tx += far.vx * lead;
+    far.tz += far.vz * lead;
+    const own = view.athletes[0];
+    if (pred.x === null || !PREDICT_PHASES.has(view.phase)) {
+        pred.x = null;
+        pred.hist.length = 0;
+        return;
+    }
+    const then = at - pred.rtt;
+    let past = null;
+    for (const h of pred.hist) {
+        if (!past || Math.abs(h.t - then) < Math.abs(past.t - then)) past = h;
+    }
+    if (!past) return;
+    const dx = own.tx - past.x;
+    const dz = own.tz - past.z;
+    if (Math.hypot(dx, dz) > SNAP_DISTANCE) {
+        pred.x = null;
+        pred.hist.length = 0;
+        return;
+    }
+    pred.x += dx * CORRECT;
+    pred.z += dz * CORRECT;
+    for (const h of pred.hist) {
+        h.x += dx * CORRECT;
+        h.z += dz * CORRECT;
+    }
+}
+
+/** Each frame after `stepView`: the guest's athlete from their own stick. */
+export function predictSelf(pred, view, input, dt, at) {
+    const a = view.athletes[0];
+    if (!PREDICT_PHASES.has(view.phase)) {
+        pred.x = null;
+        pred.hist.length = 0;
+        return;
+    }
+    if (pred.x === null) {
+        Object.assign(pred, { x: a.x, z: a.z, vx: a.vx, vz: a.vz });
+        pred.hist.length = 0;
+    }
+    const ghost = {
+        x: pred.x,
+        z: pred.z,
+        vx: pred.vx,
+        vz: pred.vz,
+        side: a.side,
+    };
+    const charging = !!a.pending;
+    const maxSpeed = PLAYER.speed * (charging ? PLAYER.chargeSpeed + 0.2 : 1);
+    let wx = clamp1(input?.move?.x);
+    let wz = clamp1(input?.move?.z);
+    // The engine's assist toward the planned spot, as driveHuman does it.
+    const plan = view.plans[0];
+    if (plan && view.phase === "rally") {
+        const toPlan = Math.hypot(plan.standX - ghost.x, plan.standZ - ghost.z);
+        const pull = seek(ghost, plan.standX, plan.standZ, maxSpeed);
+        const hasInput = Math.hypot(wx, wz) > 0.15;
+        let k = charging ? (hasInput ? 0.55 : 0.92) : hasInput ? 0.12 : 0.35;
+        if (toPlan > 3.2) k *= 0.4;
+        wx = wx * (1 - k) + pull.x * k;
+        wz = wz * (1 - k) + pull.z * k;
+    }
+    steer(ghost, wx, wz, maxSpeed, dt);
+    Object.assign(pred, { x: ghost.x, z: ghost.z, vx: ghost.vx, vz: ghost.vz });
+    pred.hist.push({ t: at, x: ghost.x, z: ghost.z });
+    while (pred.hist.length && at - pred.hist[0].t > RTT_MAX) pred.hist.shift();
+    a.x = a.tx = ghost.x;
+    a.z = a.tz = ghost.z;
+    a.vx = ghost.vx;
+    a.vz = ghost.vz;
+    a.speed = Math.hypot(a.vx, a.vz);
 }
 
 /** An engine event as the guest sees it: sides swapped, court turned. */
