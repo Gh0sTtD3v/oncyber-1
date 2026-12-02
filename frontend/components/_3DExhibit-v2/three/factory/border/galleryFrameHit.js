@@ -56,7 +56,12 @@ export function placeHitArea(artwork, entry, layout, z) {
 
     const left = -outer.w / 2;
 
-    const top = outer.h / 2;
+    // A label can be taller than a small frame: cover its top too.
+    const labelTop = label ? label.y + label.h / 2 : NaN;
+
+    const top = Number.isFinite(labelTop)
+        ? Math.max(outer.h / 2, labelTop)
+        : outer.h / 2;
 
     const bottom = -outer.h / 2;
 

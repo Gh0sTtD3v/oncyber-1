@@ -256,7 +256,7 @@ export class SpaceArtwork extends SpaceItem {
 
         if(this.instancedBorder) {
 
-            this.instancedBorder.visible = gallery == null && this.instancedBorderOpts?._visible !== false
+            this.instancedBorder.visible = gallery == null && this.artworkData?.borderColor != "transparent-borderless"
         }
 
         this.galleryFrames?.set(this)

@@ -106,6 +106,13 @@ const table: [
         "preview",
     ],
     [
+        "the current style mid-drag changes nothing",
+        dragging,
+        { type: "style", style: "gallery" },
+        "dragging",
+        null,
+    ],
+    [
         "release saves",
         dragging,
         { type: "release", key: "width", value: 9 },

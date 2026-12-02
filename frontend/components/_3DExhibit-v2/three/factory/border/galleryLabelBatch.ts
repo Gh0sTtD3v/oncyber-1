@@ -472,7 +472,27 @@ export class GalleryLabelBatch {
                 });
         };
         if (needsShaping(text)) {
-            put(this.glyph(text, renderFont, line.baseline), 0);
+            // A shaped line is one raster: draw it smaller when it would be
+            // wider than the glyph canvas, so no ink is cut off.
+            ctx.font = renderFont;
+            const room = this.canvas.width - PAD * 2 - 2;
+            const wide = ctx.measureText(text).width;
+            const px =
+                wide > room
+                    ? Math.max(8, Math.floor((GLYPH_PX * room) / wide))
+                    : GLYPH_PX;
+            const shapedFont = line.font.replace(/\d+px/, px + "px");
+            const scale = line.size / px;
+            const glyph = this.glyph(text, shapedFont, line.baseline);
+            if (glyph)
+                quads.push({
+                    glyph,
+                    x: line.x + glyph.left * scale,
+                    y: line.y + glyph.top * scale,
+                    w: glyph.w * scale,
+                    h: glyph.h * scale,
+                    color,
+                });
             return;
         }
         ctx.font = line.font;

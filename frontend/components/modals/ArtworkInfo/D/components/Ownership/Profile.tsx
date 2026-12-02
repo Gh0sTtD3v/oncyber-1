@@ -11,18 +11,24 @@ export interface ProfileProps {
     url: string;
     /** A name to show instead of the account's (an artist credit). */
     name?: string;
+    /** Link to `url` even when the account has its own page. */
+    preferUrl?: boolean;
     className?: string;
     style?: React.CSSProperties;
 }
 
 export const Profile = React.forwardRef<HTMLDivElement, ProfileProps>(
-    ({ label, user, url, name, className = "", style = {} }, ref) => {
+    (
+        { label, user, url, name, preferUrl, className = "", style = {} },
+        ref
+    ) => {
         //
         const profile = useProfile(user);
 
         const { t } = useCyberTranslation();
 
-        const target = profile?.id ? `/@${profile?.id}` : url;
+        const target =
+            preferUrl && url ? url : profile?.id ? `/@${profile?.id}` : url;
 
         const img =
             profile?.avatar ||

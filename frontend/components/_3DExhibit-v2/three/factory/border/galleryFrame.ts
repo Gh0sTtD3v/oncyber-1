@@ -850,7 +850,10 @@ function yearOf(data: any): string {
         data?.raw_asset?.mint?.timestamp,
     ]) {
         const match =
-            typeof value === "number"
+            // A plain number from 1000 to 9999 is already a year.
+            typeof value === "number" && Number.isInteger(value) && value >= 1000 && value <= 9999
+                ? String(value).match(YEAR)
+                : typeof value === "number"
                 ? String(
                       new Date(
                           value > 1e12 ? value : value * 1000
