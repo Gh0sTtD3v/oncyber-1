@@ -5,7 +5,9 @@ import IconImg from "@ui/components/IconImg";
 import { IconButton } from "@ui/components/IconButton";
 import { NButton } from "@ui/components/NButton";
 import InlineError from "@ui/components/InlineError";
-import useNftOrderInfo from "@components/context/NftBuyContext";
+import useNftOrderInfo, {
+    useNftBuyContext,
+} from "@components/context/NftBuyContext";
 import { useCyberTranslation } from "@components/context/I18nContext";
 import {
     marketplaceLink,
@@ -32,6 +34,9 @@ export function ArtworkMarketplace({ isMobile = false }) {
         handleMakeOffer,
         asset,
     } = useNftOrderInfo();
+    const { marketplace } = useNftBuyContext();
+    // Orders on this chain are placed on the marketplace itself.
+    const readOnly = marketplace?.readOnly === true;
 
     const market = marketplaceLink(asset);
 
@@ -129,12 +134,14 @@ export function ArtworkMarketplace({ isMobile = false }) {
                         </NButton>
                     ) : null}
 
-                    <NButton
-                        className={listing ? "offer" : "offer primary"}
-                        onClick={handleMakeOffer}
-                    >
-                        {t`OFFER`}
-                    </NButton>
+                    {readOnly ? null : (
+                        <NButton
+                            className={listing ? "offer" : "offer primary"}
+                            onClick={handleMakeOffer}
+                        >
+                            {t`OFFER`}
+                        </NButton>
+                    )}
                 </Actions>
             );
         }

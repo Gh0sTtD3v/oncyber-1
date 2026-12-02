@@ -1,6 +1,5 @@
 import { CollectionData } from "@uitypes/experience";
 import { openSeaJson } from "./openSeaFetch";
-import { nodeEnv } from "../env";
 import { isEthereumAddress } from "./getAddrType";
 import { delay, Failure, Result, Success } from "./js";
 
@@ -8,55 +7,11 @@ const MAX_RETRY_COUNT = 1;
 export const ETHEREUM_PAGE_SIZE = 50;
 const EVENTS_PAGE_SIZE = 50;
 
-export const RESERVOIR_NETWORK = {
-    ethereum: "https://api.reservoir.tools",
-    arbitrum: "https://api-arbitrum.reservoir.tools",
-    avalanche: "https://api-avalanche.reservoir.tools",
-    matic: "https://api-polygon.reservoir.tools",
-    base: "https://api-base.reservoir.tools",
-    bsc: "https://api-bsc.reservoir.tools",
-    zora: "https://api-zora.reservoir.tools",
-    sepolia: "https://api-sepolia.reservoir.tools",
-    optimism: "https://api-optimism.reservoir.tools",
-};
-
 async function queryOpenSeaApi(url: string, signal?: AbortSignal) {
     // throttle
     await delay(300);
     try {
         return await openSeaJson(url, signal);
-    } catch (error) {
-        console.error(error);
-    }
-}
-
-export async function queryReservoirApi(
-    url: string,
-    chain?: string,
-    signal?: AbortSignal
-) {
-    const baseurl = !chain
-        ? nodeEnv.RESERVOIR_API
-        : RESERVOIR_NETWORK[chain] ?? nodeEnv.RESERVOIR_API;
-
-    const queryUrl = `${baseurl}/${url}`;
-
-    try {
-        const response = await fetch(queryUrl, {
-            headers: {
-                "x-api-key": nodeEnv.RESERVOIR_API_KEY,
-                Accept: "application/json",
-            },
-            signal,
-        });
-
-        if (!response.ok) {
-            throw new Error(
-                `API Client Error: ${response.status} ${response.statusText}`
-            );
-        }
-
-        return response.json();
     } catch (error) {
         console.error(error);
     }

@@ -13,7 +13,6 @@ import { rooms } from "@utils/rooms";
 import { noop } from "lodash";
 import { useContext, useEffect, useState } from "react";
 import styled from "styled-components";
-import { useRoomBuyNowContext } from "./BuyNowContext";
 import { RoomSection } from "./shared/constants";
 import { ActionMenu } from "./Uploader/Actions";
 import { useUploader } from "./Uploader/UploaderProvider";
@@ -57,15 +56,11 @@ export function DestinationCell({
     const {
         setRoomsState,
         updateRoom,
-        roomFloorPrices,
         ownedRooms,
-        onRoomBuy,
         handleCreateSpace,
         roomsState,
         onCreateEmptyStudioSpace,
     } = useRooms();
-
-    const { buyRoom } = useRoomBuyNowContext();
 
     const { submitForReview, mint } = useUploader();
 
@@ -90,19 +85,10 @@ export function DestinationCell({
         });
     }, []);
 
-    const handleBuyRoom = useEventCallback(async () => {
-        const success = await buyRoom(room, price);
-
-        if (success) {
-            onRoomBuy(room.slug);
-        }
-    }, []);
-
     const handleViewMore = useEventCallback(async () => {
         // View More goes to the room's marketplace listing (OpenSea on
-        // ethereum/polygon). The in-app purchase stays on the Buy Now
-        // button; the buy modal is only a fallback when there's no listing
-        // link to open.
+        // ethereum/polygon), where rooms are bought; the buy modal is only a
+        // fallback when there's no listing link to open.
         if (externalLink) {
             window.open(externalLink);
         } else if (canBuyRoom(room)) {
@@ -155,10 +141,6 @@ export function DestinationCell({
     }, [isHandlingCreate, user?.id]);
 
     const externalLink = getRoomExternalLink(room);
-    let price =
-        roomFloorPrices[room.blockchain]?.[room.contractName]?.[
-            room.token_id
-        ] ?? null;
 
     const isOwned = section != "uploaded" && ownedRooms[room.slug];
 
@@ -177,7 +159,7 @@ export function DestinationCell({
      *
      * owned section    :   Create
      *
-     * buy section      :   Buy | View more
+     * buy section      :   View more
      *
      * upload section       Create | [uploader action]
      *
@@ -234,13 +216,7 @@ export function DestinationCell({
                 }
             }
         } else {
-            if (canBuy && price != null && !isOwned) {
-                actions.push(
-                    <NButton overrideTheme="dark" onClick={handleBuyRoom}>
-                        {tx("Buy Now")}
-                    </NButton>
-                );
-            } else if (isOwned) {
+            if (isOwned) {
                 actions.push(
                     <NButton
                         className={
@@ -358,7 +334,6 @@ export function DestinationCell({
                                         title={blockchain}
                                     />
                                 )}
-                                {price && <span>{price}</span>}
                             </div>
                         </div>
                         <div className="desc">

@@ -1,5 +1,6 @@
 const ETH_RPC =
-    process.env.NEXT_PUBLIC_ETH_MAINNET_RPC || "https://ethereum-rpc.publicnode.com";
+    process.env.NEXT_PUBLIC_ETH_MAINNET_RPC ||
+    "https://ethereum-rpc.publicnode.com";
 
 // Firebase browser config always comes from the environment, so a fork never
 // talks to Oncyber's projects by accident. next.config.js fails production
@@ -35,10 +36,6 @@ export const nodeEnv = {
     // Default eth chain
     DEFAULT_CHAIN: "default" as const,
     DEFAULT_ETH_CHAIN: "default" as const, // "default" for OpenSea
-    RESERVOIR_API:
-        process.env.NODE_ENV === "development"
-            ? "https://api.reservoir.tools"
-            : "https://api.reservoir.tools",
 
     // Solana RPC. Owned/created NFT listings need an RPC with the Metaplex DAS
     // API (for example Helius or Triton); the public endpoint only covers
@@ -63,7 +60,8 @@ export const nodeEnv = {
     SHAPE_RPC:
         process.env.NEXT_PUBLIC_SHAPE_RPC || "https://mainnet.shape.network",
     ETH_RPC,
-    POLYGON_RPC: process.env.NEXT_PUBLIC_POLYGON_RPC || "https://polygon-rpc.com",
+    POLYGON_RPC:
+        process.env.NEXT_PUBLIC_POLYGON_RPC || "https://polygon-rpc.com",
 
     ETH_BALANCE_CHECKER_RPC: ETH_RPC,
     ALCHEMY_API_KEY: process.env.NEXT_PUBLIC_ALCHEMY_API_KEY,
@@ -95,7 +93,6 @@ export const nodeEnv = {
     ...firebaseConfig,
 
     OPENSEA_X_API_KEY: process.env.OPENSEA_X_API_KEY,
-    RESERVOIR_API_KEY: process.env.NEXT_PUBLIC_RESERVOIR_API_KEY,
     YOUTUBE_API_KEY_SEARCH: process.env.NEXT_PUBLIC_YOUTUBE_API_KEY,
     YOUTUBE_API_KEY_GET: process.env.NEXT_PUBLIC_YOUTUBE_API_KEY,
     // Server-only: never expose a Pinata JWT with a NEXT_PUBLIC_ prefix.

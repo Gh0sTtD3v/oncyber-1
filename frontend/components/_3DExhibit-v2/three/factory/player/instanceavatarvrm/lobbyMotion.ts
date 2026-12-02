@@ -14,7 +14,10 @@ import {
     POSSIBLE_ACTIONS,
 } from "./constants";
 
-import { GROUND_BRAKE } from "../../../camera/controls/physics/groundMotion";
+import {
+    GROUND_BRAKE,
+    walkCeilingFrom,
+} from "../../../camera/controls/physics/groundMotion";
 import * as THREE from "three";
 import { createProceduralRig } from "@features/lobby/proceduralRig";
 import { createMotionInertia } from "@features/lobby/motionInertia";
@@ -23,8 +26,8 @@ const PREFIX = "@lobby/";
 // The lobby clock expects metres per second for a 1.8 m avatar. Space avatars
 // are normalized taller (about 2.85 units), so convert world units by the
 // avatar's own height. Cadence then matches travel: no sliding, no slow motion.
-// Authored space speeds are faster than the lobby, so the ordinary pace runs
-// and the Shift boost sprints.
+// Authored space speeds are faster than the lobby, so third-person visitors
+// walk at a fraction of them and Shift jogs at the authored pace.
 const LOBBY_AVATAR_HEIGHT = 1.8;
 const NATIVE_AVATAR_HEIGHT = 2.85;
 export const nativeLocomotionSpeed = (speed: number, height?: number) =>
@@ -83,6 +86,9 @@ export function createNativeLobbyMotion(
         grounded: true,
         verticalVelocity: 0,
         turnRate: 0,
+        walkCeiling: walkCeilingFrom(
+            typeof window === "undefined" ? "" : window.location.search
+        ),
     };
     const animations = [0, 0, 0, -1];
     let active = false;
