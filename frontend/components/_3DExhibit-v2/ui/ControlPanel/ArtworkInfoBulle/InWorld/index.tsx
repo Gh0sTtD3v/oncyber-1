@@ -94,8 +94,8 @@ export function InWorldArtworkPrompt(props: {
 /**
  * The artwork prompt in the world: the E key, the info icon and the
  * title, straight on the world with a soft halo behind. A picture's sits
- * just under its bottom-left, turning with the wall once you look at it
- * from more than a little to the side; a 3D artwork's sits beside its
+ * just under its bottom-left, on the wall with it, tilted toward you by
+ * at most a few degrees; a 3D artwork's sits beside its
  * bottom-right. It keeps clear of your own avatar, follows the artwork
  * every frame, and E (useArtworkInfoBulle) or a click opens the details.
  */
