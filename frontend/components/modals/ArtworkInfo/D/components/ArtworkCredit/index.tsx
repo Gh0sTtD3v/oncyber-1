@@ -9,7 +9,7 @@ import {
 
 /**
  * What a curator wrote in Studio's Artwork details, set out like the NFT
- * view: the artist takes the "Art by" card (see Ownership/Creator), the
+ * view: the artist takes the "Made by" card (see Ownership/Creator), the
  * facts sit in the centre and the website button on the right.
  */
 export function ArtworkCreditFacts({ credit }: { credit: GalleryCredit }) {
