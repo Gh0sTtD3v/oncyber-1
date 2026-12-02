@@ -14,10 +14,11 @@ import { LEVEL_COUNT, levelTolerance } from "./levels";
  * and `tasks/avatar-figure`'s `hair` command, which works it out). So
  * hair worn small is drawn with part of its triangles, by the same rule
  * as the body under it: the same vertices, with fewer triangles between
- * them, nothing drawn further from where the whole mesh puts it than
- * the level allows (levels.ts). Vertices go by being folded along the
- * surface, so no lock is ever lost or opened: far off, each is a few
- * triangles as long and as wide as it was.
+ * them, nothing drawn far from where the whole mesh puts it (levels.ts).
+ * Vertices go by being folded along the surface, so no lock is ever
+ * opened: each thins to a few triangles as long and as wide as it was.
+ * Far off, on a head a few pixels wide, a lock that lies against other
+ * locks goes whole, and what shows in its place is the hair it lay on.
  */
 
 /**

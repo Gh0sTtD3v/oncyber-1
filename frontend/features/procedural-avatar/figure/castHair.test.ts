@@ -8,7 +8,7 @@ import { castHairOf, orderedLevels } from "./castHair";
 import { collapseOrder } from "./detail";
 import { DETAIL_ATTRIBUTE, encodeCost } from "./format";
 import { DEFAULT_HAIR } from "./hairFiles";
-import { LEVEL_COUNT, levelFor } from "./levels";
+import { LEVEL_COUNT, levelFor, levelTolerance } from "./levels";
 
 /** A cap of hair: a fan of triangles over the crown. */
 function cap() {
@@ -186,7 +186,7 @@ describe("the hair file figure avatars wear", () => {
         return roots.size;
     };
 
-    it("says when each vertex can go, and thins to a seventh without losing a lock", async () => {
+    it("says when each vertex can go: it thins lock by lock, and far off does without the locks that lie against the rest", async () => {
         const geometry = await read();
         const hair = castHairOf(
             DEFAULT_HAIR,
@@ -208,10 +208,52 @@ describe("the hair file figure avatars wear", () => {
             expect(counts[level]).toBeLessThanOrEqual(counts[level - 1]);
         // A head 20 pixels wide (1.6 cm to the pixel) and one of 7.
         expect(counts[levelFor(0.016)]).toBeLessThan(counts[0] / 6);
-        expect(counts[LEVEL_COUNT - 1]).toBeLessThan(counts[0] / 14);
-        // Every lock is still there, at every size.
-        for (const level of [6, 11, LEVEL_COUNT - 1])
+        expect(counts[LEVEL_COUNT - 1]).toBeLessThan(counts[0] / 40);
+        // Every lock is there while a lock can be told from the next.
+        for (const level of [6, 10])
             expect(pieces(hair.level(level), vertices)).toBe(locks);
+        // Far off, a head a few pixels wide, it is the locks no other
+        // lies against: under half of them, and still a head of hair.
+        const left = pieces(hair.level(LEVEL_COUNT - 1), vertices);
+        expect(left).toBeLessThan(locks / 2);
+        expect(left).toBeGreaterThan(12);
+    });
+
+    it("does without nothing that what it keeps does not lie near: a size's tolerance and half again", async () => {
+        const geometry = await read();
+        const hair = castHairOf(
+            DEFAULT_HAIR,
+            geometry,
+            0,
+            new THREE.MeshLambertNodeMaterial()
+        );
+        const place = geometry.getAttribute("position");
+        const corner = (index: THREE.BufferAttribute, at: number) =>
+            new THREE.Vector3().fromBufferAttribute(place, index.getX(at));
+        for (const level of [12, 14, LEVEL_COUNT - 1]) {
+            const list = hair.level(level);
+            const kept: THREE.Triangle[] = [];
+            for (let t = 0; t < list.count; t += 3)
+                kept.push(
+                    new THREE.Triangle(
+                        corner(list, t),
+                        corner(list, t + 1),
+                        corner(list, t + 2)
+                    )
+                );
+            const [at, nearest] = [new THREE.Vector3(), new THREE.Vector3()];
+            let furthest = 0;
+            for (let v = 0; v < place.count; v++) {
+                at.fromBufferAttribute(place, v);
+                let least = Infinity;
+                for (const triangle of kept) {
+                    triangle.closestPointToPoint(at, nearest);
+                    least = Math.min(least, nearest.distanceToSquared(at));
+                }
+                furthest = Math.max(furthest, Math.sqrt(least));
+            }
+            expect(furthest).toBeLessThan(levelTolerance(level) * 1.5);
+        }
     });
 
     it("keeps its outline at every size, to within what the size can show", async () => {
