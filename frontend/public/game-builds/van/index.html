@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta
+            name="viewport"
+            content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+        />
+        <meta name="theme-color" content="#1b2440" />
+        <title>Road Van — Oncyber</title>
+      <script type="module" crossorigin src="./assets/index-Bw9wV2I9.js"></script>
+      <link rel="stylesheet" crossorigin href="./assets/index-B-O6-nTY.css">
+    </head>
+    <body class="oui">
+        <canvas
+            id="stage"
+            tabindex="0"
+            aria-label="Road Van, a camper van at a roadside camp with people talking inside and by the fire. Walk with W A S D or the arrow keys, Shift to run, Space to jump, drag to look around."
+        ></canvas>
+
+        <div id="boot" class="screen show">
+            <div class="oui-panel card oui-stack">
+                <h1 class="oui-title">Road Van</h1>
+                <p class="oui-text" id="boot-text">Parking the van…</p>
+            </div>
+        </div>
+
+        <div id="title" class="screen">
+            <div class="oui-panel card oui-stack" data-hud="title-card">
+                <span class="oui-label">A camper van by the road</span>
+                <h1 class="oui-title">Road Van</h1>
+                <p class="oui-text">
+                    A van parked by an empty road, its doors open. Three
+                    friends talk round the table inside, two more by the fire.
+                    Walk round, look in, and bring your party.
+                </p>
+                <div class="oui-actions">
+                    <button class="oui-button" id="title-lobby" hidden>
+                        Lobby
+                    </button>
+                    <button class="oui-button oui-button--white" id="title-go">
+                        Walk to the van
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="hud" class="layer">
+            <p
+                class="oui-panel chip oui-text--small"
+                id="notice"
+                data-hud="notice"
+                role="status"
+            ></p>
+            <p class="oui-panel chip oui-text--small" id="hint" data-hud="hint">
+                Walk round the van and look in through the doors
+            </p>
+        </div>
+
+    </body>
+</html>

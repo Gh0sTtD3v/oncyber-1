@@ -431,16 +431,23 @@ export function createLook(
     }
     const pipeline = new (THREE as any).RenderPipeline(renderer, outputNode);
 
-    function resize(w: number, h: number) {
-        const ratio = pixelRatioFor({
-            devicePixelRatio: window.devicePixelRatio,
-            width: w,
-            height: h,
-            phone: /Mobi|Android/i.test(navigator.userAgent),
-        });
-        renderer.setPixelRatio(ratio);
-        renderer.setSize(w, h);
-        width.value = (inkSet?.width ?? 1) * ratio;
+    /**
+     * Size the canvas. The pixel ratio is the look's rule
+     * (`pixelRatioFor`) unless the host gives its own (a game's
+     * `graphics.pixelRatio`).
+     */
+    function resize(w: number, h: number, ratio?: number) {
+        const r =
+            ratio ??
+            pixelRatioFor({
+                devicePixelRatio: window.devicePixelRatio,
+                width: w,
+                height: h,
+                phone: /Mobi|Android/i.test(navigator.userAgent),
+            });
+        renderer.setPixelRatio(r);
+        renderer.setSize(w, h, false);
+        width.value = (inkSet?.width ?? 1) * Math.max(r, 0.75);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
     }

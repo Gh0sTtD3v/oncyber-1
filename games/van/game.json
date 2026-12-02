@@ -1,0 +1,283 @@
+{
+    "name": "Road Van",
+    "avatar": "vrm",
+    "listing": {
+        "tagline": "a camper van at a roadside camp",
+        "description": "A van parked by an empty road with its doors open. Three friends talk round the table inside under a swinging lamp, two more by the fire outside. Walk round with your party, look in, and talk.",
+        "players": {
+            "min": 1,
+            "max": 32
+        },
+        "tags": [
+            "social",
+            "hangout",
+            "toon"
+        ]
+    },
+    "page": {
+        "room": "oncyber-road-van-v1",
+        "relay": true,
+        "crowdLabel": "at the van"
+    },
+    "network": [
+        "cyber.mypinata.cloud"
+    ],
+    "format": "world",
+    "devices": [
+        "desktop",
+        "phone"
+    ],
+    "avatars": {
+        "others": "avatar",
+        "arrival": "pose",
+        "change": true
+    },
+    "arrival": {
+        "walkable": true
+    },
+    "locomotion": "lobby",
+    "party": {
+        "sizes": [
+            1,
+            8
+        ],
+        "formats": [
+            {
+                "id": "camp",
+                "label": "Hang out at the van",
+                "sizes": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8
+                ]
+            }
+        ],
+        "solo": "camp",
+        "shared": "Everyone at the camp shares one van and one fire whatever the party's size; a party gets a camp of its own.",
+        "late": "Walks up to the camp as it is: the people at the van are mid-conversation.",
+        "dropped": "Their avatar leaves the camp; the rest carry on.",
+        "extra": "There are no seats to fill: everyone walks round, looks in and talks."
+    },
+    "keysCheck": {
+        "start": [
+            "KeyE"
+        ],
+        "ready": {
+            "screen": "arrival"
+        },
+        "move": "KeyW"
+    },
+    "runtime": {
+        "profile": "portable-v1",
+        "version": "1",
+        "platforms": [
+            "web"
+        ],
+        "entries": {
+            "web": "index.html",
+            "game": "src/game.js",
+            "scenario": "scenario.json"
+        },
+        "capabilities": [
+            "audio",
+            "avatar",
+            "travel"
+        ],
+        "assets": [],
+        "input": {
+            "up": {
+                "keyboard": [
+                    "KeyW",
+                    "ArrowUp"
+                ],
+                "touch": "stick-up",
+                "gamepad": [
+                    "left-stick-up",
+                    "dpad-up"
+                ]
+            },
+            "down": {
+                "keyboard": [
+                    "KeyS",
+                    "ArrowDown"
+                ],
+                "touch": "stick-down",
+                "gamepad": [
+                    "left-stick-down",
+                    "dpad-down"
+                ]
+            },
+            "left": {
+                "keyboard": [
+                    "KeyA",
+                    "ArrowLeft"
+                ],
+                "touch": "stick-left",
+                "gamepad": [
+                    "left-stick-left",
+                    "dpad-left"
+                ]
+            },
+            "right": {
+                "keyboard": [
+                    "KeyD",
+                    "ArrowRight"
+                ],
+                "touch": "stick-right",
+                "gamepad": [
+                    "left-stick-right",
+                    "dpad-right"
+                ]
+            },
+            "interact": {
+                "keyboard": [
+                    "KeyE"
+                ],
+                "touch": "button:Look in",
+                "gamepad": "button-x"
+            },
+            "jump": {
+                "keyboard": [
+                    "Space"
+                ],
+                "touch": "button:Jump",
+                "gamepad": "button-a"
+            },
+            "run": {
+                "keyboard": [
+                    "ShiftLeft",
+                    "ShiftRight"
+                ],
+                "touch": "button:Run",
+                "gamepad": [
+                    "right-trigger",
+                    "left-stick-press"
+                ]
+            },
+            "back": {
+                "keyboard": [
+                    "Backspace"
+                ],
+                "gamepad": "button-b"
+            },
+            "lookX": {
+                "touch": "drag",
+                "gamepad": "right-stick-x"
+            },
+            "lookY": {
+                "touch": "drag",
+                "gamepad": "right-stick-y"
+            },
+            "wave": {
+                "keyboard": [
+                    "KeyG"
+                ]
+            },
+            "dance": {
+                "keyboard": [
+                    "KeyB"
+                ]
+            },
+            "sit": {
+                "keyboard": [
+                    "KeyV"
+                ]
+            }
+        }
+    },
+    "credits": [
+        {
+            "origin": "own",
+            "files": [
+                "assets/index-*.js"
+            ],
+            "note": "The van, its props, the camp and the people's faces and motion are drawn in code for this game (src/world.ts, src/people.ts, src/paint.ts)."
+        },
+        {
+            "title": "Figure body and Sakurada hair and clothes",
+            "kind": "model",
+            "files": [
+                "models/figure_male.vrm",
+                "models/hair/sakurada.glb",
+                "models/clothes/stagehand.glb"
+            ],
+            "author": "VRoidプロジェクト",
+            "source": "https://github.com/oncyberio/oncyber/blob/main/frontend/public/models/LICENSE.md",
+            "license": "LicenseRef-VRoid-Redistribution",
+            "note": "Oncyber's procedural figure (Base_Male, CC0) with hair and clothes cut from Sakurada Fumiriya (VRoid Hub: redistribution and modification allowed, commercial use allowed, credit not required), as recorded in frontend/public/models/LICENSE.md."
+        },
+        {
+            "title": "Bob and short hair",
+            "kind": "model",
+            "files": [
+                "models/hair/bob.glb",
+                "models/hair/short.glb"
+            ],
+            "author": "VRoid",
+            "source": "https://github.com/oncyberio/oncyber/blob/main/frontend/public/models/LICENSE.md",
+            "license": "LicenseRef-VRoid-Sample",
+            "note": "Hair cut from the VRoid sample models AvatarSample_A and AvatarSample_C (licence field \"Other\", no URL in the file), as recorded in frontend/public/models/LICENSE.md."
+        },
+        {
+            "title": "Lobby locomotion and emote clips",
+            "kind": "motion",
+            "files": [
+                "assets/emotes-*.json",
+                "assets/lobby-air-*.lcp",
+                "assets/lobby-core-*.lcp",
+                "assets/locomotion-*.json"
+            ],
+            "author": "Not recorded; Oncyber's lobby motion set",
+            "source": "https://github.com/oncyberio/oncyber/blob/main/frontend/public/lobby/locomotion/source-manifest.json",
+            "license": "LicenseRef-Oncyber-Lobby-Motion",
+            "note": "Bundled from Oncyber's avatar kit (games/kits/avatar/motion): a copy of frontend/public/lobby/native-avatar-motion.json and four emotes (hip hop, moonwalk, praying, sitting) from native-avatar-emotes.json. The lobby's source manifests pin the locomotion clips by hash but record no author or licence; nothing in the repository records where the emotes came from."
+        },
+        {
+            "title": "three.js",
+            "kind": "library",
+            "package": "three",
+            "author": "three.js authors",
+            "source": "https://github.com/mrdoob/three.js",
+            "license": "MIT",
+            "licenseFile": "licenses/three-MIT.txt"
+        },
+        {
+            "title": "three-vrm",
+            "kind": "library",
+            "package": "@pixiv/three-vrm",
+            "author": "pixiv Inc.",
+            "source": "https://github.com/pixiv/three-vrm",
+            "license": "MIT",
+            "licenseFile": "licenses/three-vrm-MIT.txt"
+        },
+        {
+            "title": "Space Grotesk",
+            "kind": "font",
+            "files": [
+                "assets/SpaceGrotesk-*.woff2"
+            ],
+            "author": "The Space Grotesk Project Authors",
+            "source": "https://github.com/floriankarsten/space-grotesk",
+            "license": "OFL-1.1",
+            "licenseFile": "licenses/SpaceGrotesk-OFL-1.1.txt",
+            "note": "Regular and Medium, bundled from Oncyber's UI kit (games/kits/ui/fonts)."
+        },
+        {
+            "title": "Space Mono",
+            "kind": "font",
+            "files": [
+                "assets/SpaceMono-*.woff2"
+            ],
+            "author": "The Space Mono Project Authors",
+            "source": "https://github.com/googlefonts/spacemono",
+            "license": "OFL-1.1",
+            "licenseFile": "licenses/SpaceMono-OFL-1.1.txt",
+            "note": "Regular, bundled from Oncyber's UI kit (games/kits/ui/fonts)."
+        }
+    ]
+}

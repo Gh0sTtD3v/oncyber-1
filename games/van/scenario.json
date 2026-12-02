@@ -1,0 +1,92 @@
+{
+    "version": 1,
+    "enter": {
+        "arrival": "lobby"
+    },
+    "steps": [
+        {
+            "type": "waitUntil",
+            "key": "standing",
+            "equals": true,
+            "maxFrames": 180
+        },
+        {
+            "type": "assert",
+            "key": "booted",
+            "equals": true
+        },
+        {
+            "type": "assert",
+            "key": "screen",
+            "equals": "arrival"
+        },
+        {
+            "type": "assert",
+            "key": "came",
+            "equals": "lobby"
+        },
+        {
+            "type": "action",
+            "action": "up"
+        },
+        {
+            "type": "wait",
+            "frames": 45
+        },
+        {
+            "type": "action",
+            "action": "up",
+            "value": 0
+        },
+        {
+            "type": "assert",
+            "key": "walked",
+            "equals": true
+        },
+        {
+            "type": "action",
+            "action": "interact"
+        },
+        {
+            "type": "wait",
+            "frames": 2
+        },
+        {
+            "type": "action",
+            "action": "interact",
+            "value": 0
+        },
+        {
+            "type": "assert",
+            "key": "looking",
+            "equals": true
+        },
+        {
+            "type": "wait",
+            "frames": 40
+        },
+        {
+            "type": "action",
+            "action": "interact"
+        },
+        {
+            "type": "wait",
+            "frames": 2
+        },
+        {
+            "type": "action",
+            "action": "interact",
+            "value": 0
+        },
+        {
+            "type": "assert",
+            "key": "looking",
+            "equals": false
+        },
+        {
+            "type": "assert",
+            "key": "screen",
+            "equals": "arrival"
+        }
+    ]
+}

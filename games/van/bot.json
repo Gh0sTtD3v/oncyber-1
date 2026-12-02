@@ -1,0 +1,31 @@
+{
+    "version": 1,
+    "arrival": [
+        {
+            "hold": "up",
+            "ms": 600
+        }
+    ],
+    "play": [
+        {
+            "press": "interact"
+        },
+        {
+            "until": {
+                "looking": true
+            },
+            "timeoutMs": 5000
+        },
+        {
+            "hold": "down",
+            "ms": 400
+        },
+        {
+            "until": {
+                "looking": false
+            },
+            "timeoutMs": 5000
+        }
+    ],
+    "leave": []
+}

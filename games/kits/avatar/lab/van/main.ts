@@ -33,6 +33,8 @@ const renderer = new THREE.WebGPURenderer({
 });
 await renderer.init();
 document.body.prepend(renderer.domElement);
+renderer.domElement.style.cssText =
+    "position:fixed;inset:0;width:100%;height:100%;display:block";
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(HAZE.color, 40, 260);
 const camera = new THREE.PerspectiveCamera(68, 1, 0.05, 700);
