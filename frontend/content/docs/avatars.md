@@ -272,7 +272,9 @@ style and an outfit. The parts it is made from are shared.
     has its own place, pose
     (a row of a table of poses taken from the figure itself), look, and
     moment to blink. `variedLook` gives a look that differs a little
-    from a style's. A figure in a crowd is drawn by the same shaders
+    from a style's (and `variedFigure` a person of the character: that
+    look, with a body and a height of its own, for a cast, which draws
+    figures of many shapes). A figure in a crowd is drawn by the same shaders
     from the same numbers as one by itself. Told who is looking
     (`crowd.update(time, view)`), a crowd leaves out every figure no
     part of which can be in the picture, by a ball round all it reaches
@@ -339,6 +341,15 @@ style and an outfit. The parts it is made from are shared.
     waving and dancing, figures drawn so and figures drawn whole are
     not told apart at the sizes a lobby shows them; it was a quarter of
     a pixel, which drew three times the triangles for the same picture.
+    A cast also keeps every figure within a most of triangles, hair
+    and all (`FIGURE_TRIANGLES`, 2,000): a figure whose size shows more
+    is drawn with that many all the same, its face kept three levels
+    finer than its body and hair (`FACE_AHEAD`), because a face is
+    looked at and is small. Across a room that is most figures, and at
+    their size the picture is not told apart. But no figure is ever off
+    by more than three pixels for it (`WORST_PIXELS`): one that fills
+    the picture, nearer than six metres on a screen 1080 pixels high,
+    is drawn with as many as keep it within them.
     Where a picture is drawn larger than it is shown and brought down,
     as the lobby's is, the size it is shown at is what counts. Three
     things in how a file is built keep its small sizes small. Where the
@@ -365,15 +376,18 @@ style and an outfit. The parts it is made from are shared.
     in the picture, in the lobby's larger picture and with next to no
     pixels, and says how long a frame of each takes there and what the
     pixels and the vertices each cost. `bench -- --room` measures a
-    room as a lobby has one, visitors each with a look of their own:
+    room as a lobby has one, visitors each with a look, a body and a
+    height of their own:
     how long it takes to get them there (the file, the characters made
     on the page and by workers and how long the page stood still for
-    either, their hair, each way's first picture and the shaders
+    either, every visitor's own body, their hair, each way's first
+    picture and the shaders
     written for it, and for a cast how long compiling them ahead of
     that picture took) and a frame of them undressed with hair grown
     on them, as crowds and as one cast; in bodysuits and the hair from
-    its file, whole and then each as fine as its size shows, as the
-    lobby draws them; that with colours read once a vertex, with
+    its file, whole and then as the lobby draws them, each as fine as
+    its size shows and none over the most a figure may have; that with
+    no most; with colours read once a vertex, with
     nothing worked out for a pixel (which tells what the pixels cost at
     most), and with twice as much left out by size.
 -   **From a picture to a character.** A style is fitted to a picture of
@@ -418,9 +432,36 @@ style and an outfit. The parts it is made from are shared.
 
 The lobby offers a figure as the avatar "Figure" (the Stagehand) and as
 "Usher" (his colleague, brown-haired), each in the white bodysuit and the one
-head of hair every figure avatar wears. Its URL names a variation of its look,
+head of hair every figure avatar wears. Its URL names a variation,
 `/avatars/procedural/figure?look=7` (`figureAvatarUrl` in `catalogue.ts`), so
 everyone who sees it builds the same one.
+
+A variation is a person of the character (`figure/vary.ts`,
+`variedFigure`): the same face and hair, with a complexion, a body and a
+height of its own. Which person a visitor is comes from who they are (their
+account, or for a visitor without one a name kept on their device:
+`lobbyAvatarUrl` in `lobby/avatarSelection.ts`), so it is theirs on every
+visit and a room of visitors who all picked "Figure" is a room of different
+people.
+
+-   **Complexion.** A place on the line from the fairest skin through the
+    character's own to the deepest (`SKIN_SPREAD`, 0.7 of the way either
+    side; 0 gives everyone the character's own), worked out where equal
+    steps look equal, so skin made deeper stays skin and does not turn grey
+    or orange. A blush deepens with the skin it shows on. Irises, brows and
+    hair are another brown each, as before.
+-   **Body.** One of six the character comes in (`FIGURE_BODIES`): as
+    drawn, lean, slight, broad, full and heavy. Each is the character's own
+    build with a little more or less muscle and fat (its sliders) and its
+    own frame (`frame` in a build: how much broader or narrower across the
+    shoulders, and larger or smaller round the chest, waist, hips, neck,
+    arms and legs, a few parts in a hundred each). They are six and not one
+    for each figure because a body is a shape: a third of a megabyte of
+    tables on the card for everyone who has it, and a tenth of a second to
+    make, once. Drawing costs nothing more: every body is drawn from the
+    same triangles in the same draws.
+-   **Height.** Within four parts in a hundred of the character's, most
+    near the middle (`HEIGHT_SPREAD`).
 
 Figure avatars wear no clothes: each wears a bodysuit (`figure/suit.ts`), and a
 suit is no mesh. It is part of a style (`suit`; the lobby gives everyone
@@ -481,7 +522,9 @@ which moves an arm by a millimetre or so). Hair is drawn with fewer triangles
 the smaller its wearer is on screen, by the same rule as the figure.
 `?figures=apart` draws them the old way for a visit, to compare, and
 `?detail=0.25` draws the family to within that much of a pixel, as it was
-(one, left out; 0 draws everyone whole).
+(one, left out; 0 draws everyone whole). `?triangles=0` draws each figure with
+as many triangles as its size shows, however many, as it was; `?worst=0`
+holds every figure to the most, however near.
 
 The first time anything is drawn, the card has to have compiled the shaders
 it is drawn with, and the picture waits on that. The family has it done
@@ -516,26 +559,40 @@ The hair is 5,998 triangles whole, in 84 locks, each a closed piece. Its file
 says when each of its vertices can go, as the figure's does (`npm run hair --
 --order` works that out for a file as it lies, and `npm run hair` for one it
 makes), by the figure's own way of thinning: vertices are folded along the
-surface and no piece is ever closed up or lost, so far off a lock is a few
-triangles as long and as wide as it was and the hair keeps its outline and
-its cover. (Cut down by a general simplifier, as it was before, far hair
-lost whole locks: holes opened to the scalp at twenty metres and the head
-was all but bald at forty.) At ten metres in the lobby a head of it is 1,340
-triangles, at twenty 620, and never fewer than 380.
+surface and no piece is ever opened, so a lock thins to a few triangles as
+long and as wide as it was and the hair keeps its outline and its cover.
+Thinned as far as it goes that is still four or five triangles a lock, 380 on
+a head a few pixels wide. But most locks lie on other locks, so far off a
+lock goes whole once the rest of the hair lies within half the size's
+tolerance of all of it, over it or under it (`locksGo`): what shows in its
+place is the hair it lay on. Eighty of the 84 are still there at twenty
+metres, 59 at forty, 30 on the smallest head. (Cut down by a general
+simplifier, as it was before, far hair lost locks whatever lay under them:
+holes opened to the scalp at twenty metres and the head was all but bald at
+forty.) At ten and twenty metres in the lobby a head of it is 410 triangles,
+at forty 290, and never fewer than 130.
 
 By its size on a screen 1080 pixels high, through the lobby's camera, a
 figure avatar in its suit and hair is drawn with:
 
-| Where it stands  | Pixels tall | Triangles | As it was |
-| ---------------- | ----------: | --------: | --------: |
-| Your own, at 3 m |         495 |    11,100 |    17,300 |
-| 6 m              |         283 |     7,200 |    17,000 |
-| 10 m             |         175 |     4,100 |    16,000 |
-| 20 m             |          89 |     2,100 |    11,800 |
-| 40 m             |          45 |     1,250 |     7,900 |
+| Where it stands  | Pixels tall | Triangles | By its size alone | At first |
+| ---------------- | ----------: | --------: | ----------------: | -------: |
+| Your own, at 3 m |         495 |     6,500 |            11,100 |   17,300 |
+| 6 m              |         283 |     2,600 |             7,200 |   17,000 |
+| 10 m             |         175 |     1,850 |             4,100 |   16,000 |
+| 20 m             |          89 |     1,630 |             2,100 |   11,800 |
+| 40 m             |          45 |     1,130 |             1,250 |    7,900 |
 
 Whole, it is 17,350 (body 7,340, hair 5,998, face 3,272, ink 736), which is
-what is drawn when one fills the screen.
+what is drawn when one fills the screen. The catalogue's Summer, one mesh
+from a file, is 2,756 at any of these distances but the last, where the
+lobby draws its far mesh of 938. So from six metres to thirty a figure is
+drawn with fewer triangles than Summer, and nearer than six with more: at
+that size 2,000 would show. Between thirty metres and forty-five Summer's
+far mesh is the lighter; beyond that the figure is again (810, and 650 on
+the smallest). A room of 200 visitors within 24 metres, 77 of them in the
+picture (`bench -- --room`), is 155,000 triangles in 30 draws, where by size
+alone it was 237,000 and the same 77 as Summers are 212,000.
 
 The hair file in the repository was made for the figure as it was then. Made
 again from the same model now, it comes out a few triangles different. So it
@@ -545,7 +602,7 @@ wearers look, and the test that pins its numbers (`figure/packed.test.ts`)
 says so.
 
 To see many at once when running locally, open the lobby with
-`?crowd=40`: a staged crowd, seen by you only, wearing a dozen variations.
+`?crowd=40`: a staged crowd, seen by you only, each a person of its own.
 `?wear=figure` wears it for that visit without saving it.
 
 Saved as your avatar, a generated character is used in the lobby. Gallery
