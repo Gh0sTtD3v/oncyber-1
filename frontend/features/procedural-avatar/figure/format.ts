@@ -75,7 +75,8 @@ export const PART_ATTRIBUTE = "_PART";
  * When a view can do without a vertex: two 16-bit numbers. The first is
  * the vertex it is folded into when it goes; the second what its going
  * costs, as `encodeCost` writes it. A vertex that never goes names itself
- * and costs `NEVER`.
+ * and costs `NEVER`; one that names itself and costs less is the last of
+ * a piece that goes whole, with nothing left to draw from then on.
  */
 export const DETAIL_ATTRIBUTE = "_DETAIL";
 

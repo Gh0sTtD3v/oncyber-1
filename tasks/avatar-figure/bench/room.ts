@@ -41,17 +41,13 @@ import type {
     CastStage,
     CastWorn,
 } from "../../../frontend/features/procedural-avatar/figure/cast.ts";
-import {
-    castHairOf,
-    type TriangleCutter,
-} from "../../../frontend/features/procedural-avatar/figure/castHair.ts";
+import { castHairOf } from "../../../frontend/features/procedural-avatar/figure/castHair.ts";
 import { DETAIL_PIXELS } from "../../../frontend/features/procedural-avatar/figure/crowd.ts";
 import { DEFAULT_HAIR } from "../../../frontend/features/procedural-avatar/figure/hairFiles.ts";
 import { hairFile } from "../../../frontend/features/procedural-avatar/figure/wearHair.ts";
 import { avatarLighting } from "../../../frontend/features/lobby/webgpu/avatarLighting.ts";
 import { compileInTurn } from "../../../frontend/features/lobby/webgpu/compileInTurn.ts";
 import { vec4 } from "three/tsl";
-import { MeshoptSimplifier } from "meshoptimizer";
 
 const params = new URLSearchParams(location.search);
 const state = window as unknown as { __bench?: Record<string, unknown> };
@@ -126,7 +122,7 @@ interface Way {
     by: "crowds" | "cast";
     /**
      * Whether they are as the lobby has them: each in the bodysuit,
-     * drawn on its body, with the hair from its file, cut down by size.
+     * drawn on its body, with the hair from its file, thinned by size.
      */
     suits?: boolean;
     /** How much of a pixel a mesh may be off by: none, and all is whole. */
@@ -185,6 +181,13 @@ const WAYS: Way[] = [
         suits: true,
         pixels: DETAIL_PIXELS,
         plain: true,
+    },
+    {
+        id: "fine",
+        name: "as the lobby drew them: to within a quarter of a pixel",
+        by: "cast",
+        suits: true,
+        pixels: 0.25,
     },
     {
         id: "loose",
@@ -464,10 +467,9 @@ async function bench() {
             looksOnce: once,
         });
         // As the lobby has them, hair is worn from its file, lit as the
-        // lobby lights avatars: one mesh for all, cut down by size.
+        // lobby lights avatars: one mesh for all, thinned by size.
         let hair: CastWorn | null = null;
         if (suits) {
-            await MeshoptSimplifier.ready;
             const material = new THREE.MeshLambertNodeMaterial();
             material.vertexColors = true;
             material.colorNode = vec4(cast.wearer.brows, 1);
@@ -476,8 +478,7 @@ async function bench() {
                 DEFAULT_HAIR,
                 await hairFile(DEFAULT_HAIR),
                 boneNames.findIndex((name: string) => /_C_Head$/.test(name)),
-                material,
-                MeshoptSimplifier as TriangleCutter
+                material
             );
         }
         const characters1 = new Set<number>();
@@ -621,8 +622,6 @@ async function bench() {
             into.first = performance.now() - start;
             into.shaders = written;
             debug.onNodeBuilderCreated = null;
-            // Hair cut down by size comes a moment later.
-            await new Promise((done) => setTimeout(done, 250));
         }
         for (let frame = 0; frame < warm + timed; frame++) {
             const start = performance.now();
@@ -730,13 +729,14 @@ function reading(results: Results) {
                 : `, the page still for ${many(still)} ms at most`)
     );
     const of = (id: string) => results.ways.find((way) => way.id === id);
-    const [apart, together, whole, suits, once, plain, loose] = [
+    const [apart, together, whole, suits, once, plain, fine, loose] = [
         of("apart"),
         of("together"),
         of("whole"),
         of("suits"),
         of("once"),
         of("plain"),
+        of("fine"),
         of("loose"),
     ];
     if (apart?.frame && together?.frame)
@@ -756,6 +756,15 @@ function reading(results: Results) {
                     whole.triangles / Math.max(1, whole.figures)
                 )}), and a frame of ${ms(suits.frame)} ms against ${ms(
                     whole.frame
+                )}.`
+        );
+    if (suits?.frame && fine?.frame)
+        lines.push(
+            `To within a quarter of a pixel, as it was, not a whole one: ` +
+                `${many(fine.triangles)} triangles where it is now ${many(
+                    suits.triangles
+                )}, and a frame of ${ms(fine.frame)} ms against ${ms(
+                    suits.frame
                 )}.`
         );
     if (suits?.frame && loose?.frame)

@@ -215,7 +215,12 @@ export interface FigureCrowdOptions {
 /** Who is looking at a crowd: what decides how fine each figure is drawn. */
 export interface CrowdView {
     camera: THREE.Camera;
-    /** The height of the picture, pixels. */
+    /**
+     * The height of the picture as it is shown, in the screen's own
+     * pixels. Where a picture is drawn larger than it is shown and
+     * brought down to size, this is the size it is shown at: what is
+     * under a pixel there is not seen, however many were drawn.
+     */
     height: number;
     /**
      * How much of a pixel a figure's coarser mesh may be off by:
@@ -232,10 +237,16 @@ export interface CrowdView {
 }
 
 /**
- * How far off a coarser mesh may put anything, in pixels of the view,
- * unless a view says otherwise.
+ * How far off a coarser mesh may put anything, in pixels of the picture
+ * as it is shown, unless a view says otherwise: one. What a vertex's
+ * going costs is counted with every joint bent as far as it goes and in
+ * every expression (detail.ts), so standing, walking and waving a figure
+ * is drawn well within it; figures drawn so, and drawn whole, set side
+ * by side at the sizes a lobby shows them, are not told apart. A
+ * quarter of a pixel, which it was, draws three times the triangles for
+ * the same picture.
  */
-export const DETAIL_PIXELS = 0.25;
+export const DETAIL_PIXELS = 1;
 
 /** Numbers each figure of a crowd has: its pose and look, then its face. */
 const INSTANCE_SIZE = 6;
@@ -844,15 +855,19 @@ export function createFigureCrowd(
         drawn.triangles = 0;
         drawn.draws = 0;
         for (const tier of tiers.values()) {
+            // A mesh with nothing left of it at this size (the ink of a
+            // face a few pixels wide) is not drawn at all.
+            let drawing = 0;
             for (const mesh of Object.values(tier.meshes)) {
                 mesh.count = tier.count;
-                mesh.visible = tier.count > 0;
+                mesh.visible = tier.count > 0 && mesh.geometry.index.count > 0;
+                if (mesh.visible) drawing++;
             }
             if (!tier.count) continue;
             tier.matrices.needsUpdate = true;
             tier.instances.needsUpdate = true;
             drawn.triangles += tier.count * tier.triangles;
-            drawn.draws += hair ? 4 : 3;
+            drawn.draws += drawing;
         }
     };
 

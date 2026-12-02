@@ -29,8 +29,10 @@
  * - stands the bare feet on the floor;
  * - works out, for every vertex, when a view can do without it (see
  *   figure/detail.ts): what its going would cost in what is drawn, at
- *   rest, in every expression and with every joint bent, so that a figure
- *   small on screen can be drawn with a part of its triangles.
+ *   rest, in every expression and with every joint bent as far as it
+ *   goes, so that a figure small on screen can be drawn with a part of
+ *   its triangles; and what of the face is by then too small to show
+ *   at all (teeth, an eye, a brow) goes whole.
  *
  * The body and its proportions are not touched. The output depends only
  * on the input: run it twice, get the same file.
@@ -55,8 +57,10 @@ import {
     weld,
 } from "../../frontend/features/procedural-avatar/figure/bake.ts";
 import {
+    bendOf,
     coarser,
-    collapseOrder,
+    collapseOrderAcrossSeams,
+    goesWhole,
 } from "../../frontend/features/procedural-avatar/figure/detail.ts";
 import {
     BAKE_ATTRIBUTE,
@@ -216,6 +220,67 @@ const NOSE = {
  * thin). Set by drawing the figure coarser and looking at what changed.
  */
 const DETAIL_SHADE = { turned: 0.5, bake: [0.5, 0.35, 0.15, 0.1] };
+
+/**
+ * How far each joint is taken to bend, degrees either way, when working
+ * out which vertices a view can do without (see `skin.bend` in
+ * figure/detail.ts): what the figure is seen doing, standing, walking,
+ * waving and dancing. An elbow, a knee and a shoulder go two thirds of
+ * a turn; a finger curls to a fist; a spine, a neck and a toe give a
+ * little. A joint bent further than this for a moment is drawn a little
+ * further off than its level allows there, and nowhere else.
+ */
+const BENDS = {
+    limb: 120,
+    hip: 100,
+    wrist: 70,
+    finger: 90,
+    head: 60,
+    ankle: 50,
+    neck: 50,
+    spine: 40,
+    collar: 30,
+    toe: 30,
+    eye: 30,
+};
+
+/**
+ * What holds until a view can show no less than this, metres, however
+ * little its going would move: the rims of the eyes and the mouth, and
+ * a brow.
+ */
+const HOLDS = { rim: 0.004, brow: 0.001 };
+
+/**
+ * What goes whole once a view can show nothing smaller than this,
+ * metres (see `goesWhole` in figure/detail.ts): by then it is a part of
+ * a pixel. Teeth and a tongue, when a mouth open wide is two pixels
+ * tall; an eye (its white, its iris, its lid's lines, and its lids
+ * closing over them), a brow and the mouth, when an eye is a pixel wide
+ * and a third of one tall; an ear, when it stands half a pixel off the
+ * head.
+ */
+const GOES = { teeth: 0.006, eye: 0.03, brow: 0.03, mouth: 0.03, ear: 0.045 };
+
+/** A mesh's pieces: the vertices of each, joined by its triangles. */
+function piecesOf(indices: ArrayLike<number>, count: number) {
+    const into = Int32Array.from({ length: count }, (_, v) => v);
+    const find = (v: number): number => {
+        while (into[v] !== v) v = into[v] = into[into[v]];
+        return v;
+    };
+    for (let t = 0; t < indices.length; t += 3) {
+        into[find(indices[t])] = find(indices[t + 1]);
+        into[find(indices[t + 1])] = find(indices[t + 2]);
+    }
+    const pieces = new Map<number, number[]>();
+    for (let v = 0; v < count; v++) {
+        const root = find(v);
+        if (!pieces.has(root)) pieces.set(root, []);
+        pieces.get(root).push(v);
+    }
+    return [...pieces.values()];
+}
 
 /** Triangles of one part, still pointing at the base's vertices. */
 interface Piece {
@@ -1454,7 +1519,7 @@ function build(sourcePath: string) {
 
     // When a view can do without each vertex. Worked out on the figure as
     // it rests here; a character reshapes it a little, and its ears a
-    // lot, so what an ear's vertices cost is counted three times over.
+    // lot, so what an ear's vertices cost is counted twice over.
     const detail = (() => {
         // The bones: each one's parent among them, and where it turns.
         const joints: number[] = json.skins[0].joints;
@@ -1488,36 +1553,92 @@ function build(sourcePath: string) {
             return at;
         });
 
-        // Edges one triangle uses, and the vertices on them.
-        const onEdge = made.map((m) => {
-            const uses = new Map<number, number>();
-            const count = m.origin.length;
-            for (let t = 0; t < m.indices.length; t += 3)
-                for (let k = 0; k < 3; k++) {
-                    const a = m.indices[t + k];
-                    const b = m.indices[t + ((k + 1) % 3)];
-                    const key = a < b ? a * count + b : b * count + a;
-                    uses.set(key, (uses.get(key) || 0) + 1);
-                }
-            const on = new Set<number>();
-            for (const [key, n] of uses)
-                if (n === 1) {
-                    on.add(Math.floor(key / count));
-                    on.add(key % count);
-                }
-            return on;
+        // How far each bone turns on its joint, either way (`BENDS`):
+        // what a vertex costs where it and what replaces it follow
+        // different bones is counted for the joint bent that far.
+        const bend = Float32Array.from(joints, (node) => {
+            const name: string = json.nodes[node].name || "";
+            const degrees = /_(Thumb|Index|Middle|Ring|Little)\d/.test(name)
+                ? BENDS.finger
+                : /Toe/.test(name)
+                ? BENDS.toe
+                : /_Hand$/.test(name)
+                ? BENDS.wrist
+                : /_Foot$/.test(name)
+                ? BENDS.ankle
+                : /Shoulder/.test(name)
+                ? BENDS.collar
+                : /UpperLeg/.test(name)
+                ? BENDS.hip
+                : /Spine|Chest/.test(name)
+                ? BENDS.spine
+                : /Neck/.test(name)
+                ? BENDS.neck
+                : /Head/.test(name)
+                ? BENDS.head
+                : /FaceEye|Jaw/.test(name)
+                ? BENDS.eye
+                : BENDS.limb;
+            return bendOf(degrees);
         });
-        // Where two such vertices sit in one place, two pieces of skin
-        // meet (the neck, between the toes): both stay, or a gap opens.
+
+        // A primitive's vertices that stand in one place and hang on
+        // the same bones are one surface with a seam in it: across the
+        // edge of a nail, where the surface turns sharply, and where an
+        // eye's white meets its lid. Each is known by the first of them.
         const place = (m: (typeof made)[number], v: number) =>
             [0, 1, 2]
                 .map((k) => Math.round(m.position[v * 3 + k] * 1e5))
                 .join(",");
+        const sameOf = made.map((m) => {
+            const count = m.origin.length;
+            const first = new Map<string, number>();
+            return Uint32Array.from({ length: count }, (_, v) => {
+                const hung = [0, 1, 2, 3]
+                    .map(
+                        (k) =>
+                            `${m.joints[v * 4 + k]}:${Math.round(
+                                m.weights[v * 4 + k] * 1e4
+                            )}`
+                    )
+                    .join(",");
+                const key = `${place(m, v)} ${hung}`;
+                if (!first.has(key)) first.set(key, v);
+                return first.get(key);
+            });
+        });
+        // Edges one triangle uses, with the seams closed, and the
+        // vertices on them.
+        const onEdge = made.map((m, i) => {
+            const same = sameOf[i];
+            const uses = new Map<number, number>();
+            const count = m.origin.length;
+            for (let t = 0; t < m.indices.length; t += 3)
+                for (let k = 0; k < 3; k++) {
+                    const a = same[m.indices[t + k]];
+                    const b = same[m.indices[t + ((k + 1) % 3)]];
+                    if (a === b) continue;
+                    const key = a < b ? a * count + b : b * count + a;
+                    uses.set(key, (uses.get(key) || 0) + 1);
+                }
+            const open = new Set<number>();
+            for (const [key, n] of uses)
+                if (n === 1) {
+                    open.add(Math.floor(key / count));
+                    open.add(key % count);
+                }
+            const on = new Set<number>();
+            for (let v = 0; v < count; v++) if (open.has(same[v])) on.add(v);
+            return on;
+        });
+        // Where two such places of different primitives are one, two
+        // pieces of skin meet (the neck): both stay, or a gap opens.
         const met = new Map<string, number>();
         made.forEach((m, i) => {
             if (m.primitive === "ink") return;
-            for (const v of onEdge[i])
-                met.set(place(m, v), (met.get(place(m, v)) || 0) + 1);
+            const here = new Set<string>();
+            for (const v of onEdge[i]) here.add(place(m, v));
+            for (const at of here) met.set(at, (met.get(at) || 0) + 1);
         });
         const earVertices = new Set([
             ...landmarks.ears.left.all,
@@ -1528,20 +1649,26 @@ function build(sourcePath: string) {
             const locked = new Uint8Array(count);
             const least = new Float32Array(count);
             const doubt = new Float32Array(count).fill(1);
-            for (const v of onEdge[i]) {
-                // The ink's pieces keep their outlines: what is drawn
-                // on them ends where they do.
-                if (m.primitive === "ink" || met.get(place(m, v)) > 1)
-                    locked[v] = 1;
-            }
+            // Where two primitives meet, both keep their edge. The ink's
+            // pieces are what its lines are drawn on: an edge of one
+            // goes only along itself, as any open edge does, and what
+            // that moves the outline by is what it costs.
+            for (const v of onEdge[i])
+                if (met.get(place(m, v)) > 1) locked[v] = 1;
             if (m.primitive === "face") {
+                // The rims of the eyes and the mouth are what a face is
+                // read by: they hold until an eye is a few pixels wide,
+                // and then go at twice what they move.
                 for (const rim of [
                     landmarks.eyes.left,
                     landmarks.eyes.right,
                     landmarks.mouth,
                 ])
-                    for (const v of rim.loop) locked[v] = 1;
-                for (const v of earVertices) doubt[v] = 3;
+                    for (const v of rim.loop) {
+                        least[v] = HOLDS.rim;
+                        doubt[v] = 2;
+                    }
+                for (const v of earVertices) doubt[v] = 2;
                 // The nose was cut finer than its own shape needs, for a
                 // character to give it one: what that will be is not
                 // known here, so its vertices stay until a millimetre no
@@ -1554,8 +1681,12 @@ function build(sourcePath: string) {
             for (let v = 0; v < count; v++) {
                 const part = m.origin[v].piece.part;
                 // A brow is laid anew along each character's own line:
-                // nothing measured here holds for it.
-                if (part === "brow") locked[v] = 1;
+                // what is measured on the figure's own is only near
+                // what a character's will cost.
+                if (part === "brow") {
+                    least[v] = HOLDS.brow;
+                    doubt[v] = 3;
+                }
                 // The eye is layers a hair apart, and the iris is drawn
                 // from how its piece lies to the viewer: they hold their
                 // shape until an eye is a few pixels across.
@@ -1602,8 +1733,14 @@ function build(sourcePath: string) {
                           width: 1,
                           shade,
                       }));
+            // What each vertex is: a seam between two parts folds only
+            // along itself, each side into its own part.
+            const kinds = Uint32Array.from(
+                m.origin,
+                (o) => 1 << partId(o.piece.part)
+            );
             const tally: Record<string, number> = {};
-            const order = collapseOrder(
+            const order = collapseOrderAcrossSeams(
                 {
                     position: m.position,
                     indices: m.indices,
@@ -1611,13 +1748,69 @@ function build(sourcePath: string) {
                     turned: DETAIL_SHADE.turned,
                     fields,
                     morphs,
-                    skin: { joints: m.joints, weights, parent, pivot },
+                    skin: { joints: m.joints, weights, parent, pivot, bend },
                     locked,
                     least,
                     doubt,
+                    kinds,
                 },
+                sameOf[i],
                 tally
             );
+            // What is too small by then to show goes whole (see
+            // `GOES`): the order alone keeps every piece for ever.
+            const pieces = piecesOf(m.indices, count);
+            const partOf = (piece: number[]) => m.origin[piece[0]].piece.part;
+            // What a part goes into: the one of its vertices the order
+            // itself keeps longest, so that nothing changes before.
+            const last = (vertices: number[]) =>
+                vertices.reduce(
+                    (kept, v) => (order.cost[v] > order.cost[kept] ? v : kept),
+                    vertices[0]
+                );
+            const middle = (vertices: number[]) =>
+                vertices.reduce((sum, v) => sum + m.position[v * 3], 0) /
+                vertices.length;
+            if (m.primitive === "face") {
+                for (const rim of [landmarks.eyes.left, landmarks.eyes.right]) {
+                    // An eye: its white goes, and its lids close.
+                    const side = Math.sign(middle(rim.loop));
+                    const eye = [...rim.loop];
+                    for (const piece of pieces)
+                        if (
+                            partOf(piece) === "eyeWhite" &&
+                            Math.sign(middle(piece)) === side
+                        )
+                            eye.push(...piece);
+                    goesWhole(order, eye, last(rim.loop), GOES.eye);
+                }
+                // The mouth: first what is in it, then it closes.
+                const mouth = [...landmarks.mouth.loop];
+                for (const piece of pieces) {
+                    const part = partOf(piece);
+                    if (part === "teeth" || part === "tongue")
+                        goesWhole(order, piece, last(piece), GOES.teeth, false);
+                    if (
+                        part === "teeth" ||
+                        part === "tongue" ||
+                        part === "mouth"
+                    )
+                        mouth.push(...piece);
+                }
+                goesWhole(order, mouth, last(landmarks.mouth.loop), GOES.mouth);
+                // An ear: into where it joins the head.
+                for (const ear of [landmarks.ears.left, landmarks.ears.right])
+                    goesWhole(order, ear.all, last(ear.root), GOES.ear);
+            }
+            if (m.primitive === "ink")
+                for (const piece of pieces)
+                    goesWhole(
+                        order,
+                        piece,
+                        last(piece),
+                        partOf(piece) === "brow" ? GOES.brow : GOES.eye,
+                        false
+                    );
             const stored = new Uint16Array(count * 2);
             let stay = 0;
             for (let v = 0; v < count; v++) {

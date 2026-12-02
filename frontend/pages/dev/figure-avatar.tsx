@@ -44,7 +44,7 @@ const CALM = ["stand", "easy", "look"];
  * the basic form has `aa` only), `stance` (`stand`, `wave`, ...), `crowd`
  * (a number: that many of the character drawn as one, each a little
  * different, and each with as much of its mesh as its size on screen can
- * show: `pixels` says to within how much of a pixel, a quarter unless
+ * show: `pixels` says to within how much of a pixel, one unless
  * given, 0 for every figure whole), `yaw` (degrees, stops the turntable),
  * `zoom` (`face`, `chest`, `legs` or `feet`), `renderer=webgl`.
  */

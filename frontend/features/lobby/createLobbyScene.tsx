@@ -3154,7 +3154,14 @@ export function createLobbyScene(backend: LobbySceneBackend) {
                             })),
                         });
                     }
-                    crowd.flush(camera, canvas.height);
+                    // Figure avatars are as fine as the picture shows
+                    // them: its size on the screen, not the larger one
+                    // it is drawn at and brought down from.
+                    crowd.flush(
+                        camera,
+                        canvas.height,
+                        height * nativePixelRatio
+                    );
                     updatePortal(performance.now());
                     if (
                         portalKey &&

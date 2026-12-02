@@ -2,7 +2,8 @@
  * Makes the hair figures wear (see hair.ts beside this folder): reads the
  * figure, takes each cut from its model, sets it on the figure's head, cuts it
  * down to a few thousand triangles, works out how open each point is to
- * the light, and writes one small GLB per cut.
+ * the light and when a view can do without each vertex (see ./file.ts),
+ * and writes one small GLB per cut.
  *
  * Bundled and run by ../hair.ts; not run directly.
  */
@@ -23,6 +24,7 @@ import {
 import { HAIR_FILES } from "../../../frontend/features/procedural-avatar/figure/hairFiles";
 import { pack } from "../packGlb";
 import { readGlb, worldOf } from "../vrmFile";
+import { glb, type Mesh } from "./file";
 
 declare const process: { argv: string[]; env: Record<string, string> };
 
@@ -32,15 +34,6 @@ const OUT = path.join(ROOT, "frontend/public/models/hair");
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any;
-
-/** Plain triangles in the figure's bind pose. */
-interface Mesh {
-    positions: Float32Array;
-    normals: Float32Array;
-    /** Light and shade, 0 to 1, to be tinted. */
-    shade: Float32Array;
-    indices: Uint32Array;
-}
 
 // --- The figure -------------------------------------------------------------
 
@@ -247,101 +240,6 @@ function shaded(
         (s, i) => s * (0.32 + 0.68 * Math.pow(open[i], 1.3))
     );
     return { ...mesh, shade };
-}
-
-// --- Writing ---------------------------------------------------------------
-
-/** A GLB holding one mesh: positions, normals, shade (as a grey colour). */
-function glb(mesh: Mesh, name: string) {
-    const count = mesh.positions.length / 3;
-    const colours = new Uint8Array(count * 4);
-    mesh.shade.forEach((s, i) => {
-        const v = Math.round(Math.min(1, Math.max(0, s)) * 255);
-        colours.set([v, v, v, 255], i * 4);
-    });
-    const wide = count > 65535;
-    const index = wide
-        ? Uint32Array.from(mesh.indices)
-        : Uint16Array.from(mesh.indices);
-    const chunks = [mesh.positions, mesh.normals, colours, index].map(
-        (a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength)
-    );
-    const views: Json[] = [];
-    let length = 0;
-    for (const chunk of chunks) {
-        views.push({ buffer: 0, byteOffset: length, byteLength: chunk.length });
-        length += Math.ceil(chunk.length / 4) * 4;
-    }
-    const bin = new Uint8Array(length);
-    chunks.forEach((chunk, i) => bin.set(chunk, views[i].byteOffset));
-    const min = [Infinity, Infinity, Infinity];
-    const max = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < count; i++)
-        for (let k = 0; k < 3; k++) {
-            min[k] = Math.min(min[k], mesh.positions[i * 3 + k]);
-            max[k] = Math.max(max[k], mesh.positions[i * 3 + k]);
-        }
-    const json = {
-        asset: { version: "2.0", generator: "tasks/avatar-figure hair" },
-        scene: 0,
-        scenes: [{ nodes: [0] }],
-        nodes: [{ name, mesh: 0 }],
-        meshes: [
-            {
-                name,
-                primitives: [
-                    {
-                        attributes: { POSITION: 0, NORMAL: 1, COLOR_0: 2 },
-                        indices: 3,
-                    },
-                ],
-            },
-        ],
-        accessors: [
-            {
-                bufferView: 0,
-                componentType: 5126,
-                count,
-                type: "VEC3",
-                min,
-                max,
-            },
-            { bufferView: 1, componentType: 5126, count, type: "VEC3" },
-            {
-                bufferView: 2,
-                componentType: 5121,
-                normalized: true,
-                count,
-                type: "VEC4",
-            },
-            {
-                bufferView: 3,
-                componentType: wide ? 5125 : 5123,
-                count: mesh.indices.length,
-                type: "SCALAR",
-            },
-        ],
-        bufferViews: views,
-        buffers: [{ byteLength: length }],
-    };
-    let text = Buffer.from(JSON.stringify(json));
-    if (text.length % 4)
-        text = Buffer.concat([text, Buffer.alloc(4 - (text.length % 4), " ")]);
-    const header = Buffer.alloc(12);
-    header.writeUInt32LE(0x46546c67, 0);
-    header.writeUInt32LE(2, 4);
-    header.writeUInt32LE(12 + 8 + text.length + 8 + bin.length, 8);
-    const chunk = (type: number, data: Uint8Array) => {
-        const head = Buffer.alloc(8);
-        head.writeUInt32LE(data.length, 0);
-        head.writeUInt32LE(type, 4);
-        return [head, Buffer.from(data)];
-    };
-    return Buffer.concat([
-        header,
-        ...chunk(0x4e4f534a, text),
-        ...chunk(0x004e4942, bin),
-    ]);
 }
 
 // --- Every cut -------------------------------------------------------------

@@ -634,10 +634,10 @@ describe("a crowd", () => {
                 );
                 const kept = gone.filter((at) => at > level).length;
                 expect(Math.max(...used) + 1).toBeLessThanOrEqual(kept);
-                expect(used.size).toBeGreaterThan(kept * 0.97);
+                expect(used.size).toBeGreaterThanOrEqual(kept * 0.97);
                 // On the figure's own they lie all through the buffer.
                 const scattered = figure.levels.index(key, level).array;
-                if (kept < gone.length * 0.7)
+                if (kept && kept < gone.length * 0.7)
                     expect(
                         Math.max(...(scattered as unknown as number[])) + 1
                     ).toBeGreaterThan(kept * 1.2);
@@ -684,7 +684,7 @@ describe("a crowd", () => {
         const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 1000);
         camera.position.set(0, 1, 3);
         const place = new THREE.Matrix4();
-        [0, -30, -300].forEach((z, i) =>
+        [0, -9, -300].forEach((z, i) =>
             crowd.set(i, { matrix: place.makeTranslation(0, 0, z), pose: 0 })
         );
         crowd.count = 3;
@@ -698,9 +698,11 @@ describe("a crowd", () => {
             expect(triangles).toBe(
                 figure.levels.triangles(level) + hair.triangles(level)
             );
-        // Four draws for each size in use; and the further off, the
-        // less hair as well as the less figure.
-        expect(crowd.drawn.draws).toBe(12);
+        // Four draws for each size in use, but for the furthest, a face
+        // of a few pixels, which has no ink left to draw; and the
+        // further off, the less hair as well as the less figure.
+        expect(crowd.drawn.draws).toBe(11);
+        expect(figure.levels.index("ink", levels[2].level).count).toBe(0);
         const far = levels.map(({ level }) => hair.triangles(level));
         expect(far[1]).toBeLessThan(far[0] * 0.7);
         expect(far[2]).toBeLessThan(far[1] * 0.6);
@@ -858,14 +860,19 @@ describe("a crowd", () => {
         expect(levels[0]).toEqual({ level: 0, figures: 1, triangles: 11348 });
         expect(levels[1].triangles).toBeLessThan(11348 * 0.85);
         expect(levels[2].triangles).toBeLessThan(levels[1].triangles * 0.6);
+        // Three draws a size, but for the furthest: so small a face has
+        // no ink left, and what has nothing left is not drawn.
         expect(crowd.drawn).toEqual({
             figures: 3,
             triangles: levels.reduce((sum, level) => sum + level.triangles, 0),
-            draws: 9,
+            draws: 8,
         });
         // Each size on screen has its own three meshes, over the same
         // vertices, and holds the figures that are that size.
         expect(crowd.object.children).toHaveLength(9);
+        expect(
+            crowd.object.children.filter((mesh) => mesh.visible)
+        ).toHaveLength(8);
         const coarsest = crowd.object.children.find((mesh) =>
             mesh.name.endsWith(`body-${levels[2].level}`)
         ) as THREE.InstancedMesh;
@@ -889,7 +896,7 @@ describe("a crowd", () => {
             expect(coarsest.visible).toBe(false);
         }
         // One that allows more draws less.
-        crowd.update(0, { ...view, pixels: 1 });
+        crowd.update(0, { ...view, pixels: 2 });
         expect(crowd.drawn.triangles).toBeLessThan(
             levels.reduce((sum, level) => sum + level.triangles, 0)
         );

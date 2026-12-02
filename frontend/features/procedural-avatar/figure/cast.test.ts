@@ -747,6 +747,35 @@ describe("a cast whose figures wear things", () => {
         expect(Array.from(under.geometry.index.array)).toEqual(kept);
     });
 
+    it("does not draw a mesh of which a size has nothing left", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 2,
+            poses: posesOf(base),
+        });
+        const who = cast.add(characterOf(base.figure));
+        cast.set(0, { character: who, look: PLAIN_STYLE, pose: 0 });
+        cast.count = 1;
+        const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 500);
+        camera.position.set(0, 1, 200);
+        camera.lookAt(0, 1, 0);
+        camera.updateMatrixWorld(true);
+        cast.update(0, { camera, height: 720 });
+        const [{ level }] = cast.levels;
+        // A face of a few pixels has no ink (figure/detail.ts,
+        // `goesWhole`): its body and its face are all that is drawn.
+        expect(base.figure.levels.index("ink", level).count).toBe(0);
+        expect(cast.drawn).toMatchObject({ figures: 1, draws: 2 });
+        const ink = meshOf(cast, `figure-cast-ink-${level}`);
+        expect(ink.count).toBe(1);
+        expect(ink.visible).toBe(false);
+        // Nearer, it is drawn again.
+        camera.position.set(0, 1, 6);
+        camera.updateMatrixWorld(true);
+        cast.update(0, { camera, height: 720 });
+        expect(cast.drawn.draws).toBe(3);
+    });
+
     it("reads which bones carry a thing worn from a table, so that one shader draws it at every size", async () => {
         const base = await made(PLAIN);
         const cast = createFigureCast(base.figure, {

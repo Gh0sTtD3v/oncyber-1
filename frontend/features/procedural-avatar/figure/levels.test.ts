@@ -89,7 +89,7 @@ describe("the levels a figure is drawn at", () => {
             expect(mesh.geometry.hasAttribute("_detail")).toBe(false);
     });
 
-    it("leave out more the less a view can show, and never a landmark", async () => {
+    it("leave out more the less a view can show, and hold an eye until it is a few pixels wide", async () => {
         const vrm = await load();
         const figure = styleFigure(vrm, BALD);
         const { levels } = figure;
@@ -108,18 +108,36 @@ describe("the levels a figure is drawn at", () => {
         }
         // Nothing can go for a quarter of a millimetre...
         expect(levels.triangles(1)).toBeGreaterThan(11348 * 0.98);
-        // ...half of it for half a centimetre, and most by the last.
-        expect(levels.triangles(levelFor(0.005))).toBeLessThan(11348 * 0.55);
-        expect(before).toBeLessThan(11348 * 0.2);
+        // ...more than half of it for half a centimetre, seven eighths
+        // for a centimetre and a half, and nearly all by the last.
+        expect(levels.triangles(levelFor(0.005))).toBeLessThan(11348 * 0.45);
+        expect(levels.triangles(levelFor(0.016))).toBeLessThan(11348 * 0.14);
+        expect(before).toBeLessThan(11348 * 0.06);
         // Every level is a list of whole triangles over the same
-        // vertices, and still has the rims of the eyes and the mouth.
+        // vertices. The rims of the eyes and the mouth are all there
+        // while a view shows three millimetres...
         const { eyes, mouth } = (vrm.scene.userData.figure as FigureInfo)
             .landmarks;
+        const rims = [...eyes.left.loop, ...eyes.right.loop, ...mouth.loop];
+        const usedAt = (mesh: "face" | "ink", level: number) =>
+            new Set(Array.from(levels.index(mesh, level).array));
+        const held = usedAt("face", levelFor(0.003));
+        for (const v of rims) expect(held.has(v)).toBe(true);
+        // ...thinner, never gone, while it shows two centimetres (an eye
+        // is then a pixel and a half wide)...
+        const thin = usedAt("face", levelFor(0.02));
+        const eye = eyes.left.loop.filter((v) => thin.has(v)).length;
+        expect(eye).toBeGreaterThanOrEqual(3);
+        expect(eye).toBeLessThan(eyes.left.loop.length / 2);
+        expect(usedAt("ink", levelFor(0.02)).size).toBeGreaterThan(20);
+        // ...and closed over, with nothing of the ink left, once an eye
+        // is under a pixel: the face is then skin alone.
         const coarsest = levels.index("face", LEVEL_COUNT - 1);
         const used = new Set(Array.from(coarsest.array));
         expect(coarsest.count % 3).toBe(0);
-        for (const v of [...eyes.left.loop, ...eyes.right.loop, ...mouth.loop])
-            expect(used.has(v)).toBe(true);
+        expect(rims.filter((v) => used.has(v)).length).toBeLessThanOrEqual(3);
+        for (const level of [levelFor(0.032), LEVEL_COUNT - 1])
+            expect(levels.index("ink", level).count).toBe(0);
         for (let t = 0; t < coarsest.count; t += 3)
             expect(
                 new Set([
@@ -140,10 +158,12 @@ describe("the levels a figure is drawn at", () => {
             );
             // The same list each time.
             expect(levels.gone(key)).toBe(gone);
-            // Some are in every level, and something goes at most.
-            expect(
-                gone.filter((at) => at === LEVEL_COUNT).length
-            ).toBeGreaterThan(0);
+            // Some of the skin is in every level; the ink has all gone
+            // by the last (see `goesWhole` in detail.ts). Something
+            // goes at most levels.
+            expect(gone.filter((at) => at === LEVEL_COUNT).length > 0).toBe(
+                key !== "ink"
+            );
             expect(new Set(gone).size).toBeGreaterThan(4);
             for (let level = 0; level < LEVEL_COUNT; level++) {
                 // A level's triangles name only vertices still in it,
@@ -152,7 +172,7 @@ describe("the levels a figure is drawn at", () => {
                     Array.from(levels.index(key, level).array)
                 );
                 for (const v of used) expect(gone[v]).toBeGreaterThan(level);
-                expect(used.size).toBeGreaterThan(
+                expect(used.size).toBeGreaterThanOrEqual(
                     gone.filter((at) => at > level).length * 0.97
                 );
             }

@@ -28,9 +28,10 @@
  *   draws when it is told who is looking (figure/crowd.ts);
  * - that with each figure's two poses made one for the whole figure and
  *   not by every vertex for itself, which a crowd does when asked;
- * - a crowd's own way to within a whole pixel instead of a quarter of
- *   one, and with each figure at its coarsest;
- * - that in the lobby's larger picture;
+ * - a crowd's own way to within a quarter of a pixel, as it was, where
+ *   it now allows a whole one, and with each figure at its coarsest;
+ * - that in the lobby's larger picture (as fine as the picture shows
+ *   once it is brought down to the screen);
  * - that in a picture a tenth as high, which has next to no pixels in
  *   it: what is left is placing vertices and sending draws;
  * - no figures, in a picture of each of those two sizes.
@@ -78,7 +79,7 @@
  * a look of their own, as a lobby has them. It times
  * getting them there (the figure's file, `--characters 8` characters
  * made on the page and made by workers, with how long the page stood
- * still for either, and their hair) and then seven ways of drawing
+ * still for either, and their hair) and then eight ways of drawing
  * them: undressed, with hair grown on them, as a crowd for each
  * character and as one cast; in bodysuits with the hair from its file,
  * every figure whole, and then each as fine as its size shows, as the
@@ -86,8 +87,9 @@
  * mesh or file: figure/suit.ts); that with each figure's colours read
  * once a vertex and not once a pixel (the same picture: which is quicker
  * is the card's to say), with nothing worked out for a pixel (no way to
- * draw anyone: it tells what the pixels cost at most), and with twice
- * as much left out by size. For each way it gives
+ * draw anyone: it tells what the pixels cost at most), to within a
+ * quarter of a pixel as it was drawn before, and with twice as much
+ * left out by size. For each way it gives
  * the shaders written for its first picture and how long that took. A
  * cast's shaders are compiled in the background before that picture, as
  * the lobby compiles them before a visitor is added: `--shaders late`

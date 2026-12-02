@@ -26,6 +26,13 @@
  *   it), counted over the patch that changes: a patch turned a tenth of a
  *   radian counts as a tenth of its width.
  *
+ * Two things a mesh may need said of it besides. Where it has seams (its
+ * surface goes on, but two vertices stand in one place because what is
+ * stored on them differs), the order is worked out with them closed, or
+ * neither side could ever go: `collapseOrderAcrossSeams`. And folding
+ * never closes a piece up, so what is by some size too small to show at
+ * all (teeth, an eye a pixel wide) is told to go whole then: `goesWhole`.
+ *
  * Shared by the tool that builds a figure and the code that draws one, and
  * free of imports for that.
  */
@@ -65,6 +72,12 @@ export interface DetailInput {
         parent: ArrayLike<number>;
         /** Where each bone turns: three numbers a bone. */
         pivot: ArrayLike<number>;
+        /**
+         * How far each bone may turn on its joint, as the length of the
+         * chord it swings a point a metre away through (`bendOf`): two
+         * thirds of a turn either way for a bone left out, or if this is.
+         */
+        bend?: ArrayLike<number>;
     };
     /** Vertices that must stay, whatever the view: 1 for each. */
     locked?: ArrayLike<number>;
@@ -79,6 +92,11 @@ export interface DetailInput {
      * measured here is only near what will be drawn.
      */
     doubt?: ArrayLike<number>;
+    /**
+     * For each vertex, what it is, as bits: a vertex is folded only into
+     * one that is everything it is. Left out, any into any.
+     */
+    kinds?: ArrayLike<number>;
 }
 
 /** The order a mesh's vertices can go in. */
@@ -95,10 +113,13 @@ export interface DetailOrder {
 }
 
 /**
- * How far a joint may bend, as the length of the chord it swings a point
- * a metre away through: two thirds of a turn either way.
+ * How far a joint that bends `degrees` either way swings a point a metre
+ * away: the length of the chord.
  */
-const BEND = 2 * Math.sin((120 * Math.PI) / 360);
+export const bendOf = (degrees: number) =>
+    2 * Math.sin((degrees * Math.PI) / 360);
+/** A joint nothing is said of: two thirds of a turn either way. */
+const BEND = bendOf(120);
 /** A triangle may not be turned by more than this as vertices go. */
 const TURN = Math.cos((75 * Math.PI) / 180);
 
@@ -395,6 +416,8 @@ export function collapseOrder(
             if (a === v || b === v || c === v) shared++;
             else staying.push(t);
         }
+        // Only into what is everything it is.
+        if (input.kinds && input.kinds[u] & ~input.kinds[v]) return Infinity;
         // Along an open edge or not at all, for a vertex on one; and the
         // two must share exactly the neighbours their edge's triangles
         // give them, or the surface would pinch.
@@ -595,7 +618,7 @@ export function collapseOrder(
                 for (const bone of pulled) {
                     const swing =
                         Math.abs(pull[bone]) *
-                        BEND *
+                        (skin.bend?.[bone] ?? BEND) *
                         Math.hypot(
                             place[sample * 3] - skin.pivot[bone * 3],
                             place[sample * 3 + 1] - skin.pivot[bone * 3 + 1],
@@ -708,6 +731,189 @@ export function collapseOrder(
         for (const w of near) offer(w);
     }
     return { parent, cost };
+}
+
+/**
+ * The order for a mesh that has seams: places where two or more of its
+ * vertices stand as one, because what is stored on the surface changes
+ * there (which way it faces across a hard edge, which part it is) though
+ * the surface itself goes on. `same` names, for each vertex, the first
+ * vertex at its place.
+ *
+ * Left to `collapseOrder` as they stand, the two sides of a seam are two
+ * open edges that happen to touch, and no vertex of either can go
+ * without opening a gap. Here the order is worked out for the surface
+ * with its seams closed, and each vertex of a seam goes when its place
+ * does, into the vertex at the place it is folded into that is most its
+ * own side's: every side of a seam moves alike, and no gap opens.
+ *
+ * With `kinds`, a place is everything its vertices are, so a seam
+ * between two kinds folds only along itself, each side into its own
+ * kind.
+ */
+export function collapseOrderAcrossSeams(
+    input: DetailInput,
+    same: ArrayLike<number>,
+    tally?: Record<string, number>
+): DetailOrder {
+    const count = input.position.length / 3;
+    // Each place, and the vertices at it.
+    const placeOf = new Int32Array(count).fill(-1);
+    const members: number[][] = [];
+    for (let v = 0; v < count; v++) {
+        const first = same[v];
+        if (placeOf[first] < 0) {
+            placeOf[first] = members.length;
+            members.push([]);
+        }
+        placeOf[v] = placeOf[first];
+        members[placeOf[v]].push(v);
+    }
+    const places = members.length;
+    if (places === count) return collapseOrder(input, tally);
+
+    const spread = (
+        from: ArrayLike<number> | undefined,
+        width: number,
+        how: "first" | "mean" | "most" | "any"
+    ) => {
+        if (!from) return undefined;
+        const out = new Float32Array(places * width);
+        members.forEach((at, place) => {
+            for (let k = 0; k < width; k++) {
+                let value = how === "any" ? 0 : from[at[0] * width + k];
+                if (how === "mean") {
+                    value = 0;
+                    for (const v of at) value += from[v * width + k];
+                    value /= at.length;
+                } else if (how === "most")
+                    for (const v of at)
+                        value = Math.max(value, from[v * width + k]);
+                else if (how === "any")
+                    for (const v of at) value |= from[v * width + k];
+                out[place * width + k] = value;
+            }
+        });
+        return out;
+    };
+    const position = spread(input.position, 3, "first");
+    // Which way a place faces: its vertices' facings together.
+    const normal = spread(input.normal, 3, "mean");
+    if (normal)
+        for (let place = 0; place < places; place++) {
+            const length =
+                Math.hypot(
+                    normal[place * 3],
+                    normal[place * 3 + 1],
+                    normal[place * 3 + 2]
+                ) || 1;
+            for (let k = 0; k < 3; k++) normal[place * 3 + k] /= length;
+        }
+    const indices: number[] = [];
+    for (let t = 0; t < input.indices.length; t += 3) {
+        const a = placeOf[input.indices[t]];
+        const b = placeOf[input.indices[t + 1]];
+        const c = placeOf[input.indices[t + 2]];
+        if (a !== b && b !== c && c !== a) indices.push(a, b, c);
+    }
+    const skin = input.skin && {
+        ...input.skin,
+        joints: spread(input.skin.joints, 4, "first"),
+        weights: spread(input.skin.weights, 4, "first"),
+    };
+    const order = collapseOrder(
+        {
+            position,
+            indices,
+            normal,
+            turned: input.turned,
+            fields: input.fields?.map((field) => ({
+                ...field,
+                data: spread(field.data, field.width, "mean"),
+            })),
+            morphs: input.morphs?.map((morph) => spread(morph, 3, "first")),
+            skin,
+            locked: spread(input.locked, 1, "most"),
+            least: spread(input.least, 1, "most"),
+            doubt: spread(input.doubt, 1, "most"),
+            kinds: spread(input.kinds, 1, "any"),
+        },
+        tally
+    );
+
+    // Each vertex goes when its place does, into its own side's vertex
+    // at the place that one is folded into: of those of its kind, one
+    // it shared an edge with, or else the one facing most as it does.
+    const beside: Set<number>[] = Array.from(
+        { length: count },
+        () => new Set()
+    );
+    for (let t = 0; t < input.indices.length; t += 3)
+        for (let k = 0; k < 3; k++) {
+            const a = input.indices[t + k];
+            const b = input.indices[t + ((k + 1) % 3)];
+            beside[a].add(b);
+            beside[b].add(a);
+        }
+    const parent = new Uint32Array(count);
+    const cost = new Float32Array(count).fill(Infinity);
+    for (let v = 0; v < count; v++) {
+        const place = placeOf[v];
+        const into = order.parent[place];
+        parent[v] = v;
+        if (into === place) continue;
+        let found = -1;
+        let nearest = -Infinity;
+        for (const other of members[into]) {
+            if (input.kinds && input.kinds[v] & ~input.kinds[other]) continue;
+            let alike = beside[v].has(other) ? 4 : 0;
+            if (input.normal)
+                for (let k = 0; k < 3; k++)
+                    alike +=
+                        input.normal[v * 3 + k] * input.normal[other * 3 + k];
+            if (alike > nearest) {
+                nearest = alike;
+                found = other;
+            }
+        }
+        // (Nothing of its kind there cannot be: a place is folded only
+        // into one that is everything it is.)
+        if (found < 0) continue;
+        parent[v] = found;
+        cost[v] = order.cost[place];
+    }
+    return { parent, cost };
+}
+
+/**
+ * Have a part of a mesh go whole once a view can afford `cost`: every
+ * vertex of `vertices` still there is then folded into `into`, so the
+ * part's own triangles are gone, and those that joined it to the rest
+ * close over where it was. For what is drawn so small by then that
+ * nothing of it shows (an eye a pixel wide, teeth in a mouth two pixels
+ * wide), which the order alone would keep for ever: it never closes a
+ * piece up.
+ *
+ * `into` itself stays, for what joined the part to the rest to close
+ * on. Where nothing did (a piece by itself), say that it does not
+ * (`stays` false): it is then left with nothing to draw, and counts as
+ * gone from that cost on too, standing for itself.
+ */
+export function goesWhole(
+    order: DetailOrder,
+    vertices: Iterable<number>,
+    into: number,
+    cost: number,
+    stays = true
+) {
+    // Whatever the order made of it, it is what the rest goes into.
+    order.parent[into] = into;
+    order.cost[into] = stays ? Infinity : cost;
+    for (const v of vertices) {
+        if (v === into || order.cost[v] <= cost) continue;
+        order.parent[v] = into;
+        order.cost[v] = cost;
+    }
 }
 
 /**

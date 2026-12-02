@@ -316,8 +316,8 @@ style and an outfit. The parts it is made from are shared.
     triangles). Which bones carry a vertex of it is read from a table
     by the vertex's number, so one shader draws it at every size. Hair
     from its file is worn so (`figure/castHair.ts`): it takes its
-    wearer's brow colour (`cast.wearer.brows`) and is cut down by size
-    (`level`), keeping to the figure's rule for where the surface is. A figure stands between up to four poses
+    wearer's brow colour (`cast.wearer.brows`) and is thinned by size
+    (`level`) from an order its own file keeps, as the figure's does. A figure stands between up to four poses
     by their shares, can be shown arriving (built up from the feet, as
     the lobby shows arrivals), and can be left undrawn and keep its
     place.
@@ -326,13 +326,33 @@ style and an outfit. The parts it is made from are shared.
     under a pixel. The figure's file says for every vertex what a view
     would lose by drawing the figure without it, in metres
     (`figure/detail.ts`; worked out when the file is built, from how far
-    the surface, its shading, every expression and every bent joint would
-    end up from where the whole mesh puts them). `figure.setDetail`
-    draws a figure with only what a view can show, and a crowd does it
-    for each of its figures from who is looking (`crowd.update(time,
-view)`): anything costing under a quarter of a pixel is left out, so a
-    figure half the screen high keeps nearly all of its mesh and one a
-    tenth as high about a third. The coarser meshes are other lists of
+    the surface, its shading, every expression and every joint bent as
+    far as it goes would end up from where the whole mesh puts them: an
+    elbow or a knee two thirds of a turn, a finger to a fist, a spine a
+    little). `figure.setDetail` draws a figure with only what a view can
+    show, and a crowd does it for each of its figures from who is
+    looking (`crowd.update(time, view)`): anything costing under a pixel
+    of the picture as it is shown is left out (`DETAIL_PIXELS`). A
+    figure half the screen high is then drawn with two thirds of its
+    mesh, one a sixth as high with a quarter, one a twelfth as high with
+    an eighth, and the smallest with a twentieth. Standing, walking,
+    waving and dancing, figures drawn so and figures drawn whole are
+    not told apart at the sizes a lobby shows them; it was a quarter of
+    a pixel, which drew three times the triangles for the same picture.
+    Where a picture is drawn larger than it is shown and brought down,
+    as the lobby's is, the size it is shown at is what counts. Three
+    things in how a file is built keep its small sizes small. Where the
+    surface has a seam (a hard edge round a nail, an eye's white
+    against its lid) its two sides are two vertices in one place, and
+    they go together, so a seam costs nothing to thin
+    (`collapseOrderAcrossSeams`): left as two edges that touch, each
+    finger kept 28 vertices for ever. The rims of the eyes and the
+    mouth, the lid's lines and the brows hold until an eye is a few
+    pixels wide, and then thin like the rest. And what is by then too
+    small to show goes whole (`goesWhole`): teeth and tongue when a
+    mouth open wide is two pixels tall; an eye, a brow and the mouth
+    when an eye is under a pixel, after which a face is skin alone and
+    its ink is not drawn at all. The coarser meshes are other lists of
     triangles over the same vertices, so nothing else is stored or
     loaded for them. In the file a coarser mesh's vertices lie all
     through the others (a mesh of a quarter of them still names the
@@ -458,10 +478,10 @@ took 150; their poses take 3 MB where each kind's own took 10. The picture is
 the same: with poses kept as exactly either way, 13 pixels of 68,000 differ,
 by one level of colour (a crowd of its own keeps poses at half precision,
 which moves an arm by a millimetre or so). Hair is drawn with fewer triangles
-the smaller its wearer is on screen, by the figure's quarter-pixel rule.
+the smaller its wearer is on screen, by the same rule as the figure.
 `?figures=apart` draws them the old way for a visit, to compare, and
-`?detail=1.5` draws the family with that many pixels of leave (a quarter,
-left out).
+`?detail=0.25` draws the family to within that much of a pixel, as it was
+(one, left out; 0 draws everyone whole).
 
 The first time anything is drawn, the card has to have compiled the shaders
 it is drawn with, and the picture waits on that. The family has it done
@@ -487,17 +507,42 @@ read it for a visit, and `bench -- --room` times a room both ways.
 Hair is worn from one small prebuilt file (`figure/hairFiles.ts`): Sakurada's,
 taken from another model by `npm run hair`. It is one mesh for everyone, in
 each wearer's own brow colour, carried by the head's bone, and every figure
-avatar wears it whichever variation it is: about 3,900 triangles a head at the
-lobby's distance once thinned by size. In the family it is something a
+avatar wears it whichever variation it is. In the family it is something a
 character wears (`figure/castHair.ts`), so a room's hair is one draw at each
 size, and no character has to have hair grown on it to arrive. The cuts a
 figure can grow (see above) are not worn in the lobby.
 
+The hair is 5,998 triangles whole, in 84 locks, each a closed piece. Its file
+says when each of its vertices can go, as the figure's does (`npm run hair --
+--order` works that out for a file as it lies, and `npm run hair` for one it
+makes), by the figure's own way of thinning: vertices are folded along the
+surface and no piece is ever closed up or lost, so far off a lock is a few
+triangles as long and as wide as it was and the hair keeps its outline and
+its cover. (Cut down by a general simplifier, as it was before, far hair
+lost whole locks: holes opened to the scalp at twenty metres and the head
+was all but bald at forty.) At ten metres in the lobby a head of it is 1,340
+triangles, at twenty 620, and never fewer than 380.
+
+By its size on a screen 1080 pixels high, through the lobby's camera, a
+figure avatar in its suit and hair is drawn with:
+
+| Where it stands  | Pixels tall | Triangles | As it was |
+| ---------------- | ----------: | --------: | --------: |
+| Your own, at 3 m |         495 |    11,100 |    17,300 |
+| 6 m              |         283 |     7,200 |    17,000 |
+| 10 m             |         175 |     4,100 |    16,000 |
+| 20 m             |          89 |     2,100 |    11,800 |
+| 40 m             |          45 |     1,250 |     7,900 |
+
+Whole, it is 17,350 (body 7,340, hair 5,998, face 3,272, ink 736), which is
+what is drawn when one fills the screen.
+
 The hair file in the repository was made for the figure as it was then. Made
 again from the same model now, it comes out a few triangles different. So it
-is kept as it lies and packed where it lies, not made again; making it again
-changes how its wearers look, and the test that pins its numbers
-(`figure/packed.test.ts`) says so.
+is kept as it lies and packed where it lies, not made again (giving it its
+order changes none of its own numbers); making it again changes how its
+wearers look, and the test that pins its numbers (`figure/packed.test.ts`)
+says so.
 
 To see many at once when running locally, open the lobby with
 `?crowd=40`: a staged crowd, seen by you only, wearing a dozen variations.

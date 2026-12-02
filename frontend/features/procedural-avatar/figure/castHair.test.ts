@@ -1,7 +1,14 @@
 /** @jest-environment node */
+import { readFileSync } from "fs";
+import path from "path";
 import * as THREE from "three/webgpu";
-import { castHairOf, type TriangleCutter, type WhenIdle } from "./castHair";
-import { LEVEL_COUNT, levelTolerance } from "./levels";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { castHairOf, orderedLevels } from "./castHair";
+import { collapseOrder } from "./detail";
+import { DETAIL_ATTRIBUTE, encodeCost } from "./format";
+import { DEFAULT_HAIR } from "./hairFiles";
+import { LEVEL_COUNT, levelFor } from "./levels";
 
 /** A cap of hair: a fan of triangles over the crown. */
 function cap() {
@@ -18,6 +25,53 @@ function cap() {
     );
     const index: number[] = [];
     for (let i = 0; i < 8; i++) index.push(0, 1 + i, 1 + ((i + 1) % 8));
+    geometry.setIndex(index);
+    return geometry;
+}
+
+/**
+ * A lock: a closed tube of four sides and `rings` rings, 10 cm from ring
+ * to ring, a centimetre across, pointed at both ends; with the order
+ * its vertices can go in, as a hair file keeps it.
+ */
+function lock(rings = 9) {
+    const at: number[] = [];
+    const index: number[] = [];
+    for (let i = 0; i < rings; i++)
+        for (let k = 0; k < 4; k++) {
+            const turn = (k / 4) * Math.PI * 2;
+            at.push(
+                Math.cos(turn) * 0.005,
+                1 + i * 0.1,
+                Math.sin(turn) * 0.005
+            );
+        }
+    for (let i = 0; i + 1 < rings; i++)
+        for (let k = 0; k < 4; k++) {
+            const [a, b] = [i * 4 + k, i * 4 + ((k + 1) % 4)];
+            index.push(a, a + 4, b, b, a + 4, b + 4);
+        }
+    // Its two ends, each a point.
+    const [foot, tip] = [rings * 4, rings * 4 + 1];
+    at.push(0, 0.99, 0, 0, 1 + (rings - 1) * 0.1 + 0.01, 0);
+    for (let k = 0; k < 4; k++) {
+        index.push(foot, k, (k + 1) % 4);
+        const top = (rings - 1) * 4;
+        index.push(tip, top + ((k + 1) % 4), top + k);
+    }
+    const position = Float32Array.from(at);
+    const order = collapseOrder({ position, indices: index });
+    const stored = new Uint16Array((position.length / 3) * 2);
+    for (let v = 0; v < position.length / 3; v++) {
+        stored[v * 2] = order.parent[v];
+        stored[v * 2 + 1] = encodeCost(order.cost[v]);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
+    geometry.setAttribute(
+        DETAIL_ATTRIBUTE.toLowerCase(),
+        new THREE.BufferAttribute(stored, 2)
+    );
     geometry.setIndex(index);
     return geometry;
 }
@@ -42,108 +96,157 @@ describe("hair worn from a file, for a cast", () => {
         }
         // The file's own mesh is left as it was, for the next cast.
         expect(file.hasAttribute("skinIndex")).toBe(false);
-        // Whole at every size, with nothing to cut it down.
-        expect(hair.level(9)).toBe(hair.geometry.index);
+        // A file that says nothing of its vertices' order is whole at
+        // every size.
+        expect(hair.level).toBeUndefined();
     });
 
-    it("is cut down by size", () => {
-        const cutter: TriangleCutter = {
-            getScale: () => 1,
-            simplify: (indices) => [indices.slice(0, 12), 0],
-        };
+    it("is drawn by size from the order its file keeps, and keeps that order off the card", () => {
+        const file = lock();
         const hair = castHairOf(
-            "sakurada",
-            cap(),
-            15,
-            new THREE.MeshLambertNodeMaterial(),
-            cutter,
-            (work) => work()
+            "long",
+            file,
+            1,
+            new THREE.MeshLambertNodeMaterial()
         );
-        expect(hair.level(0)).toBe(hair.geometry.index);
-        expect(hair.level(8).count).toBe(12);
-    });
-
-    /** A long lock: a row of squares, each two triangles. */
-    const lock = (squares = 8) => {
-        const geometry = new THREE.BufferGeometry();
-        const at: number[] = [];
-        const index: number[] = [];
-        for (let i = 0; i <= squares; i++)
-            at.push(i * 0.1, 1, 0, i * 0.1, 1.1, 0);
-        for (let i = 0; i < squares; i++) {
-            const a = i * 2;
-            index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-        }
-        geometry.setAttribute(
-            "position",
-            new THREE.Float32BufferAttribute(at, 3)
-        );
-        geometry.setIndex(index);
-        return geometry;
-    };
-    /** Cuts to a share of the triangles that falls as more may be lost. */
-    const cutting = (): TriangleCutter & { asked: number[] } => {
-        const asked: number[] = [];
-        return {
-            asked,
-            getScale: () => 2,
-            simplify(indices, _positions, _stride, _target, error) {
-                asked.push(error);
-                const keep = Math.max(1, Math.floor(8 - error * 2000));
-                return [
-                    indices.slice(0, Math.min(indices.length, keep * 6)),
-                    0,
-                ];
-            },
-        };
-    };
-    const material = () => new THREE.MeshLambertNodeMaterial();
-
-    it("is cut down for a level when the page next has a moment, and whole until then", () => {
-        const cuts = cutting();
-        const waiting: (() => void)[] = [];
-        const later: WhenIdle = (work) => waiting.push(work);
-        const hair = castHairOf("long", lock(), 1, material(), cuts, later);
         const whole = hair.geometry.index;
+        expect(whole.count).toBe((8 * 8 + 8) * 3);
         expect(hair.level(0)).toBe(whole);
-        expect(hair.level(12)).toBe(whole);
-        expect(hair.level(10)).toBe(whole);
-        // One piece of work is due, however much was asked for.
-        expect(waiting).toHaveLength(1);
-        expect(cuts.asked).toEqual([]);
-        // It cuts the finer first, one level a moment, by what the level
-        // allows against the mesh's own size.
-        waiting.shift()();
-        expect(cuts.asked).toEqual([levelTolerance(10) / 2]);
-        expect(waiting).toHaveLength(1);
-        const ten = hair.level(10);
-        expect(ten).not.toBe(whole);
-        expect(ten.count).toBeLessThan(whole.count);
-        // The finest there is below a level stands in for it.
-        expect(hair.level(12)).toBe(ten);
-        waiting.shift()();
-        expect(waiting).toHaveLength(0);
-        const twelve = hair.level(12);
-        expect(twelve.count).toBeLessThan(ten.count);
-        // The same list each time.
-        expect(hair.level(12)).toBe(twelve);
+        // What is drawn has no use for the order; the file keeps its own.
+        const name = DETAIL_ATTRIBUTE.toLowerCase();
+        expect(hair.geometry.hasAttribute(name)).toBe(false);
+        expect(file.hasAttribute(name)).toBe(true);
+        // A straight lock loses its middle rings for next to nothing.
+        const fine = hair.level(levelFor(0.001));
+        expect(fine.count).toBeLessThan(whole.count / 2);
+        // The same list each time, and none past the last level.
+        expect(hair.level(levelFor(0.001))).toBe(fine);
         expect(hair.level(LEVEL_COUNT + 5)).toBe(hair.level(LEVEL_COUNT - 1));
     });
 
-    it("keeps a level only if it saves enough on the one finer", () => {
-        const now: WhenIdle = (work) => work();
-        const hair = castHairOf("long", lock(), 1, material(), cutting(), now);
-        // Level 1 allows too little to lose a triangle: the whole mesh.
-        expect(hair.level(1)).toBe(hair.geometry.index);
-        const coarse = hair.level(12);
-        expect(coarse.count).toBeLessThan(hair.geometry.index.count);
-        // A level that would lose nothing more is the one before it.
-        const all: TriangleCutter = {
-            getScale: () => 1,
-            simplify: (indices) => [indices.slice(0, 12), 0],
+    it("never loses a lock: far off it is a few triangles as long as it was", () => {
+        const file = lock();
+        const level = orderedLevels(
+            file.index,
+            file.getAttribute(DETAIL_ATTRIBUTE.toLowerCase())
+        );
+        const place = file.getAttribute("position");
+        let fewer = file.index.count;
+        for (let at = 1; at < LEVEL_COUNT; at++) {
+            const list = level(at);
+            // Never more than the level before, and never nothing.
+            expect(list.count).toBeLessThanOrEqual(fewer);
+            expect(list.count).toBeGreaterThanOrEqual(4 * 3);
+            fewer = list.count;
+            let [low, high] = [Infinity, -Infinity];
+            for (let i = 0; i < list.count; i++) {
+                low = Math.min(low, place.getY(list.getX(i)));
+                high = Math.max(high, place.getY(list.getX(i)));
+            }
+            // From its foot to its tip, to within what the level allows
+            // (and it allows 6.4 cm at most).
+            expect(high - low).toBeGreaterThan(0.82 - 0.13);
+        }
+        expect(fewer).toBeLessThanOrEqual(8 * 3);
+    });
+});
+
+describe("the hair file figure avatars wear", () => {
+    const file = readFileSync(
+        path.join(__dirname, `../../../public/models/hair/${DEFAULT_HAIR}.glb`)
+    );
+    const read = async () => {
+        const gltf = await new GLTFLoader()
+            .setMeshoptDecoder(MeshoptDecoder)
+            .parseAsync(
+                file.buffer.slice(
+                    file.byteOffset,
+                    file.byteOffset + file.byteLength
+                ) as ArrayBuffer,
+                ""
+            );
+        let geometry: THREE.BufferGeometry | undefined;
+        gltf.scene.traverse((object) => {
+            const mesh = object as THREE.Mesh;
+            if (mesh.isMesh && !geometry) geometry = mesh.geometry;
+        });
+        return geometry;
+    };
+    /** How many pieces a list of triangles is in. */
+    const pieces = (index: THREE.BufferAttribute, vertices: number) => {
+        const into = Int32Array.from({ length: vertices }, (_, v) => v);
+        const find = (v: number): number =>
+            into[v] === v ? v : (into[v] = find(into[v]));
+        for (let t = 0; t < index.count; t += 3) {
+            into[find(index.getX(t))] = find(index.getX(t + 1));
+            into[find(index.getX(t + 1))] = find(index.getX(t + 2));
+        }
+        const roots = new Set<number>();
+        for (let i = 0; i < index.count; i++) roots.add(find(index.getX(i)));
+        return roots.size;
+    };
+
+    it("says when each vertex can go, and thins to a seventh without losing a lock", async () => {
+        const geometry = await read();
+        const hair = castHairOf(
+            DEFAULT_HAIR,
+            geometry,
+            0,
+            new THREE.MeshLambertNodeMaterial()
+        );
+        expect(hair.level).toBeDefined();
+        const vertices = geometry.getAttribute("position").count;
+        const whole = hair.geometry.index;
+        const locks = pieces(whole, vertices);
+        expect(locks).toBeGreaterThan(50);
+        const counts = Array.from(
+            { length: LEVEL_COUNT },
+            (_, level) => hair.level(level).count / 3
+        );
+        expect(counts[0]).toBe(whole.count / 3);
+        for (let level = 1; level < LEVEL_COUNT; level++)
+            expect(counts[level]).toBeLessThanOrEqual(counts[level - 1]);
+        // A head 20 pixels wide (1.6 cm to the pixel) and one of 7.
+        expect(counts[levelFor(0.016)]).toBeLessThan(counts[0] / 6);
+        expect(counts[LEVEL_COUNT - 1]).toBeLessThan(counts[0] / 14);
+        // Every lock is still there, at every size.
+        for (const level of [6, 11, LEVEL_COUNT - 1])
+            expect(pieces(hair.level(level), vertices)).toBe(locks);
+    });
+
+    it("keeps its outline at every size, to within what the size can show", async () => {
+        const geometry = await read();
+        const hair = castHairOf(
+            DEFAULT_HAIR,
+            geometry,
+            0,
+            new THREE.MeshLambertNodeMaterial()
+        );
+        const place = geometry.getAttribute("position");
+        const box = (index: THREE.BufferAttribute) => {
+            const bounds = new THREE.Box3();
+            const at = new THREE.Vector3();
+            for (let i = 0; i < index.count; i++)
+                bounds.expandByPoint(
+                    at.fromBufferAttribute(place, index.getX(i))
+                );
+            return bounds;
         };
-        const same = castHairOf("long", lock(), 1, material(), all, now);
-        expect(same.level(4).count).toBe(12);
-        expect(same.level(5)).toBe(same.level(4));
+        const whole = box(hair.geometry.index);
+        for (const [level, allowed] of [
+            [7, 0.002],
+            [11, 0.008],
+            [15, 0.032],
+        ] as const) {
+            const coarse = box(hair.level(level));
+            for (const axis of ["x", "y", "z"] as const) {
+                expect(coarse.min[axis] - whole.min[axis]).toBeLessThan(
+                    allowed
+                );
+                expect(whole.max[axis] - coarse.max[axis]).toBeLessThan(
+                    allowed
+                );
+            }
+        }
     });
 });

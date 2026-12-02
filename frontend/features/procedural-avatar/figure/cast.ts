@@ -1429,8 +1429,10 @@ export function createFigureCast(
         try {
             return run(object);
         } finally {
-            // As `update` leaves them: showing where anyone is.
-            for (const mesh of all) mesh.visible = mesh.count > 0;
+            // As `update` leaves them: showing where anyone is, and
+            // there is anything of them to draw.
+            for (const mesh of all)
+                mesh.visible = mesh.count > 0 && mesh.geometry.index.count > 0;
         }
     };
 
@@ -1627,9 +1629,14 @@ export function createFigureCast(
             filled: Filled,
             triangles: number
         ) => {
+            // A mesh with nothing left of it at this size (the ink of a
+            // face a few pixels wide) is not drawn at all.
+            let drawing = 0;
             for (const mesh of meshes) {
                 mesh.count = filled.count;
-                mesh.visible = filled.count > 0;
+                mesh.visible =
+                    filled.count > 0 && mesh.geometry.index.count > 0;
+                if (mesh.visible) drawing++;
             }
             if (!filled.count) return;
             // Only what was filled goes to the card, not room for all.
@@ -1640,7 +1647,7 @@ export function createFigureCast(
             filled.instances.addUpdateRange(0, filled.count * INSTANCE_SIZE);
             filled.instances.needsUpdate = true;
             drawn.triangles += filled.count * triangles;
-            drawn.draws += meshes.length;
+            drawn.draws += drawing;
         };
         for (const tier of tiers.values()) {
             renew(tier);

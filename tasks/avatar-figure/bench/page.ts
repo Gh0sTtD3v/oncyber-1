@@ -8,6 +8,7 @@ import {
     FIGURE_STYLES,
     STAGEHAND_STYLE,
     STANCES,
+    DETAIL_PIXELS,
     createFigureCrowd,
     createFigurePoses,
     loadFigure,
@@ -100,7 +101,7 @@ const WAYS: Way[] = [
         crowd: "loose",
         name: "all figures, each as fine as its size shows",
         figures: "all",
-        pixels: 0.25,
+        pixels: DETAIL_PIXELS,
         ratio: SCREEN,
     },
     {
@@ -108,7 +109,7 @@ const WAYS: Way[] = [
         crowd: "loose",
         name: "figures in the picture, as fine as their size shows",
         figures: "seen",
-        pixels: 0.25,
+        pixels: DETAIL_PIXELS,
         ratio: SCREEN,
     },
     {
@@ -117,7 +118,7 @@ const WAYS: Way[] = [
         name: "the same, nearest first",
         figures: "seen",
         nearest: true,
-        pixels: 0.25,
+        pixels: DETAIL_PIXELS,
         ratio: SCREEN,
     },
     {
@@ -125,7 +126,7 @@ const WAYS: Way[] = [
         name: "the same, each size's vertices in a run: as a crowd now draws",
         figures: "seen",
         nearest: true,
-        pixels: 0.25,
+        pixels: DETAIL_PIXELS,
         ratio: SCREEN,
     },
     {
@@ -134,15 +135,15 @@ const WAYS: Way[] = [
         name: "as a crowd draws, each figure's two poses made one for it",
         figures: "seen",
         nearest: true,
-        pixels: 0.25,
+        pixels: DETAIL_PIXELS,
         ratio: SCREEN,
     },
     {
-        id: "pixel",
-        name: "as a crowd draws, to within a whole pixel",
+        id: "quarter",
+        name: "as a crowd drew: to within a quarter of a pixel",
         figures: "seen",
         nearest: true,
-        pixels: 1,
+        pixels: 0.25,
         ratio: SCREEN,
     },
     {
@@ -158,15 +159,17 @@ const WAYS: Way[] = [
         name: "as a crowd draws, in the lobby's larger picture",
         figures: "seen",
         nearest: true,
-        pixels: 0.25,
+        pixels: DETAIL_PIXELS,
         ratio: LARGER,
+        // As fine as the picture shows them once it is brought down.
+        thinnedFor: SCREEN,
     },
     {
         id: "small",
         name: "as a crowd draws, in a picture a tenth as high",
         figures: "seen",
         nearest: true,
-        pixels: 0.25,
+        pixels: DETAIL_PIXELS,
         ratio: SCREEN / 10,
         thinnedFor: SCREEN,
     },
@@ -750,7 +753,7 @@ function reading(results: Results) {
             `not at every vertex, costs ${gap} here${pages}`
     );
     tell(
-        less("runs", "pixel"),
+        less("quarter", "runs"),
         (gap) =>
             `Letting a mesh be a whole pixel off, not a quarter, saves ${gap}.`
     );

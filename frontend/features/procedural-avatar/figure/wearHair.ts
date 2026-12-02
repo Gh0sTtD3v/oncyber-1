@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { DETAIL_ATTRIBUTE } from "./format";
 import { HAIR_FILES, hairUrl } from "./hairFiles";
 import type { StyledFigure } from "./createFigure";
 
@@ -45,6 +46,9 @@ export async function wearHair(
     const head = skeleton.bones.findIndex((bone) => /_C_Head$/.test(bone.name));
     if (head < 0) throw new Error("The figure has no head bone");
     const geometry = (await hairFile(id)).clone();
+    // Worn so it is drawn whole: the order its vertices can go in (see
+    // castHair.ts) is of no use here.
+    geometry.deleteAttribute(DETAIL_ATTRIBUTE.toLowerCase());
     const count = geometry.getAttribute("position").count;
     geometry.setAttribute(
         "skinIndex",

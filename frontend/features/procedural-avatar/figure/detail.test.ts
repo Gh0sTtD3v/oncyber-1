@@ -1,4 +1,11 @@
-import { coarser, collapseOrder, type DetailInput } from "./detail";
+import {
+    bendOf,
+    coarser,
+    collapseOrder,
+    collapseOrderAcrossSeams,
+    goesWhole,
+    type DetailInput,
+} from "./detail";
 import { NEVER, affordable, decodeCost, encodeCost } from "./format";
 
 /** A square sheet of `n` by `n` vertices, a metre across, `lift`ed. */
@@ -245,6 +252,242 @@ describe("the order a mesh's vertices can go in", () => {
             expect(sharp.cost[end]).toBeGreaterThan(0.01);
         }
         expect(kept.size).toBe(8);
+    });
+
+    it("counts a joint's bend for as far as that joint goes", () => {
+        // The strip of the test above, its weights changing all at once.
+        const mesh = sheet(7);
+        const bent = (bend?: number[]) =>
+            collapseOrder({
+                ...mesh,
+                skin: {
+                    joints: Float32Array.from({ length: 49 * 4 }, (_, i) =>
+                        i % 4 === 1 ? 1 : 0
+                    ),
+                    weights: Float32Array.from({ length: 49 * 4 }, (_, i) => {
+                        const second =
+                            mesh.position[Math.floor(i / 4) * 3] > 0.55 ? 1 : 0;
+                        return i % 4 === 0
+                            ? 1 - second
+                            : i % 4 === 1
+                            ? second
+                            : 0;
+                    }),
+                    parent: [-1, 0],
+                    pivot: [0, 0.5, 0, 0.5, 0.5, 0],
+                    bend,
+                },
+            });
+        // Two thirds of a turn either way, said or not; a chord of a
+        // metre for sixty degrees, and none for a joint that is stiff.
+        expect(bendOf(120)).toBeCloseTo(Math.sqrt(3), 6);
+        expect(bendOf(60)).toBeCloseTo(1, 6);
+        const end = 3;
+        const [whole, said, small, stiff] = [
+            bent(),
+            bent([bendOf(120), bendOf(120)]),
+            bent([bendOf(120), bendOf(30)]),
+            bent([bendOf(120), 0]),
+        ];
+        expect(said.cost[end]).toBeCloseTo(whole.cost[end], 6);
+        // What keeps the bend where it is costs by how far it bends.
+        expect(small.cost[end] / whole.cost[end]).toBeCloseTo(
+            bendOf(30) / bendOf(120),
+            3
+        );
+        expect(stiff.cost[end]).toBeLessThan(1e-6);
+    });
+
+    it("folds a vertex only into one that is everything it is", () => {
+        // A flat sheet in two halves: nothing of one half goes into the
+        // other, and the line between them, which is both, goes only
+        // along itself.
+        const mesh = sheet(7);
+        const kinds = Uint8Array.from({ length: 49 }, (_, v) =>
+            v % 7 < 3 ? 1 : v % 7 > 3 ? 2 : 3
+        );
+        const order = collapseOrder({ ...mesh, kinds });
+        for (let v = 0; v < 49; v++) {
+            if (order.parent[v] === v) continue;
+            expect(kinds[v] & ~kinds[order.parent[v]]).toBe(0);
+        }
+        // It still goes down to its corners and the ends of the line.
+        const kept = new Set(left(mesh, order, 1e-6));
+        expect([...kept].sort((a, b) => a - b)).toEqual([0, 3, 6, 42, 45, 48]);
+        // Without kinds the line is nothing, and its ends go too.
+        expect(new Set(left(mesh, collapseOrder(mesh), 1e-6)).size).toBe(4);
+    });
+
+    describe("across seams", () => {
+        /**
+         * A ball whose top half and bottom half are cut apart along its
+         * middle ring: the ring's vertices are there twice, once for
+         * each half, in one place.
+         */
+        const halves = () => {
+            const [rings, sides] = [10, 14];
+            const whole = ball(0.1, rings, sides);
+            const count = whole.position.length / 3;
+            const ring = (v: number) => v >= 1 + 4 * sides && v < 1 + 5 * sides;
+            const twin = new Map<number, number>();
+            const position = Array.from(whole.position);
+            for (let v = 0; v < count; v++)
+                if (ring(v)) {
+                    twin.set(v, position.length / 3);
+                    position.push(...whole.position.subarray(v * 3, v * 3 + 3));
+                }
+            // The lower half uses the copies.
+            const indices = Array.from(whole.indices);
+            for (let t = 0; t < indices.length; t += 3) {
+                const lower = [0, 1, 2].some(
+                    (k) => whole.position[indices[t + k] * 3 + 2] < -0.011
+                );
+                if (lower)
+                    for (let k = 0; k < 3; k++)
+                        indices[t + k] =
+                            twin.get(indices[t + k]) ?? indices[t + k];
+            }
+            const same = Uint32Array.from(
+                { length: position.length / 3 },
+                (_, v) => v
+            );
+            for (const [first, copy] of twin) same[copy] = first;
+            return {
+                mesh: {
+                    position: Float32Array.from(position),
+                    indices: Uint32Array.from(indices),
+                },
+                same,
+                twin,
+                whole,
+            };
+        };
+
+        it("holds a seam's two sides for ever when it is left as two edges", () => {
+            const { mesh, twin } = halves();
+            const order = collapseOrder(mesh);
+            // Along the seam a vertex can still go, but its two sides
+            // are two meshes that only touch: by the coarsest each has
+            // the three corners of its own edge left, and no fewer.
+            const kept = new Set(left(mesh, order, 1));
+            expect([...twin.keys()].filter((v) => kept.has(v))).toHaveLength(3);
+            expect([...twin.values()].filter((v) => kept.has(v))).toHaveLength(
+                3
+            );
+        });
+
+        it("thins a seam as the one surface it is, both sides alike", () => {
+            const { mesh, same, twin, whole } = halves();
+            const order = collapseOrderAcrossSeams(mesh, same);
+            const plain = collapseOrder(whole);
+            // Each side of the seam goes when the other does...
+            for (const [first, copy] of twin) {
+                expect(order.cost[copy]).toBe(order.cost[first]);
+                // ...as it would with no seam there at all...
+                expect(order.cost[first]).toBeCloseTo(plain.cost[first], 6);
+                if (order.parent[first] === first) continue;
+                // ...and into the same place.
+                const [a, b] = [order.parent[first], order.parent[copy]];
+                expect(same[a]).toBe(same[b]);
+            }
+            // So at every tolerance the two halves still meet: no edge
+            // is left that only one triangle uses.
+            for (const tolerance of [0.001, 0.005, 0.02, 1]) {
+                const kept = left(mesh, order, tolerance);
+                const uses = new Map<string, number>();
+                for (let t = 0; t < kept.length; t += 3)
+                    for (let k = 0; k < 3; k++) {
+                        const [a, b] = [
+                            same[kept[t + k]],
+                            same[kept[t + ((k + 1) % 3)]],
+                        ].sort((x, y) => x - y);
+                        uses.set(`${a} ${b}`, (uses.get(`${a} ${b}`) || 0) + 1);
+                    }
+                expect([...uses.values()].every((n) => n === 2)).toBe(true);
+                // And as few triangles as the ball without a seam has.
+                expect(kept.length).toBe(left(whole, plain, tolerance).length);
+            }
+        });
+
+        it("keeps a seam between two kinds, each side going into its own", () => {
+            const { mesh, same, twin } = halves();
+            const copies = new Set(twin.values());
+            const lower = new Set<number>(copies);
+            for (let v = 0; v < mesh.position.length / 3; v++)
+                if (mesh.position[v * 3 + 2] < -0.011) lower.add(v);
+            const kinds = Uint8Array.from(
+                { length: mesh.position.length / 3 },
+                (_, v) => (lower.has(v) ? 2 : 1)
+            );
+            const order = collapseOrderAcrossSeams({ ...mesh, kinds }, same);
+            for (let v = 0; v < kinds.length; v++)
+                if (order.parent[v] !== v)
+                    expect(kinds[order.parent[v]]).toBe(kinds[v]);
+            // A vertex of the seam goes only along it.
+            for (const [first, copy] of twin)
+                for (const v of [first, copy])
+                    if (order.parent[v] !== v)
+                        expect(
+                            twin.has(same[order.parent[v]]) ||
+                                copies.has(order.parent[v])
+                        ).toBe(true);
+        });
+
+        it("is the plain order for a mesh with no seams", () => {
+            const mesh = ball(0.1);
+            const same = Uint32Array.from(
+                { length: mesh.position.length / 3 },
+                (_, v) => v
+            );
+            const [a, b] = [
+                collapseOrderAcrossSeams(mesh, same),
+                collapseOrder(mesh),
+            ];
+            expect(Array.from(a.parent)).toEqual(Array.from(b.parent));
+            expect(Array.from(a.cost)).toEqual(Array.from(b.cost));
+        });
+    });
+
+    it("has a part go whole once it is too small to show", () => {
+        // A ball: the order never closes it up.
+        const mesh = ball(0.01);
+        const count = mesh.position.length / 3;
+        const order = collapseOrder(mesh);
+        expect(left(mesh, order, 1).length).toBeGreaterThanOrEqual(12);
+        // Told to, it is gone for a view that shows no less than 3 cm,
+        // every vertex of it, and as it was for a view that shows more.
+        const all = Array.from({ length: count }, (_, v) => v);
+        const before = left(mesh, order, 0.02).length;
+        // (Into a vertex the order itself keeps: nothing changes before.)
+        const last = all.find((v) => order.cost[v] === Infinity);
+        goesWhole(order, all, last, 0.03, false);
+        expect(left(mesh, order, 0.02).length).toBe(before);
+        expect(left(mesh, order, Math.fround(0.03)).length).toBe(0);
+        for (let v = 0; v < count; v++)
+            expect(order.cost[v]).toBeLessThanOrEqual(Math.fround(0.03));
+        // What it went into stands for itself.
+        expect(order.parent[last]).toBe(last);
+        // A part of a mesh: what joined it to the rest closes on the
+        // vertex it goes into, which stays.
+        const cap = collapseOrder(mesh);
+        const top = all.filter((v) => mesh.position[v * 3 + 2] > 0.004);
+        const into = top[top.length - 1];
+        goesWhole(cap, top, into, 0.001);
+        expect(cap.cost[into]).toBe(Infinity);
+        // (A cost is kept to seven figures.)
+        const kept = left(mesh, cap, Math.fround(0.001));
+        const used = new Set(kept);
+        expect(top.filter((v) => used.has(v))).toEqual([into]);
+        // Still closed: every edge has its two triangles.
+        const uses = new Map<string, number>();
+        for (let t = 0; t < kept.length; t += 3)
+            for (let k = 0; k < 3; k++) {
+                const [a, b] = [kept[t + k], kept[t + ((k + 1) % 3)]].sort(
+                    (x, y) => x - y
+                );
+                uses.set(`${a} ${b}`, (uses.get(`${a} ${b}`) || 0) + 1);
+            }
+        expect([...uses.values()].every((n) => n === 2)).toBe(true);
     });
 
     it("counts a change of shade over the patch it changes", () => {

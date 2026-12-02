@@ -7,7 +7,6 @@ import type {
     FigureCast,
     FigureCharacter,
 } from "@features/procedural-avatar/figure/cast";
-import type { TriangleCutter } from "@features/procedural-avatar/figure/castHair";
 import type { StyledFigure } from "@features/procedural-avatar/figure/createFigure";
 import type { FigureMaker } from "@features/procedural-avatar/figure/maker";
 import type { FigureStyle } from "@features/procedural-avatar/figure/style";
@@ -147,15 +146,6 @@ export async function createFigureFamily(
     const maker = options.makerFor
         ? options.makerFor(figures)
         : figures.createFigureMaker(file);
-    // Hair is drawn with fewer triangles the smaller its wearer is on
-    // screen (see figure/castHair.ts). Optional: without it everyone's
-    // hair is drawn whole.
-    const cutter: TriangleCutter | undefined = await import("meshoptimizer")
-        .then(async ({ MeshoptSimplifier }) => {
-            await MeshoptSimplifier.ready;
-            return MeshoptSimplifier as TriangleCutter;
-        })
-        .catch(() => undefined);
     const { skeleton } = figure.meshes.body;
     const bones = skeleton.bones.length;
     const names = skeleton.bones.map((bone) => bone.name);
@@ -299,8 +289,7 @@ export async function createFigureFamily(
                         DEFAULT_HAIR,
                         wearer.hair,
                         head,
-                        material,
-                        cutter
+                        material
                     );
                 }
                 return cast.add(

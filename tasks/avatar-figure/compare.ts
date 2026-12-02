@@ -83,7 +83,7 @@
  * character drawn as one, each in a stance and a look of its own, and
  * says how many draws it took. Each figure of the crowd is drawn with as
  * much of its mesh as its size in the picture can show, to within
- * `--pixels` of a pixel (a quarter unless given; 0 draws them all whole).
+ * `--pixels` of a pixel (one unless given; 0 draws them all whole).
  * `--detail 2` draws the views with the figure thinned for a view that
  * can show nothing under that many millimetres. `--as-crowd` draws the views with the
  * figure as a crowd of one instead of by itself: a check that a figure

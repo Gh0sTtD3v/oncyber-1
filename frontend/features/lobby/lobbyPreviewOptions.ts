@@ -146,12 +146,12 @@ export const readShadersLate = () => readPreviewOption("shaders") === "late";
 export const readLooksOnce = () => readPreviewOption("looks") === "vertex";
 
 /**
- * How much of a pixel a figure avatar's mesh may be off by where it is
- * drawn small, while that is judged. For one visit:
+ * How much of a pixel of the picture as shown a figure avatar's mesh
+ * may be off by where it is drawn small, to judge it by. For one visit:
  *
- *   ?detail=1.5   a pixel and a half, as avatars from files are drawn far
- *                 off; left out, a quarter of a pixel (0 draws every
- *                 figure whole)
+ *   ?detail=0.25   a quarter of a pixel, as it was; left out, one pixel
+ *                  (0 draws every figure whole, 2 with half the
+ *                  triangles again)
  */
 export function readFigureDetail(): number | undefined {
     const value = readPreviewOption("detail");

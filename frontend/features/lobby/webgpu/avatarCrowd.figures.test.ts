@@ -308,16 +308,32 @@ test("a page of the family is a cast; a full one is followed by another, and an 
     expect(sources[0].dispose).toHaveBeenCalled();
 });
 
-test("a visit can ask for more leave than a quarter of a pixel", async () => {
-    window.history.replaceState(null, "", "/?detail=1.5");
-    const loose = new LobbyAvatarCrowd(scene, renderer as any);
-    await loose.create(FIGURE);
-    loose.flush(camera, 720);
+test("a visit can ask for another leave than a pixel", async () => {
+    window.history.replaceState(null, "", "/?detail=0.25");
+    const fine = new LobbyAvatarCrowd(scene, renderer as any);
+    await fine.create(FIGURE);
+    fine.flush(camera, 720);
     expect(family.pages[0].cast.update).toHaveBeenCalledWith(
         expect.any(Number),
-        expect.objectContaining({ pixels: 1.5 })
+        expect.objectContaining({ pixels: 0.25 })
     );
-    loose.dispose();
+    fine.dispose();
+});
+
+test("figure avatars are as fine as the picture shows them, not as it is drawn", async () => {
+    await crowd.create(FIGURE);
+    // A picture drawn at twice the size it is shown at.
+    crowd.flush(camera, 1440, 720);
+    expect(family.pages[0].cast.update).toHaveBeenLastCalledWith(
+        expect.any(Number),
+        expect.objectContaining({ camera, height: 720 })
+    );
+    // Told one height, that is both.
+    crowd.flush(camera, 900);
+    expect(family.pages[0].cast.update).toHaveBeenLastCalledWith(
+        expect.any(Number),
+        expect.objectContaining({ height: 900 })
+    );
 });
 
 test("asked to, figure avatars are each a crowd of their own, as avatars from files are", async () => {

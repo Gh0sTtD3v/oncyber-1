@@ -1176,8 +1176,13 @@ export class LobbyAvatarCrowd {
         };
     }
 
-    /** Upload only transforms/frame indices. Bone textures are immutable between clip loads. */
-    flush(camera: THREE.Camera, viewHeight = 1080) {
+    /**
+     * Upload only transforms/frame indices. Bone textures are immutable between clip loads.
+     * `viewHeight` is the height of the picture as it is drawn, pixels;
+     * `shownHeight` its height as it is shown, where it is drawn larger
+     * and brought down to size: what figure avatars' detail is chosen by.
+     */
+    flush(camera: THREE.Camera, viewHeight = 1080, shownHeight = viewHeight) {
         this.stats.instances =
             this.stats.visible =
             this.stats.far =
@@ -1216,7 +1221,7 @@ export class LobbyAvatarCrowd {
             for (const page of model.pages) {
                 this.stats.crowdPages++;
                 if (page.figures) {
-                    this.flushFigures(page, camera, viewHeight);
+                    this.flushFigures(page, camera, shownHeight);
                     continue;
                 }
                 this.stats.portraitBytes +=
@@ -1378,7 +1383,11 @@ export class LobbyAvatarCrowd {
      * it is between and how far it has arrived; the cast draws those the
      * view shows, each as fine as its size there can show.
      */
-    private flushFigures(page: Page, camera: THREE.Camera, viewHeight: number) {
+    private flushFigures(
+        page: Page,
+        camera: THREE.Camera,
+        shownHeight: number
+    ) {
         const { cast } = page.figures;
         const { rows, weights } = this.between;
         for (const instance of page.instances) {
@@ -1436,7 +1445,7 @@ export class LobbyAvatarCrowd {
         }
         cast.update(performance.now() / 1000, {
             camera,
-            height: viewHeight,
+            height: shownHeight,
             pixels: this.figureDetail,
         });
         this.stats.visible += cast.drawn.figures;
