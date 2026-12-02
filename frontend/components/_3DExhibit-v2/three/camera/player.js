@@ -230,7 +230,7 @@ class PlayerCamera extends AbstractCamera {
 
         this.cameraHeight = this.getCameraHeight()
 
-        // ?camera=shoulder: over-the-shoulder framing (features/lobby/shoulderCamera.ts)
+        // over-the-shoulder framing, ?camera=classic turns it off (features/lobby/shoulderCamera.ts)
         this.shoulder = createShoulderCameraState();
 
         this.shoulderOffset = new Vector3();
@@ -515,7 +515,7 @@ class PlayerCamera extends AbstractCamera {
 
         playerCenter.y += this.cameraHeight
 
-        // over-the-shoulder pivot (zero unless ?camera=shoulder)
+        // over-the-shoulder pivot (zero with ?camera=classic)
         playerCenter.add(this.shoulderOffset)
 
         // lead: where the avatar will be shortly, for look-ahead probes
@@ -865,14 +865,18 @@ class PlayerCamera extends AbstractCamera {
         this.fitNearToWalls()
     }
 
-    // Over-the-shoulder framing (?camera=shoulder): returns the factor for
+    // Over-the-shoulder framing (off with ?camera=classic): returns the factor for
     // the follow distance and sets this.shoulderOffset, the sideways shift of
     // the orbit pivot, shortened so the pivot never ends up inside a wall.
     updateShoulder(world, walking, deltaTime) {
 
         const settings = shoulderCameraSettings();
 
-        if (!settings.enabled || !this.player) {
+        // Travel framing (arriving from the lobby, portals) owns the view:
+        // stay out of it, and ease in from nothing once it lets go.
+        if (!settings.enabled || !this.player || this.travelFraming) {
+
+            this.shoulder.blend = 0;
 
             this.shoulderOffset.set(0, 0, 0);
 

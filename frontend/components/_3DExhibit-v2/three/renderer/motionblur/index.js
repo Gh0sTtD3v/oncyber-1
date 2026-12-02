@@ -3,7 +3,7 @@ import { CameraMotionBlur } from "./cameraMotionBlur"
 import { pageMotionBlurOptions } from "./settings"
 
 // One blur for the space's main view, created on first use when the page
-// asks for it (?motionblur=1, see settings.ts).
+// leaves it on (?motionblur=0 turns it off, see settings.ts).
 const options = pageMotionBlurOptions()
 
 let instance = null

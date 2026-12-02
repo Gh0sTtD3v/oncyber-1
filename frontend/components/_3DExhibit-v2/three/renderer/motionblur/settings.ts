@@ -1,8 +1,8 @@
 /**
  * Camera motion blur: settings and the per-frame decisions that need no GPU.
  *
- * The blur is off unless the page asks for it with `?motionblur=1` (any of
- * 1, on, true, yes). `?motionblur=0` turns it off. `?mbshutter=` changes the
+ * The blur is on by default; `?motionblur=0` turns it off (and
+ * `?motionblur=1`, or on, true, yes, keeps it on). `?mbshutter=` changes the
  * shutter (0 to 1: how much of a 30 fps frame the virtual shutter stays
  * open, whatever the real frame rate; the default 0.3, an exposure of 1/100 s,
  * 1 is the strongest). `?mbsamples=` caps the taps per pixel (4 to 32,
@@ -10,7 +10,7 @@
  * keeps the middle of the view crisp and puts the blur at the edges; 0 blurs
  * the whole view evenly. `?mbmove=` (0 to 4, default 1) is how much
  * walking and running blur next to turning (1: true to the exposure, more:
- * a stronger sense of speed). `?camera=shoulder` turns the blur on too.
+ * a stronger sense of speed).
  */
 
 export const DEFAULT_SHUTTER = 0.3;
@@ -65,12 +65,7 @@ export function motionBlurOptions(search: string = ""): MotionBlurOptions {
     const params = new URLSearchParams(search);
     const flag = params.get("motionblur");
     return {
-        // The over-the-shoulder camera (?camera=shoulder) comes with blur
-        // unless ?motionblur=0 says otherwise.
-        enabled:
-            flag !== null
-                ? ON.has(flag.trim().toLowerCase())
-                : params.get("camera") === "shoulder",
+        enabled: flag === null || ON.has(flag.trim().toLowerCase()),
         shutter: numberIn(params.get("mbshutter"), DEFAULT_SHUTTER, 0, 1),
         samples: Math.round(
             numberIn(params.get("mbsamples"), DEFAULT_SAMPLES, 4, 32)

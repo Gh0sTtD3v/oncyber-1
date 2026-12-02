@@ -8,19 +8,12 @@ import {
 } from "./settings";
 
 describe("motionBlurOptions", () => {
-    test("off unless the page asks for it", () => {
-        expect(motionBlurOptions("").enabled).toBe(false);
+    test("on unless the page turns it off", () => {
+        expect(motionBlurOptions("").enabled).toBe(true);
         expect(motionBlurOptions("?motionblur=0").enabled).toBe(false);
         expect(motionBlurOptions("?motionblur=").enabled).toBe(false);
         for (const on of ["1", "on", "true", "YES"])
             expect(motionBlurOptions(`?motionblur=${on}`).enabled).toBe(true);
-    });
-
-    test("the shoulder camera brings blur unless it is turned off", () => {
-        expect(motionBlurOptions("?camera=shoulder").enabled).toBe(true);
-        expect(motionBlurOptions("?camera=shoulder&motionblur=0").enabled).toBe(
-            false
-        );
     });
 
     test("shutter and samples default, and stay in range", () => {

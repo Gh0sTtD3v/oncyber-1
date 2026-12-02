@@ -19,12 +19,12 @@ import { LOBBY_ENVIRONMENT } from "../lobbyEnvironment";
 import { createNameTags } from "./nameTags";
 import { LOBBY_FLOOR_DISSOLVE } from "../lobbyFloorDissolve";
 import type { LobbySceneBackend } from "../createLobbyScene";
-import { CameraMotionBlur } from "@3gl/renderer/motionblur/cameraMotionBlur";
-import { pageMotionBlurOptions } from "@3gl/renderer/motionblur/settings";
+import { CameraMotionBlur } from "@components/_3DExhibit-v2/three/renderer/motionblur/cameraMotionBlur";
+import { pageMotionBlurOptions } from "@components/_3DExhibit-v2/three/renderer/motionblur/settings";
 
 /** Pure rendering graph: webpack isolates all transitive Three imports here. */
 export function createWebGPUBackend(forceWebGL = false): LobbySceneBackend {
-    // Camera motion blur (?motionblur=1), shared with spaces.
+    // Camera motion blur (?motionblur=0 turns it off), shared with spaces.
     const blurOptions = pageMotionBlurOptions();
     let blur: CameraMotionBlur | undefined;
     const backend = {

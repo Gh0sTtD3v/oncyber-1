@@ -102,7 +102,7 @@ export interface LobbySceneBackend {
     name: (renderer: THREE.WebGLRenderer) => string;
     /**
      * `anchor`: what moves with the camera (the visitor's avatar), passed
-     * only by the animation loop. With it, ?motionblur=1 blurs the frame.
+     * only by the animation loop. With it, the frame gets motion blur (?motionblur=0 turns it off).
      */
     render: (
         renderer: THREE.WebGLRenderer,
@@ -244,7 +244,7 @@ export function createLobbyScene(backend: LobbySceneBackend) {
                 let setAvatarReveal: ((amount: number) => void) | undefined;
                 let yaw = 0;
                 let pitch = -0.28;
-                // ?camera=shoulder: over-the-shoulder follow camera.
+                // Over-the-shoulder follow camera (?camera=classic turns it off).
                 const shoulder = createShoulderCameraState();
                 let targetYaw = yaw;
                 let targetPitch = pitch;

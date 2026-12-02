@@ -5,7 +5,7 @@
  * just left of the middle of the view), close behind it while
  * the avatar walks away from the camera, and pulls back as the avatar turns
  * to face the camera, so the face and what's behind the visitor stay framed.
- * Off by default: `?camera=shoulder` turns it on.
+ * On by default; `?camera=classic` brings back the centred follow camera.
  *
  * Yaw convention (both cameras): the camera sits at
  * pivot + (sin(yaw), cos(yaw)) * distance and looks back along the opposite
@@ -38,10 +38,10 @@ export interface ShoulderCameraFrame {
 }
 
 export const SHOULDER_CAMERA_DEFAULTS: Readonly<ShoulderCameraSettings> = {
-    enabled: false,
+    enabled: true,
     side: -0.035,
-    near: 0.66,
-    far: 1.2,
+    near: 0.73,
+    far: 1.32,
 };
 
 const BLEND_RATE = 3;
@@ -60,7 +60,7 @@ function number(
     return Math.min(max, Math.max(min, value));
 }
 
-/** Reads `?camera=shoulder` plus optional `?camside=`, `?camnear=`, `?camfar=`. */
+/** Reads `?camera=classic` (off) plus optional `?camside=`, `?camnear=`, `?camfar=`. */
 export function readShoulderCameraSettings(
     search: string
 ): ShoulderCameraSettings {
@@ -78,7 +78,7 @@ export function readShoulderCameraSettings(
         SHOULDER_CAMERA_DEFAULTS.near
     );
     return {
-        enabled: params.get("camera") === "shoulder",
+        enabled: params.get("camera") !== "classic",
         side: number(
             params,
             "camside",

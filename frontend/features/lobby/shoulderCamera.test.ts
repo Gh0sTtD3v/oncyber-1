@@ -34,12 +34,15 @@ function settle(
 }
 
 describe("shoulder camera", () => {
-    it("is off unless the address asks for it", () => {
-        expect(readShoulderCameraSettings("").enabled).toBe(false);
-        expect(readShoulderCameraSettings("?camera=shoulder").enabled).toBe(
-            true
+    it("is on unless the address asks for the classic camera", () => {
+        expect(readShoulderCameraSettings("").enabled).toBe(true);
+        expect(readShoulderCameraSettings("?camera=classic").enabled).toBe(
+            false
         );
-        const { frame } = settle(0, 0, SHOULDER_CAMERA_DEFAULTS);
+        const { frame } = settle(0, 0, {
+            ...SHOULDER_CAMERA_DEFAULTS,
+            enabled: false,
+        });
         expect(frame.distanceScale).toBe(1);
         expect(frame.side).toBe(0);
     });
