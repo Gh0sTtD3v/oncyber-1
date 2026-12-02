@@ -596,7 +596,11 @@ export class CameraMotionBlur {
 		// World blur: the previous frame's view, with the camera's travel
 		// scaled by `move` (over 1 stretches it: running reads as speed at
 		// the edges of the view while the middle stays sharp).
-		if ( cut || this.move === 1 ) {
+		// First person (no avatar in view) keeps walking and running sharp:
+		// only turning blurs there.
+		const move = this.anchor && this.anchor.visible !== false ? this.move : 0
+
+		if ( cut || move === 1 ) {
 
 			u.reprojection.value.copy( this.previousViewProjection ).multiply( camera.matrixWorld )
 
@@ -606,7 +610,7 @@ export class CameraMotionBlur {
 
 			s.blurView ??= new Matrix4()
 
-			s.blurPosition.copy( s.position ).lerp( this.previous.position, this.move )
+			s.blurPosition.copy( s.position ).lerp( this.previous.position, move )
 
 			s.blurView.compose( s.blurPosition, this.previous.quaternion, s.scale ).invert()
 
