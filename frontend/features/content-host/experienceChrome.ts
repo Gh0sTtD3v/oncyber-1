@@ -73,3 +73,26 @@ export const experienceControl = css`
         transition: none;
     }
 `;
+
+/** A dock button: the same control, as a circle. */
+export const experienceDockControl = css`
+    ${experienceControl}
+    border-radius: ${lobby.control.dockRadius};
+`;
+
+/**
+ * The label over a dock button, in the button's own material so the two
+ * read as one thing.
+ */
+export const experienceDockLabel = css`
+    padding: 5px 10px;
+    border: 1px solid ${lobby.control.border};
+    border-radius: 999px;
+    background: ${lobby.control.background};
+    color: ${lobby.color.controlInk};
+    font-size: ${base.font.size.sm}px;
+    line-height: 16px;
+    text-shadow: ${lobby.glass.textShadow};
+    white-space: nowrap;
+    pointer-events: none;
+`;
