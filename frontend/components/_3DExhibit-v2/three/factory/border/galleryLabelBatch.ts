@@ -393,7 +393,9 @@ export class GalleryLabelBatch {
         const page = this.pages[0] ?? this.addPage();
         const hw = rect.w / 2,
             hh = rect.h / 2;
-        const radius = rounded ? Math.min(rect.w * LABEL_CORNER, rect.h * 0.3) : 0;
+        const radius = rounded
+            ? Math.min(rect.w * LABEL_CORNER, rect.h * 0.3)
+            : 0;
         const bevel = rect.h * 0.0025;
         const corners = [
             [1, 1],
