@@ -357,17 +357,21 @@ export function createLobbyDriver(options: {
         },
         /** After the mixer, before vrm.update: the lobby's finishing pass. */
         finish(seconds: number) {
-            if (!ready || !pose || weight < 0.999) {
+            if (!ready || !pose || weight < 0.001) {
                 inertia?.reset();
                 rig?.reset();
                 return;
             }
             const step = Math.max(0, Math.min(finite(seconds), 0.1));
-            inertia!.update(
-                step,
-                `${pose.primary.name}:${pose.secondary.name}`
-            );
-            rig!.update(step, input, pose);
+            // The feet and hips ease in and out with the clock's share of
+            // the body: cut at once, the legs popped as an emote began.
+            if (weight < 0.999) inertia!.reset();
+            else
+                inertia!.update(
+                    step,
+                    `${pose.primary.name}:${pose.secondary.name}`
+                );
+            rig!.update(step, input, pose, weight);
         },
         dispose() {
             disposed = true;

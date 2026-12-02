@@ -182,6 +182,25 @@ export async function calibrateLobbyContacts(
             s: node.scale.clone(),
         })
     );
+    // The avatar is on screen while this measures it, and the page draws
+    // between clips: each clip is measured from the pose the avatar has
+    // then, and that pose is back before the page gets a frame.
+    const save = () => {
+        for (const pose of poses) {
+            pose.p.copy(pose.node.position);
+            pose.q.copy(pose.node.quaternion);
+            pose.s.copy(pose.node.scale);
+        }
+    };
+    const restore = () => {
+        mixer.stopAllAction();
+        for (const { node, p, q, s } of poses) {
+            node.position.copy(p);
+            node.quaternion.copy(q);
+            node.scale.copy(s);
+        }
+        root.updateMatrixWorld(true);
+    };
     const point = new math.Vector3(),
         knee = new math.Vector3(),
         hip = new math.Vector3();
@@ -219,6 +238,7 @@ export async function calibrateLobbyContacts(
             ];
             const stance = new Float32Array(count * 6);
             const pelvis = bone("hips");
+            save();
             mixer.stopAllAction();
             const action = mixer.clipAction(clip);
             // LoopOnce's stable numeric constant is shared by both Three builds.
@@ -269,7 +289,10 @@ export async function calibrateLobbyContacts(
             if (pelvis) metadata[clip.name].stance = stance;
             // Landing poses participate in idle matching, while retaining their
             // existing authored contact/IK behavior.
-            if (clip.name.startsWith("DROP_")) continue;
+            if (clip.name.startsWith("DROP_")) {
+                restore();
+                continue;
+            }
             metadata[clip.name].contacts = {
                 left: contacts[0],
                 right: contacts[1],
@@ -304,16 +327,11 @@ export async function calibrateLobbyContacts(
                         )
                     );
             }
+            restore();
             await new Promise<void>((resolve) => setTimeout(resolve, 0));
         }
     } finally {
-        mixer.stopAllAction();
+        restore();
         mixer.uncacheRoot(root);
-        for (const { node, p, q, s } of poses) {
-            node.position.copy(p);
-            node.quaternion.copy(q);
-            node.scale.copy(s);
-        }
-        root.updateMatrixWorld(true);
     }
 }

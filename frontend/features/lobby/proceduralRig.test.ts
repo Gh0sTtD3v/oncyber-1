@@ -89,6 +89,53 @@ test("slow turns preserve foot orientation while the torso leads and pelvis foll
     expect(r.bones.chest.rotation.y).toBeGreaterThan(0);
 });
 
+test("a planted foot rolls from heel to toe as the clip has it, and keeps only the way it points", () => {
+    const r = rig();
+    // Planted as it lands: toes up.
+    const landed = new THREE.Quaternion().setFromAxisAngle(
+        new THREE.Vector3(1, 0, 0),
+        -0.35
+    );
+    const pose = (q: THREE.Quaternion, motion: any) => {
+        r.controller.restore();
+        r.bones.leftFoot.quaternion.copy(q);
+        r.controller.update(1 / 60, motion);
+    };
+    for (let i = 0; i < 6; i++) pose(landed, { ...grounded, speed: 0.1 });
+    // The clip lays the foot flat while the body turns over it.
+    r.root.rotation.y = 0.08;
+    pose(new THREE.Quaternion(), {
+        ...grounded,
+        speed: 0.1,
+        turnRate: 0.8,
+    });
+    const foot = r.bones.leftFoot.getWorldQuaternion(new THREE.Quaternion());
+    // Flat, not held toes-up, and pointing where it was planted.
+    expect(foot.angleTo(new THREE.Quaternion())).toBeLessThan(0.01);
+});
+
+test("the pass shows by its amount, so an emote takes the legs by degrees", () => {
+    const r = rig();
+    for (let i = 0; i < 6; i++) r.step({ ...grounded, speed: 0.1 });
+    const held = position(r.bones.leftFoot);
+    r.root.position.x += 0.02;
+    const at = (amount: number) => {
+        r.controller.restore();
+        r.controller.update(
+            1 / 60,
+            { ...grounded, speed: 0.1 } as any,
+            undefined,
+            amount
+        );
+        return position(r.bones.leftFoot).distanceTo(held);
+    };
+    expect(at(1)).toBeLessThan(0.0001);
+    const half = at(0.5);
+    expect(half).toBeGreaterThan(0.004);
+    expect(half).toBeLessThan(0.016);
+    expect(at(0)).toBeCloseTo(0.02, 4);
+});
+
 test("procedural rotations restore before sampling and never accumulate into authored clips", () => {
     const r = rig();
     for (let i = 0; i < 200; i++) {

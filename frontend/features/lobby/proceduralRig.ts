@@ -134,6 +134,8 @@ export function createProceduralRig(
                 anchor: v(),
                 target: v(),
                 orientation: q(),
+                /** How the clip turns the foot this frame, before the lean. */
+                authored: q(),
                 animated: v(),
                 previous: v(),
                 weight: 0,
@@ -189,6 +191,7 @@ export function createProceduralRig(
         edge = v();
     let applied = false;
     let tracked = false;
+    let strideNow = 1;
     let oldScale = 0;
 
     function restore() {
@@ -208,6 +211,7 @@ export function createProceduralRig(
             leg.tilt.identity();
         }
         hipsDrop = 0;
+        strideNow = 1;
         stance.lead = -1;
         stance.weight = 0;
         stance.swap = null;
@@ -288,13 +292,36 @@ export function createProceduralRig(
         );
         worldRotate(node, delta);
     }
+    /**
+     * The turn about straight up that takes a foot, as the clip has it
+     * now, back to the way it pointed when it was planted.
+     */
+    function heldTurn(
+        leg: (typeof legs)[number],
+        now: THREE.Quaternion,
+        out: THREE.Quaternion
+    ) {
+        out.copy(now).invert().premultiply(leg.orientation);
+        // The part of that rotation about the vertical (its twist).
+        out.set(0, out.y, 0, out.w);
+        if (out.lengthSq() < 1e-10) return out.identity();
+        return out.normalize();
+    }
     function solve(leg: (typeof legs)[number]) {
         leg.upper.getWorldPosition(hip);
         leg.lower.getWorldPosition(knee);
         leg.ankle.getWorldPosition(foot);
+        // A planted foot keeps the way it points while the hips turn over
+        // it, and no more than that: it still rolls from heel to toe as
+        // the clip has it. Held whole, it stayed as it landed, toes up.
         leg.ankle
             .getWorldQuaternion(footRotation)
-            .slerp(leg.orientation, leg.weight)
+            .slerp(
+                delta
+                    .copy(leg.authored)
+                    .premultiply(heldTurn(leg, leg.authored, parent)),
+                leg.weight
+            )
             .premultiply(leg.tilt);
         const upperLength = hip.distanceTo(knee);
         const lowerLength = knee.distanceTo(foot);
@@ -312,8 +339,18 @@ export function createProceduralRig(
         // makes a straight leg bend sideways as soon as a contact moves laterally.
         to.subVectors(foot, hip).normalize();
         pole.subVectors(knee, hip).addScaledVector(to, -pole.dot(to));
-        if (pole.length() < (upperLength + lowerLength) * 0.05)
-            pole.copy(leg.forward).applyQuaternion(rootRotation);
+        // A nearly straight leg says little about which way its knee
+        // points, so the less it says the more the knee points ahead. One
+        // into the other by degrees: switched at a threshold, a standing
+        // leg that hovers at it flicks its knee from frame to frame.
+        const said = pole.length() / ((upperLength + lowerLength) * 0.1);
+        if (said < 1)
+            pole.divideScalar(
+                (upperLength + lowerLength) * 0.1
+            ).addScaledVector(
+                to.copy(leg.forward).applyQuaternion(rootRotation),
+                1 - said
+            );
         pole.addScaledVector(direction, -pole.dot(direction));
         if (pole.lengthSq() < 1e-8) return;
         pole.normalize();
@@ -353,7 +390,13 @@ export function createProceduralRig(
         update(
             dt: number,
             motion?: LobbyMotionInput,
-            sampled?: LobbyLocomotionPose
+            sampled?: LobbyLocomotionPose,
+            /**
+             * How much of this pass shows, 0 to 1: under 1 while another
+             * clip (an emote) takes the body over or hands it back, so
+             * the planted feet and the lowered hips ease instead of pop.
+             */
+            amount = 1
         ) {
             const step = Math.max(
                 0,
@@ -396,6 +439,12 @@ export function createProceduralRig(
             tracked = true;
             for (const base of bases) base.rotation.copy(base.node.quaternion);
             applied = true;
+            // The stride follows the speed by degrees: a walker that
+            // brakes in a frame or two would otherwise pull both feet in
+            // at once, and the knees with them.
+            strideNow +=
+                ((sampled?.strideScale || 1) - strideNow) *
+                Math.min(1, 12 * step);
             // Detect contact in the authored pose, before adding torso movement.
             for (const leg of legs) {
                 leg.ankle.getWorldPosition(leg.animated);
@@ -580,13 +629,23 @@ export function createProceduralRig(
                         : motion.speed < 6.5) &&
                     turning <= 3.5;
                 leg.ankle.getWorldQuaternion(footRotation);
+                leg.authored.copy(footRotation);
                 const leaving =
                     !eligible ||
                     (confidence !== undefined && confidence < 0.25) ||
                     clearance > length * 0.085 ||
                     drift > length * 0.24 ||
                     (leg.locked &&
-                        footRotation.angleTo(leg.orientation) > 0.55);
+                        2 *
+                            Math.acos(
+                                Math.min(
+                                    1,
+                                    Math.abs(
+                                        heldTurn(leg, footRotation, parent).w
+                                    )
+                                )
+                            ) >
+                            0.55);
                 if (leg.locked && leaving) {
                     leg.locked = false;
                     leg.releaseTime = 0.12;
@@ -610,7 +669,7 @@ export function createProceduralRig(
                     0,
                     Math.min(
                         1,
-                        leg.weight + (leg.locked ? step / 0.045 : -step / 0.07)
+                        leg.weight + (leg.locked ? step / 0.045 : -step / 0.2)
                     )
                 );
                 leg.target.copy(leg.animated);
@@ -620,7 +679,7 @@ export function createProceduralRig(
                     from.subVectors(leg.animated, hip).applyQuaternion(
                         parent.copy(rootRotation).invert()
                     );
-                    const stride = sampled.strideScale || 1;
+                    const stride = strideNow;
                     from.addScaledVector(
                         leg.forward,
                         from.dot(leg.forward) * (stride - 1)
@@ -643,6 +702,9 @@ export function createProceduralRig(
                         .copy(hip)
                         .add(from.applyQuaternion(rootRotation));
                 }
+                // Planted is where on the ground, not how high: the ankle
+                // comes down as the foot rolls flat and rises with the heel.
+                if (leg.locked) leg.anchor.y = Math.max(floor, leg.animated.y);
                 leg.target.lerp(leg.anchor, leg.weight);
                 leg.previous.copy(leg.animated);
                 leg.initialized = true;
@@ -930,6 +992,19 @@ export function createProceduralRig(
                     (motion.warping && sampled && motion.speed > 0.04)
                 )
                     solve(leg);
+            if (amount < 1) {
+                const share = Math.max(0, amount);
+                for (const base of bases)
+                    base.node.quaternion.copy(
+                        delta
+                            .copy(base.rotation)
+                            .slerp(base.node.quaternion, share)
+                    );
+                if (hips && loweredBy) {
+                    hips.position.y += loweredBy * (1 - share);
+                    loweredBy *= share;
+                }
+            }
         },
     };
 }

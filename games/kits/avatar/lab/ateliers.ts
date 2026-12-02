@@ -209,7 +209,11 @@ function makeBot(x: number, z: number, heading = 0): Bot {
             avatar.addClips(lobbyClips);
         })
         .catch((error) => console.error("figure", error));
-    let yaw = 0;
+    // The way it means to go. It comes round to a new target as a person
+    // does, on a short arc: turned in a frame, the body spins on the spot.
+    let yaw = heading - Math.PI;
+    const TURN = 4;
+    const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
     const bot: Bot = {
         avatar,
         walker,
@@ -229,6 +233,7 @@ function makeBot(x: number, z: number, heading = 0): Bot {
             traversal.place(px, pz);
             avatar.root.position.set(px, 0, pz);
             avatar.root.rotation.set(0, h, 0);
+            yaw = h - Math.PI;
         },
         update(seconds) {
             if (bot.carried) {
@@ -254,8 +259,15 @@ function makeBot(x: number, z: number, heading = 0): Bot {
                     dz = bot.target.z - state.z;
                 bot.arrived = Math.hypot(dx, dz) < 0.25;
                 if (!bot.arrived) {
-                    yaw = input.yaw = Math.atan2(-dx, -dz);
-                    input.forward = -bot.pace;
+                    const off = wrap(Math.atan2(-dx, -dz) - yaw);
+                    const most = TURN * seconds;
+                    yaw += Math.max(-most, Math.min(most, off));
+                    input.yaw = yaw;
+                    // Slowly while it is still turning, so the arc is
+                    // small and never circles a target that is close.
+                    input.forward =
+                        -bot.pace *
+                        Math.max(0.2, Math.cos(Math.min(1.5, Math.abs(off))));
                 }
             }
             const out = move(seconds, input);
@@ -430,7 +442,8 @@ const ateliers: Atelier[] = [];
 const value = (atelier: Atelier, key: string) =>
     (atelier.params.find((p) => p.key === key) as any).value;
 function pad(name: string, x: number, z: number, w = 16, d = 14) {
-    block([w, 0.04, d], [x, 0.02, z], PAINT.pad, false);
+    // Paint, not a step: the feet stand on the ground under it.
+    block([w, 0.004, d], [x, 0.002, z], PAINT.pad, false);
     const title = sign(name, 2.4);
     title.position.set(x, 4.2, z);
     scene.add(title);
@@ -589,14 +602,14 @@ function shotAtelier(config: {
         const line = at.z + 4;
         const back = at.z + 8.5;
         block(
-            [config.pins ? 1.1 : 3.2, 0.03, 16],
-            [x, 0.045, at.z - 2],
+            [config.pins ? 1.1 : 3.2, 0.004, 16],
+            [x, 0.006, at.z - 2],
             config.pins ? PAINT.lane : PAINT.court,
             false
         );
         block(
-            [config.pins ? 1.1 : 3.2, 0.032, 0.06],
-            [x, 0.047, line - 0.6],
+            [config.pins ? 1.1 : 3.2, 0.004, 0.06],
+            [x, 0.01, line - 0.6],
             PAINT.line,
             false
         );
