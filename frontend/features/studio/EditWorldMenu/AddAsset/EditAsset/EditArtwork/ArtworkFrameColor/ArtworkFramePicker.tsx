@@ -147,7 +147,7 @@ export function ArtworkFramePicker({
     const labelOn = shown?.label ?? false;
     // Every style has a wall label, no frame included.
     const labelControls = (
-        <>
+        <LabelSection>
             <Row>
                 <Label className="component-label">{tx("Wall label")}</Label>
                 <Toggle
@@ -186,7 +186,7 @@ export function ArtworkFramePicker({
                     ) : null}
                 </>
             ) : null}
-        </>
+        </LabelSection>
     );
 
     if (!allowGallery) {
@@ -378,6 +378,16 @@ function Swatches({
     const same = (a: string, b: string) =>
         a?.toLowerCase() === b?.toLowerCase();
     const isSwatch = options.some(([it]) => same(it, value));
+    // The colour wheel fires on every step of a drag: save once it rests,
+    // not once per step (each save is an undo step and a scene update).
+    const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const latest = useRef(onPick);
+    latest.current = onPick;
+    useEffect(() => () => clearTimeout(pending.current ?? undefined), []);
+    const pickCustom = (color: string) => {
+        clearTimeout(pending.current ?? undefined);
+        pending.current = setTimeout(() => latest.current(color), 150);
+    };
     return (
         <BorderWrapper>
             <Colors style={{ padding: 0 }}>
@@ -410,7 +420,7 @@ function Swatches({
                         type="color"
                         disabled={disabled}
                         value={HEX.test(value) ? value : "#ffffff"}
-                        onChange={(event) => onPick(event.target.value)}
+                        onChange={(event) => pickCustom(event.target.value)}
                     />
                 </ColorCircle>
             </Colors>
@@ -487,6 +497,17 @@ const GalleryControls = styled.div`
     display: flex;
     flex-direction: column;
     gap: ${studio.space.fieldGap}px;
+`;
+
+/* The wall label is its own group: set apart from the frame settings
+   above it by a rule and some air. */
+const LabelSection = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: ${studio.space.fieldGap}px;
+    margin-top: 8px;
+    padding-top: 16px;
+    border-top: 1px solid var(--studio-line, ${studio.color.line});
 `;
 
 const Row = styled.div`
