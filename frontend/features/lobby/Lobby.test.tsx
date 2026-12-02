@@ -93,6 +93,9 @@ jest.mock("./LobbyRenderer", () => ({
 }));
 jest.mock("./avatarSelection", () => ({
     resolveLobbyAvatar: jest.fn(() => new Promise(() => {})),
+    // Every avatar at its own address: which person of a figure avatar a
+    // visitor is has tests of its own (avatarSelection.test.ts).
+    lobbyAvatarUrl: (entry: { url: string }) => entry.url,
 }));
 const mockToast = jest.fn();
 jest.mock("./useLobbyToast", () => ({

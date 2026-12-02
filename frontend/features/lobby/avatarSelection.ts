@@ -1,14 +1,62 @@
 import { readTravelAvatar } from "@utils/travelAvatar";
 import catalogue from "@components/_3DExhibit-v2/three/factory/player/vrms.json";
 import { defaultAvatarId, pfpAvatarId } from "@utils/defaultAvatar";
-import { PROCEDURAL_AVATARS } from "@features/procedural-avatar/catalogue";
+import {
+    PROCEDURAL_AVATARS,
+    figureAvatarUrl,
+    figureLookFor,
+} from "@features/procedural-avatar/catalogue";
 
 export interface LobbyAvatarIdentity {
     settings?: { vrm?: string; default_vrm_scale?: number };
     avatarContractAddress?: string;
     walletId?: string;
+    id?: string;
     vrmUrl?: string;
     VRM?: string;
+}
+
+const DEVICE_KEY = "oncyber:figure-visitor";
+let unkept = "";
+/**
+ * What a visitor with no account is known by, for which person of a
+ * figure avatar's character they are: a name made up once and kept on
+ * this device, or for this page where nothing can be kept.
+ */
+function deviceVisitor() {
+    const made = () =>
+        `${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+    try {
+        let kept = window.localStorage.getItem(DEVICE_KEY);
+        if (!kept) {
+            kept = made();
+            window.localStorage.setItem(DEVICE_KEY, kept);
+        }
+        return kept;
+    } catch {
+        return (unkept ||= made());
+    }
+}
+
+/**
+ * A catalogue avatar's address for this visitor. A figure avatar is a
+ * character many visitors wear, each as a person of their own (its look,
+ * body and height: figure/vary.ts): which one is worked out from who
+ * the visitor is, so it is theirs on every visit and everyone sees the
+ * same. Any other avatar's address is its own.
+ */
+export function lobbyAvatarUrl(
+    entry: { id: string; url: string },
+    identity?: LobbyAvatarIdentity
+) {
+    const figure = PROCEDURAL_AVATARS.find(
+        (avatar) => avatar.id === entry.id && avatar.figure
+    );
+    if (!figure) return entry.url;
+    const who = String(
+        identity?.walletId || identity?.id || deviceVisitor()
+    ).toLowerCase();
+    return figureAvatarUrl(figure.id, figureLookFor(who)) ?? entry.url;
 }
 
 export interface LobbyAvatarSource {
@@ -54,7 +102,7 @@ export async function resolveLobbyAvatar(
         return {
             id: procedural.id,
             name: procedural.name,
-            url: procedural.url,
+            url: lobbyAvatarUrl(procedural, identity),
             scale,
         };
 

@@ -23,7 +23,7 @@ import {
     type FigureStyle,
 } from "./style";
 import { fitSuit } from "./suit";
-import { variedLook } from "./vary";
+import { DEEPEST_SKIN, FAIREST_SKIN, variedLook } from "./vary";
 
 const FILE = path.join(__dirname, "../../../public/models/figure_male.vrm");
 
@@ -388,8 +388,12 @@ describe("a figure's look", () => {
         expect(varied.brows.path).toBe(STAGEHAND_STYLE.brows.path);
         expect(varied.brows.width).toBe(STAGEHAND_STYLE.brows.width);
         expect(varied.skin.tone).not.toBe(STAGEHAND_STYLE.skin.tone);
-        // A little: no skin of forty is far from the style's own.
-        const own = new THREE.Color(STAGEHAND_STYLE.skin.tone);
+        // Still skin: none of forty is fairer than the fairest there
+        // is, or deeper than the deepest (vary.test.ts says the rest).
+        const light = (hex: string) => {
+            const { r, g, b } = new THREE.Color(hex);
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
         for (let seed = 0; seed < 40; seed++) {
             const look = variedLook(STAGEHAND_STYLE, seed);
             for (const colour of [
@@ -400,10 +404,12 @@ describe("a figure's look", () => {
                 look.underwear.colour,
             ])
                 expect(colour).toMatch(/^#[0-9a-f]{6}$/);
-            const tone = new THREE.Color(look.skin.tone);
-            expect(
-                Math.hypot(tone.r - own.r, tone.g - own.g, tone.b - own.b)
-            ).toBeLessThan(0.2);
+            expect(light(look.skin.tone)).toBeLessThan(
+                light(FAIREST_SKIN) + 0.03
+            );
+            expect(light(look.skin.tone)).toBeGreaterThan(
+                light(DEEPEST_SKIN) - 0.03
+            );
             expect(look.skin.flush).toBeLessThanOrEqual(1);
         }
     });

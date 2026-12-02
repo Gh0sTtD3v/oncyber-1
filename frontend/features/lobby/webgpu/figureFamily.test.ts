@@ -6,11 +6,14 @@ import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
     BODYSUIT,
+    FIGURE_BODIES,
     FIGURE_STYLES,
     PLAIN_STYLE,
     STAGEHAND_STYLE,
+    bodyOf,
     styleFigure,
     styleWearing,
+    variedFigure,
     type FigureStyle,
 } from "@features/procedural-avatar/figure";
 import type { CastStage } from "@features/procedural-avatar/figure/cast";
@@ -118,6 +121,14 @@ async function familyOf() {
     return { bare, source, scene, family, bones: body.skeleton.bones.length };
 }
 
+/** The first variations whose body is the character's as drawn, and is not. */
+const DRAWN = [1, 2, 3, 4, 5, 6, 7, 8, 9].find(
+    (look) => bodyOf(look).body === FIGURE_BODIES[0]
+);
+const OTHER = [1, 2, 3, 4, 5, 6, 7, 8, 9].find(
+    (look) => bodyOf(look).body !== FIGURE_BODIES[0]
+);
+
 /** A clip of a few frames: every bone where it rests, moved along a little. */
 function clipOf(bones: number, frames: number, by: number): LobbyBakedClip {
     const body = new Float32Array(frames * bones * 16);
@@ -204,12 +215,48 @@ describe("figure avatars drawn as a family", () => {
             // lower than it.
             expect(flat.lift).toBeCloseTo(bare.low - alone.low, 6);
             // Under hair that stands up it is taller: made smaller, to
-            // be the height avatars are.
+            // be the height avatars are (and then its own height).
             mockHairTop = 1.9;
-            const high = await family.wear({ id: "figure", style, look: 1 });
-            expect(high.scale).toBeLessThan(flat.scale);
+            const high = await family.wear({
+                id: "figure",
+                style,
+                look: DRAWN,
+            });
+            expect(high.scale / bodyOf(DRAWN).tall).toBeLessThan(flat.scale);
             expect(high.lift).toBeCloseTo(flat.lift, 6);
         }
+        family.dispose();
+    });
+
+    it("makes each variation a person: a body its character comes in, and a height", async () => {
+        const { family, bones } = await familyOf();
+        family.addClip(clipOf(bones, 2, 0));
+        mockHairTop = 1.5;
+        const spec = { id: "figure", style: "stagehand" };
+        const [drawn, same, other] = await Promise.all(
+            [0, DRAWN, OTHER].map((look) => family.wear({ ...spec, look }))
+        );
+        // The same body is the same character, whatever its look.
+        expect(same.character).toBe(drawn.character);
+        expect(other.character).not.toBe(drawn.character);
+        expect(other.look.shape.build).toEqual(
+            variedFigure(STAGEHAND_STYLE, OTHER).shape.build
+        );
+        // Each stands as much taller or shorter as its number says.
+        expect(drawn.scale).toBeGreaterThan(0);
+        expect(same.scale / drawn.scale).toBeCloseTo(bodyOf(DRAWN).tall, 6);
+        expect([drawn.tall, same.tall]).toEqual([1, bodyOf(DRAWN).tall]);
+        expect(bodyOf(DRAWN).tall).not.toBe(1);
+        // Whatever its body, it stands on its soles.
+        expect(other.lift).toBeCloseTo(drawn.lift, 4);
+        // In a cast, two bodies are two shapes, drawn by the same meshes.
+        const page = family.newPage();
+        [drawn, same, other].forEach((wearer) => page.add(wearer));
+        expect(page.cast.characters).toBe(2);
+        expect(page.cast.shapes).toBe(2);
+        page.cast.update(0);
+        // Face and ink, one body, and the hair.
+        expect(page.cast.drawn.draws).toBe(4);
         family.dispose();
     });
 
@@ -220,12 +267,12 @@ describe("figure avatars drawn as a family", () => {
         const [first, again, varied, usher] = await Promise.all([
             family.wear({ ...spec, look: 0 }),
             family.wear({ ...spec, look: 0 }),
-            family.wear({ ...spec, look: 31 }),
+            family.wear({ ...spec, look: DRAWN }),
             family.wear({ id: "usher", style: "usher", look: 0 }),
         ]);
         expect(again).toBe(first);
-        // No hair is grown: every variation of a style is the one bald
-        // character, each with its own look.
+        // No hair is grown: every variation of a style with one body is
+        // the one bald character, each with its own look.
         expect(varied.character).toBe(first.character);
         expect(usher.character).not.toBe(first.character);
         for (const wearer of [first, varied, usher]) {

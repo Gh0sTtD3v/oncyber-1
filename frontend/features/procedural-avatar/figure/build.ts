@@ -458,9 +458,17 @@ export function rebuildFigure(
         const b = bone(name);
         if (b) stretch.set(b, by);
     };
-    const [chestWide, chestDeep] = pair(build.chest);
-    const [waistWide, waistDeep] = pair(build.waist);
-    const [hipsWide, hipsDeep] = pair(build.hips);
+    // This figure's own frame, on top of its character's build.
+    const own = (by: number | undefined) =>
+        Number.isFinite(by) && by > 0 ? by : 1;
+    const frame = build.frame ?? {};
+    const framed = ([wide, deep]: [number, number], by: number | undefined) =>
+        [wide * own(by), deep * own(by)] as [number, number];
+    // Its character's chest is what its shoulders are counted from.
+    const [chestOwn] = pair(build.chest);
+    const [chestWide, chestDeep] = framed(pair(build.chest), frame.chest);
+    const [waistWide, waistDeep] = framed(pair(build.waist), frame.waist);
+    const [hipsWide, hipsDeep] = framed(pair(build.hips), frame.hips);
     set("hips", [hipsWide, 1, hipsDeep]);
     set("spine", [waistWide, 1, waistDeep]);
     set("chest", [chestWide, 1, chestDeep]);
@@ -479,7 +487,7 @@ export function rebuildFigure(
         neckLong =
             (height - crownOver * headBy - under[1]) / (at[1] - under[1]);
     }
-    const neckThick = times(build.neck);
+    const neckThick = times(build.neck) * own(frame.neck);
     set("neck", [neckThick, neckLong, neckThick]);
 
     // The shoulders: each collar bone as long as puts the arm's joint
@@ -487,7 +495,7 @@ export function rebuildFigure(
     // and rising towards its outer end by as much as the joint is to be
     // carried higher.
     const lift = new Map<THREE.Object3D, number>();
-    const armThick = times(build.arms);
+    const armThick = times(build.arms) * own(frame.arms);
     const handBy = times(build.hands);
     for (const side of SIDES) {
         const collar = bone(`${side}Shoulder`);
@@ -497,11 +505,14 @@ export function rebuildFigure(
         if (!upper || !lower || !hand) continue;
         const middle = rest.get(bone("upperChest") ?? bone("chest") ?? upper);
         const out = (b: THREE.Object3D) => Math.abs(rest.get(b)[0] - middle[0]);
-        const wanted = shoulders
+        // Where its character's build has the arm's joint, and where
+        // its own frame then does.
+        const built = shoulders
             ? (shoulders * height) / 2
             : collar
-            ? out(collar) * chestWide + (out(upper) - out(collar))
-            : out(upper) * chestWide;
+            ? out(collar) * chestOwn + (out(upper) - out(collar))
+            : out(upper) * chestOwn;
+        const wanted = built * own(frame.shoulders);
         if (collar) {
             const long = out(upper) - out(collar);
             set(`${side}Shoulder`, [
@@ -516,14 +527,16 @@ export function rebuildFigure(
         // their own size.
         const armLength = out(hand) - out(upper);
         const handLength = reach / 2 - out(hand);
+        // (Counted from where the character's joint is: a figure
+        // broader than its character has arms as long as its.)
         const armLong = span
-            ? ((span * height) / 2 - wanted - handLength * handBy) / armLength
+            ? ((span * height) / 2 - built - handLength * handBy) / armLength
             : 1;
         for (const part of ARM)
             set(`${side}${part}`, [armLong, armThick, armThick]);
         set(`${side}Hand`, [handBy, handBy, handBy]);
     }
-    const legThick = times(build.legs);
+    const legThick = times(build.legs) * own(frame.legs);
     const footBy = times(build.feet);
     for (const side of SIDES) {
         for (const part of LEG) set(`${side}${part}`, [legThick, 1, legThick]);

@@ -429,6 +429,93 @@ function limbToFlesh(swells: Limb["swells"], side = 0) {
     };
 }
 
+describe("a figure's own frame", () => {
+    const armLong = (figure: ReturnType<typeof stickFigure>) =>
+        figure.rest("leftHand").x - figure.rest("leftUpperArm").x;
+
+    it("is broader across the shoulders than its character, its arms as long", () => {
+        const [own, broad] = [stickFigure(), stickFigure()];
+        own.rebuild({ span: 1, shoulders: 0.25 });
+        broad.rebuild({ span: 1, shoulders: 0.25, frame: { shoulders: 1.1 } });
+        // Its arms' joints 0.44 m apart, where its character's are 0.4.
+        expect(broad.rest("leftUpperArm").x).toBeCloseTo(0.22, 6);
+        expect(broad.rest("rightUpperArm").x).toBeCloseTo(-0.22, 6);
+        // Its arms are its character's, so it reaches as much further.
+        expect(armLong(broad)).toBeCloseTo(armLong(own), 6);
+        expect(broad.position[6 * 3]).toBeCloseTo(
+            own.position[6 * 3] + 0.02,
+            6
+        );
+        expect(broad.position[7 * 3]).toBeCloseTo(
+            own.position[7 * 3] - 0.02,
+            6
+        );
+        // With every bone at rest, each vertex is drawn where it is.
+        for (let v = 0; v < 11; v++)
+            expect(broad.drawn(v).x).toBeCloseTo(broad.position[v * 3], 6);
+    });
+
+    it("is counted from where its character's build has its shoulders", () => {
+        // A character with a broader chest and no breadth of shoulder
+        // named: its arms' joints go out with its chest, to 0.165 m.
+        const figure = stickFigure();
+        figure.rebuild({ chest: [1.5, 2], frame: { shoulders: 0.9 } });
+        expect(figure.rest("leftUpperArm").x).toBeCloseTo(0.165 * 0.9, 6);
+        expect(armLong(figure)).toBeCloseTo(0.4, 6);
+    });
+
+    it("is larger or smaller round each part, on top of its build", () => {
+        const figure = stickFigure();
+        figure.rebuild({
+            arms: 1.5,
+            legs: 2,
+            chest: [1.5, 2],
+            waist: [1, 1],
+            frame: { arms: 1.1, legs: 0.9, chest: 1.2, waist: 0.8, neck: 1.5 },
+        });
+        // The upper arm: 3 cm over its bone, by 1.5 and by 1.1 again.
+        expect(figure.position[4 * 3 + 1]).toBeCloseTo(1.25 + 0.03 * 1.65, 6);
+        // The thigh: 4 cm out from its bone, by 2 and by 0.9.
+        expect(figure.position[8 * 3]).toBeCloseTo(0.08 + 0.04 * 1.8, 6);
+        // The chest wider and deeper alike; the waist's half of what it
+        // shares with the chest narrower.
+        expect(figure.position[3 * 3]).toBeCloseTo(0.12 * 1.8, 6);
+        expect(figure.position[3 * 3 + 2]).toBeCloseTo(0.08 * 2.4, 6);
+        expect(figure.position[10 * 3]).toBeCloseTo(0.1 * 0.5 * (1.8 + 0.8), 6);
+        // The neck thicker, and no longer.
+        expect(figure.position[2 * 3]).toBeCloseTo(0.06, 6);
+        expect(figure.position[2 * 3 + 1]).toBeCloseTo(1.35, 6);
+        // Its own chest does not move its shoulders: they are where
+        // its character's chest has them.
+        expect(figure.rest("leftUpperArm").x).toBeCloseTo(0.165, 6);
+    });
+
+    it("is taken whole, whatever part of the build is taken", () => {
+        const figure = stickFigure();
+        figure.rebuild({ amount: 0.5, arms: 1.5, frame: { arms: 1.1 } });
+        // Half of a half more arm, and all of a tenth more again.
+        expect(figure.position[4 * 3 + 1]).toBeCloseTo(
+            1.25 + 0.03 * 1.25 * 1.1,
+            6
+        );
+    });
+
+    it("of nothing, or of nonsense, leaves the figure as its build has it", () => {
+        const [plain, framed] = [stickFigure(), stickFigure()];
+        plain.rebuild({ arms: 1.5, shoulders: 0.22 });
+        framed.rebuild({
+            arms: 1.5,
+            shoulders: 0.22,
+            frame: { shoulders: 0, chest: NaN, arms: -2, legs: 1 },
+        });
+        expect([...framed.position]).toEqual([...plain.position]);
+        const none = stickFigure();
+        const before = Float32Array.from(none.position);
+        expect(none.rebuild({ frame: {} })).toBeNull();
+        expect([...none.position]).toEqual([...before]);
+    });
+});
+
 describe("putting flesh on a figure", () => {
     const [FRONT, LEFT, BACK, RIGHT] = [0, 1, 2, 3];
 

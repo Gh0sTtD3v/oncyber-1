@@ -311,6 +311,33 @@ export interface FigureBuild {
      * whole, whatever `amount` says.
      */
     fat?: number;
+    /**
+     * One figure's own frame, where many are made of one character: see
+     * `FigureFrame`. Taken whole, whatever `amount` says.
+     */
+    frame?: FigureFrame;
+}
+
+/**
+ * How one figure of a character differs in frame from the character as
+ * its build has it: each a multiple of what the build comes to there, 1
+ * if left out. People of one build are not of one size across the
+ * shoulders or round the middle.
+ */
+export interface FigureFrame {
+    /**
+     * From one arm's joint to the other's. Its arms stay as long as the
+     * character's, so it reaches further or less far by as much.
+     */
+    shoulders?: number;
+    /** Its chest, waist and hips: as wide and as deep, both alike. */
+    chest?: number;
+    waist?: number;
+    hips?: number;
+    /** How thick its neck, its arms and its legs are. */
+    neck?: number;
+    arms?: number;
+    legs?: number;
 }
 
 /**

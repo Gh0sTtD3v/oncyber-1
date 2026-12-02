@@ -70,12 +70,23 @@ export {
     type FaceFeature,
     type FaceNose,
     type FigureBuild,
+    type FigureFrame,
     type FigureShape,
     type FigureStyle,
     type FigureSuit,
 } from "./style";
 export { fitSuit, limbsOf, type FigureLimbs, type FittedSuit } from "./suit";
-export { variedLook } from "./vary";
+export {
+    FIGURE_BODIES,
+    HEIGHT_SPREAD,
+    SKIN_SPREAD,
+    bodyOf,
+    builtAs,
+    complexionOf,
+    variedFigure,
+    variedLook,
+    type FigureBody,
+} from "./vary";
 export type { FigureInfo, FigureLandmarks, FigurePart } from "./format";
 export {
     DEFAULT_HAIR,

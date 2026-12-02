@@ -78,16 +78,34 @@ export const FIGURE_LOOKS = 9999;
 
 /**
  * A figure avatar's URL, as a variation of its style: 0 is the style as
- * drawn, any other whole number a look a little different from it (see
- * `figure/vary.ts`). The URL is the whole description, so everyone who
- * sees the avatar builds the same one: the figure in that look, in the
- * bodysuit and the hair every figure avatar wears.
+ * drawn, any other whole number another person of the same character,
+ * a little different in look, body and height (see `figure/vary.ts`).
+ * The URL is the whole description, so everyone who sees the avatar
+ * builds the same one: the figure as that person, in the bodysuit and
+ * the hair every figure avatar wears.
  */
 export function figureAvatarUrl(id: string, look = 0) {
     const entry = PROCEDURAL_AVATARS.find((item) => item.id === id);
     if (!entry?.figure) return null;
     const n = Math.floor(look);
     return n > 0 && n <= FIGURE_LOOKS ? `${entry.url}?look=${n}` : entry.url;
+}
+
+/**
+ * Which variation of a figure avatar's character someone is, from what
+ * they are known by (an account's id, a wallet's address): the same
+ * number for the same name wherever it is worked out, from 1 to
+ * `FIGURE_LOOKS`. So a visitor is the same person on every visit, and
+ * two visitors are seldom the same one.
+ */
+export function figureLookFor(who: string) {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < who.length; i++)
+        hash = Math.imul(hash ^ who.charCodeAt(i), 0x01000193);
+    hash ^= hash >>> 15;
+    hash = Math.imul(hash, 0x2c1b3c6d);
+    hash ^= hash >>> 12;
+    return 1 + ((hash >>> 0) % FIGURE_LOOKS);
 }
 
 /**

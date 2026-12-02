@@ -11,12 +11,18 @@ import {
     type RecordingCrowd,
     type RecordingCrowdOptions,
 } from "./recordingCrowd";
+import { readFiguresApart } from "./lobbyPreviewOptions";
 
 /**
- * How many variations of a figure avatar a crowd wears. Each is a model
- * of its own to build, so a few go a long way: the crowd repeats them.
+ * How many variations of a figure avatar a crowd wears. A variation is a
+ * person of its character (a complexion, a body and a height of its own:
+ * figure/vary.ts) and costs a row of the family's tables, so a crowd
+ * wears two dozen of each and few in it are alike. Drawn apart, the old
+ * way (`?figures=apart`), each is a model of its own to build, and a few
+ * go a long way.
  */
-export const CROWD_FIGURE_LOOKS = 6;
+export const CROWD_FIGURE_LOOKS = 24;
+const CROWD_FIGURE_LOOKS_APART = 6;
 
 /**
  * The avatars a staged crowd wears. `crowdAvatars` names catalogue or
@@ -39,7 +45,10 @@ export function crowdWardrobe(options: RecordingCrowdOptions): CrowdAvatar[] {
         if (procedural?.figure) {
             // The Stagehand as drawn is yours; others come as drawn too.
             const first = id === "figure" ? 1 : 0;
-            for (let look = first; look < first + CROWD_FIGURE_LOOKS; look++)
+            const looks = readFiguresApart()
+                ? CROWD_FIGURE_LOOKS_APART
+                : CROWD_FIGURE_LOOKS;
+            for (let look = first; look < first + looks; look++)
                 avatars.push({
                     url: figureAvatarUrl(id, look),
                     image: procedural.image,

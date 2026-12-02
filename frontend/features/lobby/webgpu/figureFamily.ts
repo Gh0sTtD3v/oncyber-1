@@ -61,12 +61,15 @@ export interface FigureWearer {
     /** 0 to 1: what sets its blinks apart from the others'. */
     seed: number;
     /**
-     * What makes it the height avatars are, hair and all, and how far
-     * up it is moved to stand on its soles: as an avatar from a file is
-     * measured and set down.
+     * What makes it the height avatars are, hair and all, and then as
+     * much taller or shorter as this one of its character stands
+     * (figure/vary.ts); and how far up it is moved to stand on its
+     * soles: as an avatar from a file is measured and set down.
      */
     scale: number;
     lift: number;
+    /** How tall it stands beside its character: 1 is as tall. */
+    tall: number;
 }
 
 /**
@@ -233,23 +236,31 @@ export async function createFigureFamily(
                     figures.STAGEHAND_STYLE;
                 // Its hair is worn from the file, on a head with none of
                 // its own; and it wears the bodysuit.
+                // Each variation is a person of its own: a look, one of
+                // the bodies its character comes in, and a height.
                 const look = {
                     ...figures.styleWearing(
-                        spec.look ? figures.variedLook(base, spec.look) : base,
+                        figures.variedFigure(base, spec.look),
                         null
                     ),
                     suit: figures.BODYSUIT,
                 };
+                const { tall } = figures.bodyOf(spec.look);
                 wearer = Promise.all([
                     maker.make(look),
                     head >= 0 ? hairFile(DEFAULT_HAIR) : null,
-                ]).then(([character, hair]) => ({
-                    character,
-                    look,
-                    hair,
-                    seed: (spec.look * 0.618) % 1,
-                    ...measure(character, hair),
-                }));
+                ]).then(([character, hair]) => {
+                    const { scale, lift } = measure(character, hair);
+                    return {
+                        character,
+                        look,
+                        hair,
+                        seed: (spec.look * 0.618) % 1,
+                        scale: scale * tall,
+                        lift,
+                        tall,
+                    };
+                });
                 wearers.set(key, wearer);
                 wearer.catch(() => wearers.delete(key));
                 // What an address comes to is cheap to work out again

@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import type { FigureStyle } from "./style";
+import type { FigureBuild, FigureFrame, FigureStyle } from "./style";
 
 /** A number from 0 to 1 that looks unrelated to the two it is made from. */
 function chance(seed: number, salt: number) {
@@ -27,36 +27,107 @@ function shifted(hex: string, hue: number, vivid: number, light: number) {
     return `#${colour.getHexString()}`;
 }
 
+type Lab = [number, number, number];
+
 /**
- * The same character a little different: skin a shade lighter or darker,
- * irises, brows and hair another brown, more or less colour in the cheeks,
- * underwear of another colour. Only its look changes, never its shape, so
- * figures varied this way can stand in one crowd. A whole-number `seed`
- * always gives the same variation.
+ * A colour as lightness and two of hue (Oklab), where equal steps look
+ * equal: skin made lighter or darker by its numbers of red, green and
+ * blue turns grey or orange on the way, and by these it does not.
+ */
+function toLab(hex: string): Lab {
+    const { r, g, b } = new THREE.Color(hex);
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return [
+        0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+    ];
+}
+
+function fromLab([L, a, b]: Lab) {
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    const within = (c: number) => Math.min(1, Math.max(0, c));
+    const colour = new THREE.Color(
+        within(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+        within(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+        within(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s)
+    );
+    return `#${colour.getHexString()}`;
+}
+
+/**
+ * The fairest and the deepest skin a character's own is varied towards.
+ * A complexion is a place on the line from one, through the character's
+ * own, to the other.
+ */
+export const FAIREST_SKIN = "#f1cfb6";
+export const DEEPEST_SKIN = "#6a4230";
+
+/**
+ * How far along that line figures are spread: 0 leaves every figure its
+ * character's own skin, 1 spreads them from the fairest to the deepest.
+ */
+export const SKIN_SPREAD = 0.7;
+
+/**
+ * A variation's complexion: from -1, the fairest skin, through 0, its
+ * character's own, to 1, the deepest; within `SKIN_SPREAD` of 0.
+ */
+export const complexionOf = (seed: number) =>
+    seed ? (chance(seed, 2) * 2 - 1) * SKIN_SPREAD : 0;
+
+/**
+ * A colour of a character's skin (its tone, its blush) in another
+ * complexion: `towards` is from -1, the fairest, through 0, its own, to 1,
+ * the deepest; `share` is how much of the change this colour takes.
+ */
+function complexioned(hex: string, tone: string, towards: number, share = 1) {
+    const [from, own, to] = [
+        toLab(tone),
+        toLab(hex),
+        toLab(towards < 0 ? FAIREST_SKIN : DEEPEST_SKIN),
+    ];
+    const by = Math.min(1, Math.abs(towards)) * share;
+    return fromLab(own.map((c, k) => c + (to[k] - from[k]) * by) as Lab);
+}
+
+/**
+ * The same character a little different: its skin fairer or deeper,
+ * irises, brows and hair another brown, more or less colour in the
+ * cheeks, underwear of another colour. Only its look changes, never its
+ * shape, so figures varied this way can stand in one crowd. A
+ * whole-number `seed` always gives the same variation.
  */
 export function variedLook(style: FigureStyle, seed: number): FigureStyle {
     /** From -1 to 1. */
     const swing = (salt: number) => chance(seed, salt) * 2 - 1;
-    // Darker skin is kept from turning redder with it.
-    const shade = swing(2) * 0.13;
-    const skin = [
-        swing(0) * 0.008,
-        1 + swing(1) * 0.05 + Math.min(0, shade) * 0.8,
-        1 + shade,
-    ];
+    const complexion = complexionOf(seed);
+    const skin = [swing(0) * 0.008, 1 + swing(1) * 0.05];
     const eyes = [swing(3) * 0.05, 1, 1 + swing(4) * 0.5];
     const hair = 1 + swing(5) * 0.35;
     const cloth = chance(seed, 6);
+    const { tone } = style.skin;
     return {
         ...style,
         skin: {
             ...style.skin,
-            tone: shifted(style.skin.tone, skin[0], skin[1], skin[2]),
-            blush: shifted(
-                style.skin.blush,
+            tone: shifted(
+                complexioned(tone, tone, complexion),
                 skin[0],
                 skin[1],
-                (1 + skin[2]) / 2
+                1
+            ),
+            // Flushed skin is as much deeper as the skin it shows on,
+            // less a little: a blush shows on any skin.
+            blush: shifted(
+                complexioned(style.skin.blush, tone, complexion, 0.8),
+                skin[0],
+                skin[1],
+                1
             ),
             flush: Math.min(
                 1,
@@ -103,4 +174,131 @@ export function variedLook(style: FigureStyle, seed: number): FigureStyle {
             band: shifted(style.underwear.band, cloth, 1, 1),
         },
     };
+}
+
+/**
+ * A body a character comes in: how much more or less muscle and fat than
+ * the character as drawn (parts of the sliders in its build), and its own
+ * frame (see `FigureFrame`).
+ */
+export interface FigureBody {
+    name: string;
+    /** How many figures in a hundred have it, more or less. */
+    share: number;
+    muscle?: number;
+    fat?: number;
+    frame?: FigureFrame;
+}
+
+/**
+ * The bodies figures of one character come in. They are few, and not a
+ * body for each figure, because a body is a shape: a set of tables a
+ * crowd keeps on the card for everyone who has it (cast.ts), a third of
+ * a megabyte each, and a tenth of a second to make. A figure's body costs
+ * nothing to draw: every body is drawn from the same triangles.
+ *
+ * Each is a slight way off the character as drawn: the same person's
+ * proportions, a size broader or narrower, heavier or lighter.
+ */
+export const FIGURE_BODIES: FigureBody[] = [
+    { name: "as drawn", share: 26 },
+    {
+        name: "lean",
+        share: 18,
+        muscle: -0.1,
+        frame: {
+            shoulders: 0.975,
+            chest: 0.96,
+            waist: 0.94,
+            hips: 0.96,
+            neck: 0.95,
+            arms: 0.92,
+            legs: 0.93,
+        },
+    },
+    {
+        name: "slight",
+        share: 14,
+        muscle: -0.15,
+        frame: { shoulders: 0.95, chest: 0.97, neck: 0.96, arms: 0.95 },
+    },
+    {
+        name: "broad",
+        share: 16,
+        muscle: 0.25,
+        frame: { shoulders: 1.045, chest: 1.04, neck: 1.05, arms: 1.04 },
+    },
+    {
+        name: "full",
+        share: 16,
+        fat: 0.15,
+        frame: { neck: 1.03 },
+    },
+    {
+        name: "heavy",
+        share: 10,
+        muscle: 0.1,
+        fat: 0.3,
+        frame: { shoulders: 1.02, neck: 1.06, arms: 1.03, legs: 1.02 },
+    },
+];
+
+/** How much taller or shorter than its character a figure may stand. */
+export const HEIGHT_SPREAD = 0.04;
+
+/**
+ * Which of the bodies a figure has, and how tall it stands beside its
+ * character (1 is as tall). 0 is the character as drawn.
+ */
+export function bodyOf(seed: number): { body: FigureBody; tall: number } {
+    if (!seed) return { body: FIGURE_BODIES[0], tall: 1 };
+    const all = FIGURE_BODIES.reduce((sum, body) => sum + body.share, 0);
+    let at = chance(seed, 10) * all;
+    let body = FIGURE_BODIES[0];
+    for (const one of FIGURE_BODIES) {
+        body = one;
+        if ((at -= one.share) < 0) break;
+    }
+    // Most people are near the middle height: two throws, not one.
+    const tall = 1 + (chance(seed, 11) + chance(seed, 12) - 1) * HEIGHT_SPREAD;
+    return { body, tall };
+}
+
+/** A build with a body's flesh and frame put on it. */
+export function builtAs(
+    build: FigureBuild | undefined,
+    body: FigureBody
+): FigureBuild | undefined {
+    if (!body.muscle && !body.fat && !body.frame) return build;
+    const slider = (own: number | undefined, more: number | undefined) =>
+        Math.min(1, Math.max(0, (own ?? 0) + (more ?? 0)));
+    const frame: FigureFrame = { ...build?.frame };
+    for (const [part, by] of Object.entries(body.frame ?? {}) as [
+        keyof FigureFrame,
+        number
+    ][])
+        frame[part] = (frame[part] ?? 1) * by;
+    return {
+        ...build,
+        muscle: slider(build?.muscle, body.muscle),
+        fat: slider(build?.fat, body.fat),
+        frame,
+    };
+}
+
+/**
+ * The same character as another person: its look varied (`variedLook`),
+ * and its body one of the bodies the character comes in. Figures of one
+ * body are one shape, and share it in a crowd of many characters
+ * (cast.ts); how tall each stands is `bodyOf(seed).tall`, which is for
+ * whoever places the figure to apply. A whole-number `seed` always gives
+ * the same person; 0 is the character as drawn.
+ */
+export function variedFigure(style: FigureStyle, seed: number): FigureStyle {
+    if (!seed) return style;
+    const look = variedLook(style, seed);
+    const build = builtAs(style.shape.build, bodyOf(seed).body);
+    return build === style.shape.build
+        ? look
+        : { ...look, shape: { ...look.shape, build } };
 }

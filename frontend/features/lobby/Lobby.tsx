@@ -63,7 +63,7 @@ import useLobbyToast, { LOBBY_TOAST_MS } from "./useLobbyToast";
 import { lobbyGroupPresence } from "./lobbyGroupPresence";
 import { isLobbyTravelLive } from "../../../multiplayer/protocol/lobby-groups";
 import PartyPanel from "@features/social/PartyPanel";
-import { resolveLobbyAvatar } from "./avatarSelection";
+import { lobbyAvatarUrl, resolveLobbyAvatar } from "./avatarSelection";
 import VRMS from "@components/_3DExhibit-v2/three/factory/player/vrms.json";
 import { PROCEDURAL_AVATARS } from "@features/procedural-avatar/catalogue";
 import { EMOTES } from "@components/_3DExhibit-v2/three/factory/player/instanceavatarvrm/constants";
@@ -264,11 +264,12 @@ export default function Lobby({
                 [...PROCEDURAL_AVATARS, ...Object.values(VRMS)].map((item) => ({
                     id: item.id,
                     name: item.name,
-                    url: item.url,
+                    // A figure avatar as the person this visitor is.
+                    url: lobbyAvatarUrl(item, userData),
                     img: item.image,
                 }))
             ),
-        [ownedAvatars.items]
+        [ownedAvatars.items, userData?.walletId, userData?.id]
     );
     // Reaching for the avatar button fetches the picker's first screen, so
     // it opens with pictures in place.

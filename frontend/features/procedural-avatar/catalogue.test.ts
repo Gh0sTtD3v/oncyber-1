@@ -1,8 +1,10 @@
 /** @jest-environment node */
 import {
+    FIGURE_LOOKS,
     PROCEDURAL_AVATARS,
     figureAvatarOf,
     figureAvatarUrl,
+    figureLookFor,
     proceduralAvatarId,
 } from "./catalogue";
 import { CHARACTERS } from "./characters";
@@ -90,4 +92,25 @@ test("a figure avatar's URL says nothing of hair or clothes: every one has the s
         style: "stagehand",
         look: 0,
     });
+});
+
+test("who someone is says which variation of a figure avatar they are", () => {
+    const wallet = "0x8ba1f109551bd432803012645ac136ddd64dba72";
+    const look = figureLookFor(wallet);
+    // The same for the same name, wherever it is worked out.
+    expect(figureLookFor(wallet)).toBe(look);
+    expect(Number.isInteger(look)).toBe(true);
+    // Never 0, the character as drawn, and always one a URL can carry.
+    const looks = Array.from({ length: 2000 }, (_, i) =>
+        figureLookFor(`visitor-${i}`)
+    );
+    for (const one of [look, figureLookFor(""), ...looks]) {
+        expect(one).toBeGreaterThanOrEqual(1);
+        expect(one).toBeLessThanOrEqual(FIGURE_LOOKS);
+        expect(figureAvatarOf(figureAvatarUrl("figure", one)).look).toBe(one);
+    }
+    // Seldom the same for two: two thousand visitors, nearly as many.
+    expect(new Set(looks).size).toBeGreaterThan(1700);
+    // A name that differs by a letter is someone else.
+    expect(figureLookFor(`${wallet}0`)).not.toBe(look);
 });

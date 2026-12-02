@@ -159,6 +159,11 @@ interface ModernVRM {
     update(delta: number): void;
     /** A figure avatar's figure: see buildFigureAvatar. */
     figure?: unknown;
+    /**
+     * How much taller than avatars are made a figure avatar stands: this
+     * one of its character's own height (figure/vary.ts). 1 if left out.
+     */
+    tall?: number;
 }
 interface ModernAvatarLoader {
     setCrossOrigin(value: string): ModernAvatarLoader;
@@ -459,7 +464,7 @@ async function buildFigureAvatar(
         : figures.PLAIN_STYLE;
     // Its hair is worn from the file, on a head with none of its own.
     const bald = figures.styleWearing(
-        spec?.look ? figures.variedLook(base, spec.look) : base,
+        figures.variedFigure(base, spec?.look ?? 0),
         null
     );
     const style = spec ? { ...bald, suit: figures.BODYSUIT } : bald;
@@ -470,6 +475,7 @@ async function buildFigureAvatar(
         { form: "basic" }
     );
     vrm.figure = figure;
+    vrm.tall = figures.bodyOf(spec?.look ?? 0).tall;
     // Hair rides the head bone, one draw, so a crowd still bakes it.
     if (spec) await figures.wearHair(figure, DEFAULT_HAIR, style.brows.colour);
     // Blink on a clock of its own, so a crowd doesn't blink as one.
@@ -611,7 +617,7 @@ async function parseAvatar(url: string): Promise<LobbyAvatar> {
         motionClips[clip.name] = metadata;
     }
     vrm.scene.position.y -= bounds.min.y;
-    root.scale.setScalar(1.8 / rawHeight);
+    root.scale.setScalar((1.8 * (vrm.tall ?? 1)) / rawHeight);
     await calibrateLobbyContacts(
         THREE as unknown as Parameters<typeof authorLobbyTransitions>[0],
         root as unknown as Parameters<typeof createProceduralRig>[1],
