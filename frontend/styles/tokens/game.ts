@@ -65,6 +65,9 @@ export const gameTokens = {
         titleWeight: 600,
         metaSize: 11,
         metaWeight: 500,
+        /** Who made it and who holds it: smaller and quieter than the title. */
+        whoSize: 10,
+        whoWeight: 400,
     },
     /**
      * A prompt sitting straight on the world, beside the thing it acts on

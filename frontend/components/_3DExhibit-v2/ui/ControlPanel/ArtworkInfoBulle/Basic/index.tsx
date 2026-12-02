@@ -235,7 +235,7 @@ const Container = styled.div<{
     }
 
     .asset-icon {
-        height: 18px;
+        height: 24px;
         flex-shrink: 0;
         margin-right: 8px;
         opacity: 0.85;
@@ -279,8 +279,8 @@ const OwnerWrapper = styled.div`
     margin-top: 1px;
 
     & > span {
-        font-size: ${info.metaSize}px;
-        font-weight: ${info.metaWeight};
+        font-size: ${info.whoSize}px;
+        font-weight: ${info.whoWeight};
         line-height: 14px;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -292,6 +292,12 @@ const OwnerWrapper = styled.div`
             width: 100%;
             max-width: 100%;
         }
+    }
+
+    /* "Creator:" and "Owner:" sit back behind the names. */
+    .secondary,
+    .ownerLabel {
+        opacity: 0.7;
     }
 `;
 
