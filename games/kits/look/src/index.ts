@@ -46,54 +46,61 @@ export function luminance([r, g, b]: [number, number, number]) {
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/**
- * The intensity that makes a light, of this colour, give a matte surface
- * `share` of its own colour. three.js divides by pi on a matte surface, and
- * lights in linear colour, so a pale tint would otherwise dim the scene.
- */
-export function intensityFor(hex: number, share: number) {
-    return (share * Math.PI) / Math.max(luminance(linearRGB(hex)), 1e-3);
+type RGB = [number, number, number];
+
+/** A colour's hue at full strength: its largest channel scaled to 1. */
+function tint(hex: number): RGB {
+    const c = linearRGB(hex);
+    const top = Math.max(...c, 1e-3);
+    return [c[0] / top, c[1] / top, c[2] / top];
 }
 
 /**
- * Light levels. The sun and the sky sum to 1 where the sun hits: a lit
- * surface shows exactly the colour it was given, and the shadow side keeps
- * `shadow` of it, tinted cool by the sky. With no tone mapping, that is
- * what makes the colours read as the colours that were picked.
+ * Light levels, as linear RGB at intensity pi (three.js divides a matte
+ * surface's light by pi). Per colour channel, the sun and the sky sum to
+ * exactly 1 where the sun hits: a lit surface shows exactly the colour it
+ * was given. The shadow side gets the sky alone, `shadow` of the light in
+ * the `shadowTint` hue, so shadows are a darker, blue-violet version of the
+ * surface (a painter's hue shift, not grey), and never brighter than the
+ * lit side in any channel, whatever the surface's colour.
  */
 export function lightLevels({
-    sunColor = 0xfff4e6,
-    skyColor = 0xc8d2ff,
-    groundColor = 0xe6dccb,
-    shadow = 0.55,
+    shadowTint = 0x8c8cff,
+    groundTint = 0xffd9b0,
+    shadow = 0.5,
 } = {}) {
-    return {
-        sunColor,
-        sunIntensity: intensityFor(sunColor, 1 - shadow),
-        skyColor,
-        groundColor,
-        skyIntensity: intensityFor(skyColor, shadow),
-    };
+    const sky = tint(shadowTint).map((v) => v * shadow) as RGB;
+    const ground = tint(groundTint).map((v) => v * shadow) as RGB;
+    const sun = sky.map((v) => 1 - v) as RGB;
+    return { sun, sky, ground, intensity: Math.PI };
 }
 
 export const LIGHT = lightLevels();
+
+/**
+ * Haze: far things fade into the horizon's colour, which is most of what
+ * makes a toon world read as deep and bright instead of flat. Use it as
+ * `new THREE.Fog(HAZE.color, HAZE.near, HAZE.far)`, or with the game's own
+ * horizon colour.
+ */
+export const HAZE = { color: 0xbfe3ff, near: 25, far: 260 };
 
 /** The ink: hand-drawn lines on silhouettes and creases. */
 export const INK = {
     color: 0x1d1a2e,
     /** Line half-width in CSS pixels (times the pixel ratio on screen). */
-    width: 0.9,
+    width: 0.75,
     /** How dark the line is at full strength, 0 to 1. */
     strength: 0.9,
     /** Lines fade out between these distances, in metres. */
     fadeNear: 35,
     fadeFar: 120,
     /** Uneven width, 0 (ruled) to 1 (shaky). */
-    wobble: 0.35,
+    wobble: 0.12,
     /** A depth step this large, against the distance, draws a line. */
     depthEdge: 0.015,
     /** A bend this sharp (1 - cosine between normals) draws a line. */
-    normalEdge: 0.25,
+    normalEdge: 0.35,
 };
 
 /** A soft glow over bright parts, mixed in lightly. */
@@ -108,6 +115,8 @@ export interface LookOptions {
     bloom?: Partial<typeof BLOOM> | false;
     /** SMAA on the final image. Off only for a pixel-art look. */
     smaa?: boolean;
+    /** MSAA samples on the scene pass (0 turns it off; 4 by default). */
+    msaa?: number;
 }
 
 /** The settings in force: the defaults with the game's changes. */
@@ -119,5 +128,6 @@ export function lookSettings(options: LookOptions = {}) {
                 ? null
                 : { ...BLOOM, ...(options.bloom || {}) },
         smaa: options.smaa !== false,
+        msaa: options.msaa ?? 4,
     };
 }

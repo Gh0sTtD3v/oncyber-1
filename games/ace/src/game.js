@@ -53,8 +53,12 @@ import {
 } from "./saved.js";
 import { rallyTarget } from "./shots.js";
 import { cheer, createWorld, updateWorld } from "./world.js";
-import { LIGHT } from "@oncyber/kit-look";
-import { createLook, LOOK_RENDERER_OPTIONS } from "@oncyber/kit-look/three";
+import { HAZE } from "@oncyber/kit-look";
+import {
+    applyLookLights,
+    createLook,
+    LOOK_RENDERER_OPTIONS,
+} from "@oncyber/kit-look/three";
 import { useLook } from "./toon.js";
 import { attachVRM, avatarTextures, driveVRM } from "./vrm.js";
 import { createAvatar, createAvatarKit, loadVRM } from "@oncyber/avatar-kit";
@@ -367,12 +371,33 @@ export default function createGame(context) {
         world = createWorld(scene);
         if (look) {
             // The look's light levels: a lit surface shows its own colour.
-            world.sun.color.setHex(LIGHT.sunColor);
-            world.sun.intensity = LIGHT.sunIntensity;
+            applyLookLights(world.sun, world.sky);
             world.sun.shadow.radius = 1;
-            world.sky.color.setHex(LIGHT.skyColor);
-            world.sky.groundColor.setHex(LIGHT.groundColor);
-            world.sky.intensity = LIGHT.skyIntensity;
+            // A lower sun from the side: the stands throw long shadows
+            // across the court, and the shadow side carries the sky's
+            // blue-violet. Big shadow shapes are much of what reads as the
+            // look; a high noon sun leaves almost none.
+            world.sun.position.set(-16, 26, -12);
+            world.sun.shadow.mapSize.set(4096, 4096);
+            const sc = world.sun.shadow.camera;
+            sc.left = sc.bottom = -44;
+            sc.right = sc.top = 44;
+            sc.far = 120;
+            sc.updateProjectionMatrix();
+            // Toon things cast and catch shadows (not the sky dome, the
+            // effects or the crowd).
+            scene.traverse((o) => {
+                if (!o.isMesh || o.isInstancedMesh) return;
+                if (o.material?.isMeshToonMaterial) o.castShadow = true;
+                if (
+                    o.material?.isMeshToonMaterial ||
+                    o.material?.isMeshLambertMaterial
+                )
+                    o.receiveShadow = true;
+            });
+            // Haze: the far stands and hills fade into the horizon.
+            scene.fog.near = HAZE.near;
+            scene.fog.far = HAZE.far;
         }
         setBoot(0.5, "Seating the crowd…");
         fx = createFx(scene);

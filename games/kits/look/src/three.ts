@@ -57,20 +57,30 @@ export function toonMaterial(
 }
 
 /**
+ * Put the look's levels on a game's own sun and sky (a DirectionalLight and
+ * a HemisphereLight), keeping where they point.
+ */
+export function applyLookLights(
+    sun: THREE.DirectionalLight,
+    sky: THREE.HemisphereLight,
+    levels = LIGHT
+) {
+    sun.color.setRGB(...levels.sun);
+    sun.intensity = levels.intensity;
+    sky.color.setRGB(...levels.sky);
+    sky.groundColor.setRGB(...levels.ground);
+    sky.intensity = levels.intensity;
+}
+
+/**
  * Sky and sun at the look's levels. Returns both so the game can aim the
  * sun and set up its shadow. Remove other lights, or lower them, or the
  * colours wash out: the look has no tone mapping to hide an excess.
  */
 export function addLookLights(scene: THREE.Scene, levels = LIGHT) {
-    const sky = new THREE.HemisphereLight(
-        levels.skyColor,
-        levels.groundColor,
-        levels.skyIntensity
-    );
-    const sun = new THREE.DirectionalLight(
-        levels.sunColor,
-        levels.sunIntensity
-    );
+    const sky = new THREE.HemisphereLight();
+    const sun = new THREE.DirectionalLight();
+    applyLookLights(sun, sky, levels);
     scene.add(sky, sun, sun.target);
     return { sky, sun };
 }
@@ -162,14 +172,14 @@ const inkShader = {
 
             // Silhouettes: depth that bends, not depth that slopes.
             float bend = max(abs(zl + zr - 2.0 * zc), abs(zd + zu - 2.0 * zc));
-            float silhouette = smoothstep(depthEdge, depthEdge * 2.0, bend / max(near, 0.001));
+            float silhouette = smoothstep(depthEdge, depthEdge * 3.0, bend / max(near, 0.001));
 
             // Creases: facing that turns between neighbours.
             float turn = max(
                 1.0 - dot(normalAt(vUv - vec2(o.x, 0.0)), normalAt(vUv + vec2(o.x, 0.0))),
                 1.0 - dot(normalAt(vUv - vec2(0.0, o.y)), normalAt(vUv + vec2(0.0, o.y)))
             );
-            float crease = smoothstep(normalEdge, normalEdge * 1.6, turn);
+            float crease = smoothstep(normalEdge, normalEdge * 2.0, turn);
 
             float ink = max(silhouette, crease);
             // Far away, lines would turn to noise: fade them out.
@@ -275,8 +285,11 @@ export function createLook({
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
+    // MSAA on the scene pass smooths geometry edges at the source; SMAA at
+    // the end smooths the ink. Both are needed for clean edges.
     const target = new THREE.WebGLRenderTarget(1, 1, {
         type: THREE.HalfFloatType,
+        samples: settings.msaa,
         depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType),
     });
     const composer = new EffectComposer(renderer, target);

@@ -28,15 +28,16 @@ does: `@oncyber/kit-look` to `games/kits/look/src/index.ts` and
 
 ## What makes it crisp
 
-| Part            | What it does                                                                                                                                                        | Why                                                                                              |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| No tone mapping | Colours go to the screen as they were picked, clamped at white                                                                                                      | Filmic tone mapping dims and desaturates every colour; a toon palette is already in range        |
-| Light levels    | `addLookLights` (or `LIGHT`): sun and sky sum to exactly a surface's colour where the sun hits; the shadow side keeps 55% of it, tinted by a cool sky               | A lit surface shows its own colour, and shadows read as a cooler version of it, not grey         |
-| Two-step ramp   | `toonGradient()` / `toonMaterial()`: lit or not, with a hard edge                                                                                                   | Flat areas of colour, the toon read                                                              |
-| Ink             | One full-screen pass finds silhouettes (depth that bends) and creases (facing that turns), with a slightly uneven width, and fades lines out between 35 m and 120 m | Outlines on everything with no shells and no second scene pass; far detail doesn't turn to noise |
-| Bloom           | A light glow over bright parts (strength 0.16)                                                                                                                      | Highlights glow a little without washing the scene                                               |
-| SMAA            | Antialiasing on the final image, instead of MSAA                                                                                                                    | Smooths the ink lines as well as the geometry                                                    |
-| Pixel ratio     | The screen's own, up to 2 (1.75 on a phone), lowered only past a 4K screen's pixels                                                                                 | Sharpness comes from drawing at the screen's density                                             |
+| Part            | What it does                                                                                                                                                                                  | Why                                                                                                                     |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| No tone mapping | Colours go to the screen as they were picked, clamped at white                                                                                                                                | Filmic tone mapping dims and desaturates every colour; a toon palette is already in range                               |
+| Light levels    | `addLookLights`, or `applyLookLights` on your own sun and sky: per colour channel, sun and sky sum to exactly 1 where the sun hits; the shadow side gets half the light, in a blue-violet hue | A lit surface shows its own colour, and shadows are a darker blue-violet version of it, not grey, on any surface colour |
+| Two-step ramp   | `toonGradient()` / `toonMaterial()`: lit or not, with a hard edge                                                                                                                             | Flat areas of colour, the toon read                                                                                     |
+| Ink             | One full-screen pass finds silhouettes (depth that bends) and creases (facing that turns), with a slightly uneven width, and fades lines out between 35 m and 120 m                           | Outlines on everything with no shells and no second scene pass; far detail doesn't turn to noise                        |
+| Bloom           | A light glow over bright parts (strength 0.16)                                                                                                                                                | Highlights glow a little without washing the scene                                                                      |
+| SMAA            | Antialiasing on the final image, instead of MSAA                                                                                                                                              | Smooths the ink lines as well as the geometry                                                                           |
+| Haze            | `HAZE`: fog into the horizon's colour from 25 m to 260 m                                                                                                                                      | Depth: far things recede instead of competing with the action                                                           |
+| Pixel ratio     | The screen's own, up to 2 (1.75 on a phone), lowered only past a 4K screen's pixels                                                                                                           | Sharpness comes from drawing at the screen's density                                                                    |
 
 Every number is in `games/kits/look/src/index.ts`. `createLook` takes
 `options` to change them (`{ ink: { width: 1.4 }, bloom: false }`), and
@@ -58,11 +59,20 @@ Every number is in `games/kits/look/src/index.ts`. `createLook` takes
 -   Don't set antialias, a pixel ratio or tone mapping on the renderer:
     `createLook` and `look.setSize` do.
 -   Hard shadows suit the look: `THREE.PCFShadowMap` with a small radius.
+-   Let the sun make shapes: a sun at about 45 degrees from the side, and
+    every toon mesh casting and receiving shadows. Large shadow shapes in
+    the shadow hue are much of the look; a sun overhead leaves none, and a
+    very low one puts the whole ground in shadow.
+-   The pipeline is half of it. The other half is the art: a light base
+    colour for large surfaces (cream, off-white) with saturated accents,
+    surface detail (stripes, checks, grain) instead of plain fills, and a
+    sky with shapes in it. A plain primitive in a single flat colour stays
+    plain in any look.
 
 ## What it costs
 
 One scene pass, as before. Then four full-screen passes: ink, bloom, the
-colour conversion and SMAA (three short passes). The ink reads 17 depth
+colour conversion and SMAA (three short passes), and the scene pass uses 4x MSAA. The ink reads 17 depth
 samples a pixel. On a recent laptop this is well under a millisecond at
 full resolution; on a phone it is the main cost the look adds, which is why
 the phone's ratio stops at 1.75.

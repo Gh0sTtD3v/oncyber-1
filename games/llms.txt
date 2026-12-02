@@ -430,8 +430,13 @@ look.render(); // in place of renderer.render(scene, camera)
 
 -   Pick colours as you want them seen: there is no tone mapping, so a
     colour is not dimmed or shifted on screen.
--   Light with `addLookLights` (or `LIGHT` from `@oncyber/kit-look` on your
-    own lights) and nothing else bright: extra light washes colours out.
+-   Light with `addLookLights` (or `applyLookLights` on your own sun and
+    sky) and nothing else bright: extra light washes colours out. Aim the
+    sun at about 45 degrees from the side and let toon meshes cast and
+    receive shadows: big shadow shapes are much of the look.
+-   The look is half the pipeline and half the art: light base colours for
+    large surfaces with saturated accents, surface detail (stripes, checks,
+    grain), a sky with shapes in it.
 -   Don't add outline shells or an outline pass: the look draws the ink.
 -   Don't turn on the renderer's antialias, set a pixel ratio or a tone
     mapping yourself: `createLook` and `look.setSize` do.

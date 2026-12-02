@@ -5,10 +5,8 @@ import {
     INK,
     LIGHT,
     PIXEL_BUDGET,
-    intensityFor,
-    linearRGB,
+    lightLevels,
     lookSettings,
-    luminance,
     pixelRatioFor,
 } from "../src/index.ts";
 
@@ -46,12 +44,15 @@ test("lowers the ratio only past a 4K screen's pixels", () => {
 });
 
 test("sun and sky give a lit surface its own colour", () => {
-    const sun = luminance(linearRGB(LIGHT.sunColor)) * LIGHT.sunIntensity;
-    const sky = luminance(linearRGB(LIGHT.skyColor)) * LIGHT.skyIntensity;
-    // three.js divides by pi on a matte surface.
-    assert.ok(Math.abs((sun + sky) / Math.PI - 1) < 1e-9);
-    assert.ok(sky / Math.PI > 0.4 && sky / Math.PI < 0.7, "shadow side");
-    assert.ok(Math.abs(intensityFor(0xffffff, 1) - Math.PI) < 1e-9);
+    for (let i = 0; i < 3; i++) {
+        assert.ok(Math.abs(LIGHT.sun[i] + LIGHT.sky[i] - 1) < 1e-9);
+        assert.ok(LIGHT.sky[i] <= 0.5 + 1e-9, "shadow never brighter");
+    }
+    // The shadow side leans blue-violet: blue is its strongest channel.
+    assert.ok(LIGHT.sky[2] > LIGHT.sky[1] && LIGHT.sky[2] >= LIGHT.sky[0]);
+    assert.equal(LIGHT.intensity, Math.PI);
+    const soft = lightLevels({ shadow: 0.7 });
+    assert.ok(soft.sky[2] > LIGHT.sky[2]);
 });
 
 test("settings: defaults, changes, and parts turned off", () => {
@@ -59,6 +60,7 @@ test("settings: defaults, changes, and parts turned off", () => {
     assert.deepEqual(d.ink, INK);
     assert.deepEqual(d.bloom, BLOOM);
     assert.equal(d.smaa, true);
+    assert.equal(d.msaa, 4);
     const s = lookSettings({ ink: { width: 2 }, bloom: false, smaa: false });
     assert.equal(s.ink.width, 2);
     assert.equal(s.ink.color, INK.color);
