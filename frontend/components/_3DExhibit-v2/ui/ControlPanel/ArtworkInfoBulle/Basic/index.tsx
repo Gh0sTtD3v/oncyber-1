@@ -28,12 +28,19 @@ export default function BasicArtworkInfoBulle({
 
     const { t } = useCyberTranslation();
 
-    const { assetType, assetIcon, creator, owner, moreDetails } =
-        useArtworkInfoBulle({
-            exhibit,
-            artwork,
-            toggleArtworkInfo,
-        });
+    const {
+        assetType,
+        assetIcon,
+        creator,
+        owner,
+        moreDetails,
+        hasDetails,
+        title,
+    } = useArtworkInfoBulle({
+        exhibit,
+        artwork,
+        toggleArtworkInfo,
+    });
 
     let content;
 
@@ -50,7 +57,8 @@ export default function BasicArtworkInfoBulle({
                         className="artwork-name"
                         style={{ wordBreak: "break-word" }}
                     >
-                        {artwork?.name ||
+                        {title ||
+                            artwork?.name ||
                             artwork?.collection?.name +
                                 ` #${artwork?.token_id}`}
                     </p>
@@ -76,7 +84,7 @@ export default function BasicArtworkInfoBulle({
                             </span>
                         ) : null}
 
-                        {owner != "NullAddress" ? (
+                        {owner && owner != "NullAddress" ? (
                             <>
                                 {creator ? (
                                     <Divider
@@ -101,8 +109,8 @@ export default function BasicArtworkInfoBulle({
                 </div>
 
                 {
-                    //Hiding more info for custom uploaded assets
-                    assetType != "Upload" && (
+                    // Uploads show more only when Studio gave them details.
+                    (assetType != "Upload" || hasDetails) && (
                         <>
                             <Divider
                                 style={{

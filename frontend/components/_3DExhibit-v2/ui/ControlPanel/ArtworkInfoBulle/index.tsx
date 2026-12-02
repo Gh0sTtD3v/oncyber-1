@@ -32,6 +32,7 @@ export type AssetType = "Nft" | "Youtube" | "Unknown";
 import { dark } from "@components/modals/ArtworkInfo/C/theme/dark";
 import { E_INFO_BREAKPOINT } from "@components/_3DExhibit-v2/constants";
 import { IS_MOBILE } from "@components/_3DExhibit-v2/three/constants";
+import { artworkCredit } from "@components/_3DExhibit-v2/three/factory/border/galleryFrame";
 
 export default function ArtworkInfoBulle(props: ArtworkInfoBulleProps) {
     let artworkInfoBulle = null;
@@ -158,17 +159,24 @@ export default function ArtworkInfoBulle(props: ArtworkInfoBulleProps) {
         artworkInfoBulle = <BasicArtworkInfoBulle {...props} />;
     }
 
+    // Non-NFT artworks open their Studio-written details, when they have any.
+    const hasDetails =
+        assetType !== "Nft" &&
+        artworkCredit(props.artwork) != null &&
+        props.artwork?.detailsHidden !== true;
+
     const showNonMobileArtInfo =
-        assetType === "Nft" &&
+        (assetType === "Nft" || hasDetails) &&
         props.artwork &&
         props.showArtworkInfo &&
         activeArtworkInfoBulle !== "mobile";
 
     let ArtworkInfoType = !showNonMobileArtInfo
         ? null
-        : window.innerWidth >= E_INFO_BREAKPOINT.width &&
-          window.innerHeight >= E_INFO_BREAKPOINT.height &&
-          !props.artwork.mintable
+        : hasDetails ||
+          (window.innerWidth >= E_INFO_BREAKPOINT.width &&
+              window.innerHeight >= E_INFO_BREAKPOINT.height &&
+              !props.artwork.mintable)
         ? ArtworkInfoD
         : ArtworkInfoC;
 

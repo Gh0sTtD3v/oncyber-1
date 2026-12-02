@@ -9,18 +9,26 @@ export interface ProfileProps {
     label?: string;
     user: Partial<User> & { id: string };
     url: string;
+    /** A name to show instead of the account's (an artist credit). */
+    name?: string;
+    /** Link to `url` even when the account has its own page. */
+    preferUrl?: boolean;
     className?: string;
     style?: React.CSSProperties;
 }
 
 export const Profile = React.forwardRef<HTMLDivElement, ProfileProps>(
-    ({ label, user, url, className = "", style = {} }, ref) => {
+    (
+        { label, user, url, name, preferUrl, className = "", style = {} },
+        ref
+    ) => {
         //
         const profile = useProfile(user);
 
         const { t } = useCyberTranslation();
 
-        const target = profile?.id ? `/@${profile?.id}` : url;
+        const target =
+            preferUrl && url ? url : profile?.id ? `/@${profile?.id}` : url;
 
         const img =
             profile?.avatar ||
@@ -29,6 +37,7 @@ export const Profile = React.forwardRef<HTMLDivElement, ProfileProps>(
             "/images/opensea-black.png";
 
         const description =
+            name ||
             user?.username ||
             profile?.username ||
             shortName(profile?.id || user?.id) ||

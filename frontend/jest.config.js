@@ -23,6 +23,7 @@ module.exports = {
         "^@components/(.*)$": "<rootDir>/components/$1",
         "^@config/(.*)$": "<rootDir>/config/$1",
         "^@dapp/(.*)$": "<rootDir>/dApp/$1",
+        "^@3/(.*)$": "<rootDir>/components/_3DExhibit-v2/$1",
         "^@api/(.*)$": "<rootDir>/pages/api/_v2/$1",
         "^@env$": "<rootDir>/env.ts",
         // `import.meta.url` worker bundling does not parse under CommonJS.

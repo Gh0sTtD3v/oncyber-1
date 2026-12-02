@@ -121,8 +121,16 @@ export interface Asset extends FetchedAsset {
     addedBy?: string;
     sharedBy?: string;
     curatorNotes?: string;
+    /** Artwork details from Studio (see artworkCredit in galleryFrame.ts). */
+    credit?:
+        | import("@components/_3DExhibit-v2/three/factory/border/galleryFrame").GalleryCredit
+        | null;
+    /** Artwork details switched off in Studio (the label keeps its fields). */
+    detailsHidden?: boolean;
     hasBorder?: any;
     borderColor?: any;
+    /** Frame style; absent for the flat border (see factory/border/galleryFrame). */
+    frame?: import("@components/_3DExhibit-v2/three/factory/border/galleryFrame").ArtworkFrame;
     size?: any;
     scale?: number;
     dimensions?: [number, number];

@@ -26,6 +26,29 @@ and no account.
 | `room`       | The room (`RoomParameters`) the space is built on: model paths, skins, lighting, env map                                                                         |
 | `files`      | Every URL found in `space` and `room`, deduplicated. `pinned` entries carry an IPFS `cid`; `hosted` entries are plain URLs. Each lists where it was found (`at`) |
 
+Artwork frames travel in each artwork's `data`: `borderColor` is the frame
+colour (or `"black-borderless"` / `"transparent-borderless"`), and the
+optional `frame` object picks a frame style. Without `frame` the artwork has
+the flat border. `{ "style", "width", "depth", "padding", "paddingColor",
+"fit", "label", "labelRounded" }`: `style` is `flat`, `gallery`, `lobby`
+(the carved frame Studio calls Renaissance), `shadowbox`, `metal`, or
+`bare` (no frame, kept so a frameless artwork can hang a wall label).
+`width` and `padding` are percentages of the artwork's reference side,
+`depth` multiplies the style's own relief, and `label` shows a wall label
+when the artwork has a title or a credited artist. Older frames with `mat`, `matWidth` and
+`matColor` read as padding. An artwork's details (`data.credit`: `artist`,
+`location`, `title`, `year`, `medium`, `description`, `x` and `instagram` as
+handles without "@", `website` without "https://") fill the label and the
+artwork info panel; an older `frame.credit` is read the same way, and `detailsHidden: true`
+keeps visitors from opening the details while the label still prints its
+fields. `fit` is
+`"image"` (the art's own proportions, the default) or `"square"` (a 1:1 frame
+with the art cropped to fill it; panoramas always use `"image"`), and
+`labelRounded` rounds the label's corners (default `true`). Readers that
+don't know a `style` should draw the flat border in `borderColor`
+(`normalizeFrame` in
+`frontend/components/_3DExhibit-v2/three/factory/border/galleryFrame.ts`).
+
 Left out on purpose: cached copies of other records (`ownerData`,
 `portalExhibits`, `portalsDestinations`, `portalsOwners`), live flags
 (`pendingTransaction`, `invited`, `mock`) and the world password. Only the
