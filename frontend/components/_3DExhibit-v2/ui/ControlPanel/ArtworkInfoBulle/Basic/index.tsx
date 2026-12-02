@@ -115,6 +115,7 @@ export default function BasicArtworkInfoBulle({
 
                             <Button
                                 id="info-button"
+                                aria-label={t`FOR_DETAILS`}
                                 hasBorder={true}
                                 data-artwork=""
                                 onClick={(e) => toggleArtworkInfo(true)}
@@ -128,7 +129,9 @@ export default function BasicArtworkInfoBulle({
                                 ) : (
                                     <Key>E</Key>
                                 )}
-                                <span>{t`FOR_DETAILS`}</span>
+                                {IS_MOBILE ? (
+                                    <span>{t`FOR_DETAILS`}</span>
+                                ) : null}
                             </Button>
                         </>
                     )
@@ -259,7 +262,6 @@ const Button = styled.button<{ hasBorder: boolean; isMultiplayer?: boolean }>`
     display: inline-flex;
     gap: 6px;
     align-items: center;
-    min-width: 65px;
     white-space: nowrap;
     font: inherit;
     cursor: pointer;
