@@ -272,6 +272,11 @@ const packet = kit.intent(); // look, hands, feet to other players; kit.applyInt
 -   A harder or softer shot is the same move at another pace: `paceMove`
     speeds or slows each stretch (wind-up, swing) and moves the release
     with it. Don't ask for a new move per strength.
+-   Walking, running and jumping stay the lobby's own clips; a made move
+    is only for what they lack. A body you set down on its feet yourself
+    passes `setDown: true` in its motion so no landing clip plays.
+-   Check motion only after `avatar.lobbyMotion` is true. Before that the
+    stand-in idle and walk play and hide what the real walk does.
 
 Page: `docs/games/avatar-kit.md`.
 

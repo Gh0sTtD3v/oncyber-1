@@ -231,6 +231,21 @@ A few rules keep stairs and edges from surprising the visitor:
     the lead foot on the next step (up or down) and the other on the step
     behind. Each foot stands where its heel is. This lives in the lobby's
     foot rig, so the lobby and spaces stand the same way.
+-   Getting over things takes the time a person takes. A mantle lasts
+    0.5 s plus 0.75 s for each metre of rise and a climb from hanging
+    1.6 s; a vault goes over on the hands with the legs first, and the
+    feet go round an edge, never through the box.
+-   A fall runs at the walker's own gravity for its whole length, also
+    when the ground under it changes on the way down.
+-   A long fall bends the knees a little, and a landing gives at the
+    knees by how fast the body came down. A plain jump keeps its own
+    landing clip. A body the traversal sets down on its feet (after a
+    mantle or a climb) stands with no landing clip: pass `setDown` in the
+    motion if you place a body yourself.
+-   Judge motion only once the lobby's walk is in: wait for
+    `avatar.lobbyMotion` before looking or measuring. Until then the
+    kit's stand-in idle and walk play, and they hide what the real walk
+    does.
 
 ```js
 const walker = createWalker(start, {

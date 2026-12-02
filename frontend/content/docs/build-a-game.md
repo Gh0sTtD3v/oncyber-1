@@ -146,7 +146,7 @@ In both places the checks run a real browser. On a machine with no GPU set
 | The lifecycle        | The game module's default export returns `prepare`, `enter`, `update`, `suspend`, `restore`, `dispose`, `inspect`. The host owns the clock: no `requestAnimationFrame` or timers for gameplay; count `update(seconds)`. | `docs/games/contract.md`            |
 | One message contract | Talk to the page only through `connectPage()` (`@oncyber/game-runtime/page`). Every message is `oncyber:game:<kind>`.                                                                                                   | `docs/games/contract.md`            |
 | Declared input       | Every action is in `game.json` → `runtime.input` with its keyboard, touch and gamepad binding. Read `context.input`, `context.pressed`, `context.deltas`. No raw key, touch or gamepad listeners.                       | `docs/games/keys-focus.md`          |
-| The page's keys      | Escape, Enter and NumpadEnter belong to the page; M is yours (the page takes it only with Cmd or Ctrl). Typing in chat must not move the player.                                                                        | `docs/games/keys-focus.md`          |
+| The page's keys      | Escape, Enter and NumpadEnter belong to the page; M is yours (the page takes it only with Cmd or Ctrl). Typing in chat must not move the player.                                                                                                                           | `docs/games/keys-focus.md`          |
 | Devices              | `game.json` → `devices` lists what works: `desktop`, `phone`, `gamepad`. The site offers the game only on those. Claim a device only when it passes.                                                                    | `docs/games/devices.md`             |
 | Loading and pausing  | Report progress, signal the first frame before `ready`, redraw on resize. One pause path: a solo game suspends, a match between people never does.                                                                      | `docs/games/loading-and-pausing.md` |
 | Sound                | All sound goes through the SDK's one output (`connectGameAudio`). The page owns volume, mute and the first gesture. No private mute.                                                                                    | `docs/games/sound.md`               |
@@ -278,6 +278,11 @@ const packet = kit.intent(); // look, hands, feet to other players; kit.applyInt
 -   A harder or softer shot is the same move at another pace: `paceMove`
     speeds or slows each stretch (wind-up, swing) and moves the release
     with it. Don't ask for a new move per strength.
+-   Walking, running and jumping stay the lobby's own clips; a made move
+    is only for what they lack. A body you set down on its feet yourself
+    passes `setDown: true` in its motion so no landing clip plays.
+-   Check motion only after `avatar.lobbyMotion` is true. Before that the
+    stand-in idle and walk play and hide what the real walk does.
 
 Page: `docs/games/avatar-kit.md`.
 
