@@ -4,16 +4,16 @@
 should use. It is built from the lobby's own parts, so a world feels exactly
 like the lobby:
 
-| Input             | Does                                           |
-| ----------------- | ---------------------------------------------- |
-| W / S, ↑ / ↓      | Walk forward and back                          |
-| A / D             | Strafe                                         |
-| ← / →             | Turn the camera                                |
-| Shift             | Run                                            |
-| Space             | Jump; press again in the air for a second jump |
-| Drag              | Look around                                    |
-| Wheel             | Tilt the camera up and down                    |
-| Thumb pad (touch) | Walk; drag anywhere else to look               |
+| Input | Does |
+| --- | --- |
+| W / S, ↑ / ↓ | Walk forward and back |
+| A / D | Strafe |
+| ← / → | Turn the camera |
+| Shift | Run |
+| Space | Jump; press again in the air for a second jump |
+| Drag | Look around |
+| Wheel | Tilt the camera up and down |
+| Thumb pad (touch) | Walk; drag anywhere else to look |
 
 Speeds, acceleration and braking come from `multiplayer/protocol/movement`,
 the same code the lobby server runs. The key mapping and the jump buffer come
