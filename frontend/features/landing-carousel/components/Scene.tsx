@@ -596,11 +596,15 @@ export default function Scene({
             });
             // A short last section can start past the furthest scroll: at
             // the end of the grid it is the one in view.
-            const current =
+            const atGridEnd =
                 layout.maxScrollColumn > 0 &&
-                progress >= layout.maxScrollColumn - 0.01
-                    ? sections.length - 1
-                    : sectionAt(sections, progress);
+                progress >= layout.maxScrollColumn - 0.01;
+            const current = atGridEnd
+                ? sections.length - 1
+                : sectionAt(sections, progress);
+            // Its filters come with it, in place of the ones before.
+            const endOverride =
+                atGridEnd && sections[sections.length - 1].column > progress;
             const dpr = window.devicePixelRatio || 1;
             const snap = (value: number) => Math.round(value * dpr) / dpr;
             filterPlaces.forEach(({ element, place }, filterIndex) => {
@@ -611,9 +615,11 @@ export default function Scene({
                 list.style.transform = `translate3d(${snap(place.x)}px,${snap(
                     left.y
                 )}px,0)`;
-                list.style.opacity = String(place.opacity);
-                list.style.visibility =
-                    place.opacity > 0.01 ? "visible" : "hidden";
+                const opacity = endOverride
+                    ? Number(filterIndex === current)
+                    : place.opacity;
+                list.style.opacity = String(opacity);
+                list.style.visibility = opacity > 0.01 ? "visible" : "hidden";
                 // The menu follows its label, so it shows with it.
                 const labelShown = !oneLabel.current || filterIndex === current;
                 menu.style.transform = `translate3d(${snap(
