@@ -79,7 +79,8 @@ export function ToggleMapControls() {
    tabs): 40px tall, the selected view raised on the surface colour. */
 const Container = styled.div<{ isToggling: boolean }>`
     position: fixed;
-    right: 16px;
+    /* Left of the "?" help button in the corner. */
+    right: 64px;
     bottom: 16px;
     z-index: 1000;
 
@@ -87,7 +88,7 @@ const Container = styled.div<{ isToggling: boolean }>`
        rather than over its bottom corner. */
     @media (min-width: 601px) {
         body:has(.has-details) & {
-            right: calc(16px + min(340px, 100vw - 12px) + 12px);
+            right: calc(64px + min(340px, 100vw - 12px) + 12px);
         }
     }
 

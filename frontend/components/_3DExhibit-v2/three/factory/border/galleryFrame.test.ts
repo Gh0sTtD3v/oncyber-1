@@ -662,3 +662,25 @@ describe("frame style colours", () => {
         }
     );
 });
+
+describe("bare frame (no frame, wall label kept)", () => {
+    const bare = normalizeFrame({ style: "bare", label: true })!;
+    const layout = galleryFrameLayout({
+        width: 1,
+        height: 1.3,
+        depth: 0.04,
+        frame: bare,
+        withLabel: true,
+    });
+
+    it("draws nothing around the art", () => {
+        expect(layout.boxes).toEqual([]);
+        expect(layout.ornate).toBeNull();
+        expect(layout.outer).toEqual({ w: 1, h: 1.3 });
+    });
+
+    it("casts no frame shadow but still hangs a label", () => {
+        expect(layout.label).not.toBeNull();
+        expect(layout.shadows.every((it) => it.label)).toBe(true);
+    });
+});

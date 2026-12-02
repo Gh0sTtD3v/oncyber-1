@@ -162,11 +162,11 @@ const table: [
         null,
     ],
     [
-        "settings need a frame",
+        "a setting turns the classic border into a frame",
         classic,
         { type: "set", patch: { label: true } },
-        "classic",
-        null,
+        "framed",
+        "save",
     ],
     [
         "credit preview",
@@ -262,5 +262,75 @@ describe("transition", () => {
             value: 999,
         });
         expect(shownFrame(step.state)!.padding).toBe(30);
+    });
+});
+
+describe("no frame with a wall label", () => {
+    it("turning the label on with no frame saves a bare frame", () => {
+        const step = transition(none, {
+            type: "set",
+            patch: { label: true },
+        });
+        expect(step.state.name).toBe("framed");
+        expect(pickedStyle(step.state)).toBe("none");
+        expect(step.effect).toMatchObject({
+            type: "save",
+            frame: { style: "bare", label: true, padding: 0 },
+            color: "transparent-borderless",
+        });
+    });
+
+    it("picking No frame keeps a label that was on", () => {
+        const labelled: FrameEditorState = {
+            ...framed,
+            frame: { ...gallery, label: true },
+        };
+        const step = transition(labelled, { type: "style", style: "none" });
+        expect(pickedStyle(step.state)).toBe("none");
+        expect(step.effect).toMatchObject({
+            type: "save",
+            frame: { style: "bare", label: true },
+            color: "transparent-borderless",
+        });
+    });
+
+    it("picking No frame without a label removes the frame", () => {
+        const step = transition(framed, { type: "style", style: "none" });
+        expect(step.state.name).toBe("none");
+        expect(step.effect).toMatchObject({ type: "save", frame: null });
+    });
+
+    it("a bare frame reads back as No frame", () => {
+        const state = frameEditorState(
+            { style: "bare", label: true },
+            "transparent-borderless"
+        );
+        expect(state.name).toBe("framed");
+        expect(pickedStyle(state)).toBe("none");
+    });
+
+    it("a style picked from a bare frame brings its own colour", () => {
+        const bare = frameEditorState(
+            { style: "bare", label: true },
+            "transparent-borderless"
+        );
+        const step = transition(bare, { type: "style", style: "lobby" });
+        expect(step.effect).toMatchObject({
+            type: "save",
+            frame: { style: "lobby", label: true },
+            color: FRAME_STYLE_DEFAULTS.lobby.color,
+        });
+    });
+
+    it("a label on the classic border makes it a Flat frame", () => {
+        const step = transition(classic, {
+            type: "set",
+            patch: { label: true },
+        });
+        expect(step.effect).toMatchObject({
+            type: "save",
+            frame: { style: "flat", label: true },
+            color: "#5d4e43",
+        });
     });
 });

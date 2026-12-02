@@ -5,6 +5,7 @@ import { AddAsset } from "./AddAsset";
 import { useState } from "react";
 import { AddAsset_UploaderMode } from "./AddAsset/UploaderMode";
 import { ToggleMapControls } from "./ToggleMapControls";
+import { StudioHelpButton } from "./StudioHelpButton";
 import { RoomsProvider } from "@features/spaces/create/components/DestinationSelector/useRooms";
 
 export default function EditWorldMenu({
@@ -25,6 +26,7 @@ export default function EditWorldMenu({
                     >
                         <AddAsset />
                         <ToggleMapControls />
+                        {scope === "studio" ? <StudioHelpButton /> : null}
                     </WorldEditProvider>
                 </AssetsProvider>
             </WalletProvider>

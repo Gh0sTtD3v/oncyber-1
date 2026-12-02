@@ -1,5 +1,6 @@
 import {
     ArtworkFrame,
+    BARE_FRAME,
     FRAME_STYLE_DEFAULTS,
     FrameStyle,
     GALLERY_FRAME_DEFAULTS,
@@ -19,7 +20,8 @@ import {
  * - `none`: no frame (a borderless artwork).
  * - `classic`: the flat border every artwork had before frame styles; shown
  *   as Flat, and becomes a Flat frame the first time a setting moves.
- * - `framed`: a frame style with its settings.
+ * - `framed`: a frame style with its settings. The `bare` style is no
+ *   frame with settings kept (a wall label), and is shown as None.
  * - `dragging`: a framed artwork while a slider is held; the value shows on
  *   the artwork and is saved on release, as one undo step.
  */
@@ -39,8 +41,8 @@ export type FrameEditorStateName = FrameEditorState["name"];
 
 export type SliderKey = "width" | "depth" | "padding";
 
-/** The style shown as picked: classic reads as Flat. */
-export type PickedStyle = FrameStyle | "none";
+/** The style shown as picked: classic reads as Flat, bare as none. */
+export type PickedStyle = Exclude<FrameStyle, typeof BARE_FRAME> | "none";
 
 export type FrameEditorEvent =
     /** The saved artwork changed (selection, undo, another editor). */
@@ -105,6 +107,7 @@ export function shownFrame(state: FrameEditorState): GalleryFrame | null {
 export function pickedStyle(state: FrameEditorState): PickedStyle {
     if (state.name === "none") return "none";
     if (state.name === "classic") return "flat";
+    if (state.frame.style === BARE_FRAME) return "none";
     return state.frame.style;
 }
 
@@ -188,7 +191,21 @@ export function transition(
             const style = event.style;
             if (style === pickedStyle(state) && state.name !== "dragging")
                 return same;
-            if (style === "none")
+            if (style === "none") {
+                // A wall label stays on the wall without its frame.
+                const from = shownFrame(state);
+                if (from?.label)
+                    return saved(
+                        state,
+                        {
+                            ...from,
+                            style: BARE_FRAME,
+                            width: FRAME_STYLE_DEFAULTS.bare.width,
+                            depth: FRAME_STYLE_DEFAULTS.bare.depth,
+                            padding: 0,
+                        },
+                        NO_FRAME_COLOR
+                    );
                 return {
                     state: { name: "none", color: NO_FRAME_COLOR },
                     effect: {
@@ -197,6 +214,7 @@ export function transition(
                         color: NO_FRAME_COLOR,
                     },
                 };
+            }
             if (!isFrameStyle(style)) return same;
             const { frame, color } = switchStyle(
                 shownFrame(state),
@@ -269,6 +287,27 @@ export function transition(
         }
 
         case "set": {
+            // No frame yet: a label (or other setting) makes a bare one.
+            if (state.name === "none") {
+                const frame: GalleryFrame = {
+                    ...GALLERY_FRAME_DEFAULTS,
+                    style: BARE_FRAME,
+                    width: FRAME_STYLE_DEFAULTS.bare.width,
+                    depth: FRAME_STYLE_DEFAULTS.bare.depth,
+                    padding: 0,
+                    ...event.patch,
+                };
+                return saved(state, frame, state.color);
+            }
+            // The classic border becomes a Flat frame, as a slider does.
+            if (state.name === "classic")
+                return saved(
+                    state,
+                    { ...flatFromClassic(), ...event.patch },
+                    HEX.test(state.color)
+                        ? state.color
+                        : FRAME_STYLE_DEFAULTS.flat.color
+                );
             if (state.name !== "framed" && state.name !== "dragging")
                 return same;
             const frame = { ...state.frame, ...event.patch };

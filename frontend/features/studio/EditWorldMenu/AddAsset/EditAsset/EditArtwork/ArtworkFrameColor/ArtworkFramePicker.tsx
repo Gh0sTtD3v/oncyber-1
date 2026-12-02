@@ -144,6 +144,51 @@ export function ArtworkFramePicker({
         };
     };
 
+    const labelOn = shown?.label ?? false;
+    // Every style has a wall label, no frame included.
+    const labelControls = (
+        <>
+            <Row>
+                <Label className="component-label">{tx("Wall label")}</Label>
+                <Toggle
+                    label={tx("Wall label")}
+                    value={labelOn}
+                    disabled={disabled}
+                    onChange={(label) =>
+                        dispatch({ type: "set", patch: { label } })
+                    }
+                />
+            </Row>
+            {labelOn ? (
+                <>
+                    <Row>
+                        <Label className="component-label">
+                            {tx("Rounded corners")}
+                        </Label>
+                        <Toggle
+                            label={tx("Rounded corners")}
+                            value={shown?.labelRounded ?? true}
+                            disabled={disabled}
+                            onChange={(labelRounded) =>
+                                dispatch({
+                                    type: "set",
+                                    patch: { labelRounded },
+                                })
+                            }
+                        />
+                    </Row>
+                    {!hasLabelText ? (
+                        <Hint>
+                            {tx(
+                                "Give the artwork a title or fill in Artwork details to show a label."
+                            )}
+                        </Hint>
+                    ) : null}
+                </>
+            ) : null}
+        </>
+    );
+
     if (!allowGallery) {
         return (
             <Field>
@@ -195,6 +240,9 @@ export function ArtworkFramePicker({
                 {tx(STYLE_DESCRIPTIONS[picked])}
             </Hint>
 
+            {picked === "none" ? (
+                <GalleryControls>{labelControls}</GalleryControls>
+            ) : null}
             {picked !== "none" ? (
                 <GalleryControls data-testid="gallery-frame-controls">
                     <Label className="component-label">
@@ -303,48 +351,7 @@ export function ArtworkFramePicker({
                         </>
                     ) : null}
 
-                    {shown ? (
-                        <Row>
-                            <Label className="component-label">
-                                {tx("Wall label")}
-                            </Label>
-                            <Toggle
-                                label={tx("Wall label")}
-                                value={shown.label}
-                                disabled={disabled}
-                                onChange={(label) =>
-                                    dispatch({ type: "set", patch: { label } })
-                                }
-                            />
-                        </Row>
-                    ) : null}
-                    {shown?.label ? (
-                        <>
-                            <Row>
-                                <Label className="component-label">
-                                    {tx("Rounded corners")}
-                                </Label>
-                                <Toggle
-                                    label={tx("Rounded corners")}
-                                    value={shown.labelRounded}
-                                    disabled={disabled}
-                                    onChange={(labelRounded) =>
-                                        dispatch({
-                                            type: "set",
-                                            patch: { labelRounded },
-                                        })
-                                    }
-                                />
-                            </Row>
-                            {!hasLabelText ? (
-                                <Hint>
-                                    {tx(
-                                        "Give the artwork a title or fill in Artwork details to show a label."
-                                    )}
-                                </Hint>
-                            ) : null}
-                        </>
-                    ) : null}
+                    {labelControls}
                 </GalleryControls>
             ) : null}
         </Field>
