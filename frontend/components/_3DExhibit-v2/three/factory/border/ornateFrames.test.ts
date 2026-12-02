@@ -57,4 +57,53 @@ describe("OrnateFrames", () => {
         }
         expect(maxX - minX).toBeCloseTo(layout.outer.w, 1);
     });
+
+    it("recolours and moves a frame in place, without a new geometry", () => {
+        const parent = new THREE.Group();
+        const frames = new OrnateFrames(
+            parent as any,
+            new THREE.MeshBasicMaterial() as any
+        );
+        const key = {};
+        frames.set(key, layout.ornate!, "#b8832e", at(0));
+        frames.flush();
+        const geometry = frames.mesh.geometry;
+        const before = geometry.getAttribute("color").getX(0);
+
+        frames.set(key, layout.ornate!, "#b9bcbf", at(0));
+        frames.flush();
+        expect(frames.mesh.geometry).toBe(geometry);
+        expect(geometry.getAttribute("color").getX(0)).not.toBe(before);
+
+        const x = geometry.getAttribute("position").getX(0);
+        frames.set(key, layout.ornate!, "#b9bcbf", at(3));
+        frames.flush();
+        expect(frames.mesh.geometry).toBe(geometry);
+        expect(geometry.getAttribute("position").getX(0)).toBeCloseTo(x + 3);
+    });
+
+    it("does nothing when the same frame is set again", () => {
+        const parent = new THREE.Group();
+        const frames = new OrnateFrames(
+            parent as any,
+            new THREE.MeshBasicMaterial() as any
+        );
+        const key = {};
+        frames.set(key, layout.ornate!, "#b8832e", at(0));
+        frames.flush();
+        const version = (
+            frames.mesh.geometry.getAttribute(
+                "position"
+            ) as THREE.BufferAttribute
+        ).version;
+        frames.set(key, layout.ornate!, "#b8832e", at(0));
+        frames.flush();
+        expect(
+            (
+                frames.mesh.geometry.getAttribute(
+                    "position"
+                ) as THREE.BufferAttribute
+            ).version
+        ).toBe(version);
+    });
 });
