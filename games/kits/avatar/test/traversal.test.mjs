@@ -138,7 +138,9 @@ test("finds a ledge: height, depth, a face toward the body, room on top", () => 
 test("running at a low fence and jumping vaults it, landing beyond", () => {
     let overFence = Infinity,
         hipsOver = Infinity,
-        hands = 0;
+        hands = 0,
+        sided = true,
+        apart = 0;
     const over = (z) => z < -2.95 && z > -3.2;
     const { modes, out } = run([[-3, 0, -3.15, 3, 0.95, -3]], {
         frames: 220,
@@ -150,7 +152,17 @@ test("running at a low fence and jumping vaults it, landing beyond", () => {
                     overFence = Math.min(overFence, foot.y - 0.09);
             if (over(o.position.z)) {
                 hipsOver = Math.min(hipsOver, o.position.y + 0.95);
-                if (o.hands.left && o.hands.right) hands++;
+                if (o.hands.left || o.hands.right) hands++;
+                // Both legs to the same side, together: knees apart over
+                // the bar reads as a frog.
+                if (o.feet.left && o.feet.right) {
+                    const l = o.feet.left.x - o.position.x,
+                        r = o.feet.right.x - o.position.x;
+                    if (Math.abs(l) > 0.3) {
+                        sided = sided && l * r > 0;
+                        apart = Math.max(apart, Math.abs(l - r));
+                    }
+                }
             }
         },
         input: (i, last) => ({
@@ -167,7 +179,9 @@ test("running at a low fence and jumping vaults it, landing beyond", () => {
     // over standing, which reads as a hop.
     assert.ok(hipsOver >= 0.95 + 0.1, `hips ${hipsOver}`);
     assert.ok(hipsOver < 0.95 + 0.35, `hips ${hipsOver}`);
-    assert.ok(hands > 0, "hands on the top");
+    assert.ok(hands > 0, "a hand on the top");
+    assert.ok(sided, "both legs swing to one side");
+    assert.ok(apart < 0.2, `feet ${apart} apart`);
     assert.equal(out.base, 0);
 });
 

@@ -701,7 +701,10 @@ export function createTraversal(options: TraversalOptions) {
                     from.z + (to.z - from.z) * u
                 );
                 output.position = p;
-                // Both hands on the top while the body passes over them.
+                // A side vault: both hands take the top, the legs swing
+                // over together to one side, and that side's hand lets
+                // go as they pass. Knees apart over the bar is a frog.
+                const swing = -1;
                 if (t > 0.15 && t < 0.66) {
                     const hold = (side: number) =>
                         add(
@@ -709,11 +712,10 @@ export function createTraversal(options: TraversalOptions) {
                             l.along,
                             side * 0.24 * k
                         );
-                    output.hands.left = hold(1);
-                    output.hands.right = hold(-1);
+                    if (swing < 0 || t < 0.36) output.hands.left = hold(1);
+                    if (swing > 0 || t < 0.36) output.hands.right = hold(-1);
                 }
-                // The legs come up in front and go over first, then down
-                // to land: up by the fifth, down from two thirds.
+                // Up by the fifth, down from two thirds.
                 const up = smooth(t / 0.2) * (1 - smooth((t - 0.66) / 0.3));
                 if (up > 0.05) {
                     const f = forwardOf(heading);
@@ -723,19 +725,25 @@ export function createTraversal(options: TraversalOptions) {
                             l.along,
                             side * 0.1 * k
                         );
-                        const ahead = add(
+                        // Nearly straight out to the side, one foot a
+                        // little ahead of the other, clear of the top.
+                        const reach = (0.2 + side * swing * 0.09) * k;
+                        const out = add(
                             v(
-                                p.x + f.x * 0.5 * k,
-                                p.y + (HIPS + 0.08) * k,
-                                p.z + f.z * 0.5 * k
+                                p.x + f.x * reach,
+                                Math.max(
+                                    p.y + (HIPS - 0.22) * k,
+                                    l.edge.y + 0.1 * k
+                                ),
+                                p.z + f.z * reach
                             ),
                             l.along,
-                            side * 0.08 * k
+                            swing * (0.68 + side * swing * 0.04) * k
                         );
                         return v(
-                            down.x + (ahead.x - down.x) * up,
-                            down.y + (ahead.y - down.y) * up,
-                            down.z + (ahead.z - down.z) * up
+                            down.x + (out.x - down.x) * up,
+                            down.y + (out.y - down.y) * up,
+                            down.z + (out.z - down.z) * up
                         );
                     };
                     output.feet.left = leg(1);
