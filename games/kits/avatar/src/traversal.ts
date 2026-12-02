@@ -296,6 +296,8 @@ export function createTraversal(options: TraversalOptions) {
     let target: Vec | null = null;
     let crossing = 0.5,
         shimmyPhase = 0,
+        // The pace a vault was entered at.
+        carried = 0,
         drawY = NaN,
         // How fast the body has been moving lately (the hips' rate up stairs).
         pace = 0;
@@ -411,6 +413,7 @@ export function createTraversal(options: TraversalOptions) {
             0.2,
             0.8
         );
+        carried = speed;
         begin("vault", clamp(0.75 - speed * 0.05, 0.5, 0.75));
     }
     function startMantle(l: Ledge, at: Vec) {
@@ -604,10 +607,20 @@ export function createTraversal(options: TraversalOptions) {
                 output.position = p;
                 // The lead hand on the top while the body passes over it.
                 if (t > 0.12 && t < 0.62) output.hands.left = g.centre;
-                output.crouch = Math.sin(Math.PI * t) * 0.85;
+                // Tucked over the top, and landing on bent legs, not locked ones.
+                output.crouch = Math.max(
+                    Math.sin(Math.PI * t) * 0.85,
+                    t > 0.5 ? 0.3 : 0
+                );
                 output.motion = "air";
                 if (t >= 1) {
-                    finish(to, v(0, 0, 0), forwardOf(heading), 2.2);
+                    // Out at the pace it came in: a run stays a run.
+                    finish(
+                        to,
+                        v(0, 0, 0),
+                        forwardOf(heading),
+                        Math.max(2.2, carried)
+                    );
                 }
             } else if (mode === "mantle") {
                 // Hands on the edge, a short dip, then up and onto the top.
