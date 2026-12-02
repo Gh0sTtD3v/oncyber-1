@@ -32,6 +32,27 @@ const artwork = {
     collection: { name: "Sample collection", image_url: image },
 };
 
+/** An uploaded image with Studio-written details (`?asset=upload`). */
+const upload = {
+    id: "preview-upload",
+    name: "study-in-light.webp",
+    mime_type: "image/webp",
+    image_url: image,
+    source: { blockchain: "none", api: "oncyber" },
+    creator: { address: "0x3333333333333333333333333333333333333333" },
+    credit: {
+        artist: "Sample artist",
+        location: "Casablanca",
+        title: "Study in light",
+        year: "2024",
+        medium: "Oil on linen",
+        description:
+            "A quiet study of light, space and the shapes between them. Labelled sample content for checking the artwork details.",
+        website: "example.com/works/study-in-light",
+        instagram: "sampleartist",
+    },
+};
+
 const listing = {
     currentPrice: 0.32,
     paymentToken: { symbol: "ETH", usdPrice: 2200 },
@@ -49,21 +70,36 @@ const history = [
     {
         type: "Sale",
         date: new Date(Date.now() - 2 * day),
-        from: account("0x3333333333333333333333333333333333333333", "Sample artist"),
-        to: account("0x2222222222222222222222222222222222222222", "Sample collector"),
+        from: account(
+            "0x3333333333333333333333333333333333333333",
+            "Sample artist"
+        ),
+        to: account(
+            "0x2222222222222222222222222222222222222222",
+            "Sample collector"
+        ),
         price: 0.28,
         paymentToken: { symbol: "ETH" },
     },
     {
         type: "Transfer",
         date: new Date(Date.now() - 40 * day),
-        from: account("0x4444444444444444444444444444444444444444", "Earlier owner"),
-        to: account("0x3333333333333333333333333333333333333333", "Sample artist"),
+        from: account(
+            "0x4444444444444444444444444444444444444444",
+            "Earlier owner"
+        ),
+        to: account(
+            "0x3333333333333333333333333333333333333333",
+            "Sample artist"
+        ),
     },
     {
         type: "Mint",
         date: new Date(Date.now() - 90 * day),
-        to: account("0x3333333333333333333333333333333333333333", "Sample artist"),
+        to: account(
+            "0x3333333333333333333333333333333333333333",
+            "Sample artist"
+        ),
     },
 ];
 
@@ -75,20 +111,22 @@ const history = [
 export default function ArtworkInfoPreview() {
     const { query } = useRouter();
     const view = query.view === "bulle" ? "bulle" : "details";
+    const isUpload = query.asset === "upload";
+    const shown: any = isUpload ? upload : artwork;
     const [open, setOpen] = useState(true);
     const noop = async () => {};
     const info = {
         type: "3d",
-        asset: artwork,
-        artwork,
-        assetType: "Nft",
+        asset: shown,
+        artwork: shown,
+        assetType: isUpload ? "Upload" : "Nft",
         isShowing: true,
         sellOrders: [listing],
         buyOrders: [],
         assetHistory: { status: "loaded", data: history },
         priceData: { status: "loaded", data: [] },
         refreshAssetLoading: false,
-        marketplace: {},
+        marketplace: isUpload ? null : {},
         toggle: setOpen,
         fetchPriceData: noop,
     } as any;
@@ -133,7 +171,7 @@ export default function ArtworkInfoPreview() {
                             >
                                 {query.bulle === "helper" ? (
                                     <HelperArtworkInfoBulle
-                                        artwork={artwork}
+                                        artwork={shown}
                                         exhibit={{}}
                                         toggleArtworkInfo={() => {}}
                                         isPlaying
@@ -142,7 +180,7 @@ export default function ArtworkInfoPreview() {
                                     />
                                 ) : (
                                     <BasicArtworkInfoBulle
-                                        artwork={artwork}
+                                        artwork={shown}
                                         exhibit={{}}
                                         toggleArtworkInfo={() => {}}
                                         isPlaying

@@ -10,13 +10,19 @@ import { ShareButton } from "../components/ShareButton";
 import { Ownership } from "../components/Ownership";
 import { ArtworkInfoProps } from "../../types";
 import { useArtworkInfo } from "../ArtworkContext";
+import {
+    ArtworkCreditAction,
+    ArtworkCreditFacts,
+} from "../components/ArtworkCredit";
+import { artworkCredit } from "@components/_3DExhibit-v2/three/factory/border/galleryFrame";
 
 export function ArtworkInfoDesktop({
     toggle,
 }: Pick<ArtworkInfoProps, "toggle"> & Partial<ArtworkInfoProps>) {
     const ref = useRef<HTMLDivElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
-    const { marketplace } = useArtworkInfo();
+    const { marketplace, asset } = useArtworkInfo();
+    const credit = artworkCredit(asset);
     useEffect(() => {
         const previous = document.activeElement as HTMLElement;
         closeRef.current?.focus({ preventScroll: true });
@@ -63,6 +69,16 @@ export function ArtworkInfoDesktop({
                     <ArtworkDescription />
                     <Ownership />
                 </div>
+                {!marketplace && credit && (
+                    <>
+                        <div className="center">
+                            <ArtworkCreditFacts credit={credit} />
+                        </div>
+                        <div className="right credit-action">
+                            <ArtworkCreditAction credit={credit} />
+                        </div>
+                    </>
+                )}
                 {marketplace && (
                     <>
                         <div className="center">
@@ -100,8 +116,9 @@ const Container = styled.div`
     flex-direction: column;
     gap: 16px;
 
-    /* A transparent fade protects the metadata even when the world is bright.
-       The middle of the view stays clear for the selected artwork. */
+    /* A U-shaped shade protects the metadata even when the world is bright:
+       dark along the bottom and up the lower sides, light over the artwork
+       in the middle, and nothing above it. */
     &::before {
         content: "";
         position: fixed;
@@ -109,11 +126,22 @@ const Container = styled.div`
         z-index: -1;
         pointer-events: none;
         background: linear-gradient(
-            180deg,
-            rgba(4, 5, 7, 0) 32%,
-            rgba(4, 5, 7, 0.35) 58%,
-            rgba(4, 5, 7, 0.94) 100%
+                180deg,
+                rgba(4, 5, 7, 0) 70%,
+                rgba(4, 5, 7, 0.7) 100%
+            ),
+            radial-gradient(
+                ellipse 62% 78% at 50% 34%,
+                rgba(4, 5, 7, 0) 50%,
+                rgba(4, 5, 7, 0.55) 80%,
+                rgba(4, 5, 7, 0.9) 100%
+            );
+        -webkit-mask-image: linear-gradient(
+            to bottom,
+            transparent 28%,
+            #000 60%
         );
+        mask-image: linear-gradient(to bottom, transparent 28%, #000 60%);
     }
 `;
 
@@ -212,8 +240,11 @@ const Details = styled.div`
 
     @media (max-width: 1100px) {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        & > .right {
+        & > .right:not(.credit-action) {
             display: none;
+        }
+        & > .right.credit-action {
+            grid-column: 1 / -1;
         }
     }
 
