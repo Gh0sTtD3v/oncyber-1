@@ -80,9 +80,9 @@ test("a caption moves off the visitor's avatar", () => {
     expect(placeCaption(art, label, view, wide)).toEqual({ x: 400, y: 106 });
 });
 
-test("a caption faces you within the limit, then turns with the wall", () => {
+test("a caption stays on its wall, tilting toward you at most 12 degrees", () => {
     expect(captionTurn(0)).toBe(0);
-    expect(captionTurn(15)).toBe(0);
-    expect(captionTurn(50)).toBe(30);
-    expect(captionTurn(-50)).toBe(-30);
+    expect(captionTurn(10)).toBe(0);
+    expect(captionTurn(50)).toBe(38);
+    expect(captionTurn(-50)).toBe(-38);
 });

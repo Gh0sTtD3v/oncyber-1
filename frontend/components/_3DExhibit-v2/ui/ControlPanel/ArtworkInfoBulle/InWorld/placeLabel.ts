@@ -145,17 +145,16 @@ export function placeCaption(
 }
 
 /**
- * How far a caption turns with its picture, in degrees, given how far the
- * picture is turned from facing the camera. It faces the camera while the
- * picture is within `limit`; past that it turns the rest of the way with
- * the picture, so it reads as part of the wall.
+ * How far a caption is turned on screen, in degrees, given how far its
+ * picture is turned from facing the camera. It stays on the wall with the
+ * picture and tilts toward the camera by at most `limit`, then stops.
  */
 export function captionTurn(pictureTurn: number, limit = CAPTION_FACING_LIMIT) {
     return pictureTurn - Math.max(-limit, Math.min(limit, pictureTurn));
 }
 
-/** Within this many degrees of facing a picture, its caption faces you. */
-export const CAPTION_FACING_LIMIT = 20;
+/** The most a caption tilts off its wall toward the camera. */
+export const CAPTION_FACING_LIMIT = 12;
 
 /** Past this angle from a picture's front, its caption is not shown. */
 export const CAPTION_HIDE_ANGLE = 72;
