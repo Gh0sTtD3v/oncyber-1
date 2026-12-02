@@ -159,7 +159,14 @@ export function applyTraversal(
         avatar.motion = { emote: b.emote };
         return;
     }
-    b.crouch += (out.crouch - b.crouch) * Math.min(1, 14 * seconds);
+    // A long fall's clip hangs straight as a pencil: the knees give a
+    // little, ready for the ground.
+    const ready =
+        !out.driving && out.mode === "air" && avatar.playing === "FALLING"
+            ? 0.14
+            : 0;
+    const crouch = Math.max(out.crouch, ready);
+    b.crouch += (crouch - b.crouch) * Math.min(1, 14 * seconds);
     avatar.crouch = b.crouch < 0.005 ? 0 : b.crouch;
     // The clips under the IK: still while hanging or pulling up, the
     // jump's clip while flying over something.

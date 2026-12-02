@@ -173,15 +173,19 @@ test("running at a low fence and jumping vaults it, landing beyond", () => {
 
 test("walking off a high edge falls for as long as gravity takes, not faster", () => {
     let air = 0,
-        top = 0;
+        top = 0,
+        gave = 0;
     run([[-2, 0, -3, 2, 2.1, 2]], {
         frames: 200,
         setup: (i, o) => {
             top = Math.max(top, o.base);
             if (o.mode === "air") air++;
+            else if (air) gave = Math.max(gave, o.crouch);
         },
     });
     assert.ok(top > 2, `started on top (${top})`);
+    // Coming down from over head height, the knees give on landing.
+    assert.ok(gave > 0.25, `the landing gave ${gave}`);
     // 2.1 m at the walker's gravity (18 m/s², for a 1.75 m avatar):
     // 0.49 s. Counting gravity twice whenever the ground under the fall
     // changed made every drop a quarter shorter.

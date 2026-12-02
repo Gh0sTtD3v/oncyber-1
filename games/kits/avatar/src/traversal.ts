@@ -295,6 +295,10 @@ export function createTraversal(options: TraversalOptions) {
     // reaches for ledges on its own. Stepping off the side of a stair
     // shouldn't grab the stair.
     let jumped = false;
+    // A landing gives at the knees by how hard it came down.
+    let fell = 0,
+        absorb = 0,
+        absorbAge = 9;
     let ledge: Ledge | null = null;
     let from = v(),
         to = v(),
@@ -577,10 +581,15 @@ export function createTraversal(options: TraversalOptions) {
                 // In the air: land on what comes up under the feet, fall
                 // past edges.
                 if (input.jump) jumped = true;
+                fell = Math.min(fell, input.vy);
                 if (under !== null && input.vy <= 0 && feet.y <= under + 0.02) {
                     base = under;
                     mode = "walk";
                     jumped = false;
+                    absorb =
+                        Math.max(0, Math.min(1, (-fell / k - 3.4) / 4)) * 0.55;
+                    absorbAge = 0;
+                    fell = 0;
                     output.release = {
                         x: feet.x,
                         z: feet.z,
@@ -889,7 +898,13 @@ export function createTraversal(options: TraversalOptions) {
             output.action = null;
             output.hands.left = output.hands.right = null;
             output.feet.left = output.feet.right = null;
-            output.crouch = 0;
+            absorbAge += dt;
+            output.crouch =
+                mode === "walk" && absorbAge < 0.5
+                    ? absorb *
+                      smooth(absorbAge / 0.07) *
+                      (1 - smooth((absorbAge - 0.12) / 0.38))
+                    : 0;
             output.look = null;
             output.motion = mode === "air" ? "air" : "ground";
         }
