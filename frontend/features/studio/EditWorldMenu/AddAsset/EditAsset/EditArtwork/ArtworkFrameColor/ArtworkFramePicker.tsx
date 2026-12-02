@@ -10,7 +10,8 @@ import { tx } from "@components/context/I18nContext";
 import {
     ArtworkFrame,
     FRAME_STYLES,
-    GALLERY_FRAME_COLORS,
+    FRAME_STYLE_COLORS,
+    METALLIC_STYLES,
     GALLERY_FRAME_LIMITS,
     GALLERY_PADDING_COLORS,
 } from "@components/_3DExhibit-v2/three/factory/border/galleryFrame";
@@ -25,19 +26,30 @@ import {
     shownFrame,
     transition,
 } from "./frameEditorMachine";
+import { FrameStyleIcon } from "./FrameStyleIcon";
 
 /** Colours for media that only take the classic border (no frame styles). */
 const colors = ["#020202", "#5D4E43", "#CBA781"];
 
 const HEX = /^#[a-f0-9]{6}$/i;
 
+/** What each style is called in Studio, and what it looks like. */
 const STYLE_TITLES: Record<PickedStyle, string> = {
-    none: "None",
-    flat: "Flat",
-    gallery: "Gallery",
-    lobby: "Lobby",
+    none: "No frame",
+    flat: "Simple",
+    gallery: "Museum",
+    lobby: "Renaissance",
     shadowbox: "Shadow box",
     metal: "Metal",
+};
+
+const STYLE_DESCRIPTIONS: Record<PickedStyle, string> = {
+    none: "Just the artwork, edge to edge.",
+    flat: "A thin flat border right against the art.",
+    gallery: "A slim moulding and a wide mat, like a museum wall.",
+    lobby: "Carved gilded wood, like an old master painting.",
+    shadowbox: "A deep box that sets the art back behind a mat.",
+    metal: "A fine polished metal edge, for photos and prints.",
 };
 
 /** Slider steps: width in 0.1 %, depth in % of the style's own relief. */
@@ -156,27 +168,32 @@ export function ArtworkFramePicker({
             <Label className="component-label" id="frame-style-label">
                 {tx("Frame style")}
             </Label>
-            <Segmented
-                role="group"
-                aria-labelledby="frame-style-label"
-                style={{ ["--columns" as string]: 3 }}
-            >
+            <StyleGrid role="group" aria-labelledby="frame-style-label">
                 {(["none", ...FRAME_STYLES] as PickedStyle[]).map((style) => {
                     const selected = picked === style;
                     return (
-                        <SegmentButton
+                        <StyleTile
                             key={style}
                             type="button"
                             aria-pressed={selected}
+                            aria-describedby={
+                                selected ? "frame-style-description" : undefined
+                            }
+                            title={tx(STYLE_DESCRIPTIONS[style])}
                             disabled={disabled}
                             $selected={selected}
+                            data-style={style}
                             onClick={() => dispatch({ type: "style", style })}
                         >
-                            {tx(STYLE_TITLES[style])}
-                        </SegmentButton>
+                            <FrameStyleIcon style={style} />
+                            <span>{tx(STYLE_TITLES[style])}</span>
+                        </StyleTile>
                     );
                 })}
-            </Segmented>
+            </StyleGrid>
+            <Hint id="frame-style-description" as="p">
+                {tx(STYLE_DESCRIPTIONS[picked])}
+            </Hint>
 
             {picked !== "none" ? (
                 <GalleryControls data-testid="gallery-frame-controls">
@@ -186,7 +203,8 @@ export function ArtworkFramePicker({
                     <Swatches
                         disabled={disabled}
                         value={color}
-                        options={GALLERY_FRAME_COLORS.map((it) => [
+                        metal={METALLIC_STYLES.includes(picked)}
+                        options={FRAME_STYLE_COLORS[picked].map((it) => [
                             it,
                             `Frame ${it}`,
                         ])}
@@ -340,9 +358,12 @@ function Swatches({
     disabled,
     customLabel,
     onPick,
+    metal = false,
 }: {
     value: string;
     options: string[][];
+    /** Draw the swatches as polished metal. */
+    metal?: boolean;
     disabled: boolean;
     customLabel: string;
     onPick: (color: string) => void;
@@ -362,6 +383,7 @@ function Swatches({
                         disabled={disabled}
                         selected={same(value, color)}
                         color={color}
+                        $metal={metal}
                         onClick={() => onPick(color)}
                     />
                 ))}
@@ -414,6 +436,46 @@ const SegmentButton = styled.button<{ $selected: boolean }>`
             : "transparent"};
 `;
 
+const StyleGrid = styled.div`
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+`;
+
+const StyleTile = styled.button<{ $selected: boolean }>`
+    ${studioAction}
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 64px;
+    padding: 10px 4px 8px;
+    border-radius: var(--studio-radius-control, ${studio.radius.control}px);
+    border: 1px solid
+        ${({ $selected }) =>
+            $selected
+                ? `var(--studio-ink, ${studio.color.ink})`
+                : `var(--studio-line, ${studio.color.line})`};
+    color: ${({ $selected }) =>
+        $selected
+            ? `var(--studio-ink, ${studio.color.ink})`
+            : `var(--studio-muted, ${studio.color.muted})`};
+    background: ${({ $selected }) =>
+        $selected
+            ? `var(--studio-selected, ${studio.color.selected})`
+            : `var(--studio-inset, ${studio.color.inset})`};
+
+    & > span {
+        font: ${studio.font.label} var(--studio-font, ${studio.font.sans});
+        white-space: nowrap;
+    }
+
+    &:hover:not(:disabled) {
+        color: var(--studio-ink, ${studio.color.ink});
+    }
+`;
+
 const GalleryControls = styled.div`
     display: flex;
     flex-direction: column;
@@ -430,7 +492,7 @@ const Row = styled.div`
 const Hint = styled.div`
     font: ${studio.font.label} var(--studio-font, ${studio.font.sans});
     color: var(--studio-muted, ${studio.color.muted});
-    margin-top: -6px;
+    margin: -6px 0 0;
 `;
 
 const BorderWrapper = styled.div`
@@ -457,6 +519,7 @@ const Colors = styled.div`
 const ColorCircle = styled.button<{
     selected: boolean;
     color: string;
+    $metal?: boolean;
 }>`
     width: 35px;
     height: 35px;
@@ -501,6 +564,17 @@ const ColorCircle = styled.button<{
             `;
         }
     }}
+    ${({ $metal }) =>
+        $metal &&
+        css`
+            background-image: linear-gradient(
+                135deg,
+                rgba(255, 255, 255, 0.55) 0%,
+                rgba(255, 255, 255, 0) 38%,
+                rgba(0, 0, 0, 0) 58%,
+                rgba(0, 0, 0, 0.45) 100%
+            );
+        `}
     border: ${(props) =>
         props.selected ? "2px solid #ffffff" : "1px solid #ececec"};
 

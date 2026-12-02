@@ -5,11 +5,16 @@ import {
     vec4,
     max,
     pow,
+    abs,
     dot,
+    mix,
     normalize,
+    reflect,
+    smoothstep,
     attribute,
-    varying,
     normalWorld,
+    positionWorld,
+    cameraPosition,
 
 } from "three/tsl"
 
@@ -17,25 +22,43 @@ import { ArtworkNodeMaterial } from "@3factory/artwork/nodematerial"
 
 const LIGHT = normalize( vec3( -0.35, 0.85, 0.4 ) )
 
-const SHEEN = normalize( vec3( -0.2, 0.55, 0.8 ) )
-
 /**
- * Carved gilt frames (the "lobby" style): unlit like the rest of the
- * artwork pipeline, with a fixed light from above and a soft metallic sheen
- * so the faceted relief reads. Faces are flat (one normal per triangle).
+ * Carved gilt frames (the "lobby" style, shown as Renaissance): unlit like
+ * the rest of the artwork pipeline, but shaded as polished metal. The view
+ * reflects off each facet into a made-up room (dark floor, a bright band at
+ * the horizon, a soft ceiling), tinted by the frame colour the way gold or
+ * silver tints what it reflects, plus a sharp highlight from a fixed light.
+ * Faces are flat (one normal per triangle), so the relief glints as the
+ * visitor walks past.
  */
 export const ornateShade = Fn( ( [ color, normal ] ) => {
 
-    const diffuse = max( dot( normal, LIGHT ), 0.0 )
+    const n = normalize( normal )
 
-    const sheen = pow( max( dot( normal, SHEEN ), 0.0 ), 14.0 )
+    const view = normalize( cameraPosition.sub( positionWorld ) )
 
-    const lit = color.mul( diffuse.mul( 0.75 ).add( 0.38 ) )
+    const r = reflect( view.negate(), n )
 
-    return vec4( lit.add( color.add( vec3( 0.35, 0.3, 0.2 ) ).mul( sheen.mul( 0.45 ) ) ), 1.0 )
+    // The reflected room: floor, horizon band, ceiling.
+    const ceiling = smoothstep( -0.15, 0.75, r.y )
+
+    const band = pow( max( abs( r.y.sub( 0.12 ) ).mul( -3.5 ).add( 1.0 ), 0.0 ), 2.0 )
+
+    const env = ceiling.mul( 0.62 ).add( band.mul( 0.7 ) ).add( 0.16 )
+
+    const diffuse = max( dot( n, LIGHT ), 0.0 )
+
+    const metal = color.mul( env.add( diffuse.mul( 0.3 ) ) )
+
+    // A tinted glint: metals keep their colour in the highlight.
+    const glint = pow( max( dot( r, LIGHT ), 0.0 ), 28.0 )
+
+    const tint = mix( color, vec3( 1.0 ), 0.45 )
+
+    return vec4( metal.add( tint.mul( glint.mul( 0.85 ) ) ), 1.0 )
 } )
 
-const colorNode = varying( ornateShade( attribute( "color", "vec3" ), normalWorld ) )
+const colorNode = ornateShade( attribute( "color", "vec3" ), normalWorld )
 
 const occlusionColorNode = vec4( vec3( 0.0 ), 1.0 )
 
