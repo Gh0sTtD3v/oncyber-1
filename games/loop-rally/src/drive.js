@@ -20,7 +20,7 @@ export const DRIVE = {
     drag: 0.06, // per second, of speed
     steer: 2.1, // yaw rate at low speed, rad/s
     steerFast: 1.15, // yaw rate at top speed
-    assist: 0.62, // how much the car turns with the road on its own
+    assist: 0.78, // how much the car turns with the road on its own
     centre: 1.4, // how fast the heading settles back along the road
     maxYaw: 1.1,
     driftSteer: 1.45,
@@ -191,13 +191,15 @@ export function stepCar(track, car, input, dt, { speedScale = 1 } = {}) {
         car.x = side * half;
         const into = Math.sin(car.yaw) * side;
         if (into > 0) {
+            // A glancing touch scrapes along; a square hit bounces and costs.
             car.yaw = -car.yaw * 0.25;
-            car.speed *= 1 - DRIVE.wallLoss * Math.min(1, into * 3 + 0.3);
-            car.events.push({
-                type: "wall",
-                side,
-                strength: Math.min(1, into * 2 + Math.abs(v) / 80),
-            });
+            car.speed *= 1 - DRIVE.wallLoss * Math.min(1, into * 4);
+            if (into > 0.06)
+                car.events.push({
+                    type: "wall",
+                    side,
+                    strength: Math.min(1, into * 2 + Math.abs(v) / 80),
+                });
         }
     }
 
