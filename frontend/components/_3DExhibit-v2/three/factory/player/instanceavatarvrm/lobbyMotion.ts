@@ -23,8 +23,8 @@ const PREFIX = "@lobby/";
 // The lobby clock expects metres per second for a 1.8 m avatar. Space avatars
 // are normalized taller (about 2.85 units), so convert world units by the
 // avatar's own height. Cadence then matches travel: no sliding, no slow motion.
-// Authored space speeds are faster than the lobby, so the ordinary pace runs
-// and the Shift boost sprints.
+// Authored space speeds are faster than the lobby, so third-person visitors
+// walk at a fraction of them and Shift jogs at the authored pace.
 const LOBBY_AVATAR_HEIGHT = 1.8;
 const NATIVE_AVATAR_HEIGHT = 2.85;
 export const nativeLocomotionSpeed = (speed: number, height?: number) =>

@@ -91,3 +91,16 @@ describe("lobby facing", () => {
         expect(rotation).toBeGreaterThan(3);
     });
 });
+
+test("walk pace is about a lobby walk for the default speed, ?walk= tunes it", () => {
+    const { walkPaceFrom, WALK_PACE } = require("./groundMotion");
+    const metres = (100 * WALK_PACE * LEGACY_PACE) / SPACE_UNITS_PER_METRE;
+    expect(metres).toBeGreaterThan(1.5);
+    expect(metres).toBeLessThan(2);
+    expect(walkPaceFrom("")).toBe(WALK_PACE);
+    expect(walkPaceFrom("?walk=0.5")).toBe(0.5);
+    expect(walkPaceFrom("?walk=1")).toBe(1);
+    expect(walkPaceFrom("?walk=5")).toBe(1);
+    expect(walkPaceFrom("?walk=0")).toBe(0.1);
+    expect(walkPaceFrom("?walk=abc")).toBe(WALK_PACE);
+});

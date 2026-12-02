@@ -106,3 +106,25 @@ jest.mock("../../constants", () => {
         },
     };
 });
+
+test("third person walks by default and Shift jogs at the authored pace", () => {
+    const { state, tick } = fixture();
+    state.speed = 100;
+    state.keyStates.KeyW = true;
+    tick();
+    expect(state.currentSpeed).toBeCloseTo(30);
+    state.keyStates.ShiftLeft = true;
+    tick();
+    expect(state.currentSpeed).toBe(100);
+});
+
+test("flight and the editor keep the authored pace, Shift still boosts", () => {
+    const { state, tick } = fixture({ editMode: true });
+    state.speed = 100;
+    state.keyStates.KeyW = true;
+    tick();
+    expect(state.currentSpeed).toBe(100);
+    state.keyStates.ShiftLeft = true;
+    tick();
+    expect(state.currentSpeed).toBe(150);
+});

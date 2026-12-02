@@ -27,6 +27,25 @@ export const HEADING_RATE = 12;
 export const HEADING_MIN_SPEED = 0.1 * SPACE_UNITS_PER_METRE;
 /** Below this speed (units/s) a released player is at rest. */
 const REST_SPEED = 0.05;
+/** The ordinary third-person pace as a fraction of the space's authored
+ * speed. Authored speeds run (the default 100 is about 5.8 m/s for a lobby
+ * sized avatar), so visitors walk (about 1.7 m/s) and Shift brings back the
+ * authored pace as a jog. First person keeps the authored pace. */
+export const WALK_PACE = 0.3;
+
+/** `?walk=` overrides the walk pace (0.1 to 1) for tuning; 1 turns it off. */
+export function walkPaceFrom(search) {
+    try {
+        const raw = new URLSearchParams(search || "").get("walk");
+        const value = raw == null || raw === "" ? NaN : Number(raw);
+        return Number.isFinite(value)
+            ? Math.min(1, Math.max(0.1, value))
+            : WALK_PACE;
+    } catch {
+        return WALK_PACE;
+    }
+}
+
 /** Air control as a fraction of the ground impulse rate (100 -> 20, as before). */
 export const AIR_CONTROL = 0.2;
 
