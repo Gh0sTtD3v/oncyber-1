@@ -60,6 +60,7 @@ import {
     type V3,
 } from "./shape";
 import type { FigureStyle } from "./style";
+import type { FigureLimbs } from "./suit";
 
 /**
  * How a figure is drawn. Nothing is looked up in a picture: the skin is
@@ -119,6 +120,11 @@ export interface FigureFrames {
     /** Height of the hip joint off the floor, and how far forward it is. */
     hips: number;
     hipsZ: number;
+    /**
+     * Where its limbs are, for a bodysuit to be fitted to (suit.ts):
+     * nothing if its skeleton has not the bones for it.
+     */
+    limbs?: FigureLimbs | null;
 }
 
 /** Most points a brow's line can have. */
@@ -408,6 +414,12 @@ export interface FigureVertexData {
     normal: Node;
     /** What was worked out for it when the figure was built. */
     bake: Node;
+    /**
+     * How far a suit was eased over it, 0 to 1 (`easeSeat` in suit.ts):
+     * its creases' shade is lifted by that much under the suit. Nothing
+     * where the mesh's own `bake` already has it so.
+     */
+    eased: Node;
     /** Which part of the figure it is, as `partId` numbers them. */
     part: Node;
     /** Where it is on an ink piece's own flat sheet. */
@@ -422,6 +434,7 @@ const stored = (given: Partial<FigureVertexData> = {}): FigureVertexData => ({
     rest: given.rest ?? positionGeometry,
     normal: given.normal ?? normalGeometry,
     bake: given.bake ?? attribute("bake", "vec4"),
+    eased: given.eased ?? f32(0),
     part: given.part ?? attribute("part", "vec4").x.mul(255),
     uv: given.uv ?? uv(),
     blink: given.blink ?? attribute(FACE_MOTION.blink, "vec3"),
@@ -437,17 +450,21 @@ const stored = (given: Partial<FigureVertexData> = {}): FigureVertexData => ({
  * the same cell, so the pixels get the same numbers either way): a pixel
  * then reads no table for it, and a vertex reads more. A cell is one more
  * thing a vertex hands its pixels, of which a card allows only so many,
- * so this is for the materials that read few.
+ * so this is for the materials that read few; and a bodysuit's seven
+ * cells are read by the pixel either way, as with them a body's would be
+ * more than every card allows.
  */
 function lookNodes(looks: FigureLooks, row: Node, once = false) {
     const table = texture(looks.texture);
-    const cell = (column: Node | number): Node => {
+    const cell = (column: Node | number, byPixel = false): Node => {
         const read = tableCell(table, column, row);
-        return once
+        return once && !byPixel
             ? (varying(read) as Node).setInterpolation("flat", "either")
             : read;
     };
-    const cells = LOOK_CELLS.map((_, column) => cell(column));
+    const cells = LOOK_CELLS.map(([triple], column) =>
+        cell(column, triple.startsWith("suit"))
+    );
     const triple = (name: (typeof LOOK_CELLS)[number][0]): Node =>
         cells[LOOK_CELLS.findIndex((c) => c[0] === name)].xyz;
     const number = (name: (typeof LOOK_CELLS)[number][1]): Node =>
@@ -489,6 +506,23 @@ function lookNodes(looks: FigureLooks, row: Node, once = false) {
         band: triple("band"),
         waist: number("waist"),
         hem: number("hem"),
+        // Its bodysuit, fitted to it: see `LOOK_CELLS` and suit.ts.
+        suit: {
+            colour: triple("suit"),
+            accent: triple("suitAccent"),
+            shoes: triple("suitShoes"),
+            sleeve: number("suitSleeve"),
+            leg: number("suitLeg"),
+            shoe: number("suitShoe"),
+            top: triple("suitTop"),
+            neck: number("suitNeck"),
+            marks: triple("suitMarks"),
+            gusset: number("suitGusset"),
+            arm: triple("suitArm"),
+            wristZ: number("suitWristZ"),
+            trim: triple("suitTrim"),
+            wrist: number("suitWrist"),
+        },
         hair: triple("hair"),
         hairTip: triple("hairTip"),
         hairSheen: number("hairSheen"),
@@ -987,7 +1021,165 @@ function faceColour(u: Uniforms, v: FigureVertexData) {
     })();
 }
 
-/** The body: skin, and underwear between the waist and the hem. */
+/**
+ * A body's colour with its figure's bodysuit over it, where it wears one
+ * (suit.ts): `skin` is what the body is without. Worked out from where
+ * each point of the figure rests (`p`), so a suit goes with the body
+ * however that is posed, and its edges are as soft as a pixel at any
+ * size (`high` is how much of the figure's height a pixel covers). A
+ * mark narrower than a pixel is as faint as the share of the pixel it
+ * covers, so seams leave a far figure without flickering on it.
+ *
+ * The figure rests with its arms held out to its sides, so along an arm
+ * is out from the middle, and under an arm is below it. A point is in
+ * front of the seam down the figure's side or behind it; the seam runs
+ * on along the arm to the wrist.
+ */
+function suited(
+    u: Uniforms,
+    s: Surface,
+    p: Node,
+    bake: Node,
+    skin: Node,
+    eased: Node
+) {
+    const { suit } = u;
+    const high = max(fwidth(p.y), 1e-6);
+    const wide = max(fwidth(p.x), 1e-6);
+    const deep = max(fwidth(p.z), 1e-6);
+    /** How much of a pixel lies where `value` is under `edge`. */
+    const under = (value: Node, edge: Node, size: Node): Node =>
+        saturate(edge.sub(value).div(size).add(0.5));
+    /** How much of a pixel lies within `half` of where `value` is nought. */
+    const within = (value: Node, half: Node, size: Node): Node =>
+        saturate(half.sub(abs(value)).div(size).add(0.5)).sub(
+            saturate(half.negate().sub(abs(value)).div(size).add(0.5))
+        );
+    const shoulder = suit.arm.x;
+    const armHigh = suit.arm.y;
+    const out = abs(p.x);
+    const along = saturate(
+        out.sub(shoulder).div(max(suit.wrist.sub(shoulder), 1e-4))
+    ).toVar();
+    const fore = p.z
+        .sub(mix(suit.arm.z, suit.wristZ, along))
+        .mul(u.forwardZ)
+        .toVar();
+    const front = smoothstep(-0.02, 0.02, fore).toVar();
+    const hem = suit.top.x;
+    const band = suit.top.y;
+
+    // --- What it covers. The collar is notched at the middle of the
+    // front. Below the hem are the trousers and the shoes: a shoe shows
+    // below the leg's end, and where the two meet, or the leg comes
+    // down over the shoe, no skin shows between them (what a pixel
+    // sees of the two together is the sum of what it sees of each, up
+    // to all of what lies below the hem). Top and trousers meet at the
+    // hem the same way.
+    const notch = front.mul(f32(1).sub(smoothstep(0, shoulder.mul(0.32), out)));
+    const collar = suit.top.z.sub(suit.trim.x.mul(notch)).toVar();
+    const top = under(hem, p.y, high)
+        .mul(under(p.y, collar, high))
+        .mul(under(out, suit.sleeve, wide))
+        .toVar();
+    const belowHem = under(p.y, hem, high).toVar();
+    const legs = belowHem.mul(under(suit.leg, p.y, high)).toVar();
+    const lower = min(belowHem, legs.add(under(p.y, suit.shoe, high))).toVar();
+    const shoe = saturate(lower.sub(legs));
+
+    // --- Its marks, in the other colour. The stripe: down the middle of
+    // the back from the collar's foot.
+    const stripe = top
+        .mul(f32(1).sub(front))
+        .mul(within(p.x, suit.marks.x, wide))
+        .mul(under(suit.marks.y, p.y, high))
+        .mul(under(p.y, suit.neck, high));
+    // The panel down each side: a point at the band, widening to its
+    // whole width well below the arm; then on under the arm, narrowing,
+    // to where it ends. On the trunk it is as wide as the trunk is
+    // there (a wedge of it, seen from above), so it shows as much from
+    // the front as from behind whatever the build. Under the arm it is
+    // a share of the way round the arm (a wedge of it, seen from its
+    // end), so its edges run straight along an arm however thick the
+    // arm is at each place.
+    const onArm = smoothstep(shoulder.sub(0.02), shoulder.add(0.03), out).mul(
+        smoothstep(armHigh.sub(0.14), armHigh.sub(0.09), p.y)
+    );
+    const rise = saturate(
+        p.y.sub(band).div(max(armHigh.sub(band).mul(0.45), 1e-4))
+    );
+    const breadth = suit.marks.z.div(max(shoulder, 1e-4));
+    const round = breadth.mul(mix(f32(3.2), f32(2.3), along));
+    const half = mix(
+        suit.marks.z.mul(rise).mul(min(out.div(max(shoulder, 1e-4)), 1.2)),
+        max(armHigh.sub(p.y), 0).mul(round),
+        onArm
+    );
+    const panel = top
+        .mul(within(fore, half, deep.add(high.mul(round).mul(onArm))))
+        .mul(under(p.y, armHigh, high))
+        .mul(under(out, suit.gusset, wide));
+
+    // --- Its seams: ribbed bands at the cuffs, the ankles, the foot of
+    // the top and the collar's rim, each a little darker than the
+    // cloth; a line of stitching where each begins and at the collar's
+    // foot; and the shade the top casts on the trousers under its hem.
+    const stitch = (from: Node, size: Node): Node =>
+        within(from, f32(0.0016), size);
+    const ribbed = max(
+        max(
+            top.mul(under(suit.sleeve.sub(0.024), out, wide)),
+            top.mul(under(p.y, band, high))
+        ),
+        max(
+            top.mul(under(collar.sub(0.005), p.y, high)),
+            legs.mul(under(p.y, suit.leg.add(0.022), high))
+        )
+    );
+    const stitched = max(
+        max(
+            top.mul(stitch(out.sub(suit.sleeve.sub(0.024)), wide)),
+            top.mul(stitch(p.y.sub(band), high))
+        ),
+        max(
+            // Round the neck only: the shoulders rise past that height.
+            top
+                .mul(stitch(p.y.sub(suit.neck), high))
+                .mul(under(out, shoulder.mul(0.4), wide)),
+            legs.mul(stitch(p.y.sub(suit.leg.add(0.022)), high))
+        )
+    );
+    const shaded = legs.mul(exp(hem.sub(p.y).div(-0.014)));
+    const seams = suit.trim.z.mul(
+        ribbed.mul(0.1).add(stitched.mul(0.3)).add(shaded.mul(0.22))
+    );
+
+    const cloth = mix(vec3(suit.colour), suit.accent, max(stripe, panel))
+        .mul(f32(1).sub(seams))
+        .toVar();
+    // A shoe, on its sole.
+    cloth.assign(
+        mix(
+            cloth,
+            mix(suit.shoes, suit.accent, under(p.y, suit.trim.y, high)),
+            shoe
+        )
+    );
+    // Close-fitting cloth: the body's own form under it, and a little
+    // glow where it turns from view. Where the suit was eased across a
+    // crease, the crease's shade is lifted by as much.
+    const worn = saturate(top.add(lower));
+    const open = mix(bake.x, f32(1), eased);
+    const lit = litFabric(s, cloth, f32(0.2)).mul(mix(f32(1), open, 0.45));
+    // No suit is worn where the look has none (`LOOK_CELLS`): the skin
+    // is then left exactly as it is.
+    return select(shoulder.greaterThan(1e-6), mix(skin, lit, worn), skin);
+}
+
+/**
+ * The body: skin, underwear between the waist and the hem, and over
+ * both its bodysuit, where it wears one.
+ */
 function bodyColour(u: Uniforms, v: FigureVertexData) {
     return Fn(() => {
         const p = v.rest;
@@ -1040,7 +1232,7 @@ function bodyColour(u: Uniforms, v: FigureVertexData) {
                 inside
             )
         );
-        return colour;
+        return suited(u, s, p, bake, colour, v.eased);
     })();
 }
 

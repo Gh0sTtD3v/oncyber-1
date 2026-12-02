@@ -13,10 +13,15 @@ import {
 } from "./cast";
 import { styleFigure, type StyledFigure } from "./createFigure";
 import { createFigureCrowd, createFigurePoses } from "./crowd";
-import { LOOK_SIZE, lookOf } from "./looks";
+import { LOOK_CELLS, LOOK_SIZE, lookOf } from "./looks";
 import { FRAME_CELLS } from "./shading";
 import { STANCES, standFigure } from "./stances";
-import { PLAIN_STYLE, STAGEHAND_STYLE, type FigureStyle } from "./style";
+import {
+    BODYSUIT,
+    PLAIN_STYLE,
+    STAGEHAND_STYLE,
+    type FigureStyle,
+} from "./style";
 import { variedLook } from "./vary";
 
 const FILE = path.join(__dirname, "../../../public/models/figure_male.vrm");
@@ -256,6 +261,92 @@ describe("a cast", () => {
         );
     });
 
+    it("fits a figure's bodysuit to its own character's limbs", async () => {
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 4,
+            poses: posesOf(base),
+        });
+        // Two characters of different builds, in the same suit; and one
+        // of them again without.
+        const stage = await made(BALD);
+        const [plain, built] = [
+            cast.add(characterOf(base.figure)),
+            cast.add(characterOf(stage.figure)),
+        ];
+        const suit = { ...BODYSUIT };
+        cast.set(0, { character: plain, look: { ...PLAIN, suit } });
+        cast.set(1, { character: built, look: { ...BALD, suit } });
+        cast.set(2, { character: built, look: BALD });
+        const rows = cast.tables.looks.image.data as Float32Array;
+        const row = (figure: number) =>
+            rows.subarray(figure * LOOK_SIZE, (figure + 1) * LOOK_SIZE);
+        const number = (figure: number, name: string) =>
+            row(figure)[
+                LOOK_CELLS.findIndex((cell) => cell[1] === name) * 4 + 3
+            ];
+        const triple = (figure: number, name: string) => {
+            const at = LOOK_CELLS.findIndex((cell) => cell[0] === name);
+            return Array.from(row(figure).subarray(at * 4, at * 4 + 3));
+        };
+        // As each figure on its own would wear it.
+        const within = (a: number, b: number) =>
+            expect(Math.abs(a - b)).toBeLessThan(1e-6);
+        for (const [figure, own] of [
+            [0, base.figure],
+            [1, stage.figure],
+        ] as const) {
+            const alone = lookOf(
+                { ...own.style, suit },
+                own.frames
+            ) as Float32Array;
+            Array.from(row(figure)).forEach((value, i) =>
+                within(value, alone[i])
+            );
+        }
+        // The same cloth, cut to arms of different lengths.
+        expect(triple(1, "suit")).toEqual(triple(0, "suit"));
+        expect(number(1, "suitWrist")).toBeGreaterThan(
+            number(0, "suitWrist") + 0.02
+        );
+        expect(number(1, "suitSleeve")).toBeGreaterThan(
+            number(0, "suitSleeve") + 0.02
+        );
+        // And the one without wears none.
+        expect(triple(2, "suitArm")).toEqual([0, 0, 0]);
+        expect(number(2, "suitSleeve")).toBe(0);
+    });
+
+    it("keeps for each character how far its suit was eased over each vertex of its body", async () => {
+        const bare = characterOf((await made(BALD)).figure);
+        const suited = (await made({ ...BALD, suit: BODYSUIT })).figure;
+        const worn = characterOf(suited);
+        // Another shape: its seat lies as cloth does.
+        expect(worn.key).not.toBe(bare.key);
+        const per = CHARACTER_CELLS.body * 4;
+        let eased = 0;
+        for (let v = 0; v < suited.eased.length; v++) {
+            // Beside which way the vertex faces, in the second cell.
+            expect(worn.body[v * per + 7]).toBe(suited.eased[v]);
+            expect(bare.body[v * per + 7]).toBe(0);
+            if (suited.eased[v]) eased++;
+        }
+        expect(eased).toBeGreaterThan(6);
+        // A cast takes such a character as any other.
+        const base = await made(PLAIN);
+        const cast = createFigureCast(base.figure, {
+            capacity: 2,
+            poses: posesOf(base),
+        });
+        cast.set(0, {
+            character: cast.add(worn),
+            look: { ...BALD, suit: BODYSUIT },
+        });
+        cast.count = 1;
+        cast.update(0);
+        expect(cast.drawn.figures).toBe(1);
+    });
+
     it("poses a character built to other proportions from the figure's own poses", async () => {
         const base = await made(PLAIN);
         const basePoses = posesOf(base);
@@ -451,9 +542,9 @@ describe("a cast", () => {
         expect(reads.face[0]).toBe(5 + 3);
         expect(reads.ink[0]).toBe(3 + 3);
         expect(reads.hair[0]).toBe(3);
-        // The body's pixels read its look's five cells and nothing of
-        // its character; hair its two.
-        expect(reads.body[1]).toBe(5);
+        // The body's pixels read its look's twelve cells (five, and its
+        // bodysuit's seven) and nothing of its character; hair its two.
+        expect(reads.body[1]).toBe(12);
         expect(reads.hair[1]).toBe(2);
     });
 
@@ -485,8 +576,10 @@ describe("a cast", () => {
             return { reads, texts, brows: cast.wearer.brows };
         };
         const [each, once] = [readsOf(false), readsOf(true)];
-        // What the pixels read, the vertices read in their place.
-        expect(once.reads.body).toEqual([each.reads.body[0] + 5, 0]);
+        // What the pixels read, the vertices read in their place: all
+        // but a bodysuit's seven cells, which with the rest would be
+        // more than a vertex may hand its pixels on every card.
+        expect(once.reads.body).toEqual([each.reads.body[0] + 5, 7]);
         expect(once.reads.hair).toEqual([each.reads.hair[0] + 2, 0]);
         // Handed on as read, not blended between a triangle's corners.
         expect(once.texts.body).toContain("@interpolate( flat, either )");

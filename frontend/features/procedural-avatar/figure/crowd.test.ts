@@ -16,7 +16,13 @@ import { morphName, type FigureInfo } from "./format";
 import { LOOK_CELLS, LOOK_SIZE, createFigureLooks, lookOf } from "./looks";
 import { FACE_MOTION, blinkAt } from "./shading";
 import { STANCES, standFigure } from "./stances";
-import { PLAIN_STYLE, STAGEHAND_STYLE, type FigureStyle } from "./style";
+import {
+    BODYSUIT,
+    PLAIN_STYLE,
+    STAGEHAND_STYLE,
+    type FigureStyle,
+} from "./style";
+import { fitSuit } from "./suit";
 import { variedLook } from "./vary";
 
 const FILE = path.join(__dirname, "../../../public/models/figure_male.vrm");
@@ -276,6 +282,65 @@ describe("a figure's look", () => {
         expect(cellOf(row, "glint0")[2]).toBeCloseTo(
             STAGEHAND_STYLE.eyes.glints[0][2]
         );
+    });
+
+    it("keeps a bodysuit fitted to the figure's own limbs, and nothing of one where the style has none", async () => {
+        const { figure } = await basic();
+        const { frames } = figure;
+        // The figure rests standing with its arms out: its limbs are known.
+        expect(frames.limbs.wrist).toBeGreaterThan(frames.limbs.shoulder);
+        expect(frames.limbs.neck).toBeGreaterThan(frames.limbs.hip);
+        const bare = lookOf(STAGEHAND_STYLE, frames);
+        const suited = lookOf({ ...STAGEHAND_STYLE, suit: BODYSUIT }, frames);
+        const cells = LOOK_CELLS.map((cell, at) => ({ cell, at })).filter(
+            ({ cell }) => cell[0].startsWith("suit")
+        );
+        // Seven cells, side by side after the body's other five.
+        expect(cells.map(({ at }) => at)).toEqual([5, 6, 7, 8, 9, 10, 11]);
+        for (const { at } of cells)
+            expect(Array.from(bare.subarray(at * 4, at * 4 + 4))).toEqual([
+                0, 0, 0, 0,
+            ]);
+        // Everything else is as it is without a suit.
+        const others = (row: Float32Array) =>
+            Array.from(row).filter((_, i) => i < 20 || i >= 48);
+        expect(others(suited)).toEqual(others(bare));
+        const fitted = fitSuit(BODYSUIT, frames.limbs);
+        const cloth = new THREE.Color(BODYSUIT.colour);
+        expect(cellOf(suited, "suit")).toEqual(
+            [cloth.r, cloth.g, cloth.b].map(Math.fround)
+        );
+        const accent = new THREE.Color(BODYSUIT.accent);
+        expect(cellOf(suited, "suitAccent")).toEqual(
+            [accent.r, accent.g, accent.b].map(Math.fround)
+        );
+        expect(numberOf(suited, "suitSleeve")).toBeCloseTo(fitted.sleeve, 6);
+        expect(numberOf(suited, "suitLeg")).toBeCloseTo(fitted.leg, 6);
+        expect(numberOf(suited, "suitShoe")).toBeCloseTo(fitted.shoe, 6);
+        expect(cellOf(suited, "suitTop")).toEqual(
+            [fitted.hem, fitted.band, fitted.collar].map(Math.fround)
+        );
+        expect(numberOf(suited, "suitNeck")).toBeCloseTo(fitted.neck, 6);
+        expect(cellOf(suited, "suitMarks")).toEqual(
+            [fitted.stripe, fitted.stripeEnd, fitted.panel].map(Math.fround)
+        );
+        expect(numberOf(suited, "suitGusset")).toBeCloseTo(fitted.gusset, 6);
+        // How far out the shoulder is says a suit is worn at all.
+        expect(cellOf(suited, "suitArm")).toEqual(
+            [fitted.shoulder, fitted.arm, fitted.shoulderZ].map(Math.fround)
+        );
+        expect(cellOf(suited, "suitArm")[0]).toBeGreaterThan(0);
+        expect(numberOf(suited, "suitWristZ")).toBeCloseTo(fitted.wristZ, 6);
+        expect(cellOf(suited, "suitTrim")).toEqual(
+            [fitted.dip, fitted.sole, fitted.seams].map(Math.fround)
+        );
+        expect(numberOf(suited, "suitWrist")).toBeCloseTo(fitted.wrist, 6);
+        // Measurements without limbs come to no suit.
+        const limbless = lookOf(
+            { ...STAGEHAND_STYLE, suit: BODYSUIT },
+            { ...frames, limbs: null }
+        );
+        expect(Array.from(limbless)).toEqual(Array.from(bare));
     });
 
     it("has a place of its own for everything it holds", () => {

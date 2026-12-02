@@ -16,7 +16,12 @@ import {
 } from "./format";
 import { HAIR_CUTS } from "./hairCuts";
 import { RIM_POINTS } from "./shape";
-import { PLAIN_STYLE, STAGEHAND_STYLE, type FigureStyle } from "./style";
+import {
+    BODYSUIT,
+    PLAIN_STYLE,
+    STAGEHAND_STYLE,
+    type FigureStyle,
+} from "./style";
 
 const FILE = path.join(__dirname, "../../../public/models/figure_male.vrm");
 
@@ -1462,5 +1467,97 @@ describe("styling a figure", () => {
             Math.abs(y - lower[Math.round((i / upper.length) * lower.length)])
         );
         expect(Math.max(...gap)).toBeLessThan(0.003);
+    });
+});
+
+describe("a figure in a bodysuit", () => {
+    const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+    const suitedIn = async (suit: FigureStyle["suit"]) =>
+        styleFigure(await load(), { ...copy(STAGEHAND_STYLE), suit });
+
+    it("has its seat eased as cloth lies over it, and nothing else of it moved", async () => {
+        const bare = styleFigure(await load(), copy(STAGEHAND_STYLE));
+        const suited = await suitedIn(BODYSUIT);
+        expect(bare.eased).toBeNull();
+        const [was, is] = [bare, suited].map(
+            (figure) => figure.meshes.body.geometry.attributes
+        );
+        expect(suited.eased).toHaveLength(was.position.count);
+        const { limbs, forwardZ } = suited.frames;
+        const leg = limbs.hip - limbs.ankle;
+        let moved = 0;
+        let most = 0;
+        for (let v = 0; v < was.position.count; v++) {
+            expect(is.position.getX(v)).toBe(was.position.getX(v));
+            expect(is.position.getY(v)).toBe(was.position.getY(v));
+            // Backwards only.
+            const by = -(is.position.getZ(v) - was.position.getZ(v)) * forwardZ;
+            expect(by).toBeGreaterThanOrEqual(0);
+            if (!by) {
+                expect(suited.eased[v]).toBe(0);
+                expect(is.bake.getX(v)).toBe(was.bake.getX(v));
+                continue;
+            }
+            moved++;
+            most = Math.max(most, by);
+            // Only behind it, from under the cheeks to the small of the
+            // back, no further out than the cheeks.
+            const y = was.position.getY(v);
+            expect(y).toBeGreaterThan(limbs.hip - 0.2 * leg);
+            expect(y).toBeLessThan(limbs.hip + 0.1 * leg);
+            expect(Math.abs(was.position.getX(v))).toBeLessThan(
+                1.3 * limbs.thigh
+            );
+            // What was in a crease is shaded less like one.
+            expect(is.bake.getX(v)).toBeGreaterThanOrEqual(was.bake.getX(v));
+            expect(is.bake.getX(v)).toBeLessThanOrEqual(1);
+        }
+        // Some dozens of its few thousand vertices, by centimetres at
+        // most.
+        expect(moved).toBeGreaterThan(6);
+        expect(moved).toBeLessThan(150);
+        expect(most).toBeGreaterThan(0.004);
+        // The furthest is what lies between the legs at their top.
+        expect(most).toBeLessThan(0.1);
+        // The cleft between the cheeks is shallower than it was: the
+        // middle of the seat lies nearer its cheeks' crests.
+        const cleft = (attributes: typeof was) => {
+            let [middle, crest] = [-Infinity, -Infinity];
+            for (let v = 0; v < attributes.position.count; v++) {
+                const y = attributes.position.getY(v);
+                if (Math.abs(y - (limbs.hip - 0.01)) > 0.025) continue;
+                const out = Math.abs(attributes.position.getX(v));
+                const back = -attributes.position.getZ(v) * forwardZ;
+                if (out < 0.005) middle = Math.max(middle, back);
+                else if (out < 1.3 * limbs.thigh) crest = Math.max(crest, back);
+            }
+            return crest - middle;
+        };
+        expect(cleft(was)).toBeGreaterThan(0.008);
+        expect(cleft(is)).toBeLessThan(cleft(was) * 0.5);
+        expect(cleft(is)).toBeGreaterThan(0);
+        // Its face is no one's seat.
+        for (const key of ["face", "ink"] as const)
+            expect(
+                suited.meshes[key].geometry.attributes.position.array
+            ).toEqual(bare.meshes[key].geometry.attributes.position.array);
+    });
+
+    it("is as it comes in a suit worn as close as skin", async () => {
+        const bare = styleFigure(await load(), copy(STAGEHAND_STYLE));
+        for (const ease of [0, undefined]) {
+            const tight = await suitedIn({ ...BODYSUIT, ease });
+            expect(tight.eased).toBeNull();
+            for (const name of ["position", "normal", "bake"] as const) {
+                const [was, is] = [bare, tight].map(
+                    (figure) => figure.meshes.body.geometry.attributes[name]
+                );
+                for (let v = 0; v < was.count; v++)
+                    for (let k = 0; k < was.itemSize; k++)
+                        expect(is.getComponent(v, k)).toBe(
+                            was.getComponent(v, k)
+                        );
+            }
+        }
     });
 });

@@ -79,10 +79,12 @@ describe("a figure's shaders", () => {
             // Nothing else is looked up: no picture is sampled.
             expect(fragment).not.toContain("textureSample(");
         }
-        // The body reads the first five cells of its row, and no more.
+        // The body reads the first twelve cells of its row, and no
+        // more: its skin's and its underwear's five, and the seven of
+        // its bodysuit.
         const body = shadersOf(figure.meshes.body).fragment;
-        expect(fetches(body)).toBe(5);
-        for (let cell = 0; cell < 5; cell++)
+        expect(fetches(body)).toBe(12);
+        for (let cell = 0; cell < 12; cell++)
             expect(body).toContain(`vec2<i32>( ${cell}, 0 )`);
     });
 
@@ -96,8 +98,8 @@ describe("a figure's shaders", () => {
         expect(fetches(fragment)).toBe(2);
         expect(fragment).not.toMatch(PLACED);
         expect(fragment).not.toContain("textureSample(");
-        // The body still reads its own five and no more.
-        expect(fetches(shadersOf(figure.meshes.body).fragment)).toBe(5);
+        // The body still reads its own twelve and no more.
+        expect(fetches(shadersOf(figure.meshes.body).fragment)).toBe(12);
     });
 
     it("move a basic figure's face before its bones pose it", async () => {

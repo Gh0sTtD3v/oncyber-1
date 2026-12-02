@@ -134,8 +134,99 @@ export interface FigureStyle {
      * another, 0 to 1.
      */
     hair?: { colour: string; tip?: string; sheen?: number; depth?: number };
+    /**
+     * The bodysuit it wears, if it wears one: drawn on its body's own
+     * surface, over its skin and its underwear, with no mesh of its own.
+     */
+    suit?: FigureSuit;
     shape: FigureShape;
 }
+
+/**
+ * A bodysuit (figure/suit.ts): a top with a collar and sleeves, trousers
+ * and shoes, all of one cloth; a stripe down the back, a panel down each
+ * side that runs on under the arm, and soles, all of another. How it is
+ * cut is in shares of its wearer's own limbs, so the same numbers suit
+ * any figure; a part with no length is not worn (a sleeve of 0 is no
+ * sleeve, a shoe of 0 a bare foot).
+ */
+export interface FigureSuit {
+    /** Its cloth. */
+    colour: string;
+    /** Its stripe, its side panels and its soles. */
+    accent: string;
+    shoes: string;
+    /** Where a sleeve ends: 0 at the shoulder's joint, 1 at the wrist's. */
+    sleeve: number;
+    /** Where a leg ends: 0 at the hip's joint, 1 at the ankle's. */
+    leg: number;
+    /**
+     * How high the collar stands, 0 at the neck's joint and 1 at the
+     * head's, and how much lower it is at the middle of the front,
+     * counted the same way.
+     */
+    collar: number;
+    dip: number;
+    /**
+     * Where the top ends over the trousers, 0 at the hip's joint and 1
+     * at the neck's, and how deep the band at its foot is, counted the
+     * same way.
+     */
+    hem: number;
+    band: number;
+    /**
+     * The stripe down the back, from the collar's foot: how wide it is
+     * (at 1, as wide as from shoulder joint to shoulder joint) and how
+     * far down it goes (at 1, to the hem). No width, no stripe.
+     */
+    stripe: [width: number, length: number];
+    /**
+     * The panel down each side, from the arm to the band at the top's
+     * foot: how wide, counted as the stripe's width is. And how far
+     * along the sleeve it runs on under the arm, 0 to 1.
+     */
+    panel: number;
+    gusset: number;
+    /** How high a shoe comes and how thick its sole is, in ankle heights. */
+    shoe: number;
+    sole: number;
+    /** How strongly its seams and hems are marked, 0 to 1. */
+    seams: number;
+    /**
+     * How loosely it lies over the seat, 0 to 1: at 0 as close as skin,
+     * down into the cleft between the cheeks; at 1 drawn taut from one
+     * cheek to the other, as cloth lies. The one number of a suit that
+     * moves the body's surface (`easeSeat` in suit.ts), so wearers of
+     * suits eased differently are different shapes. As close as skin if
+     * left out.
+     */
+    ease?: number;
+}
+
+/**
+ * The bodysuit figure avatars wear: white and close-fitting, a stand-up
+ * collar, a black stripe from the collar down the upper back, black
+ * panels down the sides and along the inside of the sleeves, and white
+ * shoes on dark soles.
+ */
+export const BODYSUIT: FigureSuit = {
+    colour: "#eceef2",
+    accent: "#17181c",
+    shoes: "#e6e8ec",
+    sleeve: 0.97,
+    leg: 1,
+    collar: 0.4,
+    dip: 0.45,
+    hem: 0,
+    band: 0.14,
+    stripe: [0.15, 0.3],
+    panel: 0.37,
+    gusset: 1,
+    shoe: 1,
+    sole: 0.22,
+    seams: 0.6,
+    ease: 0.75,
+};
 
 /** A place every figure's face has. */
 export type FaceLandmark = "eye" | "nose" | "mouth" | "chin" | "jaw" | "ear";

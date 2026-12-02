@@ -5,7 +5,12 @@ import { characterOf } from "./cast";
 import { buffersOf, shapeKeyOf, styleFile, takeCharacter } from "./make";
 import { createFigureMakerWorker } from "./figureMakerWorkerFactory";
 import { createFigureMaker } from "./maker";
-import { PLAIN_STYLE, STAGEHAND_STYLE, type FigureStyle } from "./style";
+import {
+    BODYSUIT,
+    PLAIN_STYLE,
+    STAGEHAND_STYLE,
+    type FigureStyle,
+} from "./style";
 import { variedLook } from "./vary";
 
 // No worker in tests, unless one says otherwise.
@@ -40,6 +45,31 @@ describe("what tells one style's shape from another's", () => {
         drawn.underwear.waist += 0.05;
         drawn.hair.colour = "#aa2211";
         expect(shapeKeyOf(drawn)).toBe(key);
+        // A bodysuit's colours and cut are drawn on the body: whatever
+        // they are, the same shape.
+        const tight = { ...BODYSUIT, ease: undefined as number };
+        expect(shapeKeyOf({ ...STAGEHAND_STYLE, suit: tight })).toBe(
+            shapeKeyOf({
+                ...STAGEHAND_STYLE,
+                suit: { ...tight, sleeve: 0.4, colour: "#203040", seams: 0 },
+            })
+        );
+        const suited = shapeKeyOf({ ...STAGEHAND_STYLE, suit: BODYSUIT });
+        expect(
+            shapeKeyOf({
+                ...STAGEHAND_STYLE,
+                suit: { ...BODYSUIT, leg: 0.5, accent: "#aa0000" },
+            })
+        ).toBe(suited);
+        // How it is eased over the seat moves the body's surface there:
+        // another shape than the bare figure, and than another easing.
+        expect(suited).not.toBe(key);
+        expect(
+            shapeKeyOf({
+                ...STAGEHAND_STYLE,
+                suit: { ...BODYSUIT, ease: 0.3 },
+            })
+        ).not.toBe(suited);
     });
 
     it("differs with anything that shapes it, and not with how it is written", () => {

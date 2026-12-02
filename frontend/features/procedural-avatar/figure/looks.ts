@@ -1,12 +1,13 @@
 import * as THREE from "three/webgpu";
 import type { FigureFrames } from "./shading";
 import type { FigureStyle } from "./style";
+import { fitSuit } from "./suit";
 
 /**
  * A figure's look: everything of a style that is drawn on the figure and
  * that no mesh depends on. Its colours, how heavy its lines are, its
- * irises and catchlights, its underwear. The rest of a style is its shape:
- * what is done to the mesh.
+ * irises and catchlights, its underwear, its bodysuit. The rest of a style
+ * is its shape: what is done to the mesh.
  *
  * Looks are kept in a table the shaders read, one row a look. Figures that
  * share a shape can then be drawn together, each with a look of its own: a
@@ -17,7 +18,14 @@ import type { FigureStyle } from "./style";
 /**
  * A row's cells. Each holds three numbers, often a colour, and one more
  * number. Cells that are read together sit together: the body reads the
- * first five.
+ * first twelve, of which the last seven are its bodysuit (suit.ts). Of
+ * those, three hold a colour and a length; `suitTop` is where the top
+ * ends over the trousers, where its band begins and the collar's upper
+ * edge; `suitMarks` half the stripe's width, where the stripe ends and
+ * half a side panel's width; `suitArm` how far out the shoulder's joint
+ * is (0: no suit is worn), how high the arm lies and how far forward it
+ * is there; `suitTrim` how deep the collar dips in front, how high the
+ * sole comes and how strongly seams are marked.
  */
 export const LOOK_CELLS = [
     ["tone", "flush"],
@@ -25,6 +33,13 @@ export const LOOK_CELLS = [
     ["blush", "eyeShade"],
     ["cloth", "waist"],
     ["band", "hem"],
+    ["suit", "suitSleeve"],
+    ["suitAccent", "suitLeg"],
+    ["suitShoes", "suitShoe"],
+    ["suitTop", "suitNeck"],
+    ["suitMarks", "suitGusset"],
+    ["suitArm", "suitWristZ"],
+    ["suitTrim", "suitWrist"],
     ["lid", "lipTint"],
     ["lidUpper", "wingLength"],
     ["lidLower", "wingLift"],
@@ -56,11 +71,21 @@ const linear = (hex: string) => {
 
 /**
  * The look of a style on a figure of a given shape, as a row of the table.
- * Lengths a style gives in eye widths, mouth widths or parts of the hips'
- * height are in metres here, so a row belongs to that shape.
+ * Lengths a style gives in eye widths, mouth widths, parts of the hips'
+ * height or shares of a limb are in metres here, so a row belongs to that
+ * shape. Its bodysuit is fitted to the shape's limbs (`frames.limbs`):
+ * measurements without them, and a style without a suit, come to no suit.
  */
-export function lookOf(style: FigureStyle, frames: FigureFrames) {
+export function lookOf(
+    style: FigureStyle,
+    frames: Pick<
+        FigureFrames,
+        "eyeWidth" | "mouthWidth" | "hips" | "forwardZ" | "limbs"
+    >
+) {
     const eye = frames.eyeWidth;
+    const suit =
+        style.suit && frames.limbs ? fitSuit(style.suit, frames.limbs) : null;
     // Only the colour of the light inside the skin counts, not how
     // bright it is.
     const scatter = linear(style.skin.scatter);
@@ -75,6 +100,13 @@ export function lookOf(style: FigureStyle, frames: FigureFrames) {
         blush: linear(style.skin.blush),
         cloth: linear(style.underwear.colour),
         band: linear(style.underwear.band),
+        suit: suit ? linear(style.suit.colour) : [0, 0, 0],
+        suitAccent: suit ? linear(style.suit.accent) : [0, 0, 0],
+        suitShoes: suit ? linear(style.suit.shoes) : [0, 0, 0],
+        suitTop: suit ? [suit.hem, suit.band, suit.collar] : [0, 0, 0],
+        suitMarks: suit ? [suit.stripe, suit.stripeEnd, suit.panel] : [0, 0, 0],
+        suitArm: suit ? [suit.shoulder, suit.arm, suit.shoulderZ] : [0, 0, 0],
+        suitTrim: suit ? [suit.dip, suit.sole, suit.seams] : [0, 0, 0],
         lid: linear(style.lids.colour),
         lidUpper: style.lids.upper.map((w) => w * eye),
         lidLower: style.lids.lower.map((w) => w * eye),
@@ -97,6 +129,13 @@ export function lookOf(style: FigureStyle, frames: FigureFrames) {
         eyeShade: style.eyes.shade,
         waist: style.underwear.waist * frames.hips,
         hem: style.underwear.hem * frames.hips,
+        suitSleeve: suit?.sleeve ?? 0,
+        suitLeg: suit?.leg ?? 0,
+        suitShoe: suit?.shoe ?? 0,
+        suitNeck: suit?.neck ?? 0,
+        suitGusset: suit?.gusset ?? 0,
+        suitWristZ: suit?.wristZ ?? 0,
+        suitWrist: suit?.wrist ?? 0,
         lipTint: style.mouth.lipTint,
         wingLength: style.lids.wing[0] * eye,
         wingLift: style.lids.wing[1] * eye,

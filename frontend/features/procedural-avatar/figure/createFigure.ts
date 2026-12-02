@@ -66,6 +66,7 @@ type FaceStand = Pick<FaceProfile, "upper" | "line" | "lower" | "chin">;
 /** How deep the shade a nose casts under itself is, left as the light has it. */
 const NOSE_SHADE = 0.55;
 import type { FigureStyle } from "./style";
+import { easeSeat, limbsOf } from "./suit";
 
 /** What this needs of a loaded VRM. */
 interface Vrm {
@@ -1006,6 +1007,71 @@ export function styleFigure(
         headTall * (headPlace?.scale ?? 1),
         reachOf()
     );
+    // Where its limbs are now, in the build it has: what a bodysuit is
+    // fitted to (suit.ts).
+    {
+        const { skeleton, bindMatrix } = body;
+        const unbound = new THREE.Matrix4().copy(bindMatrix).invert();
+        const rest = new THREE.Matrix4();
+        const at = new THREE.Vector3();
+        const joints = new Float32Array(skeleton.bones.length * 3);
+        skeleton.boneInverses.forEach((inverse, i) =>
+            at
+                .setFromMatrixPosition(rest.copy(inverse).invert())
+                .applyMatrix4(unbound)
+                .toArray(joints, i * 3)
+        );
+        measured.limbs = limbsOf(
+            skeleton.bones.map((bone) => bone.name),
+            joints
+        );
+    }
+    // In a suit, its seat is as cloth lies over it: the one thing of a
+    // suit that is not only drawn (see `easeSeat`).
+    let eased: Float32Array | null = null;
+    if (style.suit?.ease > 0 && measured.limbs) {
+        const { position, normal } = body.geometry.attributes;
+        const surface = {
+            positions: new Float32Array(position.count * 3),
+            normals: new Float32Array(position.count * 3),
+            index: body.geometry.index.array,
+        };
+        for (let v = 0; v < position.count; v++) {
+            surface.positions.set(
+                [position.getX(v), position.getY(v), position.getZ(v)],
+                v * 3
+            );
+            surface.normals.set(
+                [normal.getX(v), normal.getY(v), normal.getZ(v)],
+                v * 3
+            );
+        }
+        const lifted = new Float32Array(position.count);
+        if (
+            easeSeat(surface, measured.limbs, forwardZ, style.suit.ease, lifted)
+        ) {
+            // What the body keeps of how open each vertex is to the
+            // light (`bake`'s first number) is as cloth drawn across
+            // its crease is.
+            const bake = body.geometry.getAttribute("bake");
+            for (let v = 0; v < position.count; v++) {
+                position.setZ(v, surface.positions[v * 3 + 2]);
+                normal.setXYZ(
+                    v,
+                    surface.normals[v * 3],
+                    surface.normals[v * 3 + 1],
+                    surface.normals[v * 3 + 2]
+                );
+                if (bake && lifted[v])
+                    bake.setX(v, bake.getX(v) + (1 - bake.getX(v)) * lifted[v]);
+            }
+            position.needsUpdate = normal.needsUpdate = true;
+            if (bake) bake.needsUpdate = true;
+            body.geometry.computeBoundingBox();
+            body.geometry.computeBoundingSphere();
+            eased = lifted;
+        }
+    }
     const materials = createFigureMaterials(style, measured);
     // The basic form's face: its two motions leave the morph targets for
     // a pair of plain vertex attributes, and nothing plays expressions.
@@ -1075,6 +1141,12 @@ export function styleFigure(
         build: built,
         materials,
         meshes: { body, face, ink },
+        /**
+         * How far its suit was eased over each vertex of its body, 0 to
+         * 1 (`easeSeat`), if it was at all: what whoever draws it with
+         * another figure's `bake` lifts the shade of its creases by.
+         */
+        eased,
         /**
          * Its hair, if its style gives it a cut: a fourth mesh, carried
          * by the head's bone. `hairLevels` has that mesh at each level

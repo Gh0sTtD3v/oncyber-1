@@ -63,6 +63,7 @@ export { createFigureLooks, type FigureLooks } from "./looks";
 export { blinkAt } from "./shading";
 export { STANCES, standFigure, type Stance } from "./stances";
 export {
+    BODYSUIT,
     FIGURE_STYLES,
     PLAIN_STYLE,
     STAGEHAND_STYLE,
@@ -71,7 +72,9 @@ export {
     type FigureBuild,
     type FigureShape,
     type FigureStyle,
+    type FigureSuit,
 } from "./style";
+export { fitSuit, limbsOf, type FigureLimbs, type FittedSuit } from "./suit";
 export { variedLook } from "./vary";
 export type { FigureInfo, FigureLandmarks, FigurePart } from "./format";
 export {

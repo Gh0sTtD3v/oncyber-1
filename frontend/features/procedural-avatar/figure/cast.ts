@@ -44,6 +44,7 @@ import {
     type FigureFrames,
 } from "./shading";
 import type { FigureStyle } from "./style";
+import { limbsOf, type FigureLimbs } from "./suit";
 
 /**
  * Many characters drawn as one. Every character made from a figure has
@@ -228,6 +229,10 @@ export function characterOf(figure: StyledFigure): FigureCharacter {
             return out;
         }
         put("normal", 1, 3);
+        // How far its suit was eased over each vertex of its body: a
+        // cast draws every character with one figure's `bake`.
+        if (key === "body" && figure.eased)
+            for (let v = 0; v < count; v++) out[v * per + 7] = figure.eased[v];
         if (key === "face") {
             put("bake", 2, 4);
             put(FACE_MOTION.blink, 3, 3);
@@ -424,6 +429,7 @@ export function createFigureCast(
         );
     const { skeleton, bindMatrix } = figure.meshes.body;
     const bones = skeleton.bones.length;
+    const boneNames = skeleton.bones.map((bone) => bone.name);
     const given = options.poses;
     const poses: CastPoses =
         "texture" in given
@@ -632,13 +638,16 @@ export function createFigureCast(
         },
     };
     const looksOnce = !!options.looksOnce;
+    // What a body's pixels are handed of each vertex: where it rests,
+    // and how far its character's suit was eased over it.
+    const bodyKept: Node = varying(vec4(read.body[0].xyz, read.body[1].w));
     const materials = createFigureMaterials(figure.style, figure.frames, {
         looks,
         row: self,
         looksOnce,
         shapes: { table: frames, row: who },
         vertex: {
-            body: { rest: varying(read.body[0].xyz) },
+            body: { rest: bodyKept.xyz, eased: bodyKept.w },
             face: {
                 rest: varying(read.face[0].xyz),
                 part: varying(read.face[0].w),
@@ -830,6 +839,8 @@ export function createFigureCast(
         under: string;
         /** What it is known by: see `fullKey`. */
         full: string;
+        /** Where its limbs are among its vertices: what a suit is fitted to. */
+        limbs: FigureLimbs | null;
         uses: number;
     }
     const cast: (Cast | null)[] = [];
@@ -1793,8 +1804,11 @@ export function createFigureCast(
         if (changed) posedAs.needsUpdate = true;
     };
 
-    const sizesOf = (character: FigureCharacter) =>
-        character.sizes as unknown as FigureFrames;
+    /** What a look is taken on: a character's sizes, and where its limbs are. */
+    const sizesOf = (held: Cast) => ({
+        ...held.character.sizes,
+        limbs: held.limbs,
+    });
     /** The rows a figure stands between must be poses there are. */
     const posed = (row: number) => {
         if (!Number.isInteger(row) || row < 0 || row >= poses.capacity)
@@ -2025,6 +2039,13 @@ export function createFigureCast(
                 }
                 under.uses++;
             }
+            // Where its limbs are among its vertices, for the suit of
+            // whoever plays it.
+            const places = new Float32Array(bones * 3);
+            for (let b = 0; b < bones; b++)
+                by.fromArray(character.joints, b * 3)
+                    .applyMatrix4(unbound)
+                    .toArray(places, b * 3);
             let number = cast.indexOf(null);
             if (number < 0) number = cast.length;
             cast[number] = {
@@ -2034,6 +2055,7 @@ export function createFigureCast(
                 also: also.map((worn) => worn.key),
                 under: underKey,
                 full,
+                limbs: limbsOf(boneNames, places),
                 uses: 1,
             };
             numbered.set(full, number);
@@ -2122,7 +2144,7 @@ export function createFigureCast(
                 if (!held)
                     throw new Error("Set a figure's character before its look");
                 (lookTable.image.data as Float32Array).set(
-                    lookOf(own.look, sizesOf(held.character)),
+                    lookOf(own.look, sizesOf(held)),
                     index * LOOK_SIZE
                 );
                 lookTable.needsUpdate = true;
