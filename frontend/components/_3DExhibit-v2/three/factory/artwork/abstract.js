@@ -227,6 +227,21 @@ export class SpaceArtwork extends SpaceItem {
         this.syncFrame()
     }
 
+    /**
+     * The artwork's details (artist, year, technique, link...), shown on its
+     * wall label and in its artwork info; null clears them.
+     *
+     * @param { import("@3factory/border/galleryFrame").GalleryCredit | null } credit
+     */
+    setCredit(credit) {
+
+        this.artworkData.credit = credit ?? null
+
+        if(this.userData) this.userData = { ...this.userData, credit: credit ?? null }
+
+        this.galleryFrames?.set(this)
+    }
+
     /** Shows the gallery frame or the flat border, whichever the artwork uses. */
     syncFrame() {
 

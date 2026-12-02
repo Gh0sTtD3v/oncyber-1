@@ -1,47 +1,73 @@
-import { useState } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import styled, { css } from "styled-components";
 import { Field } from "@features/studio/styles/Field";
 import { Label } from "@features/studio/styles/Label";
 import Slider from "@features/studio/styles/Slider";
-import { TextInput } from "@features/studio/styles/Input";
 import { Toggle } from "@features/studio/components/Toggle";
 import { studioAction } from "@features/studio/styles/primitives";
 import { studioTokens as studio } from "@styles/tokens";
 import { tx } from "@components/context/I18nContext";
 import {
     ArtworkFrame,
-    GALLERY_CREDIT_MAX,
-    GalleryCredit,
+    FRAME_STYLES,
     GALLERY_FRAME_COLORS,
-    GALLERY_FRAME_DEFAULTS,
     GALLERY_FRAME_LIMITS,
-    GALLERY_MAT_COLORS,
-    normalizeCredit,
-    normalizeFrame,
+    GALLERY_PADDING_COLORS,
 } from "@components/_3DExhibit-v2/three/factory/border/galleryFrame";
+import {
+    FrameEditorEffect,
+    FrameEditorEvent,
+    FrameEditorState,
+    PickedStyle,
+    SliderKey,
+    frameEditorState,
+    pickedStyle,
+    shownFrame,
+    transition,
+} from "./frameEditorMachine";
 
+/** Colours for media that only take the classic border (no frame styles). */
 const colors = ["#020202", "#5D4E43", "#CBA781"];
 
 const HEX = /^#[a-f0-9]{6}$/i;
 
+const STYLE_TITLES: Record<PickedStyle, string> = {
+    none: "None",
+    flat: "Flat",
+    gallery: "Gallery",
+    lobby: "Lobby",
+    shadowbox: "Shadow box",
+    metal: "Metal",
+};
+
+/** Slider steps: width in 0.1 %, depth in % of the style's own relief. */
+const SLIDER_FACTOR: Record<SliderKey, number> = {
+    width: 10,
+    depth: 100,
+    padding: 1,
+};
+
 export interface ArtworkFramePickerProps {
     /** The artwork's `borderColor`. */
     value?: string;
-    /** The artwork's frame style; null or absent for the flat border. */
+    /** The artwork's frame; null or absent for the classic border. */
     frame?: ArtworkFrame | null;
     disabled?: boolean;
-    /** Gallery frames only fit flat media (images, videos, panoramas). */
+    /** Frame styles only fit flat media (images, videos, panoramas). */
     allowGallery?: boolean;
     /** The artwork has a title a wall label can show. */
     hasLabelText?: boolean;
     /** The art can be cropped into a square frame (not panoramas). */
     allowSquare?: boolean;
+    /** Recolour the classic border (or make the artwork borderless). */
     onChange: (color: string) => void;
-    /** Save a new frame style (null: back to the flat border). */
+    /** Save a frame (null: no frame style) with its colour. */
     onFrameChange?: (frame: ArtworkFrame | null, color: string) => void;
     /** Show a frame while a slider is dragged, without saving it. */
-    onFramePreview?: (frame: ArtworkFrame) => void;
+    onFramePreview?: (frame: ArtworkFrame | undefined) => void;
 }
+
+type Reduced = { state: FrameEditorState; effect: FrameEditorEffect | null };
 
 export function ArtworkFramePicker({
     value = "black-borderless",
@@ -54,154 +80,127 @@ export function ArtworkFramePicker({
     onFrameChange,
     onFramePreview,
 }: ArtworkFramePickerProps) {
-    // Values being dragged: the sliders are controlled, so they show these
-    // until the drag ends and the frame is saved.
-    const [draft, setDraft] = useState<Partial<ArtworkFrame>>({});
-
-    // Artist details are opt-in: the switch only opens the fields, and the
-    // credit is saved once a field is filled in.
-    const [creditOpen, setCreditOpen] = useState(
-        () => !!normalizeFrame(frame)?.credit
+    const [{ state, effect }, dispatch] = useReducer(
+        (current: Reduced, event: FrameEditorEvent): Reduced =>
+            transition(current.state, event),
+        null,
+        (): Reduced => ({
+            state: frameEditorState(allowGallery ? frame : null, value),
+            effect: null,
+        })
     );
 
-    const saved = allowGallery ? normalizeFrame(frame) : null;
+    // The saved artwork moved on (undo, another selection): follow it.
+    useEffect(() => {
+        dispatch({
+            type: "sync",
+            frame: allowGallery ? frame : null,
+            color: value,
+        });
+    }, [frame, value, allowGallery]);
 
-    const gallery = saved ? { ...saved, ...draft } : null;
+    // Effects run once each, after the render that produced them.
+    const applied = useRef<FrameEditorEffect | null>(null);
+    useEffect(() => {
+        if (!effect || applied.current === effect) return;
+        applied.current = effect;
+        if (effect.type === "preview") onFramePreview?.(effect.frame);
+        else if (effect.type === "border") onChange(effect.color);
+        else onFrameChange?.(effect.frame, effect.color);
+    }, [effect, onChange, onFrameChange, onFramePreview]);
 
-    const swatches = gallery ? GALLERY_FRAME_COLORS : colors;
+    const shown = shownFrame(state);
 
-    const isSwatch = (color: string) =>
-        swatches.some((it) => it.toLowerCase() === color?.toLowerCase());
+    const picked = pickedStyle(state);
+    const color = state.color;
 
-    const chooseStyle = (style: "flat" | "gallery") => {
-        if (style === "gallery" && !gallery) {
-            // A frame needs a colour: keep a chosen one, else near-black.
-            const color = HEX.test(value) ? value : GALLERY_FRAME_COLORS[0];
-            onFrameChange?.({ ...DEFAULT_GALLERY_FRAME }, color);
-        } else if (style === "flat" && gallery) {
-            onFrameChange?.(null, value);
-        }
+    const slider = (key: SliderKey) => {
+        const factor = SLIDER_FACTOR[key];
+        const [min, max] = GALLERY_FRAME_LIMITS[key];
+        const current =
+            shown?.[key] ?? (key === "padding" ? 0 : key === "depth" ? 1 : 2.5);
+        return {
+            min: Math.round(min * factor),
+            max: Math.round(max * factor),
+            value: Math.round(current * factor),
+            onChange: (raw: number, isDragging: boolean) =>
+                dispatch({
+                    type: isDragging ? "slide" : "release",
+                    key,
+                    value: raw / factor,
+                }),
+        };
     };
 
-    const update = (patch: Partial<ArtworkFrame>, preview = false) => {
-        const next = { ...gallery, ...patch };
-        if (preview) {
-            setDraft((it) => ({ ...it, ...patch }));
-            onFramePreview?.(next);
-        } else {
-            setDraft({});
-            onFrameChange?.(next, value);
-        }
-    };
-
-    const slider = (key: "width" | "depth" | "matWidth", factor: number) => ({
-        min: Math.round(GALLERY_FRAME_LIMITS[key][0] * factor),
-        max: Math.round(GALLERY_FRAME_LIMITS[key][1] * factor),
-        value: Math.round(gallery[key] * factor),
-        onChange: (raw: number, isDragging: boolean) => {
-            const [min, max] = GALLERY_FRAME_LIMITS[key];
-            const v = Math.min(max, Math.max(min, raw / factor));
-            update({ [key]: v }, isDragging);
-        },
-    });
+    if (!allowGallery) {
+        return (
+            <Field>
+                <Label className="component-label">{tx("Select Frame")}</Label>
+                <Swatches
+                    disabled={disabled}
+                    value={value}
+                    options={[
+                        ["black-borderless", "Black backing, no frame"],
+                        ["transparent-borderless", "Transparent, no frame"],
+                        ...colors.map((it) => [it, `Frame ${it}`]),
+                    ]}
+                    customLabel={tx("Custom frame color")}
+                    onPick={onChange}
+                />
+            </Field>
+        );
+    }
 
     return (
-        <Field>
-            {allowGallery ? (
-                <>
-                    <Label className="component-label" id="frame-style-label">
-                        {tx("Frame style")}
-                    </Label>
-                    <Segmented role="group" aria-labelledby="frame-style-label">
-                        {(
-                            [
-                                ["flat", tx("Flat")],
-                                ["gallery", tx("Gallery")],
-                            ] as const
-                        ).map(([style, title]) => {
-                            const selected =
-                                style === "gallery" ? !!gallery : !gallery;
-                            return (
-                                <SegmentButton
-                                    key={style}
-                                    type="button"
-                                    aria-pressed={selected}
-                                    disabled={disabled}
-                                    $selected={selected}
-                                    onClick={() => chooseStyle(style)}
-                                >
-                                    {title}
-                                </SegmentButton>
-                            );
-                        })}
-                    </Segmented>
-                </>
-            ) : null}
-
-            <Label className="component-label">
-                {gallery ? tx("Frame color") : tx("Select Frame")}
+        <Field data-machine="frame-editor" data-state={state.name}>
+            <Label className="component-label" id="frame-style-label">
+                {tx("Frame style")}
             </Label>
-            <BorderWrapper>
-                <Colors style={{ padding: 0 }}>
-                    {[
-                        ...(gallery
-                            ? []
-                            : [
-                                  [
-                                      "black-borderless",
-                                      "Black backing, no frame",
-                                  ],
-                                  [
-                                      "transparent-borderless",
-                                      "Transparent, no frame",
-                                  ],
-                              ]),
-                        ...swatches.map((color) => [color, `Frame ${color}`]),
-                    ].map(([color, label]) => (
-                        <ColorCircle
-                            key={color}
+            <Segmented
+                role="group"
+                aria-labelledby="frame-style-label"
+                style={{ ["--columns" as string]: 3 }}
+            >
+                {(["none", ...FRAME_STYLES] as PickedStyle[]).map((style) => {
+                    const selected = picked === style;
+                    return (
+                        <SegmentButton
+                            key={style}
                             type="button"
-                            aria-label={label}
-                            aria-pressed={
-                                value?.toLowerCase() === color.toLowerCase()
-                            }
+                            aria-pressed={selected}
                             disabled={disabled}
-                            selected={
-                                value?.toLowerCase() === color.toLowerCase()
-                            }
-                            color={color}
-                            onClick={() => onChange(color)}
-                        />
-                    ))}
-                    <ColorCircle
-                        as="label"
-                        selected={!isSwatch(value) && HEX.test(value)}
-                        color="wheel"
-                    >
-                        <input
-                            aria-label={tx("Custom frame color")}
-                            style={{
-                                opacity: 0,
-                                width: "100%",
-                                height: "100%",
-                                cursor: disabled ? "default" : "pointer",
-                            }}
-                            type="color"
-                            disabled={disabled}
-                            value={HEX.test(value) ? value : "#ffffff"}
-                            onChange={(event) => onChange(event.target.value)}
-                        />
-                    </ColorCircle>
-                </Colors>
-            </BorderWrapper>
+                            $selected={selected}
+                            onClick={() => dispatch({ type: "style", style })}
+                        >
+                            {tx(STYLE_TITLES[style])}
+                        </SegmentButton>
+                    );
+                })}
+            </Segmented>
 
-            {gallery ? (
+            {picked !== "none" ? (
                 <GalleryControls data-testid="gallery-frame-controls">
+                    <Label className="component-label">
+                        {tx("Frame color")}
+                    </Label>
+                    <Swatches
+                        disabled={disabled}
+                        value={color}
+                        options={GALLERY_FRAME_COLORS.map((it) => [
+                            it,
+                            `Frame ${it}`,
+                        ])}
+                        customLabel={tx("Custom frame color")}
+                        onPick={(next) =>
+                            dispatch({ type: "color", color: next })
+                        }
+                    />
+
                     <Label className="component-label">
                         {tx("Frame width")}
                     </Label>
                     <Slider
-                        {...slider("width", 1)}
+                        {...slider("width")}
                         disabled={disabled}
                         mode="dark"
                     />
@@ -210,91 +209,42 @@ export function ArtworkFramePicker({
                         {tx("Frame depth")}
                     </Label>
                     <Slider
-                        {...slider("depth", 100)}
+                        {...slider("depth")}
                         disabled={disabled}
                         mode="dark"
                     />
 
-                    <Row>
-                        <Label className="component-label">{tx("Mat")}</Label>
-                        <Toggle
-                            label={tx("Mat")}
-                            value={gallery.mat}
-                            disabled={disabled}
-                            onChange={(mat) => update({ mat })}
-                        />
-                    </Row>
+                    <Label className="component-label">{tx("Padding")}</Label>
+                    <Slider
+                        {...slider("padding")}
+                        disabled={disabled}
+                        mode="dark"
+                    />
 
-                    {gallery.mat ? (
+                    {shown && shown.padding > 0 ? (
                         <>
                             <Label className="component-label">
-                                {tx("Mat width")}
+                                {tx("Padding color")}
                             </Label>
-                            <Slider
-                                {...slider("matWidth", 1)}
+                            <Swatches
                                 disabled={disabled}
-                                mode="dark"
+                                value={shown.paddingColor}
+                                options={GALLERY_PADDING_COLORS.map((it) => [
+                                    it,
+                                    `Padding ${it}`,
+                                ])}
+                                customLabel={tx("Custom padding color")}
+                                onPick={(paddingColor) =>
+                                    dispatch({
+                                        type: "set",
+                                        patch: { paddingColor },
+                                    })
+                                }
                             />
-
-                            <Label className="component-label">
-                                {tx("Mat color")}
-                            </Label>
-                            <BorderWrapper>
-                                <Colors style={{ padding: 0 }}>
-                                    {GALLERY_MAT_COLORS.map((color) => (
-                                        <ColorCircle
-                                            key={color}
-                                            type="button"
-                                            aria-label={`Mat ${color}`}
-                                            aria-pressed={
-                                                gallery.matColor === color
-                                            }
-                                            disabled={disabled}
-                                            selected={
-                                                gallery.matColor === color
-                                            }
-                                            color={color}
-                                            onClick={() =>
-                                                update({ matColor: color })
-                                            }
-                                        />
-                                    ))}
-                                    <ColorCircle
-                                        as="label"
-                                        selected={
-                                            !GALLERY_MAT_COLORS.includes(
-                                                gallery.matColor
-                                            )
-                                        }
-                                        color="wheel"
-                                    >
-                                        <input
-                                            aria-label={tx("Custom mat color")}
-                                            style={{
-                                                opacity: 0,
-                                                width: "100%",
-                                                height: "100%",
-                                                cursor: disabled
-                                                    ? "default"
-                                                    : "pointer",
-                                            }}
-                                            type="color"
-                                            disabled={disabled}
-                                            value={gallery.matColor}
-                                            onChange={(event) =>
-                                                update({
-                                                    matColor:
-                                                        event.target.value,
-                                                })
-                                            }
-                                        />
-                                    </ColorCircle>
-                                </Colors>
-                            </BorderWrapper>
                         </>
                     ) : null}
 
-                    {allowSquare ? (
+                    {shown && allowSquare ? (
                         <>
                             <Label
                                 className="component-label"
@@ -312,7 +262,7 @@ export function ArtworkFramePicker({
                                         ["square", tx("Square fill")],
                                     ] as const
                                 ).map(([fit, title]) => {
-                                    const selected = gallery.fit === fit;
+                                    const selected = shown.fit === fit;
                                     return (
                                         <SegmentButton
                                             key={fit}
@@ -321,7 +271,10 @@ export function ArtworkFramePicker({
                                             disabled={disabled}
                                             $selected={selected}
                                             onClick={() =>
-                                                !selected && update({ fit })
+                                                dispatch({
+                                                    type: "set",
+                                                    patch: { fit },
+                                                })
                                             }
                                         >
                                             {title}
@@ -332,18 +285,22 @@ export function ArtworkFramePicker({
                         </>
                     ) : null}
 
-                    <Row>
-                        <Label className="component-label">
-                            {tx("Wall label")}
-                        </Label>
-                        <Toggle
-                            label={tx("Wall label")}
-                            value={gallery.label}
-                            disabled={disabled}
-                            onChange={(label) => update({ label })}
-                        />
-                    </Row>
-                    {gallery.label ? (
+                    {shown ? (
+                        <Row>
+                            <Label className="component-label">
+                                {tx("Wall label")}
+                            </Label>
+                            <Toggle
+                                label={tx("Wall label")}
+                                value={shown.label}
+                                disabled={disabled}
+                                onChange={(label) =>
+                                    dispatch({ type: "set", patch: { label } })
+                                }
+                            />
+                        </Row>
+                    ) : null}
+                    {shown?.label ? (
                         <>
                             <Row>
                                 <Label className="component-label">
@@ -351,43 +308,20 @@ export function ArtworkFramePicker({
                                 </Label>
                                 <Toggle
                                     label={tx("Rounded corners")}
-                                    value={gallery.labelRounded}
+                                    value={shown.labelRounded}
                                     disabled={disabled}
                                     onChange={(labelRounded) =>
-                                        update({ labelRounded })
+                                        dispatch({
+                                            type: "set",
+                                            patch: { labelRounded },
+                                        })
                                     }
                                 />
                             </Row>
-                            <Row>
-                                <Label className="component-label">
-                                    {tx("Artist details")}
-                                </Label>
-                                <Toggle
-                                    label={tx("Artist details")}
-                                    value={creditOpen}
-                                    disabled={disabled}
-                                    onChange={(open) => {
-                                        setCreditOpen(open);
-                                        if (!open && gallery.credit) {
-                                            update({ credit: null });
-                                        }
-                                    }}
-                                />
-                            </Row>
-                            {creditOpen ? (
-                                <CreditFields
-                                    key={JSON.stringify(saved?.credit ?? null)}
-                                    credit={saved?.credit ?? null}
-                                    disabled={disabled}
-                                    onPreview={(credit) =>
-                                        update({ credit }, true)
-                                    }
-                                    onSave={(credit) => update({ credit })}
-                                />
-                            ) : !hasLabelText ? (
+                            {!hasLabelText ? (
                                 <Hint>
                                     {tx(
-                                        "Give the artwork a title or add artist details to show a label."
+                                        "Give the artwork a title or fill in Artwork details to show a label."
                                     )}
                                 </Hint>
                             ) : null}
@@ -399,126 +333,65 @@ export function ArtworkFramePicker({
     );
 }
 
-const CREDIT_INPUTS: {
-    key: keyof GalleryCredit;
-    label: string;
-    placeholder: string;
-}[] = [
-    { key: "artist", label: "Artist name", placeholder: "Jarlan Perez" },
-    { key: "location", label: "Location", placeholder: "New York" },
-    { key: "title", label: "Artwork title", placeholder: "Onward" },
-    {
-        key: "description",
-        label: "Label description",
-        placeholder: "Materials, year, or a short note",
-    },
-    { key: "x", label: "X handle", placeholder: "@jarlanperez" },
-    {
-        key: "instagram",
-        label: "Instagram handle",
-        placeholder: "@jarlanperez",
-    },
-    { key: "website", label: "Website", placeholder: "jarlanperez.com" },
-];
-
-/**
- * The artist's own gallery credit. Typing previews on the label; a field is
- * saved when it loses focus or on Enter, so each edit is one undo step.
- * `credit` is the saved credit, not the preview, so a save sees the change.
- */
-function CreditFields({
-    credit,
+/** A row of colour swatches plus a custom colour wheel. */
+function Swatches({
+    value,
+    options,
     disabled,
-    onPreview,
-    onSave,
+    customLabel,
+    onPick,
 }: {
-    credit: GalleryCredit | null;
+    value: string;
+    options: string[][];
     disabled: boolean;
-    onPreview: (credit: GalleryCredit | null) => void;
-    onSave: (credit: GalleryCredit | null) => void;
+    customLabel: string;
+    onPick: (color: string) => void;
 }) {
-    const [values, setValues] = useState<GalleryCredit>(() => ({
-        ...(credit || {}),
-        x: credit?.x ? "@" + credit.x : "",
-        instagram: credit?.instagram ? "@" + credit.instagram : "",
-    }));
-
-    const save = () => {
-        const next = normalizeCredit(values);
-        if (JSON.stringify(next) !== JSON.stringify(credit ?? null)) {
-            onSave(next);
-        }
-    };
-
+    const same = (a: string, b: string) =>
+        a?.toLowerCase() === b?.toLowerCase();
+    const isSwatch = options.some(([it]) => same(it, value));
     return (
-        <CreditGrid>
-            {CREDIT_INPUTS.map(({ key, label, placeholder }) => (
-                <CreditField key={key}>
-                    <Label className="component-label" id={`credit-${key}`}>
-                        {tx(label)}
-                    </Label>
-                    <TextInput
-                        aria-labelledby={`credit-${key}`}
-                        value={values[key] || ""}
-                        maxLength={
-                            GALLERY_CREDIT_MAX[key] +
-                            (key === "x" || key === "instagram" ? 1 : 0)
-                        }
-                        placeholder={placeholder}
+        <BorderWrapper>
+            <Colors style={{ padding: 0 }}>
+                {options.map(([color, label]) => (
+                    <ColorCircle
+                        key={color}
+                        type="button"
+                        aria-label={label}
+                        aria-pressed={same(value, color)}
                         disabled={disabled}
-                        autoComplete="off"
-                        spellCheck={
-                            key === "artist" ||
-                            key === "title" ||
-                            key === "description"
-                        }
-                        onChange={(event) => {
-                            const next = {
-                                ...values,
-                                [key]: event.target.value,
-                            };
-                            setValues(next);
-                            onPreview(normalizeCredit(next));
-                        }}
-                        onBlur={save}
-                        onKeyDown={(event) => {
-                            if (!event.repeat && event.key === "Enter") save();
-                        }}
+                        selected={same(value, color)}
+                        color={color}
+                        onClick={() => onPick(color)}
                     />
-                </CreditField>
-            ))}
-        </CreditGrid>
+                ))}
+                <ColorCircle
+                    as="label"
+                    selected={!isSwatch && HEX.test(value)}
+                    color="wheel"
+                >
+                    <input
+                        aria-label={customLabel}
+                        style={{
+                            opacity: 0,
+                            width: "100%",
+                            height: "100%",
+                            cursor: disabled ? "default" : "pointer",
+                        }}
+                        type="color"
+                        disabled={disabled}
+                        value={HEX.test(value) ? value : "#ffffff"}
+                        onChange={(event) => onPick(event.target.value)}
+                    />
+                </ColorCircle>
+            </Colors>
+        </BorderWrapper>
     );
 }
 
-const CreditGrid = styled.div`
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-`;
-
-const CreditField = styled.div`
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-`;
-
-/** A new gallery frame with the default settings. */
-export const DEFAULT_GALLERY_FRAME: ArtworkFrame = {
-    style: "gallery",
-    width: GALLERY_FRAME_DEFAULTS.width,
-    depth: GALLERY_FRAME_DEFAULTS.depth,
-    mat: GALLERY_FRAME_DEFAULTS.mat,
-    matWidth: GALLERY_FRAME_DEFAULTS.matWidth,
-    matColor: GALLERY_FRAME_DEFAULTS.matColor,
-    fit: GALLERY_FRAME_DEFAULTS.fit,
-    label: GALLERY_FRAME_DEFAULTS.label,
-    labelRounded: GALLERY_FRAME_DEFAULTS.labelRounded,
-};
-
 const Segmented = styled.div`
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(var(--columns, 2), 1fr);
     gap: 4px;
     padding: 3px;
     border: 1px solid var(--studio-line, ${studio.color.line});

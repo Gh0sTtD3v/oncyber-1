@@ -15,11 +15,12 @@ export default function HelperArtworkInfoBulle({
     showArtworkInfo,
     selectedMode,
 }) {
-    const { assetType, creator, owner, moreDetails } = useArtworkInfoBulle({
-        exhibit,
-        artwork,
-        toggleArtworkInfo,
-    });
+    const { assetType, creator, owner, moreDetails, hasDetails } =
+        useArtworkInfoBulle({
+            exhibit,
+            artwork,
+            toggleArtworkInfo,
+        });
 
     const { t } = useCyberTranslation();
 
@@ -82,9 +83,12 @@ export default function HelperArtworkInfoBulle({
             </TitleContainer>
 
             <TipWrapper>
-                {assetType === "Nft" ? (
+                {assetType === "Nft" || hasDetails ? (
                     IS_MOBILE ? (
-                        <button type="button" onClick={moreDetails}>{t`TAP_FOR_DETAILS`}</button>
+                        <button
+                            type="button"
+                            onClick={moreDetails}
+                        >{t`TAP_FOR_DETAILS`}</button>
                     ) : (
                         <button type="button" onClick={moreDetails}>
                             <Divider
@@ -172,7 +176,8 @@ const TipWrapper = styled.div`
         color: #c2c2bd;
     }
 
-    & > div, & > button {
+    & > div,
+    & > button {
         width: fit-content;
         min-width: fit-content;
         display: flex;

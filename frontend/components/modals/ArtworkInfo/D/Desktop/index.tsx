@@ -10,13 +10,19 @@ import { ShareButton } from "../components/ShareButton";
 import { Ownership } from "../components/Ownership";
 import { ArtworkInfoProps } from "../../types";
 import { useArtworkInfo } from "../ArtworkContext";
+import {
+    ArtworkCreditAction,
+    ArtworkCreditFacts,
+} from "../components/ArtworkCredit";
+import { artworkCredit } from "@components/_3DExhibit-v2/three/factory/border/galleryFrame";
 
 export function ArtworkInfoDesktop({
     toggle,
 }: Pick<ArtworkInfoProps, "toggle"> & Partial<ArtworkInfoProps>) {
     const ref = useRef<HTMLDivElement>(null);
     const closeRef = useRef<HTMLButtonElement>(null);
-    const { marketplace } = useArtworkInfo();
+    const { marketplace, asset } = useArtworkInfo();
+    const credit = artworkCredit(asset);
     useEffect(() => {
         const previous = document.activeElement as HTMLElement;
         closeRef.current?.focus({ preventScroll: true });
@@ -63,6 +69,16 @@ export function ArtworkInfoDesktop({
                     <ArtworkDescription />
                     <Ownership />
                 </div>
+                {!marketplace && credit && (
+                    <>
+                        <div className="center">
+                            <ArtworkCreditFacts credit={credit} />
+                        </div>
+                        <div className="right credit-action">
+                            <ArtworkCreditAction credit={credit} />
+                        </div>
+                    </>
+                )}
                 {marketplace && (
                     <>
                         <div className="center">
@@ -208,8 +224,11 @@ const Details = styled.div`
 
     @media (max-width: 1100px) {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        & > .right {
+        & > .right:not(.credit-action) {
             display: none;
+        }
+        & > .right.credit-action {
+            grid-column: 1 / -1;
         }
     }
 

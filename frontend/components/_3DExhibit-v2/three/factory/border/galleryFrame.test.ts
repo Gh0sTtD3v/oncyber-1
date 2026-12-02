@@ -7,7 +7,17 @@ import {
     normalizeCredit,
     squareSide,
     normalizeFrame,
+    storedFrame,
+    artworkCredit,
+    creditWebsiteUrl,
+    creditSocialUrl,
+    FRAME_STYLES,
+    FRAME_STYLE_DEFAULTS,
     referenceSide,
+    mediumOf,
+    wallShadowTriangles,
+    LABEL_WIDTH,
+    LABEL_WIDTH_MAX,
     type FrameBox,
 } from "./galleryFrame";
 
@@ -53,15 +63,13 @@ describe("normalizeFrame", () => {
         const it = gallery({
             width: 99,
             depth: -1,
-            matWidth: 1000,
-            matColor: "red",
-            mat: "yes",
+            padding: 1000,
+            paddingColor: "red",
         });
-        expect(it.width).toBe(15);
+        expect(it.width).toBe(25);
         expect(it.depth).toBe(0.3);
-        expect(it.matWidth).toBe(30);
-        expect(it.matColor).toBe(GALLERY_FRAME_DEFAULTS.matColor);
-        expect(it.mat).toBe(true);
+        expect(it.padding).toBe(30);
+        expect(it.paddingColor).toBe(GALLERY_FRAME_DEFAULTS.paddingColor);
     });
 });
 
@@ -91,13 +99,13 @@ describe("galleryFrameLayout", () => {
         });
 
         const ref = referenceSide(w, h);
-        const mat = sideWidth(boxes, "mat");
+        const mat = sideWidth(boxes, "padding");
         const moulding = sideWidth(boxes, "frame");
 
-        expect(mat).toBeCloseTo((ref * frame.matWidth) / 100);
+        expect(mat).toBeCloseTo((ref * frame.padding) / 100);
         expect(moulding).toBeCloseTo((ref * frame.width) / 100);
         // Not stretched by the aspect ratio: top equals side.
-        expect(topWidth(boxes, "mat")).toBeCloseTo(mat);
+        expect(topWidth(boxes, "padding")).toBeCloseTo(mat);
         expect(topWidth(boxes, "frame")).toBeCloseTo(moulding);
 
         expect(outer.w).toBeCloseTo(w + 2 * (mat + moulding));
@@ -130,7 +138,7 @@ describe("galleryFrameLayout", () => {
 
         const matFront = Math.max(
             ...boxes
-                .filter((it) => it.part === "mat")
+                .filter((it) => it.part === "padding")
                 .map((it) => it.z + it.d / 2)
         );
         const frameFront = Math.max(
@@ -158,9 +166,9 @@ describe("galleryFrameLayout", () => {
             width: 2,
             height: 3,
             depth,
-            frame: gallery({ mat: false }),
+            frame: gallery({ padding: 0 }),
         });
-        expect(boxes.some((it) => it.part === "mat")).toBe(false);
+        expect(boxes.some((it) => it.part === "padding")).toBe(false);
         // the moulding hugs the art
         const inner = boxes.find((it) => it.part === "frame" && it.x < 0);
         expect(inner.x + inner.w / 2).toBeCloseTo(-1);
@@ -179,7 +187,7 @@ describe("galleryFrameLayout", () => {
         expect(two.outer.h).toBeCloseTo(one.outer.h * 2);
     });
 
-    it("puts the label beside the lower right corner, on the wall", () => {
+    it("puts the label to the right of the frame, level with its bottom", () => {
         const { label, outer } = galleryFrameLayout({
             width: 2,
             height: 3,
@@ -201,7 +209,7 @@ describe("galleryFrameLayout", () => {
                 frame: gallery(extra),
                 withLabel,
             }).boxes.length;
-        expect(count({ mat: false })).toBe(9);
+        expect(count({ padding: 0 })).toBe(9);
         expect(count({})).toBe(13);
         expect(count({}, true)).toBe(13);
     });
@@ -272,16 +280,22 @@ describe("gallery credit", () => {
     it("shows the artist's fields, falling back to the artwork's title", () => {
         const text = galleryLabelText(
             { name: "Onward", creator: { user: { username: "jarlan" } } },
-            { artist: "Jarlan Perez", location: "New York", x: "jarlanperez" }
+            {
+                artist: "Jarlan Perez",
+                location: "New York",
+                year: "2024",
+                medium: "Oil on linen",
+                x: "jarlanperez",
+            }
         );
-        expect(text.credit).toEqual({
-            artist: "Jarlan Perez",
-            location: "New York",
+        expect(text).toEqual({
             title: "Onward",
-            x: "jarlanperez",
-            website: "",
+            artist: "Jarlan Perez",
+            artistNote: "New York",
+            year: "2024",
+            medium: "Oil on linen",
+            links: { x: "jarlanperez" },
         });
-        expect(text.title).toBe("Onward");
     });
 
     it("lets a credit title replace the artwork's, and label untitled art", () => {
@@ -289,9 +303,9 @@ describe("gallery credit", () => {
             galleryLabelText({ name: "IMG_2231.jpg" }, { title: "Outlast" })
                 .title
         ).toBe("Outlast");
-        expect(
-            galleryLabelText({}, { artist: "Jarlan Perez" }).credit.artist
-        ).toBe("Jarlan Perez");
+        expect(galleryLabelText({}, { artist: "Jarlan Perez" }).artist).toBe(
+            "Jarlan Perez"
+        );
         // Only a location or links: nothing to headline, no label.
         expect(galleryLabelText({}, { location: "New York" })).toBeNull();
     });
@@ -302,17 +316,127 @@ describe("gallery credit", () => {
             artist: "",
         });
     });
+});
 
-    it("gives a credit label a taller plate", () => {
-        const opts = { width: 2, height: 3, depth: 0.1, frame: gallery() };
-        const plain = galleryFrameLayout({ ...opts, withLabel: true }).label;
-        const credit = galleryFrameLayout({
-            ...opts,
+describe("a wallet NFT's label", () => {
+    const nft = {
+        name: "Jericho, The Last Light",
+        mime_type: "image/jpeg",
+        blockchain: "ethereum",
+        token_id: "12",
+        contract_address: "0xabc",
+        collection: { name: "Jericho" },
+        creator: { address: "0x8f3a91c2d4e5f60718293a4b5c6d7e8f90a1b2c3" },
+    };
+
+    it("prints the medium, chain and collection, never the wallet", () => {
+        expect(galleryLabelText(nft)).toEqual({
+            title: "Jericho, The Last Light",
+            artist: "",
+            medium: "Digital image on Ethereum",
+            collection: "Jericho, No. 12",
+        });
+    });
+
+    it("takes a year from the data, and the artist's credit over it all", () => {
+        expect(
+            galleryLabelText({ ...nft, created_date: "2022-03-04T10:00:00Z" })
+                .year
+        ).toBe("2022");
+        expect(
+            galleryLabelText(nft, { artist: "Ana Ruiz", year: "2021" })
+        ).toMatchObject({ artist: "Ana Ruiz", year: "2021" });
+    });
+
+    it("names what kind of work it is", () => {
+        expect(mediumOf("image/gif")).toBe("Animated GIF");
+        expect(mediumOf("video/mp4")).toBe("Video");
+        expect(mediumOf("model/gltf-binary")).toBe("3D model");
+        expect(mediumOf("text/html")).toBe("Interactive work");
+        expect(mediumOf(undefined)).toBe("");
+        // An upload has no chain.
+        expect(
+            galleryLabelText({ name: "Sketch", mime_type: "image/png" }).medium
+        ).toBe("Digital image");
+    });
+
+    it("skips a collection that repeats the title, and a long token id", () => {
+        expect(
+            galleryLabelText({
+                ...nft,
+                collection: { name: "Jericho, The Last Light" },
+            }).collection
+        ).toBeUndefined();
+        expect(
+            galleryLabelText({ ...nft, token_id: "8823409823409823409" })
+                .collection
+        ).toBe("Jericho");
+    });
+});
+
+describe("wall shadow", () => {
+    const shadow = {
+        x: 0,
+        y: -0.02,
+        z: 0,
+        w: 2,
+        h: 1,
+        spread: 0.1,
+        strength: 0.4,
+    };
+
+    it("faces the room everywhere, so no part is culled", () => {
+        for (const [a, b, c] of wallShadowTriangles(shadow)) {
+            const area =
+                (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            expect(area).toBeGreaterThan(0);
+        }
+    });
+
+    it("is dark under the frame and clear at its outer edge", () => {
+        const points = wallShadowTriangles(shadow).flat();
+        const edge = points.filter(
+            ([x, y]) =>
+                Math.abs(x) > 1 + 0.099 || Math.abs(y + 0.02) > 0.5 + 0.099
+        );
+        expect(edge.length).toBeGreaterThan(0);
+        for (const [, , a] of edge) expect(a).toBe(0);
+        expect(Math.max(...points.map((p) => p[2]))).toBe(0.4);
+    });
+
+    it("falls a little below the frame, and the label gets a tight one", () => {
+        const { shadows } = galleryFrameLayout({
+            width: 2,
+            height: 1,
+            depth: 0.1,
+            frame: gallery({ label: true }),
             withLabel: true,
-            creditLabel: true,
-        }).label;
-        expect(credit.w).toBeGreaterThan(plain.w);
-        expect(credit.h / credit.w).toBeGreaterThan(plain.h / plain.w);
+        });
+        expect(shadows[0].y).toBeLessThan(0);
+        expect(shadows[1].label).toBe(true);
+        expect(shadows[1].spread).toBeLessThan(shadows[0].spread);
+    });
+});
+
+describe("wall label placement", () => {
+    const opts = { depth: 0.1, frame: gallery(), withLabel: true };
+
+    it("is a printed size beside small and large work alike", () => {
+        const small = galleryFrameLayout({ ...opts, width: 0.4, height: 0.5 });
+        const large = galleryFrameLayout({ ...opts, width: 4, height: 3 });
+        expect(small.label.w).toBe(LABEL_WIDTH);
+        expect(large.label.w).toBe(LABEL_WIDTH_MAX);
+    });
+
+    it("hangs to the right, its bottom level with the frame's", () => {
+        const { label, outer } = galleryFrameLayout({
+            ...opts,
+            width: 3,
+            height: 1.7,
+        });
+        expect(label.x - label.w / 2).toBeGreaterThan(outer.w / 2);
+        expect(label.y - label.h / 2).toBeCloseTo(-outer.h / 2);
+        expect(label.bottom).toBe(-outer.h / 2);
     });
 });
 
@@ -355,10 +479,174 @@ it("normalizes optional Instagram and description fields without affecting old l
         description: "Glazed stoneware.",
     });
     expect(
-        galleryLabelText({ name: "Ceramic Study" }, normalized).credit
-    ).toMatchObject(normalized);
+        galleryLabelText({ name: "Ceramic Study" }, normalized)
+    ).toMatchObject({
+        description: "Glazed stoneware.",
+        links: { instagram: "lucia.studio" },
+    });
     expect(normalizeCredit({ instagram: "@", description: " " })).toBeNull();
     expect(
         normalizeCredit({ description: "D".repeat(400) }).description
     ).toHaveLength(240);
+});
+
+describe("one frame model for every style", () => {
+    const depth = 0.04;
+
+    it("reads the first gallery frames' mat as padding", () => {
+        const old = normalizeFrame({
+            style: "gallery",
+            mat: true,
+            matWidth: 20,
+            matColor: "#1c1c1c",
+        })!;
+        expect(old.padding).toBe(20);
+        expect(old.paddingColor).toBe("#1c1c1c");
+        expect(normalizeFrame({ style: "gallery", mat: false })!.padding).toBe(
+            0
+        );
+        // padding, once saved, wins over the old fields
+        expect(
+            normalizeFrame({ style: "gallery", mat: true, padding: 4 })!.padding
+        ).toBe(4);
+        expect(storedFrame(old)).not.toHaveProperty("mat");
+        expect(storedFrame(old)).not.toHaveProperty("matWidth");
+    });
+
+    it("gives each style its own width, depth and padding", () => {
+        for (const style of FRAME_STYLES) {
+            const it = normalizeFrame({ style })!;
+            expect(it.style).toBe(style);
+            expect(it.width).toBe(FRAME_STYLE_DEFAULTS[style].width);
+            expect(it.padding).toBe(FRAME_STYLE_DEFAULTS[style].padding);
+        }
+    });
+
+    it.each(FRAME_STYLES.map((style) => [style]))(
+        "%s: padding and width set the outer size, on the wall",
+        (style) => {
+            const frame = normalizeFrame({ style, width: 6, padding: 10 })!;
+            const layout = galleryFrameLayout({
+                width: 2,
+                height: 3,
+                depth,
+                frame,
+            });
+            const ref = referenceSide(2, 3);
+            const padding = (ref * 10) / 100;
+            const band = (ref * 6) / 100;
+            expect(layout.outer.w).toBeCloseTo(2 + 2 * (padding + band));
+            expect(layout.outer.h).toBeCloseTo(3 + 2 * (padding + band));
+            expect(sideWidth(layout.boxes, "padding")).toBeCloseTo(padding);
+            const b = bounds(layout.boxes);
+            expect(b.z[0]).toBeCloseTo(-depth / 2);
+            if (style === "lobby") {
+                // The carved frame is drawn apart from the boxes.
+                expect(layout.boxes.some((it) => it.part === "frame")).toBe(
+                    false
+                );
+                expect(layout.ornate).toMatchObject({
+                    w: layout.outer.w,
+                    h: layout.outer.h,
+                    openingW: 2 + 2 * padding,
+                    band,
+                });
+                // Its outer edge stays on or in front of the wall.
+                expect(
+                    layout.ornate!.z - layout.ornate!.unit * 0.012
+                ).toBeGreaterThanOrEqual(-depth / 2 - 1e-9);
+            } else {
+                expect(layout.ornate).toBeNull();
+                expect(b.x[1] - b.x[0]).toBeCloseTo(layout.outer.w);
+            }
+        }
+    );
+
+    it("deepens every style's relief with depth", () => {
+        for (const style of FRAME_STYLES) {
+            const front = (d: number) => {
+                const l = galleryFrameLayout({
+                    width: 2,
+                    height: 2,
+                    depth,
+                    frame: normalizeFrame({ style, depth: d })!,
+                });
+                return l.ornate
+                    ? l.ornate.z + l.ornate.unit * 0.041
+                    : bounds(l.boxes).z[1];
+            };
+            expect(front(2)).toBeGreaterThan(front(1));
+        }
+    });
+
+    it("floats the art in a shadow box: padding on the back, art in front", () => {
+        const { boxes } = galleryFrameLayout({
+            width: 2,
+            height: 2,
+            depth,
+            frame: normalizeFrame({ style: "shadowbox", padding: 10 })!,
+        });
+        const padFront = Math.max(
+            ...boxes
+                .filter((it) => it.part === "padding")
+                .map((it) => it.z + it.d / 2)
+        );
+        expect(padFront).toBeLessThan(depth / 2);
+        const frameFront = Math.max(
+            ...boxes
+                .filter((it) => it.part === "frame")
+                .map((it) => it.z + it.d / 2)
+        );
+        // The box stands well proud of the art.
+        expect(frameFront - depth / 2).toBeGreaterThan(0.1);
+    });
+});
+
+describe("artwork details", () => {
+    it("reads the artwork's own credit, then the first frames' credit", () => {
+        expect(artworkCredit({ credit: { artist: "Ana" } })).toEqual({
+            artist: "Ana",
+        });
+        expect(
+            artworkCredit({
+                frame: { style: "gallery", credit: { year: "2020" } },
+            })
+        ).toEqual({ year: "2020" });
+        // cleared on the artwork: the old frame credit stays hidden
+        expect(
+            artworkCredit({
+                credit: null,
+                frame: { style: "gallery", credit: { year: "2020" } },
+            })
+        ).toBeNull();
+        expect(artworkCredit({})).toBeNull();
+    });
+
+    it("keeps a full link and opens it over https", () => {
+        const credit = normalizeCredit({
+            website: "https://www.shop.example/items/42?ref=space",
+        });
+        expect(credit.website).toBe("shop.example/items/42?ref=space");
+        expect(creditWebsiteUrl(credit)).toBe(
+            "https://shop.example/items/42?ref=space"
+        );
+        // the wall label prints only the site
+        expect(galleryLabelText({ name: "A" }, credit).links.website).toBe(
+            "shop.example"
+        );
+    });
+
+    it("refuses things that are not web addresses", () => {
+        for (const website of ["javascript:alert(1)", "localhost", "a b"])
+            expect(creditWebsiteUrl(normalizeCredit({ website }))).toBeNull();
+        expect(creditWebsiteUrl(null)).toBeNull();
+    });
+
+    it("links handles to their profiles", () => {
+        expect(creditSocialUrl("x", "ana")).toBe("https://x.com/ana");
+        expect(creditSocialUrl("instagram", "ana.r")).toBe(
+            "https://www.instagram.com/ana.r/"
+        );
+        expect(creditSocialUrl("x", undefined)).toBeNull();
+    });
 });

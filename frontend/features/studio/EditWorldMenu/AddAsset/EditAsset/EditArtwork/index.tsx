@@ -16,6 +16,7 @@ import { ArtworkSize } from "./ArtworkSize";
 import { ArtworkCoordinates } from "./ArtworkCoordinates";
 import { ArtworkFrameColor } from "./ArtworkFrameColor";
 import { CuratorNotes } from "./CuratorNotes";
+import { ArtworkDetails } from "./ArtworkDetails";
 import { EnvmapEditor } from "./EnvmapEditor";
 import { ModelAnimations } from "./ModelAnimations";
 import { isNft } from "@features/studio/EditWorldMenu/utils";
@@ -194,6 +195,15 @@ export function EditArtwork() {
                     mesh.mediaType != TYPES.GLOBAL_STREAM &&
                     mesh.mediaType != TYPES.TRIGGER_ZONE,
                 component: <ArtworkFrameColor />,
+            },
+            {
+                key: "art-details",
+                title: "Artwork details",
+                visible:
+                    mesh.mediaType != TYPES.GLOBAL_STREAM &&
+                    mesh.mediaType != TYPES.TRIGGER_ZONE &&
+                    mesh.mediaType != TYPES.PLACEHOLDER,
+                component: <ArtworkDetails />,
             },
             {
                 key: "html-toggle",
