@@ -28,11 +28,12 @@ export default function BasicArtworkInfoBulle({
 
     const { t } = useCyberTranslation();
 
-    const { assetType, creator, owner, moreDetails } = useArtworkInfoBulle({
-        exhibit,
-        artwork,
-        toggleArtworkInfo,
-    });
+    const { assetType, assetIcon, creator, owner, moreDetails } =
+        useArtworkInfoBulle({
+            exhibit,
+            artwork,
+            toggleArtworkInfo,
+        });
 
     let content;
 
@@ -43,6 +44,7 @@ export default function BasicArtworkInfoBulle({
     } else if (assetType === "Nft" || assetType === "Upload") {
         content = (
             <div>
+                <img src={assetIcon} className="asset-icon" alt="" />
                 <div className="artwork">
                     <p
                         className="artwork-name"
@@ -136,6 +138,7 @@ export default function BasicArtworkInfoBulle({
     } else if (assetType === "Youtube" || assetType === "Website") {
         content = (
             <div>
+                <img src={assetIcon} className="asset-icon" alt="" />
                 <div className="artwork">
                     <p
                         className="artwork-name"
@@ -226,6 +229,13 @@ const Container = styled.div<{
         min-width: 0;
         align-items: center;
         justify-content: space-between;
+    }
+
+    .asset-icon {
+        height: 18px;
+        flex-shrink: 0;
+        margin-right: 8px;
+        opacity: 0.85;
     }
 
     .artwork {
