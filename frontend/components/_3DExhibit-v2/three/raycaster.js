@@ -28,6 +28,22 @@ import Players from "@3factory/player"
 
 import { SpaceComponent } from './factory/abstract/spacecomponent'
 
+const _lookBox = new Box3()
+const _cameraAt = new Vector3()
+
+/**
+ * Whether a 3D model's look box contains the visitor or the camera.
+ * @param {any} spaceItem
+ */
+function holdsViewer(spaceItem) {
+    if (!spaceItem?.isModelSpaceArtwork || !spaceItem.raycastMesh) return false
+    _lookBox.setFromObject(spaceItem.raycastMesh)
+    const player = Players.main?.position
+    if (player && _lookBox.containsPoint(player)) return true
+    const camera = Camera.current
+    return camera != null && _lookBox.containsPoint(camera.getWorldPosition(_cameraAt))
+}
+
 
 
 const tempMatrix = new Matrix4()
@@ -403,14 +419,17 @@ class Raycast {
 
             // if(items.length > 1) console.log("items", items)
 
-            intersect = items[0]
+            // A 3D model's look box can be bigger than the room around the
+            // visitor. Standing inside one, every look would land on it, so
+            // skip a model that holds the visitor or the camera.
+            intersect = items.find((it) => !holdsViewer(it.object.userData.spaceItem)) || null
 
             /** @type { SpaceComponent } */
-            const spaceItem = intersect.object.userData.spaceItem
+            const spaceItem = intersect?.object.userData.spaceItem
 
-            let distance = spaceItem.maxLookatDistance() * 1.5
+            let distance = spaceItem ? spaceItem.maxLookatDistance() * 1.5 : 0
 
-            if (!IS_FIRST_PERSON) {
+            if (spaceItem && !IS_FIRST_PERSON) {
                 distance += Camera.current.position.distanceTo(Players.main.position);
             }
 
