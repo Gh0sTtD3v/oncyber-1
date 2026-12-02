@@ -78,5 +78,8 @@ const Help = styled.a`
         right: 12px;
         bottom: auto;
         z-index: 1;
+        /* At least a 44 px touch target. */
+        width: 44px;
+        height: 44px;
     }
 `;

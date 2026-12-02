@@ -19,6 +19,13 @@ export function Creator() {
 
     if (!asset.creator && !artist) return null;
 
+    // The credited artist's own X or Instagram wins over the minter's page.
+    const social =
+        (artist &&
+            (creditSocialUrl("x", credit.x) ||
+                creditSocialUrl("instagram", credit.instagram))) ||
+        undefined;
+
     const profileUrl = asset.creator
         ? marketplaceProfileUrl(asset.creator.address, asset.account_base_url)
         : undefined;
@@ -28,12 +35,8 @@ export function Creator() {
             key={asset.creator?.address ?? artist}
             label={t`ART_BY`}
             name={artist}
-            url={
-                (artist &&
-                    (creditSocialUrl("x", credit.x) ||
-                        creditSocialUrl("instagram", credit.instagram))) ||
-                profileUrl
-            }
+            url={social || profileUrl}
+            preferUrl={!!social}
             user={formatUser(asset.creator)}
         />
     );

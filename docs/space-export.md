@@ -35,7 +35,7 @@ the flat border. `{ "style", "width", "depth", "padding", "paddingColor",
 `bare` (no frame, kept so a frameless artwork can hang a wall label).
 `width` and `padding` are percentages of the artwork's reference side,
 `depth` multiplies the style's own relief, and `label` shows a wall label
-when the artwork has a title. Older frames with `mat`, `matWidth` and
+when the artwork has a title or a credited artist. Older frames with `mat`, `matWidth` and
 `matColor` read as padding. An artwork's details (`data.credit`: `artist`,
 `location`, `title`, `year`, `medium`, `description`, `x` and `instagram` as
 handles without "@", `website` without "https://") fill the label and the
