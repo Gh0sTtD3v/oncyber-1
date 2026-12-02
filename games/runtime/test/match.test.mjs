@@ -280,3 +280,35 @@ test("outside a check, a probe can read the report but not drive the game", (t) 
     );
     assert.equal(chosen, 0);
 });
+
+test("a join link's late party reads the room's roster", async () => {
+    const listeners = [];
+    const page = {};
+    const scope = {
+        parent: page,
+        location: { origin: "null" },
+        addEventListener: (_t, f) => listeners.push(f),
+        removeEventListener() {},
+    };
+    page.postMessage = () => {};
+    const link = createPartyLink("", scope);
+    const roster = {
+        self: "aaaaaaaaaaaaaaaa",
+        host: "aaaaaaaaaaaaaaaa",
+        members: [
+            { id: "aaaaaaaaaaaaaaaa", name: "A", order: 1 },
+            { id: "bbbbbbbbbbbbbbbb", name: "B", order: 2 },
+        ],
+    };
+    for (const f of listeners)
+        f({
+            source: page,
+            origin: "null",
+            data: {
+                type: "oncyber:game:party",
+                party: { id: "p".repeat(16), members: [], late: true, roster },
+            },
+        });
+    assert.equal(link.roster.members.length, 2);
+    assert.equal(link.roster.self, "aaaaaaaaaaaaaaaa");
+});
