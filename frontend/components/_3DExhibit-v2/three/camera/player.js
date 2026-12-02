@@ -802,13 +802,13 @@ class PlayerCamera extends AbstractCamera {
         // eased toward last frame's target above, so arrival never jumps.
         if (walking) {
 
-            // The shoulder distance is already eased; when no wall limits
-            // it, follow it closely so pulling back happens during the turn.
-            const shoulderLed = shoulderScale !== 1 && softDistance >= MAX_ZOOM_OUT * shoulderScale;
+            // The shoulder distance follows the avatar's turn; when no wall
+            // limits it, use it as is so both stay one motion.
+            const shoulderLed = this.shoulder.blend > 0.98 && softDistance >= MAX_ZOOM_OUT * shoulderScale;
 
-            const easeRate = this.targetRadius < this.radius ? CAMERA_PULL_IN_RATE : shoulderLed ? 20 : CAMERA_RELEASE_RATE;
+            const easeRate = this.targetRadius < this.radius ? CAMERA_PULL_IN_RATE : CAMERA_RELEASE_RATE;
 
-            this.radius = MathUtils.lerp(this.radius, this.targetRadius, 1 - Math.exp(-easeRate * deltaTime));
+            this.radius = shoulderLed && !this.isTransitioning ? this.targetRadius : MathUtils.lerp(this.radius, this.targetRadius, 1 - Math.exp(-easeRate * deltaTime));
         }
 
         if (!this.isTransitioning || this.transitionType !== PLAYER_TRANSITION_TYPE.ZOOM_IN) {

@@ -79,22 +79,22 @@ describe("shoulder camera", () => {
         expect(front).toBeCloseTo(on.far, 3);
     });
 
-    it("eases instead of jumping when the avatar turns around", () => {
+    it("follows the turn exactly, with no lag of its own", () => {
         const { state } = settle(0, 0);
-        const before = advanceShoulderCamera(
+        const half = advanceShoulderCamera(
             state,
-            { heading: 0, cameraYaw: 0, dt: 1 / 60 },
+            { heading: Math.PI / 2, cameraYaw: 0, dt: 1 / 60 },
             on,
             5
         );
-        const after = advanceShoulderCamera(
+        expect(half.distanceScale).toBeCloseTo((on.near + on.far) / 2, 3);
+        const front = advanceShoulderCamera(
             state,
             { heading: Math.PI, cameraYaw: 0, dt: 1 / 60 },
             on,
             5
         );
-        expect(after.distanceScale - before.distanceScale).toBeGreaterThan(0);
-        expect(after.distanceScale - before.distanceScale).toBeLessThan(0.05);
+        expect(front.distanceScale).toBeCloseTo(on.far, 3);
     });
 
     it("fades out when inactive", () => {

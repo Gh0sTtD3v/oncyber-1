@@ -23,7 +23,7 @@ export interface ShoulderCameraSettings {
 }
 
 export interface ShoulderCameraState {
-    /** Eased 0 (back to camera) .. 1 (facing the camera). */
+    /** 0 (back to camera) .. 1 (facing the camera). */
     facing: number;
     /** Eased 0..1 fade of the whole effect, so turning it on or off never jumps. */
     blend: number;
@@ -43,10 +43,6 @@ export const SHOULDER_CAMERA_DEFAULTS: Readonly<ShoulderCameraSettings> = {
     far: 1.2,
 };
 
-// Pull back a little quicker than closing in again: turning to face the
-// camera should open the view promptly, walking off should settle softly.
-const PULL_BACK_RATE = 7;
-const CLOSE_IN_RATE = 4;
 const BLEND_RATE = 3;
 
 function number(
@@ -123,11 +119,6 @@ export function facingAmount(heading: number, cameraYaw: number) {
     return (1 - Math.cos(wrap(heading - cameraYaw))) / 2;
 }
 
-function smooth(t: number) {
-    const x = Math.min(1, Math.max(0, t));
-    return x * x * (3 - 2 * x);
-}
-
 /**
  * Advance one frame. `heading` and `cameraYaw` in radians; `dt` in seconds.
  * `active` false (first person, travel framing, VR...) fades the effect out.
@@ -145,13 +136,13 @@ export function advanceShoulderCamera(
     const on = settings.enabled && input.active !== false;
     state.blend +=
         ((on ? 1 : 0) - state.blend) * (1 - Math.exp(-BLEND_RATE * dt));
+    // No easing of its own: the avatar's heading already turns smoothly, and
+    // the distance follows it exactly, so turning and pulling back are one
+    // motion instead of one after the other.
     if (Number.isFinite(input.heading) && Number.isFinite(input.cameraYaw)) {
-        const target = facingAmount(input.heading, input.cameraYaw);
-        const rate = target > state.facing ? PULL_BACK_RATE : CLOSE_IN_RATE;
-        state.facing += (target - state.facing) * (1 - Math.exp(-rate * dt));
+        state.facing = facingAmount(input.heading, input.cameraYaw);
     }
-    const scale =
-        settings.near + (settings.far - settings.near) * smooth(state.facing);
+    const scale = settings.near + (settings.far - settings.near) * state.facing;
     return {
         distanceScale: 1 + (scale - 1) * state.blend,
         side: settings.side * baseDistance * state.blend,

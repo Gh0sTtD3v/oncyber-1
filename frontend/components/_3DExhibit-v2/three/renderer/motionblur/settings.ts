@@ -4,26 +4,26 @@
  * The blur is off unless the page asks for it with `?motionblur=1` (any of
  * 1, on, true, yes). `?motionblur=0` turns it off. `?mbshutter=` changes the
  * shutter (0 to 1: how much of a 30 fps frame the virtual shutter stays
- * open, whatever the real frame rate; the default 0.6, an exposure of 1/50 s,
+ * open, whatever the real frame rate; the default 0.4, an exposure of 1/75 s,
  * 1 is the strongest). `?mbsamples=` caps the taps per pixel (4 to 32,
- * default 12; short streaks use fewer). `?mbedges=` (0 to 1, default 1)
+ * default 8; short streaks use fewer). `?mbedges=` (0 to 1, default 1)
  * keeps the middle of the view crisp and puts the blur at the edges; 0 blurs
  * the whole view evenly. `?mbmove=` (0 to 1, default 0.35) is how much
  * walking blurs next to turning. `?camera=shoulder` turns the blur on too.
  */
 
-export const DEFAULT_SHUTTER = 0.6;
+export const DEFAULT_SHUTTER = 0.4;
 
-export const DEFAULT_SAMPLES = 12;
+export const DEFAULT_SAMPLES = 8;
 
 export const DEFAULT_EDGES = 1;
 
 /**
  * Longest blur, as a fraction of the drawing buffer's height. It is also
  * the tile size of the reconstruction filter, so it bounds the cost of the
- * tile pass. 6% is about 65 px on a 1080 px tall view.
+ * tile pass. 4% is about 43 px on a 1080 px tall view.
  */
-export const MAX_BLUR_FRACTION = 0.06;
+export const MAX_BLUR_FRACTION = 0.04;
 
 /** A camera jump longer than this (scene units, metres) is a cut: no blur. */
 export const CUT_DISTANCE = 3;

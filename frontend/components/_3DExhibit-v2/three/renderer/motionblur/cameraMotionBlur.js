@@ -69,7 +69,7 @@ import { isCameraCut, tileSize } from "./settings"
  */
 export class CameraMotionBlur {
 
-	constructor({ shutter = 0.6, samples = 12, edges = 1, move = 0.35 } = {}) {
+	constructor({ shutter = 0.4, samples = 8, edges = 1, move = 0.35 } = {}) {
 
 		this.shutter = shutter
 
@@ -406,10 +406,10 @@ export class CameraMotionBlur {
 
 				const stepUv = vN.div( u.resolution )
 
-				// Taps grow with the blur: about one per 3 px of streak, at
-				// least 4, at most `samples`. Short streaks (the crisp middle,
+				// Taps grow with the blur: about one per 4 px of streak, at
+				// least 3, at most `samples`. Short streaks (the crisp middle,
 				// slow turns) cost a few taps instead of all of them.
-				const taps = int( clamp( ceil( lenN.div( 3 ) ), 4, samples ) ).toVar()
+				const taps = int( clamp( ceil( lenN.div( 4 ) ), 3, samples ) ).toVar()
 
 				const tapSpan = float( taps ).add( 1 )
 
