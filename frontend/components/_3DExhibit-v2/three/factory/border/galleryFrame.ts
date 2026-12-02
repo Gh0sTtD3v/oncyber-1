@@ -287,8 +287,8 @@ export interface GalleryFrameLayout {
         z: number;
         w: number;
         h: number;
-        /** The lowest the card's bottom edge may go: the frame's bottom. */
-        floor: number;
+        /** Where the card's bottom edge sits: level with the frame's. */
+        bottom: number;
     } | null;
     /** Outer size of the moulding. */
     outer: { w: number; h: number };
@@ -404,12 +404,9 @@ export function galleryFrameLayout({
         const h = w * LABEL_ASPECT;
         const thick = h * LABEL_DEPTH;
         const x = outer.w / 2 + Math.max(w * 0.3, ref * 0.08) + w / 2;
-        // Hung beside the lower half of the frame, a little below the
-        // middle of the art, as galleries hang them near eye level; never
-        // lower than the frame's bottom edge.
-        const floor = -outer.h / 2;
-        const y = Math.max(floor + h / 2, -outer.h * 0.18);
-        label = { x, y, z: zBack + thick, w, h, floor };
+        // Beside the frame, its bottom edge level with the frame's.
+        const bottom = -outer.h / 2;
+        label = { x, y: bottom + h / 2, z: zBack + thick, w, h, bottom };
     }
 
     // The light is above: the frame's shadow falls a little low on the wall.

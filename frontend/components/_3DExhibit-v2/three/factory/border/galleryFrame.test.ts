@@ -183,7 +183,7 @@ describe("galleryFrameLayout", () => {
         expect(two.outer.h).toBeCloseTo(one.outer.h * 2);
     });
 
-    it("puts the label to the right of the frame, below its middle", () => {
+    it("puts the label to the right of the frame, level with its bottom", () => {
         const { label, outer } = galleryFrameLayout({
             width: 2,
             height: 3,
@@ -193,8 +193,7 @@ describe("galleryFrameLayout", () => {
         });
         expect(label).not.toBeNull();
         expect(label.x - label.w / 2).toBeGreaterThan(outer.w / 2);
-        expect(label.y).toBeLessThan(0);
-        expect(label.y - label.h / 2).toBeGreaterThanOrEqual(-outer.h / 2);
+        expect(label.y - label.h / 2).toBeCloseTo(-outer.h / 2);
     });
 
     it("keeps the label out of the frame box batch", () => {
@@ -425,16 +424,15 @@ describe("wall label placement", () => {
         expect(large.label.w).toBe(LABEL_WIDTH_MAX);
     });
 
-    it("hangs to the right, below the middle, never under the frame", () => {
+    it("hangs to the right, its bottom level with the frame's", () => {
         const { label, outer } = galleryFrameLayout({
             ...opts,
             width: 3,
             height: 1.7,
         });
         expect(label.x - label.w / 2).toBeGreaterThan(outer.w / 2);
-        expect(label.y).toBeLessThan(0);
-        expect(label.y - label.h / 2).toBeGreaterThanOrEqual(label.floor);
-        expect(label.floor).toBe(-outer.h / 2);
+        expect(label.y - label.h / 2).toBeCloseTo(-outer.h / 2);
+        expect(label.bottom).toBe(-outer.h / 2);
     });
 });
 

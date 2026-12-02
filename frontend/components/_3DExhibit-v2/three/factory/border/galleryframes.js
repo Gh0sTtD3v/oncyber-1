@@ -25,6 +25,8 @@ import { artworkDepth } from "@3utils/spaceutils"
 
 import GalleryFrameMaterial from "./galleryframematerial"
 
+import { placeHitArea } from "./galleryFrameHit"
+
 import {
 
     galleryFrameLayout,
@@ -34,6 +36,8 @@ import {
 } from "./galleryFrame"
 
 const _v = new Vector3()
+
+
 
 /**
  * Every gallery frame in a space, drawn as one instanced mesh of boxes
@@ -47,7 +51,7 @@ export class GalleryFrames {
         /** @type { any } InstancedPipelineMesh: its `add` takes instances, not children */
         this.mesh = null
 
-        /** @type { Map<any, { wrappers: any[], visible: boolean }> } */
+        /** @type { Map<any, { wrappers: any[], visible: boolean, hit?: any }> } */
         this.entries = new Map()
 
         /** @type { GalleryLabelBatch | null } */
@@ -206,6 +210,11 @@ export class GalleryFrames {
             wrapper.visible = entry.visible
         }
 
+        // Just in front of the wall, behind the mat and the art.
+        const backing = boxes.find((box) => box.part === "backing")
+
+        placeHitArea(artwork, entry, layout, backing ? backing.z : 0)
+
         if(this.parent) {
             // Cards, their lettering and the soft wall shadows share a batch.
             this.labels ??= new GalleryLabelBatch(this.parent, (geometry, material) =>
@@ -234,6 +243,8 @@ export class GalleryFrames {
         if(entry == null) return
 
         for(const wrapper of entry.wrappers) this.mesh?.remove(wrapper)
+
+        entry.hit?.removeFromParent()
 
         this.labels?.remove(artwork)
 
