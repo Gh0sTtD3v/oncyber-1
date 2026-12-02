@@ -663,7 +663,7 @@ export class CameraMotionBlur {
 		// straight to the output: no blur to compute, nothing to pay.
 		// The same goes for walking in first person without turning: there
 		// the camera's travel doesn't blur.
-		const moved = !cut && !s.viewProjection.equals( this.previousViewProjection )
+		const moved = !cut && this.shutter > 0 && !s.viewProjection.equals( this.previousViewProjection )
 			&& ( move !== 0 || quaternionAngle( this.previous.quaternion, s.quaternion ) > 1e-5 )
 
 		const oldTarget = renderer.getRenderTarget()
