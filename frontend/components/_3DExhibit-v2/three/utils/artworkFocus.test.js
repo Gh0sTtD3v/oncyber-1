@@ -20,7 +20,11 @@ jest.mock("../abstract/pipelinemesh", () => ({ __esModule: true, default: class 
 jest.mock("../abstract/instancemeshwrapper", () => ({ __esModule: true, default: class {} }));
 jest.mock("../factory/border/bordermaterial", () => ({
     __esModule: true,
-    default: class extends require("three").MeshBasicMaterial {},
+    default: class extends require("three").MeshBasicMaterial {
+        constructor() {
+            super();
+        }
+    },
 }));
 jest.mock("../factory/highlightartwork/rendermaterial", () => ({
     __esModule: true,
