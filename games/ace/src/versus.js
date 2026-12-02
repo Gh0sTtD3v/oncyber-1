@@ -319,7 +319,11 @@ const PREDICT_PHASES = new Set(["rally", "toss"]);
 const RTT_MAX = 1500;
 const LEAD_MAX = 0.3;
 const SNAP_DISTANCE = 2.5;
-const CORRECT = 0.15;
+const CORRECT = 0.12;
+/** Errors under this are left alone: no constant tugging at the player. */
+const DEAD_ZONE = 0.12;
+const BALL_GLIDE = 0.4;
+const BALL_GLIDE_MAX = 1.2;
 
 export function createPredictor() {
     return { rtt: 0, x: null, z: null, vx: 0, vz: 0, hist: [], press: null };
@@ -340,12 +344,29 @@ export const leadOf = (pred) => Math.min(LEAD_MAX, pred.rtt / 2000);
  * authority's present, and pull the guest's predicted athlete toward the
  * authority's word, compared with where it was one round trip ago.
  */
-export function reconcile(pred, view, at) {
+export function reconcile(pred, view, at, before = null) {
     const lead = leadOf(pred);
-    if (lead > 0 && PREDICT_PHASES.has(view.phase) && !view.ball.held) {
+    const b = view.ball;
+    if (lead > 0 && PREDICT_PHASES.has(view.phase) && !b.held) {
         const step = 1 / 120;
         for (let t = 0; t < lead; t += step)
-            stepBall(view.ball, Math.min(step, lead - t), []);
+            stepBall(b, Math.min(step, lead - t), []);
+    }
+    // Glide the ball into its corrected place instead of jumping there
+    // with each snapshot, unless it was struck (it turned around) or the
+    // gap is too big to be the same flight.
+    if (before && !b.held && PREDICT_PHASES.has(view.phase)) {
+        const gap = Math.hypot(
+            before.x - b.p.x,
+            before.y - b.p.y,
+            before.z - b.p.z
+        );
+        const sameFlight = Math.sign(before.vz) === Math.sign(b.v.z);
+        if (sameFlight && gap < BALL_GLIDE_MAX) {
+            b.p.x = before.x + (b.p.x - before.x) * BALL_GLIDE;
+            b.p.y = before.y + (b.p.y - before.y) * BALL_GLIDE;
+            b.p.z = before.z + (b.p.z - before.z) * BALL_GLIDE;
+        }
     }
     const far = view.athletes[1];
     far.tx += far.vx * lead;
@@ -364,7 +385,9 @@ export function reconcile(pred, view, at) {
     if (!past) return;
     const dx = own.tx - past.x;
     const dz = own.tz - past.z;
-    if (Math.hypot(dx, dz) > SNAP_DISTANCE) {
+    const off = Math.hypot(dx, dz);
+    if (off < DEAD_ZONE) return;
+    if (off > SNAP_DISTANCE) {
         pred.x = null;
         pred.hist.length = 0;
         return;

@@ -390,6 +390,11 @@ export function createDuel({
                     duel.role !== "authority" &&
                     from === authority
                 ) {
+                    const ball = duel.engine.ball;
+                    const before =
+                        duel.role === "guest" && duel.engine.remote
+                            ? { ...ball.p, vz: ball.v.z }
+                            : null;
                     if (
                         applySnapshot(duel.engine, d.s, duel.role === "guest")
                     ) {
@@ -398,7 +403,7 @@ export function createDuel({
                         if (duel.role === "guest") {
                             if (typeof d.a === "number")
                                 measureRtt(pred, d.a, stateAt);
-                            reconcile(pred, duel.engine, stateAt);
+                            reconcile(pred, duel.engine, stateAt, before);
                         }
                     }
                 } else if (

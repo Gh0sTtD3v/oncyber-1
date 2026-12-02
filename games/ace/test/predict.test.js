@@ -77,3 +77,19 @@ test("a press fills the guest's charge at once, until the swing shows", () => {
     predictSelf(pred, view, hold, 1 / 60, 420);
     assert.equal(a.pending, null);
 });
+
+test("a corrected ball glides toward its place, a struck one jumps", () => {
+    const view = rally();
+    view.ball.held = false;
+    Object.assign(view.ball.p, { x: 0, y: 1, z: 0 });
+    Object.assign(view.ball.v, { x: 0, y: 0, z: -10 });
+    const pred = createPredictor();
+    reconcile(pred, view, 0, { x: 0, y: 1, z: 0.5, vz: -10 });
+    assert.ok(
+        view.ball.p.z > 0.2 && view.ball.p.z < 0.4,
+        `glide ${view.ball.p.z}`
+    );
+    Object.assign(view.ball.p, { x: 0, y: 1, z: 0 });
+    reconcile(pred, view, 0, { x: 0, y: 1, z: 0.5, vz: 10 });
+    assert.equal(view.ball.p.z, 0);
+});
