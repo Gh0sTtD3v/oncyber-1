@@ -136,7 +136,6 @@ export function DestinationList({ scrollRef }) {
         loadingError,
         roomsState,
         setRoomsState,
-        roomFloorPrices,
     } = useRooms();
 
     const isFuture = context === "world-builder";
@@ -186,13 +185,8 @@ export function DestinationList({ scrollRef }) {
     }, [rooms, inputFilter, tagFilters]);
 
     const roomsByTabId = useMemo(() => {
-        return roomSections(
-            filteredRooms,
-            ownedRooms,
-            context,
-            roomFloorPrices
-        );
-    }, [filteredRooms, ownedRooms, context, roomFloorPrices]);
+        return roomSections(filteredRooms, ownedRooms, context);
+    }, [filteredRooms, ownedRooms, context]);
 
     useEffect(() => {
         function handleScroll(e) {
