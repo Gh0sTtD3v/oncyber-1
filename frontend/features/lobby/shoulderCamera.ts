@@ -1,7 +1,8 @@
 /**
  * Over-the-shoulder follow camera, shared by the lobby and spaces.
  *
- * The camera sits a little to the left of the avatar, close behind it while
+ * The camera sits very slightly to the right of the avatar (so the avatar is
+ * just left of the middle of the view), close behind it while
  * the avatar walks away from the camera, and pulls back as the avatar turns
  * to face the camera, so the face and what's behind the visitor stay framed.
  * Off by default: `?camera=shoulder` turns it on.
@@ -14,7 +15,7 @@
 
 export interface ShoulderCameraSettings {
     enabled: boolean;
-    /** Sideways shift to the camera's left, as a fraction of the base distance. */
+    /** Sideways shift to the camera's left (negative: right), as a fraction of the base distance. */
     side: number;
     /** Distance with the avatar's back to the camera, as a fraction of the base distance. */
     near: number;
@@ -38,7 +39,7 @@ export interface ShoulderCameraFrame {
 
 export const SHOULDER_CAMERA_DEFAULTS: Readonly<ShoulderCameraSettings> = {
     enabled: false,
-    side: 0.11,
+    side: -0.035,
     near: 0.66,
     far: 1.2,
 };
