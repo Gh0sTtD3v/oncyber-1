@@ -439,14 +439,14 @@ at once (a browser drawing in software, 1280 by 720):
 | Files fetched                     |   2 (478 kB) |  9 (1,978 kB) |
 | Pictures and tables on the card   |         9 MB |         75 MB |
 | Meshes on the card                |       0.8 MB |          5 MB |
-| Longest frame while they arrive   |        34 ms | 290 to 370 ms |
+| Longest frame while they arrive   |  23 to 58 ms | 180 to 370 ms |
 
 A whole body is more triangles than a body under clothes, but the clothes are
 gone, so the total is less. Each pixel of a body reads twelve cells of its
 look where it read five and works the suit out; `bench -- --room` times a room
 in suits and in outfits and says what all of a figure's pixels cost at most
-(in software a frame of a room in suits took 264 ms where in outfits it took
-354, and 166 with nothing worked out for any pixel).
+(in software a frame of a room in suits took 287 ms where in outfits it took
+360, and 181 with nothing worked out for any pixel).
 
 One number of a suit is not only drawn. Skin goes down into the cleft between
 the cheeks and cloth is drawn across it, so a suit's `ease` (0 to 1) lays the
