@@ -100,6 +100,7 @@ export interface LobbyMotion {
     grounded: boolean;
     verticalVelocity?: number;
     jumpCount?: number;
+    setDown?: boolean;
     stopping?: boolean;
     headingError?: number;
     turnIntent?: number;
@@ -329,6 +330,7 @@ export function createLobbyDriver(options: {
             input.grounded = motion.grounded;
             input.verticalVelocity = finite(motion.verticalVelocity);
             input.jumpCount = motion.jumpCount;
+            input.setDown = motion.setDown;
             input.stopping = motion.stopping;
             input.restConfirmed = motion.stopping;
             input.stopDistance = motion.stopping ? input.speed / 28 : undefined;

@@ -1316,6 +1316,25 @@ test.each([30, 60, 120])(
     }
 );
 
+test("set down on its feet, the body goes to standing with no landing clip", async () => {
+    const { metadata } = await library();
+    const c = createLobbyLocomotion(metadata);
+    c.update(1 / 60, { speed: 0, grounded: true, jumpCount: 0 });
+    // Off the ground with nothing fallen from: a hang, a pull-up.
+    for (let i = 0; i < 40; i++)
+        c.update(1 / 60, { speed: 0, grounded: false, verticalVelocity: 0 });
+    for (let i = 0; i < 30; i++) {
+        const pose = c.update(1 / 60, {
+            speed: 0,
+            grounded: true,
+            setDown: true,
+            verticalVelocity: 0,
+        });
+        for (const name of [pose.primary.name, pose.secondary.name])
+            expect(name.startsWith("DROP_")).toBe(false);
+    }
+});
+
 test("known double jumps retain the moving roll landing", async () => {
     const { metadata } = await library();
     const c = createLobbyLocomotion(metadata);

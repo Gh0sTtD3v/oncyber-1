@@ -650,6 +650,7 @@ export function createAvatar(
                         grounded: !motion.air,
                         verticalVelocity: motion.verticalVelocity,
                         jumpCount: motion.jumpCount,
+                        setDown: motion.setDown,
                         stopping: motion.stopping,
                         headingError: motion.headingError,
                         turnIntent: motion.turnIntent,

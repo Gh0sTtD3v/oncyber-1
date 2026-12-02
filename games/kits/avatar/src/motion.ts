@@ -43,6 +43,8 @@ export interface Motion {
     verticalVelocity?: number;
     /** Jumps since the last landing (1, or 2 for a double jump). */
     jumpCount?: number;
+    /** Back on its feet without a fall (the end of a climb): no landing plays. */
+    setDown?: boolean;
     /** The controls are released: brake into a stop. */
     stopping?: boolean;
     /** Where the body travels, relative to where it faces. */

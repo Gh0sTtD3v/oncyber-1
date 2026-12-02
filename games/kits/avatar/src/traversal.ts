@@ -416,11 +416,9 @@ export function createTraversal(options: TraversalOptions) {
         const under = (side: number) =>
             add(
                 add(
-                    v(
-                        output.position.x,
-                        y + (side > 0 ? 0.3 : 0.12) * k,
-                        output.position.z
-                    ),
+                    // Beside the wall where the body went up, not under
+                    // a body that has since moved in over the top.
+                    v(x0, y + (side > 0 ? 0.3 : 0.12) * k, z0),
                     l.along,
                     side * 0.1 * k
                 ),

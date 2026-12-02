@@ -168,9 +168,9 @@ export function applyTraversal(
         // under the hands, until its feet are on something.
         avatar.motion =
             out.motion === "walk"
-                ? { speed: 1.6 }
+                ? { speed: 1.6, setDown: true }
                 : out.motion === "ground"
-                ? { speed: 0, stopping: true }
+                ? { speed: 0, stopping: true, setDown: true }
                 : { air: true, speed: out.motion === "air" ? 2 : 0 };
     }
 }
