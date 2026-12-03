@@ -91,6 +91,7 @@
 // setup = {
 //   seed,                        // uint32, the same on every screen
 //   players: ["id", ...],        // the round's players in slot order (max maxPlayers)
+//   self: "id",                  // this screen's player (may not be in players)
 // }
 //
 // Round = {

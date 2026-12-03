@@ -57,7 +57,11 @@ export function createDirector({ index, game, self, seedFor }) {
         s.phase = phase;
         s.until = now + seconds;
         if (phase === "intro") {
-            s.round = game.start({ seed: s.seed, players: s.players.slice() });
+            s.round = game.start({
+                seed: s.seed,
+                players: s.players.slice(),
+                self,
+            });
             s.results = null;
         } else if (phase === "results") {
             s.results = s.round ? s.round.standings() : [];
@@ -228,7 +232,11 @@ export function createDirector({ index, game, self, seedFor }) {
             ) {
                 // Catch up: make the round if we have none for this seed.
                 if ((phase === "play" || phase === "results") && !sameRound) {
-                    s.round = game.start({ seed, players: s.players.slice() });
+                    s.round = game.start({
+                        seed,
+                        players: s.players.slice(),
+                        self,
+                    });
                 }
                 if (phase === "intro") enter("intro", now, left);
                 else {
