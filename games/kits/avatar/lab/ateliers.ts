@@ -1100,7 +1100,7 @@ function shotAtelier(config: {
                         // A two-handed stroke: the left hand takes the
                         // handle above the right.
                         if (config.racket && /2h|two/i.test(s.source.id))
-                            bot.avatar.support("right", 0.1);
+                            bot.avatar.support("right", 0.1, { ease: 0.3 });
                         s.nearest = null;
                         s.released = false;
                         s.phase = "shot";

@@ -802,9 +802,17 @@ export function createUpperBody(options: {
         holder.getWorldQuaternion(gripTurn);
         // The hand turned so its grip faces as the holder's does.
         handTurn.copy(gripTurn).multiply(turn.copy(own.quaternion).invert());
-        hint.set(side === "left" ? 0.45 : -0.45, -1, -0.35)
-            .applyQuaternion(rootRotation)
-            .normalize();
+        // The elbow bends the way the clip bends it: a fixed hint swung it
+        // out sideways on the way to the handle.
+        arm.upper.getWorldPosition(partA);
+        arm.hand.getWorldPosition(local);
+        arm.lower.getWorldPosition(hint);
+        hint.sub(partA.add(local).multiplyScalar(0.5));
+        if (hint.lengthSq() < 1e-6)
+            hint.set(side === "left" ? 0.45 : -0.45, -1, -0.35).applyQuaternion(
+                rootRotation
+            );
+        hint.normalize();
         for (let pass = 0; pass < 2; pass++) {
             // Where the wrist goes for the grip to land on the handle.
             arm.hand.updateWorldMatrix(true, false);
