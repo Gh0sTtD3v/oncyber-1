@@ -334,7 +334,7 @@ test("a stop keeps the front foot where it landed, and the back foot steps up be
     // The front foot never moved.
     expect(right.distanceTo(landed)).toBeLessThan(0.01);
     // The back foot stepped, lifted on the way, then down again, and
-    // stands the idle's gap behind the front one.
+    // stands about the idle's gap behind the front one.
     expect(Math.max(...lifted)).toBeGreaterThan(lifted[0] + 0.02);
     expect(Math.abs(left.y - right.y)).toBeLessThan(0.01);
     expect(left.z - right.z).toBeCloseTo(0.1, 1);
@@ -344,7 +344,11 @@ test("a stop keeps the front foot where it landed, and the back foot steps up be
     stagger(0.12);
     frames(20, { speed: 2 });
     const front = position(r.bones.leftFoot);
-    frames(40, { stopping: true });
+    for (let i = 0; i < 40; i++) {
+        stagger(0.12 - 0.07 * Math.min(1, i / 15));
+        r.step({ ...grounded, stopping: true });
+    }
+    r.root.updateMatrixWorld(true);
     expect(position(r.bones.leftFoot).distanceTo(front)).toBeLessThan(0.01);
     expect(
         position(r.bones.rightFoot).z - position(r.bones.leftFoot).z
