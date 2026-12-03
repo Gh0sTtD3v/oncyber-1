@@ -1,10 +1,19 @@
 import { tripMark } from "@utils/tripTimingMarks";
-import { markWorldTravelReady, finishWorldTravel } from "@utils/nativeWorldTravel";
-import { yieldLobbyLoadingWork } from "@utils/lobbyLoadingBudget";
-import { markNativeStartup, publishNativeStartupDiagnostics } from "@utils/nativeStartupDiagnostics";
 import {
-    failLobbyDestination, holdLobbyDestinationAudio, isLobbyDestinationPreparing,
-    lobbyDestinationPrepared, lobbyDestinationProgress,
+    markWorldTravelReady,
+    finishWorldTravel,
+} from "@utils/nativeWorldTravel";
+import { yieldLobbyLoadingWork } from "@utils/lobbyLoadingBudget";
+import {
+    markNativeStartup,
+    publishNativeStartupDiagnostics,
+} from "@utils/nativeStartupDiagnostics";
+import {
+    failLobbyDestination,
+    holdLobbyDestinationAudio,
+    isLobbyDestinationPreparing,
+    lobbyDestinationPrepared,
+    lobbyDestinationProgress,
 } from "@utils/lobbyDestinationBridge";
 import audioListener from "@3gl/globals/audioListener";
 import { loadSceneAssets } from "@utils/loadSceneAssets";
@@ -48,9 +57,7 @@ import {
     selectRoomModelSource,
 } from "@3utils/roomModelSource";
 import { startLoadTimeline } from "@utils/loadTimings";
-import {
-    readDocumentServerTimings,
-} from "@utils/serverside/documentServerTimings";
+import { readDocumentServerTimings } from "@utils/serverside/documentServerTimings";
 import { merge } from "@utils/js";
 import {
     ErrorState,
@@ -238,7 +245,6 @@ export function Scene3D_Child({
     const canvasContainer = useRef<HTMLDivElement>(null);
     //#endregion
 
-
     const isAlreadLoaded = useRef(null);
 
     useEffect(() => {
@@ -317,17 +323,36 @@ export function Scene3D_Child({
             if (process.env.NODE_ENV !== "development") return;
             const elapsed = Math.round(performance.now() - loadStarted);
             const loadTimings = load.stages;
-            if (["engine-ready", "loaders-ready", "scene-assets-start", "player-loaded", "space-loaded", "prepared"].includes(stage))
+            if (
+                [
+                    "engine-ready",
+                    "loaders-ready",
+                    "scene-assets-start",
+                    "player-loaded",
+                    "space-loaded",
+                    "prepared",
+                ].includes(stage)
+            )
                 markNativeStartup(stage);
             CANVAS?.setAttribute("data-world-load-stage", stage);
             CANVAS?.setAttribute("data-world-load-ms", String(elapsed));
-            CANVAS?.setAttribute("data-world-load-document-ms", String(Math.round(performance.now())));
-            CANVAS?.setAttribute("data-world-load-start-document-ms", String(Math.round(loadStarted)));
-            CANVAS?.setAttribute("data-world-load-timings", JSON.stringify(loadTimings));
+            CANVAS?.setAttribute(
+                "data-world-load-document-ms",
+                String(Math.round(performance.now()))
+            );
+            CANVAS?.setAttribute(
+                "data-world-load-start-document-ms",
+                String(Math.round(loadStarted))
+            );
+            CANVAS?.setAttribute(
+                "data-world-load-timings",
+                JSON.stringify(loadTimings)
+            );
             publishNativeStartupDiagnostics(CANVAS);
         };
         const checkpoint = () => {
-            if (signal.aborted) throw new DOMException("Scene session ended", "AbortError");
+            if (signal.aborted)
+                throw new DOMException("Scene session ended", "AbortError");
         };
         // Starts downloading the file the classic room kit will choose (same
         // options, see classicRoomModelOptions); the loader parses these bytes
@@ -348,26 +373,32 @@ export function Scene3D_Child({
             );
             if (source.source === "upload" || !source.url) return false;
             return Loader.prefetchModel(source.url, {
-                compressedTextures: source.quality === "low_compressed",
+                compressedTextures: /_compressed$/.test(source.quality),
             });
         };
         holdLobbyDestinationAudio(audioListener);
         const interact = () => {
-            if (!isLobbyDestinationPreparing()) world.current?.setUserInteracted();
+            if (!isLobbyDestinationPreparing())
+                world.current?.setUserInteracted();
         };
         async function initNewSpace() {
             stage = "starting";
 
             setSceneLoaded(false);
-            lobbyDestinationProgress(.1);
+            lobbyDestinationProgress(0.1);
 
             SET_DEFAULT_AVATAR_PICTURE(initExhibit); //! SHOULD REFACTOR
 
             // These reads are independent of avatar/engine setup. Start them
             // together so room downloads do not sit behind profile requests.
-            const avatarImageReady = formatAvatar(userData, (action) => {
-                if (mounted && !signal?.aborted && !loadFailed) dispatch(action);
-            }, initExhibit);
+            const avatarImageReady = formatAvatar(
+                userData,
+                (action) => {
+                    if (mounted && !signal?.aborted && !loadFailed)
+                        dispatch(action);
+                },
+                initExhibit
+            );
             const from = param(router.query.from);
             const destinationReady = Promise.all([
                 !uploaderParameters
@@ -447,7 +478,12 @@ export function Scene3D_Child({
 
             markLoad("avatar-metadata-start");
             stage = "avatar";
-            const vrm = await initVrm(userData, isAnonymous, initExhibit, _destination);
+            const vrm = await initVrm(
+                userData,
+                isAnonymous,
+                initExhibit,
+                _destination
+            );
             markLoad("avatar-metadata-ready");
             stage = "starting";
 
@@ -491,84 +527,96 @@ export function Scene3D_Child({
             let portalData;
             let cinematic = null;
             const [mainPlayer, space] = await loadSceneAssets(
-                () => atStage("starting", async () => {
-                    avatarImg = await avatarImageReady;
-                    markLoad("profile-image-ready");
+                () =>
+                    atStage("starting", async () => {
+                        avatarImg = await avatarImageReady;
+                        markLoad("profile-image-ready");
 
-                    checkpoint();
+                        checkpoint();
 
-                    world.current.setCurrentUser({
-                        userData: {
-                            ...userData,
-                            avatar: avatarImg,
-                        },
-                        id: userId,
-                        token,
-                        isAnonymous: !!isAnonymous,
-                    });
-
-                    await yieldLobbyLoadingWork({ signal, force: true });
-                    await world.current.loadState(APP_STATES.INTRO);
-
-                    checkpoint();
-
-                    markLoad("intro-assets-ready");
-                    setWorldState(IntroState);
-
-                    const inputs = await sceneInputsReady;
-
-                    checkpoint();
-
-                    return atStage("avatar", async () => {
-                        const loadedPlayer = await world.current.loadMainPlayer({
-                            userId,
+                        world.current.setCurrentUser({
                             userData: {
                                 ...userData,
-                                ...options,
-                                username: userData?.username || userId || "",
-
                                 avatar: avatarImg,
-
-                                VRM: vrm?.url,
-
-                                walletId: userData?.walletId || "",
                             },
-                            roomParameters: inputs.destination,
-                            exhibit: initExhibit,
-                            vrmMetadata: vrm,
-                            initialScale:
-                                initExhibit?.params?.avatarSize ||
-                                inputs.destination?.avatarSize ||
-                                null,
+                            id: userId,
+                            token,
+                            isAnonymous: !!isAnonymous,
                         });
-                        if (process.env.NODE_ENV === "development") {
-                            CANVAS?.setAttribute("data-native-avatar", vrm?.url || "");
-                            CANVAS?.setAttribute("data-native-motion", loadedPlayer?.avatar3D?.lobbyMotion ? "lobby" : "legacy");
-                        }
-                        markLoad("player-loaded");
-                        return loadedPlayer;
-                    });
-                }),
-                () => atStage("world-model", async () => {
-                    ({ destination, portalData, cinematic } =
-                        await sceneInputsReady);
 
-                    checkpoint();
+                        await yieldLobbyLoadingWork({ signal, force: true });
+                        await world.current.loadState(APP_STATES.INTRO);
 
-                    lobbyDestinationProgress(.3);
-                    markLoad("scene-assets-start");
-                    // Record completed resources even if the avatar fails, so
-                    // the session can dispose the unattached space safely.
-                    pendingSpace = await world.current.loadSpace({
-                        roomParameters: destination,
-                        exhibit: initExhibit,
-                        // Prepared room variants reduce initial texture bytes;
-                        // artwork detail/video streaming remains independent.
-                        preferLowResolution: isLobbyDestinationPreparing(),
-                    });
-                    markLoad("space-loaded");
-                    return pendingSpace;
-                })
+                        checkpoint();
+
+                        markLoad("intro-assets-ready");
+                        setWorldState(IntroState);
+
+                        const inputs = await sceneInputsReady;
+
+                        checkpoint();
+
+                        return atStage("avatar", async () => {
+                            const loadedPlayer =
+                                await world.current.loadMainPlayer({
+                                    userId,
+                                    userData: {
+                                        ...userData,
+                                        ...options,
+                                        username:
+                                            userData?.username || userId || "",
+
+                                        avatar: avatarImg,
+
+                                        VRM: vrm?.url,
+
+                                        walletId: userData?.walletId || "",
+                                    },
+                                    roomParameters: inputs.destination,
+                                    exhibit: initExhibit,
+                                    vrmMetadata: vrm,
+                                    initialScale:
+                                        initExhibit?.params?.avatarSize ||
+                                        inputs.destination?.avatarSize ||
+                                        null,
+                                });
+                            if (process.env.NODE_ENV === "development") {
+                                CANVAS?.setAttribute(
+                                    "data-native-avatar",
+                                    vrm?.url || ""
+                                );
+                                CANVAS?.setAttribute(
+                                    "data-native-motion",
+                                    loadedPlayer?.avatar3D?.lobbyMotion
+                                        ? "lobby"
+                                        : "legacy"
+                                );
+                            }
+                            markLoad("player-loaded");
+                            return loadedPlayer;
+                        });
+                    }),
+                () =>
+                    atStage("world-model", async () => {
+                        ({ destination, portalData, cinematic } =
+                            await sceneInputsReady);
+
+                        checkpoint();
+
+                        lobbyDestinationProgress(0.3);
+                        markLoad("scene-assets-start");
+                        // Record completed resources even if the avatar fails, so
+                        // the session can dispose the unattached space safely.
+                        pendingSpace = await world.current.loadSpace({
+                            roomParameters: destination,
+                            exhibit: initExhibit,
+                            // Prepared room variants reduce initial texture bytes;
+                            // artwork detail/video streaming remains independent.
+                            preferLowResolution: isLobbyDestinationPreparing(),
+                        });
+                        markLoad("space-loaded");
+                        return pendingSpace;
+                    })
             );
 
             checkpoint();
@@ -613,7 +661,7 @@ export function Scene3D_Child({
                 cinematic = { export: spline.export };
             }
 
-            lobbyDestinationProgress(.75);
+            lobbyDestinationProgress(0.75);
             await yieldLobbyLoadingWork({ signal, force: true });
             attachedSpace = true;
             await world.current.setState(APP_STATES.SPACE, {
@@ -652,7 +700,7 @@ export function Scene3D_Child({
             if (!editMode) {
                 await world.current.setState(APP_STATES.IDLE, {});
 
-            checkpoint();
+                checkpoint();
 
                 markLoad("idle-ready");
                 load.end("idle-ready", {
@@ -681,7 +729,7 @@ export function Scene3D_Child({
             if (CINEMATIC) {
                 await world.current.loadState(APP_STATES.CINEMATIC);
 
-            checkpoint();
+                checkpoint();
 
                 await world.current.setState(APP_STATES.CINEMATIC, {
                     // edit:
@@ -697,7 +745,7 @@ export function Scene3D_Child({
                     exhibit: initExhibit,
                 });
 
-            checkpoint();
+                checkpoint();
 
                 addCinematicGUI();
             }
@@ -795,73 +843,105 @@ export function Scene3D_Child({
             }
         }
 
-        const session = legacySceneSessions.acquire(async (sessionSignal) => {
-            signal = sessionSignal;
-            markLoad("session-start");
-            await yieldLobbyLoadingWork({ signal, force: true });
-            world.current = await World.getInstance({});
-            markLoad("engine-ready");
-            if (process.env.NODE_ENV === "development") console.info("[Scene session] enter " + JSON.stringify({ exhibitId: initExhibit.id, document: performance.timeOrigin }));
-            checkpoint();
-            // The world chunk has run, so the bake code may load now rather
-            // than after the avatar parses. A failure resurfaces in the load.
-            void world.current.prepareAvatarBaking().catch(() => {});
-            legacyGpuResources.begin();
-            await yieldLobbyLoadingWork({ signal, force: true });
-            await Loader.beginSession(signal);
-            markLoad("loaders-ready");
-            checkpoint();
-            canvasContainer.current.replaceChildren(CANVAS);
-            resizeTimer = setTimeout(resize, 0);
-            window.addEventListener("click", interact, { once: true });
-            setWorldState(LoadingEndState);
-            window.top?.postMessage("cyber-scene-loaded", "*");
-            await effect();
-        }, async () => {
-            clearTimeout(resizeTimer);
-            window.removeEventListener("click", interact);
-            window.removeEventListener("resize", resize);
-            const safely = async (release) => {
-                try { await release(); } catch (error) { console.error("Scene cleanup failed", error); }
-            };
-            try {
-                if (typeof disposeMultiplayer === "function") {
-                    try { await disposeMultiplayer(); } catch (error) { console.error("Multiplayer cleanup failed", error); }
+        const session = legacySceneSessions.acquire(
+            async (sessionSignal) => {
+                signal = sessionSignal;
+                markLoad("session-start");
+                await yieldLobbyLoadingWork({ signal, force: true });
+                world.current = await World.getInstance({});
+                markLoad("engine-ready");
+                if (process.env.NODE_ENV === "development")
+                    console.info(
+                        "[Scene session] enter " +
+                            JSON.stringify({
+                                exhibitId: initExhibit.id,
+                                document: performance.timeOrigin,
+                            })
+                    );
+                checkpoint();
+                // The world chunk has run, so the bake code may load now rather
+                // than after the avatar parses. A failure resurfaces in the load.
+                void world.current.prepareAvatarBaking().catch(() => {});
+                legacyGpuResources.begin();
+                await yieldLobbyLoadingWork({ signal, force: true });
+                await Loader.beginSession(signal);
+                markLoad("loaders-ready");
+                checkpoint();
+                canvasContainer.current.replaceChildren(CANVAS);
+                resizeTimer = setTimeout(resize, 0);
+                window.addEventListener("click", interact, { once: true });
+                setWorldState(LoadingEndState);
+                window.top?.postMessage("cyber-scene-loaded", "*");
+                await effect();
+            },
+            async () => {
+                clearTimeout(resizeTimer);
+                window.removeEventListener("click", interact);
+                window.removeEventListener("resize", resize);
+                const safely = async (release) => {
+                    try {
+                        await release();
+                    } catch (error) {
+                        console.error("Scene cleanup failed", error);
+                    }
+                };
+                try {
+                    if (typeof disposeMultiplayer === "function") {
+                        try {
+                            await disposeMultiplayer();
+                        } catch (error) {
+                            console.error("Multiplayer cleanup failed", error);
+                        }
+                    }
+                    if (pendingSpace && !attachedSpace) {
+                        await safely(() => pendingSpace.scene?.dispose?.());
+                        await safely(() =>
+                            pendingSpace.scene?.lighting?.dispose?.()
+                        );
+                        await safely(() => pendingSpace.kitbash?.dispose?.());
+                    }
+                    await world.current?.setState(APP_STATES.EXIT, {});
+                } finally {
+                    await safely(() => world.current?.pause());
+                    if (world.current) {
+                        const { default: Root } = await import("@3gl/root");
+                        await safely(() => Root.releasePlayer());
+                    }
+                    await safely(() => ImageCache.evictAll());
+                    await safely(() => Loader.endSession());
+                    legacyGpuResources.end();
+                    if (
+                        process.env.NODE_ENV === "development" &&
+                        world.current
+                    ) {
+                        const [
+                            { default: renderer },
+                            { default: Root },
+                            { default: WorkerPool },
+                        ] = await Promise.all([
+                            import("@3renderer"),
+                            import("@3gl/root"),
+                            import("@3utils/workerpool"),
+                        ]);
+                        console.info(
+                            "[Scene session] released " +
+                                JSON.stringify({
+                                    document: performance.timeOrigin,
+                                    scene: !!Root.currentSpace,
+                                    player: !!Root.mainPlayer,
+                                    workers: WorkerPool.activeWorkerCount,
+                                    geometries: renderer.info.memory.geometries,
+                                    textures: renderer.info.memory.textures,
+                                })
+                        );
+                    }
+                    CANVAS?.remove();
+                    pendingSpace = null;
+                    delete (window as any).$exhibit;
+                    delete (window as any).$roomParamaters;
                 }
-                if (pendingSpace && !attachedSpace) {
-                    await safely(() => pendingSpace.scene?.dispose?.());
-                    await safely(() => pendingSpace.scene?.lighting?.dispose?.());
-                    await safely(() => pendingSpace.kitbash?.dispose?.());
-                }
-                await world.current?.setState(APP_STATES.EXIT, {});
-            } finally {
-                await safely(() => world.current?.pause());
-                if (world.current) {
-                    const { default: Root } = await import("@3gl/root");
-                    await safely(() => Root.releasePlayer());
-                }
-                await safely(() => ImageCache.evictAll());
-                await safely(() => Loader.endSession());
-                legacyGpuResources.end();
-                if (process.env.NODE_ENV === "development" && world.current) {
-                    const [{ default: renderer }, { default: Root }, { default: WorkerPool }] = await Promise.all([
-                        import("@3renderer"), import("@3gl/root"), import("@3utils/workerpool")
-                    ]);
-                    console.info("[Scene session] released " + JSON.stringify({
-                        document: performance.timeOrigin,
-                        scene: !!Root.currentSpace,
-                        player: !!Root.mainPlayer,
-                        workers: WorkerPool.activeWorkerCount,
-                        geometries: renderer.info.memory.geometries,
-                        textures: renderer.info.memory.textures,
-                    }));
-                }
-                CANVAS?.remove();
-                pendingSpace = null;
-                delete (window as any).$exhibit;
-                delete (window as any).$roomParamaters;
             }
-        });
+        );
         void session.done.catch((error) => {
             load.cancel();
             if (mounted) {
@@ -884,7 +964,13 @@ export function Scene3D_Child({
             load.cancel();
             void session.release().catch(() => {});
         };
-    }, [initExhibit.id, initExhibit.info?.room, _destination?.slug, token, isAnonymous]);
+    }, [
+        initExhibit.id,
+        initExhibit.info?.room,
+        _destination?.slug,
+        token,
+        isAnonymous,
+    ]);
     //#endregion
 
     //#region callbacks
