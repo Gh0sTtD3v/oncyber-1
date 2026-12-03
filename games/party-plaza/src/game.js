@@ -68,6 +68,22 @@ const PEER_DELAY = 0.15; // others are drawn this far in the past, interpolated
 const TAGS = 14; // name tags shown at once (nearest)
 const CAMERA_SCALE = 0.72; // the lobby's follow camera, for a 1.1 m avatar
 
+/** Plaza meshes the screens' cameras skip (they only show a stage). */
+const SCENERY = new Set([
+    "arch",
+    "bell",
+    "balloons",
+    "pennants",
+    "props",
+    "horizon",
+    "trunks",
+    "canopies",
+    "canopies-far",
+    "bushes",
+    "flowers",
+]);
+const SCENERY_LAYER = 2;
+
 export default function createGame(context) {
     const { graphics, services } = context;
     const params = new URLSearchParams(location.search);
@@ -782,8 +798,16 @@ export default function createGame(context) {
                 : phone
                 ? { width: 384, height: 216 }
                 : { width: 640, height: 360 };
-        live.every = phone ? 2 : 1;
+        // Screens refresh at half the frame rate (a third on phones), one
+        // screen at a time, and see only their stage, the crowd and the
+        // ground: the scenery is on a layer only the visitor's camera sees.
+        live.every = phone ? 3 : 2;
+        live.sun = sun;
         liveCameras();
+        camera.layers.enable(SCENERY_LAYER);
+        plaza.group.traverse((o) => {
+            if (o.isMesh && SCENERY.has(o.name)) o.layers.set(SCENERY_LAYER);
+        });
         screens = createScreens(BOOTHS, GAMES, { live: live.size });
         screens.faces.forEach((face, i) => {
             const s = plaza.screens?.[i];
@@ -881,8 +905,11 @@ export default function createGame(context) {
     let warming = null;
     let arenasReady = 0;
 
-    /** Compile `root`'s materials, hidden pieces included, without drawing. */
-    async function warm(root, target = scene, into = null) {
+    /**
+     * Compile `root`'s materials, hidden pieces included, without drawing,
+     * for the objects on `view`'s layers.
+     */
+    async function warm(root, target = scene, into = null, view = camera) {
         // Everything compiles, hidden or out of the camera's view.
         const hidden = [];
         const culled = [];
@@ -914,7 +941,7 @@ export default function createGame(context) {
                 renderer.setRenderTarget(pass.renderTarget);
                 renderer.setMRT(pass._mrt ?? null);
             }
-            await renderer.compileAsync(root, camera, target);
+            await renderer.compileAsync(root, view, target);
         } finally {
             if (into || pass) {
                 renderer.setRenderTarget(before);
@@ -941,7 +968,8 @@ export default function createGame(context) {
         // Then the screens' live pass, and the screens go live.
         if (!booted || !live.size) return;
         try {
-            await warm(scene, scene, screens.faces[0].rt);
+            // With a screen's camera: the scenery it never sees is skipped.
+            await warm(scene, scene, screens.faces[0].rt, live.cams[0]);
             live.on = true;
             screens.setLive(true);
         } catch (error) {
@@ -967,7 +995,7 @@ export default function createGame(context) {
 
     function liveCameras() {
         live.cams = BOOTHS.map((b, i) => {
-            const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.5, 120);
+            const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.5, 40);
             const from = arenaToWorld(i, 0, ARENA_RADIUS + 3.6);
             const to = arenaToWorld(i, 0, -0.9);
             cam.position.set(from.x, STAGE_HEIGHT + 6.6, from.z);
@@ -1005,9 +1033,14 @@ export default function createGame(context) {
         // No screen is drawn into a screen.
         for (const f of faces) f.mesh.visible = false;
         const before = renderer.getRenderTarget();
+        // Keep this frame's shadow map: shadows update once per camera, and
+        // a screen does not need its own.
+        const auto = live.sun.shadow.autoUpdate;
+        live.sun.shadow.autoUpdate = false;
         renderer.setRenderTarget(face.rt);
         renderer.render(scene, live.cams[face.i]);
         renderer.setRenderTarget(before);
+        live.sun.shadow.autoUpdate = auto;
         for (const f of faces) f.mesh.visible = true;
     }
 
