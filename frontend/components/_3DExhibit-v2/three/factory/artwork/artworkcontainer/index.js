@@ -409,10 +409,7 @@ export class ArtworkContainer extends Group {
         return hoveredArtwork(
             this.hoveredArtwork,
             Camera.current.position,
-            IS_DESKTOP && !IS_VR && !EDIT_MODE && !document.pointerLockElement,
-            this.hoveredArtwork === Raycaster.currentSpaceItem
-                ? Raycaster.currentSpaceItemDistance
-                : null
+            IS_DESKTOP && !IS_VR && !EDIT_MODE && !document.pointerLockElement
         )
     }
 

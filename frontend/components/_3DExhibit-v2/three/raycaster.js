@@ -28,8 +28,6 @@ import Players from "@3factory/player"
 
 import { SpaceComponent } from './factory/abstract/spacecomponent'
 
-import { artworkInfoRange } from '@utils/artworks/selection'
-
 const _lookBox = new Box3()
 const _lookSize = new Vector3()
 
@@ -167,9 +165,6 @@ class Raycast {
         // User raycast
         /** @type { SpaceComponent } */
         this.currentSpaceItem = null
-
-        /** How far the pointer ray travelled to currentSpaceItem. */
-        this.currentSpaceItemDistance = null
 
         // Camera raycast
         /** @type { SpaceComponent } */
@@ -458,11 +453,7 @@ class Raycast {
             /** @type { SpaceComponent } */
             const spaceItem = intersect?.object.userData.spaceItem
 
-            // An artwork's range grows with its size; it is capped so a big
-            // model's info doesn't show from across the room.
-            let distance = !spaceItem ? 0
-                : spaceItem.isArtwork ? artworkInfoRange(spaceItem)
-                : spaceItem.maxLookatDistance() * 1.5
+            let distance = spaceItem ? spaceItem.maxLookatDistance() * 1.5 : 0
 
             if (spaceItem && !IS_FIRST_PERSON) {
                 distance += Camera.current.position.distanceTo(Players.main.position);
@@ -533,8 +524,6 @@ class Raycast {
 
             if(spaceItem && spaceItem.raycastCallBack ) {
 
-                this.currentSpaceItemDistance = intersect.distance
-
                 if( this.currentSpaceItem != spaceItem || spaceItem.isLabel ) {
 
                     if ( this.currentSpaceItem != null ){
@@ -583,8 +572,6 @@ class Raycast {
 
                 this.currentSpaceItem = null
             }
-
-            this.currentSpaceItemDistance = null
         }
 
         this.hasClicked = false
