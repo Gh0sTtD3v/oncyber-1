@@ -26,9 +26,9 @@ export const gameKey = css`
 
 /**
  * The soft glass behind a HUD pill or a prompt over the world: a light warm
- * tint with a blur. Blur samples the live canvas every frame, so where
- * frames are scarce (touch devices, or the engine has lowered its
- * resolution: three/utils/leanUi.ts) a denser flat tint stands in.
+ * tint with a blur, the same on every screen (Rayan, 2026-12-03: phones
+ * looked darker and browner with a flat tint). The pills it backs are
+ * small, so the blur's cost stays small even where frames are scarce.
  */
 export const gameGlass = css`
     background: ${game.glass.tint};
@@ -38,16 +38,6 @@ export const gameGlass = css`
     color: ${game.color.ink};
     font-family: ${game.font.sans};
     text-shadow: ${game.glass.textShadow};
-    @media (pointer: coarse) {
-        background: ${game.glass.solidTint};
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
-    }
-    html[data-lean-ui] & {
-        background: ${game.glass.solidTint};
-        backdrop-filter: none;
-        -webkit-backdrop-filter: none;
-    }
 `;
 
 export const gameCard = css`

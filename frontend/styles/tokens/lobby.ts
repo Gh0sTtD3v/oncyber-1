@@ -78,6 +78,8 @@ export const lobbyTokens = {
         touchSize: 36,
         /** Rayan 2026-12-03: bigger dock buttons on phones. */
         dockTouchSize: 44,
+        /** The phone's jump button, a dock circle sized for a thumb. */
+        jumpSize: 56,
         radius: base.radius.control,
         /** The dock's buttons are circles (Rayan, 2026-12-02). */
         dockRadius: "50%",
