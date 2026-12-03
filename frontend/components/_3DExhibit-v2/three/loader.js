@@ -23,6 +23,7 @@ import { GPU_TIER, IS_IOS, IS_VR, VIDEO_ERROR, OLD_ALTS_MAPPING  } from './const
 import {  PatchedVideoTexture } from "@3utils/patchedvideotexture"
 
 import { cacheStorages } from './utils/cachestorage';
+import { downloadWatched, isDownloadStalled } from './utils/watchedDownload';
 import { isGlbUrl, isManagedModelUrl } from './utils/assetUrl';
 import { uploadTextureBatch } from '@utils/uploadTextureBatch';
 import { yieldLobbyLoadingWork } from '@utils/lobbyLoadingBudget';
@@ -238,11 +239,14 @@ class Loader {
         if (hints.compressedTextures) void this.ktxLoader?.init?.()?.catch?.(noop);
         const pending = (async () => {
             const braveIframe = (await isBrave()) && isInIFrame();
-            const response = braveIframe
-                ? await fetch(key, { signal })
-                : await cacheStorages.room.fetch(key, { signal });
-            if (!response.ok) throw new Error(`Failed to download the room (HTTP ${response.status})`);
-            return response.arrayBuffer();
+            // A gateway that stops sending fails here, so the room loader
+            // moves on to another file instead of waiting forever.
+            return downloadWatched(
+                (watched) => braveIframe
+                    ? fetch(key, { signal: watched })
+                    : cacheStorages.room.fetch(key, { signal: watched }),
+                { signal }
+            );
         })();
         void pending.catch(noop);
         this.prefetchedModels.set(key, pending);
@@ -373,16 +377,21 @@ class Loader {
             try {
 
                 const prefetched = noCache ? null : this.takePrefetchedModel(url);
-                // A failed early download is retried here, as if it never ran.
-                let data = prefetched ? await prefetched.catch(() => null) : null;
+                // A failed early download is retried here, as if it never ran;
+                // one that stalled is not: the gateway is stuck on this file,
+                // so the caller should try another one.
+                let data = prefetched ? await prefetched.catch((error) => {
+                    if (isDownloadStalled(error)) throw error;
+                    return null;
+                }) : null;
                 CHECK_ABORT_SIGNAL(signal);
                 if (!data) {
-                const response = !noCache && !braveIframe
-                    ? await cacheStorages.room.fetch(url, { signal })
-                    : await fetch(url, { signal });
-                CHECK_ABORT_SIGNAL(signal);
-                if (!response.ok) throw new Error(`Failed to download the room (HTTP ${response.status})`);
-                data = await response.arrayBuffer();
+                data = await downloadWatched(
+                    (watched) => !noCache && !braveIframe
+                        ? cacheStorages.room.fetch(url, { signal: watched })
+                        : fetch(url, { signal: watched }),
+                    { signal }
+                );
                 }
                 // Decoding cannot be interrupted; do not start it after departure.
                 CHECK_ABORT_SIGNAL(signal);

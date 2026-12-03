@@ -309,7 +309,8 @@ test("a late transformed donor is disposed once and its object URL is revoked", 
             true,
             { signal: request.signal }
         );
-        await flush();
+        // The download is read through the stall watch first.
+        for (let i = 0; i < 20 && !complete; i++) await flush();
         request.abort();
         complete(transformed);
         await expect(pending).rejects.toThrow("ABORT_IF_SPACE_WAS_DISPOSED");
@@ -445,7 +446,7 @@ describe("room download started early", () => {
         expect(cacheStorages.room.fetch).toHaveBeenCalledTimes(1);
         expect(cacheStorages.room.fetch).toHaveBeenCalledWith(
             "https://example.com/room.glb",
-            { signal: session.signal }
+            { signal: expect.any(AbortSignal) }
         );
         expect(engine.gltfLoader.parse.mock.calls[0][0]).toBe(early);
         // The bytes are handed over once; the next load fetches normally.

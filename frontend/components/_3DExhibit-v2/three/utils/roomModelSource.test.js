@@ -421,3 +421,39 @@ describe("a room that lists one file under every tier", () => {
         expect(isSameRoomFile(a, b)).toBe(expected);
     });
 });
+
+test("a desktop direct visit starts with the compressed room and sharpens", () => {
+    const options = classicRoomModelOptions({
+        gpuTier: "mid",
+        compressedSupport: true,
+    });
+    expect(selectRoomModelSource(room, options)).toMatchObject({
+        url: "low-ktx.glb",
+        quality: "low_compressed",
+        refine: true,
+    });
+    expect(
+        selectRoomTextureUpgradeSource(
+            room,
+            selectRoomModelSource(room, options),
+            { quality: "mid" }
+        )
+    ).toMatchObject({ url: "high.glb", quality: "high" });
+    // A room without a compressed file keeps mid first.
+    const { low_compressed, ...plain } = room.paths;
+    expect(selectRoomModelSource({ paths: plain }, options)).toMatchObject({
+        url: "mid.glb",
+        refine: true,
+    });
+    // If the compressed file can't be read, mid comes next.
+    expect(
+        roomModelFallbacks(room, options, selectRoomModelSource(room, options))
+            .map((source) => source.url)
+            .slice(0, 2)
+    ).toEqual(["mid.glb", "high.glb"]);
+});
+
+test("without compressed texture support a desktop visit keeps mid first", () => {
+    const options = classicRoomModelOptions({ gpuTier: "mid" });
+    expect(selectRoomModelSource(room, options).url).toBe("mid.glb");
+});
