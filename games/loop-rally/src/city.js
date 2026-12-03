@@ -61,6 +61,65 @@ export const FACADES = [
 ];
 const LEDGES = [PAINT.cyan, PAINT.magenta, PAINT.blue];
 
+/**
+ * Signs from the kit's billboard atlases, hung on the towers built here so
+ * they wear the same ads and lettering as the kit's own buildings. `rect`
+ * is u0, v0, u1, v1 as the GLB samples it (v down the image); `tall` signs
+ * hang vertically.
+ */
+const SIGNS = [
+    { image: "billboard_0_screen", rect: [0.04, 0.14, 0.51, 0.39] },
+    { image: "billboard_0_screen", rect: [0.84, 0.08, 0.96, 0.51], tall: true },
+    { image: "billboard_0_screen", rect: [0.38, 0.55, 0.5, 0.79], tall: true },
+    { image: "billboard_1_screen", rect: [0.02, 0.37, 0.23, 0.76], tall: true },
+    { image: "billboard_1_screen", rect: [0.23, 0.12, 0.7, 0.29] },
+    { image: "billboard_2_screen", rect: [0.64, 0.12, 0.84, 0.43], tall: true },
+    { image: "billboard_2_screen", rect: [0.84, 0.66, 0.98, 0.96], tall: true },
+    { image: "billboard_2_screen", rect: [0.36, 0.26, 0.58, 0.5] },
+];
+const SIGN_IMAGES = [...new Set(SIGNS.map((s) => s.image))];
+
+/** A sign quad on one wall of a box, facing out, uv over the sign's rect. */
+function signQuad(sign, box, side, along, y, width, height) {
+    const [u0, v0, u1, v1] = sign.rect;
+    const nx = [0, 1, 0, -1][side],
+        nz = [1, 0, -1, 0][side];
+    const face = side % 2 ? box.w : box.d; // the box's depth along the normal
+    const out = face / 2 + 0.25;
+    // Along the wall, left to right as seen from outside.
+    const ax = -nz,
+        az = nx;
+    const cx = box.x + nx * out + ax * along,
+        cz = box.z + nz * out + az * along;
+    const pos = [],
+        uv = [];
+    for (const [a, b] of [
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
+    ]) {
+        pos.push(
+            cx + (ax * a * width) / 2,
+            y + ((b + 1) * height) / 2,
+            cz + (az * a * width) / 2
+        );
+        uv.push(a < 0 ? u0 : u1, b < 0 ? v1 : v0);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute(
+        "normal",
+        new THREE.Float32BufferAttribute(
+            [nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz],
+            3
+        )
+    );
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex([0, 1, 2, 2, 1, 3]);
+    return g;
+}
+
 let kitPromise = null;
 
 /**
@@ -243,6 +302,37 @@ function tower(rng, rect, maxHeight, out, { tall = 1 } = {}) {
         out.facade[facade].push(
             walls(w, h, d, rect.x, y, rect.z, rng.range(0, 40))
         );
+        // The kit's signs on the lower tiers, one or two faces each.
+        if (t === 0)
+            for (let k = rng.chance(0.75) ? rng.int(1, 2) : 0; k > 0; k--) {
+                const sign = rng.int(0, SIGNS.length - 1);
+                const side = rng.int(0, 3);
+                const wallW = side % 2 ? d : w;
+                const [u0, v0, u1, v1] = SIGNS[sign].rect;
+                const aspect = (u1 - u0) / (v1 - v0);
+                let sh = SIGNS[sign].tall
+                    ? Math.min(h - 3, rng.range(7, 16))
+                    : rng.range(3.5, 6);
+                let sw = sh * aspect;
+                if (sw > wallW - 1) {
+                    sw = wallW - 1;
+                    sh = sw / aspect;
+                }
+                if (sh < 2.5) continue;
+                const along = rng.range(-1, 1) * ((wallW - 1 - sw) / 2);
+                const at = rng.range(3, Math.max(3.1, h - sh - 1));
+                out.signs[sign].push(
+                    signQuad(
+                        SIGNS[sign],
+                        { x: rect.x, z: rect.z, w, d },
+                        side,
+                        along,
+                        y + at,
+                        sw,
+                        sh
+                    )
+                );
+            }
         out.roof.push(block(w, 0.4, d, rect.x, y + h + 0.2, rect.z));
         out.ledge[ledge].push(
             block(w + 0.35, 0.28, d + 0.35, rect.x, y + h - 0.6, rect.z)
@@ -360,6 +450,7 @@ export function buildCity(track, { seed = track.seed, kit = null } = {}) {
         ledge: LEDGES.map(() => []),
         roof: [],
         props: [],
+        signs: SIGNS.map(() => []),
     };
 
     /** Fill a rectangle: a kit block that fits, or a tower built here. */
@@ -557,6 +648,20 @@ export function buildCity(track, { seed = track.seed, kit = null } = {}) {
         );
     });
     add(out.roof, toon(PAINT.structureDark), "roofs");
+    // Signs, one mesh per kit atlas.
+    for (const image of SIGN_IMAGES) {
+        const map = kit?.maps.get(image);
+        const geos = SIGNS.flatMap((sign, i) =>
+            sign.image === image ? out.signs[i] : []
+        );
+        if (map && geos.length)
+            add(
+                geos,
+                kitMaterial(map, { glow: 1.0, alphaTest: 0.35 }),
+                `signs-${image}`,
+                false
+            );
+    }
     add(out.props, structureMaterial(), "roof-props");
     LEDGES.forEach((c, i) =>
         add(out.ledge[i], neon(c, 2.4), `ledges-${i}`, false)
