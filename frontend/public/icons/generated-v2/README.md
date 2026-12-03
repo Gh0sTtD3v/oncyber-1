@@ -15,7 +15,7 @@ content icons retain their existing dedicated assets.
 - `info.png`: lowercase i inside a tilted orbit / About this space.
 - `help.png`: question mark inside the same tilted orbit / Studio help. Made
   from `info.png` (3 December 2026): the orbit ring is kept as is and the i is
-  replaced by a drawn question mark with the i's stroke weight and dot size,
+  replaced by a drawn question mark in the ring's line weight,
   so the two read as a pair.
 
 ## Prompt set
