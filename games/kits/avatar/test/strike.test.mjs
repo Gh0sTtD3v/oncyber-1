@@ -89,6 +89,22 @@ test("with aim, the turned stroke plus the hand's correction lands on the ball",
     assert.ok(Math.abs(z + f.offset.z - ball.z) < 1e-9);
 });
 
+test("aim turns the stroke's contact round the spine, where the trunk turns, not round the feet", () => {
+    const ball = { x: -0.8, y: 1.0, z: 0.6 };
+    const aim = 0.4;
+    const pivot = { x: 0.1, y: 0, z: 0.25 };
+    const f = planStrike({ natural, ball, contact: 0.6, aim, pivot }).at(0.6);
+    const nx = natural.x - pivot.x,
+        nz = natural.z - pivot.z;
+    const x = pivot.x + nx * Math.cos(aim) + nz * Math.sin(aim),
+        z = pivot.z - nx * Math.sin(aim) + nz * Math.cos(aim);
+    assert.ok(Math.abs(x + f.offset.x - ball.x) < 1e-9);
+    assert.ok(Math.abs(z + f.offset.z - ball.z) < 1e-9);
+    // Not the same as about the feet.
+    const feet = planStrike({ natural, ball, contact: 0.6, aim }).at(0.6);
+    assert.ok(Math.abs(feet.offset.z - f.offset.z) > 0.02);
+});
+
 test("a softer shot draws the backswing and follow-through in toward contact, never contact itself", () => {
     // A swing from far behind (z -0.8) through contact to far across.
     const path = (u) =>

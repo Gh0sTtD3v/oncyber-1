@@ -258,9 +258,9 @@ const out = move(seconds, input); // vault, mantle, hang, climb, jumpTo(point)
 applyTraversal(kit.self, out, seconds);
 kit.self.lookAt(ball); // and hold(side, object), reach(side, target), reachFoot, grip
 kit.self.hold("right", ball, { grip: "ball", radius: 0.108 }); // palm on its surface, fingers closed to it
-kit.self.hold("right", racket, { radius: 0.017, lean: 0.9 }); // diagonally across the palm
+kit.self.hold("right", racket, { radius: 0.017, lean: 0.9 }); // diagonally across the palm; kept out of the head, trunk and other arm
 kit.self.support("right", 0.1); // the left hand on the same handle, 10 cm up (two-handed); null lets go
-const plan = planStrike({ natural, ball, contact, aim }); // a stroke bent to this ball
+const plan = planStrike({ natural, ball, contact, aim, pivot }); // a stroke bent to this ball; pivot: the spine at its own contact
 const f = plan.at(clipTime); // each frame: kit.self.nudge("right", f.hand in the world, 1); kit.self.kneel = f.crouch; kit.self.turnBody(f.turn)
 // plan.stance: the step to take first for a wide or close ball; compact + swing: a softer, shorter swing
 kit.style({ toon: 3, outline: { width: 0.01 } }); // the game's look on every avatar

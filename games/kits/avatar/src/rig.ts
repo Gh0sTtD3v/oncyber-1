@@ -5,6 +5,7 @@ import { drawProbe } from "./probe.js";
 import { createLobbyDriver, isLobbyMotion, type LobbyDriver } from "./lobby.ts";
 import {
     createUpperBody,
+    solveTwoBone,
     type Aim,
     type HoldOptions,
     type LookOptions,
@@ -412,6 +413,45 @@ export function createAvatar(
         blend(r.bones.rightLowerArm, 0, full.elbow, 0, amount);
     };
 
+    // A stroke's knees for a low ball: the hips go down and each foot stays
+    // where the clip put it (a step, a hop, a slide of its own), the legs
+    // folding to keep it there. The crouch's own legs would set the feet
+    // back under the hips and drag them across the ground.
+    const kneelFoot = [new THREE.Vector3(), new THREE.Vector3()];
+    const kneelHint = new THREE.Vector3(),
+        kneelA = new THREE.Vector3(),
+        kneelB = new THREE.Vector3(),
+        kneelTurn = new THREE.Quaternion();
+    const applyKneel = (r: Rig, amount: number) => {
+        const hips = r.bones.hips;
+        const sides = (["left", "right"] as const).map((side) => ({
+            upper: r.bones[`${side}UpperLeg`],
+            lower: r.bones[`${side}LowerLeg`],
+            foot: r.bones[`${side}Foot`],
+        }));
+        if (!hips || sides.some((l) => !l.upper || !l.lower || !l.foot)) {
+            applyCrouch(r, amount, false);
+            return;
+        }
+        hips.updateWorldMatrix(true, true);
+        sides.forEach((l, i) => l.foot!.getWorldPosition(kneelFoot[i]));
+        hips.position.y -= crouchPose(amount, r.upperLeg, r.lowerLeg).drop;
+        hips.updateWorldMatrix(false, true);
+        hips.getWorldQuaternion(kneelTurn);
+        sides.forEach((l, i) => {
+            // Bend the way the knee already bends; straight, forward.
+            l.upper!.getWorldPosition(kneelA);
+            l.lower!.getWorldPosition(kneelHint);
+            kneelB.copy(kneelFoot[i]).add(kneelA).multiplyScalar(0.5);
+            kneelHint.sub(kneelB);
+            if (kneelHint.lengthSq() < 1e-6)
+                kneelHint.set(0, 0, r.vrm0 ? -1 : 1).applyQuaternion(kneelTurn);
+            kneelHint.normalize();
+            solveTwoBone(l.upper!, l.lower!, l.foot!, kneelFoot[i], kneelHint);
+            l.upper!.updateWorldMatrix(false, true);
+        });
+    };
+
     // Takes the worn avatar off: out of the scene, its clips stopped, its
     // meshes freed. What plays next starts from its beginning.
     // What the game asked of the upper body, kept so a body attached later
@@ -689,7 +729,7 @@ export function createAvatar(
             if (!r.clips.size) r.bones.hips?.position.copy(r.hipsRest);
             if (crouch > 0) applyCrouch(r, crouch);
             const kneel = Math.min(1, Math.max(0, avatar.kneel || 0));
-            if (kneel > 0) applyCrouch(r, kneel, false);
+            if (kneel > 0) applyKneel(r, kneel);
             // Head, hands and grip over everything the clips did.
             r.upper?.update(seconds);
             r.vrm.update(seconds);

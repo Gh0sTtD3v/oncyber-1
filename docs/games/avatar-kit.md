@@ -201,7 +201,12 @@ kit.self.grip("left", 1); // a fist, holding nothing
     the clip's contact moment as paced. Each frame, with `f =
 plan.at(clipTime)`: `nudge("right", offset in the world, f.weight)`
     carries the hand to the ball, `kneel = f.crouch` takes a low ball
-    with the knees, `turnBody(f.turn)` turns the trunk toward the aim.
+    with the knees (the hips go down; each foot stays where the clip puts
+    it, so a stroke's own step or hop doesn't slide), `turnBody(f.turn)`
+    turns the trunk toward the aim. Pass `pivot`, the spine at the
+    stroke's own contact (same frame as `natural`): the trunk turns about
+    the spine, so the contact goes round it, and an aimed shot still
+    meets the ball.
     The correction is nothing at the swing's start, whole at contact and
     gone after the follow-through. How hard is `paceMove`; send the ball
     off turned by the aim, at about 1.2 times the racket head's speed.
@@ -216,9 +221,12 @@ plan.at(clipTime)`: `nudge("right", offset in the world, f.weight)`
     puts the ball within `comfort` (15 cm) of the swing's own contact.
     Walk there, stop within a few centimetres, and plan again from where
     the feet are; the arm only finishes.
--   **A held handle keeps out of the head** by itself: when a clip swings
+-   **A held handle keeps out of the body** by itself: when a clip swings
     a racket through the face (a finish, a trophy pose), the wrist turns
-    it away by as much as it would be in.
+    it away by as much as it would be in; when a shorter swing or a
+    finish draws it into the trunk, the neck or the other arm, the hand
+    moves straight out from that part by as much, so the racket goes by
+    in front.
 -   **Carrying.** A walk swings the arms, and what the hand holds swings
     with them. To carry something on the way, reach the holding hand to a
     point that moves with the body (an `Object3D` under `avatar.root`,

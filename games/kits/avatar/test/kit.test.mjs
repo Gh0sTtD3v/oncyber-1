@@ -622,6 +622,54 @@ test("with the lobby's packs, a made move still moves the body (one mixer slot p
     assert.ok(lobby[0].distanceTo(lobby[3]) > 0.1, "and it is moving");
 });
 
+test("kneel lowers the hips under a move and leaves its feet where the move puts them", async () => {
+    const { kimodoClip } = await import("../src/index.ts");
+    const { readNpz } = await import("../src/kimodo.ts");
+    const fx = readFileSync(file("./fixtures/kimodo/run-leap.npz"));
+    const clip = kimodoClip(
+        readNpz(fx.buffer.slice(fx.byteOffset, fx.byteOffset + fx.byteLength)),
+        { name: "SHOT" }
+    ).clip;
+    const foot = (avatar, side) =>
+        avatar.vrm.humanoid
+            .getRawBoneNode(`${side}Foot`)
+            .getWorldPosition(new THREE.Vector3());
+    const play = async (kneel) => {
+        const avatar = createAvatar({ height: 1.75 });
+        avatar.attach(await loadVRM(bytes()));
+        avatar.addClips(locomotion);
+        settle(avatar);
+        avatar.addClips({ SHOT: clip });
+        avatar.motion = { emote: "SHOT" };
+        const out = [];
+        for (let i = 0; i < 110; i++) {
+            avatar.kneel = i >= 30 ? kneel : 0;
+            avatar.drive(1 / 60);
+            avatar.root.updateMatrixWorld(true);
+            if (i >= 40 && i % 10 === 0)
+                out.push({
+                    hips: hipsY(avatar),
+                    left: foot(avatar, "left"),
+                    right: foot(avatar, "right"),
+                });
+        }
+        avatar.dispose();
+        return out;
+    };
+    const as = await play(0);
+    const low = await play(0.5);
+    low.forEach((p, i) => {
+        assert.ok(as[i].hips - p.hips > 0.1, `sample ${i}: hips come down`);
+        for (const side of ["left", "right"])
+            assert.ok(
+                p[side].distanceTo(as[i][side]) < 0.02,
+                `sample ${i}: ${side} foot ${p[side]
+                    .distanceTo(as[i][side])
+                    .toFixed(3)} m from where the move puts it`
+            );
+    });
+});
+
 test("a made move that ends hands the body back without a snap", async () => {
     const { decodeLobbyMotion, kimodoClip } = await import("../src/index.ts");
     const { readNpz } = await import("../src/kimodo.ts");

@@ -564,9 +564,9 @@ export function createUpperBody(options: {
      * Turn a held handle out of the head. Returns true when it turned.
      * The head is a ball above the head bone, sized from the shoulders.
      */
-    const keepOut = (arm: (typeof arms)[Side]) => {
+    /** A held thing's length along its own +y, from the grip (metres). */
+    const heldLength = (arm: (typeof arms)[Side]) => {
         const held = arm.held!;
-        if (!head || !neck || (arm.ball && !arm.handle)) return false;
         if (arm.length === null) {
             held.updateWorldMatrix(true, true);
             inverseHeld.copy(held.matrixWorld).invert();
@@ -584,7 +584,12 @@ export function createUpperBody(options: {
             });
             arm.length = box.isEmpty() ? 0 : Math.max(0, box.max.y);
         }
-        if (arm.length < 0.25) return false;
+        return arm.length;
+    };
+    const keepOut = (arm: (typeof arms)[Side]) => {
+        const held = arm.held!;
+        if (!head || !neck || (arm.ball && !arm.handle)) return false;
+        if (heldLength(arm) < 0.25) return false;
         if (!hips) return false;
         hips.getWorldPosition(partA);
         head.getWorldPosition(headAt2);
@@ -642,6 +647,102 @@ export function createUpperBody(options: {
             turned = true;
         }
         return turned;
+    };
+
+    /** Most a held handle carries its hand off the body in one frame (metres, 1.75 m body). */
+    const KEEP_OFF_MOST = 0.3;
+    const offFrom = v(),
+        offTo = v(),
+        offAt = v(),
+        offOn = v(),
+        offAxis = v();
+    /**
+     * Carry the hand so a held handle stays out of the trunk, the neck and
+     * the other arm (the head turns it instead: `keepOut`). The hand moves
+     * straight away from the part by as much as the handle would be in,
+     * keeping its turn, so the racket goes by in front of the body. A
+     * softer, shorter swing draws the racket in across the body; this
+     * keeps it outside. Returns true when it moved.
+     */
+    const keepOff = (arm: (typeof arms)[Side], side: Side) => {
+        const held = arm.held!;
+        if (!arm.hand || !arm.upper || !arm.lower || !hips || !head)
+            return false;
+        if (arm.ball && !arm.handle) return false;
+        const length = heldLength(arm);
+        if (length < 0.25) return false;
+        hips.getWorldPosition(offFrom);
+        head.getWorldPosition(offTo);
+        const k = offFrom.distanceTo(offTo) / HIPS_TO_HEAD;
+        const other = arms[side === "left" ? "right" : "left"];
+        const parts: Array<
+            [THREE.Object3D | null, THREE.Object3D | null, number]
+        > = [
+            [hips, chest ?? neck, 0.13],
+            [chest, head, 0.06],
+        ];
+        if (!other.supporting) parts.push([other.upper, other.lower, 0.045]);
+        // The handle's own thickness (as the racket atelier measures it)
+        // and a little air.
+        const room = 0.03 + 0.015 * k;
+        const from = Math.min(0.25, 0.12 / length);
+        let moved = false,
+            total = 0;
+        for (let pass = 0; pass < 3; pass++) {
+            held.updateWorldMatrix(true, false);
+            held.localToWorld(pivot.set(0, 0, 0));
+            held.localToWorld(tip.set(0, length, 0));
+            away.subVectors(tip, pivot);
+            let gap = Infinity;
+            for (const [a, b, radius] of parts) {
+                if (!a || !b) continue;
+                a.getWorldPosition(offFrom);
+                b.getWorldPosition(offTo);
+                offAxis.subVectors(offTo, offFrom);
+                for (let i = 0; i <= 16; i++) {
+                    const u = from + ((1 - from) * i) / 16;
+                    local.copy(pivot).addScaledVector(away, u);
+                    const w = clamp(
+                        partB.subVectors(local, offFrom).dot(offAxis) /
+                            Math.max(1e-8, offAxis.lengthSq()),
+                        0,
+                        1
+                    );
+                    partB.copy(offFrom).addScaledVector(offAxis, w);
+                    const g = local.distanceTo(partB) - radius * k - room;
+                    if (g < gap) {
+                        gap = g;
+                        offAt.copy(local);
+                        offOn.copy(partB);
+                    }
+                }
+            }
+            const most = KEEP_OFF_MOST * k - total;
+            if (gap >= 0 || most <= 1e-4) break;
+            // Straight away from the part; through its middle, forward.
+            local.subVectors(offAt, offOn);
+            if (local.lengthSq() < 1e-8)
+                local.set(0, 0, 1).applyQuaternion(rootRotation);
+            local.normalize();
+            const by = Math.min(most, -gap + 0.005 * k);
+            arm.upper.getWorldPosition(partA);
+            arm.hand.getWorldPosition(offTo);
+            arm.lower.getWorldPosition(hint);
+            hint.sub(partA.add(offTo).multiplyScalar(0.5));
+            if (hint.lengthSq() < 1e-8)
+                hint.set(
+                    side === "left" ? 0.45 : -0.45,
+                    -1,
+                    -0.35
+                ).applyQuaternion(rootRotation);
+            hint.normalize();
+            offTo.addScaledVector(local, by);
+            solveTwoBone(arm.upper, arm.lower, arm.hand, offTo, hint, 1);
+            arm.hand.updateWorldMatrix(false, true);
+            total += by;
+            moved = true;
+        }
+        return moved;
     };
 
     const gripFrame = (side: Side, kind: "handle" | "palm" | "ball") => {
@@ -1117,8 +1218,10 @@ export function createUpperBody(options: {
                 // the wrist turns it away by as much as it would be in.
                 // Clips taken from a person without the racket swing it
                 // through the face on the finish.
-                if (arm.held && arm.hand && !arm.supporting && keepOut(arm))
-                    arm.hand.updateWorldMatrix(false, true);
+                if (arm.held && arm.hand && !arm.supporting) {
+                    keepOff(arm, side);
+                    if (keepOut(arm)) arm.hand.updateWorldMatrix(false, true);
+                }
                 // A held ball stays out of the body: the hand moves out
                 // by as much as the ball would be inside.
                 if (

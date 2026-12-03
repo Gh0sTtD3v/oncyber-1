@@ -215,6 +215,44 @@ test("a held racket is turned out of the head, wherever the clip swings it", () 
     assert.ok(gap() > 0, `racket ${gap()} m from the head`);
 });
 
+test("a held racket drawn in across the body goes by in front of the trunk, not through it", () => {
+    const { bones, upper, root } = body();
+    const scene = new THREE.Scene();
+    scene.add(root);
+    const racket = new THREE.Group();
+    const stick = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.02, 0.6),
+        new THREE.MeshBasicMaterial()
+    );
+    stick.position.y = 0.3;
+    racket.add(stick);
+    scene.add(racket);
+    // A short swing: the hand close in front of the belly, the racket
+    // lying across it, into the trunk.
+    upper.reach("right", new THREE.Vector3(0.05, 1.2, 0.15));
+    upper.hold("right", racket, { radius: 0.017 });
+    const gap = () =>
+        clearance(
+            ...heldSegment(racket),
+            0.03,
+            bodyCapsules((n) => bones[n] ?? null, { skip: ["right"] })
+        );
+    for (let i = 0; i < 60; i++) {
+        upper.restore();
+        bones.rightHand.quaternion.setFromAxisAngle(
+            new THREE.Vector3(0, 1, 0),
+            -Math.PI / 2
+        );
+        upper.update(1 / 60);
+    }
+    root.updateMatrixWorld(true);
+    const c = gap();
+    assert.ok(c.gap > -0.005, `racket ${c.gap} m into the ${c.part}`);
+    // Moved out, not turned: it still lies across.
+    const [a, b] = heldSegment(racket);
+    assert.ok(Math.abs(b.z - a.z) < 0.05, `${a.z} ${b.z}`);
+});
+
 test("a nudge carries the hand off its clip's path; the trunk turns on top of the clip; both let go", () => {
     const { bones, upper, frame, root } = body();
     const before = at(bones.rightHand);

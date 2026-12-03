@@ -821,7 +821,10 @@ function shotAtelier(config: {
         });
     };
     /** Where each stroke as played meets the ball (body frame, from the feet). */
-    const naturals = new Map<string, { x: number; y: number; z: number }>();
+    const naturals = new Map<
+        string,
+        { x: number; y: number; z: number; pivot?: BodyPoint }
+    >();
     /** Each stroke's unbent racket-head path by phase (-1 start, 0 contact, 1 end). */
     const swings = new Map<string, (phase: number) => BodyPoint>();
     /** This lane's ball: how far off the stroke's own contact, and the aim. */
@@ -1026,6 +1029,7 @@ function shotAtelier(config: {
                                 ball,
                                 contact: 1,
                                 aim: shot.aim,
+                                pivot: natural.pivot,
                                 height: bot.avatar.height,
                             });
                             // Body frame (facing -z) to the world.
@@ -1097,6 +1101,7 @@ function shotAtelier(config: {
                                     ball,
                                     contact: release,
                                     aim: s.aim,
+                                    pivot: natural.pivot,
                                     height: bot.avatar.height,
                                     // A softer shot is a shorter swing.
                                     compact: (1 - s.power) * 0.5,
@@ -1265,12 +1270,26 @@ function shotAtelier(config: {
                             });
                             // The stroke as played, unbent: where it
                             // meets the ball, from the feet, facing -z.
-                            if (!s.strike && !naturals.has(s.source.id))
+                            if (!s.strike && !naturals.has(s.source.id)) {
+                                // And where its trunk turns about then.
+                                const humanoid = bot.avatar.vrm?.humanoid;
+                                const spine =
+                                    humanoid?.getRawBoneNode?.("spine") ??
+                                    humanoid?.getNormalizedBoneNode("spine");
+                                const at = spine?.getWorldPosition(
+                                    new THREE.Vector3()
+                                );
                                 naturals.set(s.source.id, {
                                     x: -(hand.x - s.from.x),
                                     y: hand.y,
                                     z: -(hand.z - s.from.z),
+                                    pivot: at && {
+                                        x: -(at.x - s.from.x),
+                                        y: 0,
+                                        z: -(at.z - s.from.z),
+                                    },
                                 });
+                            }
                         }
                         letGo(s);
                     }

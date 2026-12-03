@@ -22,6 +22,13 @@ export interface StrikeInput {
     contact: number;
     /** How far to turn the shot to the body's left (radians); right is negative. */
     aim?: number;
+    /**
+     * Where the trunk turns about, at the stroke's own contact (body frame;
+     * only x and z count): the spine, as the clip puts it. The aim turns
+     * the trunk (`turnBody`) and the stroke's contact goes round it, not
+     * round the feet. Default the feet.
+     */
+    pivot?: BodyPoint;
     /** Most the hand is carried from the swing's own path (metres). Default 0.4. */
     most?: number;
     /** The avatar's height (metres). Default 1.75. */
@@ -100,11 +107,15 @@ export function planStrike(input: StrikeInput): StrikePlan {
     const dy = input.ball.y - input.natural.y;
     const aim = Math.max(-TURN_MOST, Math.min(TURN_MOST, input.aim ?? 0));
     // The trunk's turn carries the stroke's contact round with it (about
-    // the vertical through the feet): the hand makes up the rest.
+    // the vertical through the spine): the hand makes up the rest.
     const c = Math.cos(aim),
         sn = Math.sin(aim);
-    const turnedX = input.natural.x * c + input.natural.z * sn,
-        turnedZ = -input.natural.x * sn + input.natural.z * c;
+    const px = input.pivot?.x ?? 0,
+        pz = input.pivot?.z ?? 0;
+    const nx = input.natural.x - px,
+        nz = input.natural.z - pz;
+    const turnedX = px + nx * c + nz * sn,
+        turnedZ = pz - nx * sn + nz * c;
     // A low ball is taken with the legs: the hips go down, and the hand
     // with them.
     const crouch = dy < 0 ? Math.min(CROUCH_MOST, -dy / (CROUCH_DROP * k)) : 0;
