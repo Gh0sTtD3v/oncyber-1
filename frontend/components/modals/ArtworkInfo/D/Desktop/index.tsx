@@ -173,6 +173,28 @@ const arrive = (order: number) => css`
     }
 `;
 
+/**
+ * The history arrives a row at a time, from the newest at the bottom up,
+ * once its column has started. Rows past the first few, which sit under the
+ * fade at the top, share the last delay so a long history doesn't trickle.
+ */
+const HISTORY_ROW_MS = 55;
+const HISTORY_ROWS_STAGGERED = 8;
+const historyRows = () => css`
+    & > * {
+        ${arrive(2)}
+        animation-delay: ${2 * STAGGER_MS +
+        HISTORY_ROWS_STAGGERED * HISTORY_ROW_MS}ms;
+    }
+    ${Array.from(
+        { length: HISTORY_ROWS_STAGGERED },
+        (_, i) => `
+    & > :nth-child(${i + 1}) {
+        animation-delay: ${2 * STAGGER_MS + i * HISTORY_ROW_MS}ms;
+    }`
+    ).join("")}
+`;
+
 const ArriveKeyframes = createGlobalStyle`
     @keyframes artwork-details-arrive {
         from {
@@ -270,6 +292,7 @@ const Details = styled.div`
         overflow-y: auto;
         scrollbar-width: thin;
         mask-image: linear-gradient(to bottom, transparent, #000 16%);
+        ${historyRows()}
     }
     .history-fade:hover {
         mask-image: none;
