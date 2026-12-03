@@ -8,7 +8,7 @@ import { baseTokens as base } from "./base";
  */
 export const studioTokens = {
     font: {
-        sans: '"Studio Aeonik", "Helvetica Neue", Arial, sans-serif',
+        sans: base.font.sans,
         mono: '"Studio Space Mono", "SFMono-Regular", monospace',
         body: `${base.font.weight.regular} ${base.font.size.md}px/20px`,
         tooltipSize: base.font.size.sm,

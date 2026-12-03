@@ -233,7 +233,7 @@ export class LinkPortal extends PipeLineMesh {
 
                 // context.rotate(-Math.PI / 2);
 
-                context.font = "24px SpaceGrotesk, Arial, sans-serif";
+                context.font = "24px 'Oncyber Sans', Arial, sans-serif";
 
                 context.fillStyle = "white";
 
@@ -241,7 +241,7 @@ export class LinkPortal extends PipeLineMesh {
 
                 context.fillText( this.linkMetadata.title.length > 16 ? this.linkMetadata.title.slice(0, 16) + "..." : this.linkMetadata.title, 20, canvas.height - 60);
 
-                context.font = "12px SpaceGrotesk, Arial, sans-serif";
+                context.font = "12px 'Oncyber Sans', Arial, sans-serif";
 
                 context.fillStyle = "#d2d2d2";
 

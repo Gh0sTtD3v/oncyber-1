@@ -34,7 +34,7 @@ function curatorInfo(
     const fontSize = (iconWidth * res) / 7;
     const lineHeight = fontSize * 2;
 
-    ctx.font = `bold ${fontSize}px SpaceGrotesk, Arial, sans-serif`;
+    ctx.font = `bold ${fontSize}px 'Oncyber Sans', Arial, sans-serif`;
     ctx.fillStyle = color;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
@@ -51,7 +51,7 @@ function curatorInfo(
         offsetTop + fontSize
     );
 
-    ctx.font = `${(iconWidth * res) / 5}px SpaceGrotesk, Arial, sans-serif`;
+    ctx.font = `${(iconWidth * res) / 5}px 'Oncyber Sans', Arial, sans-serif`;
     ctx.fillStyle = color;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
@@ -101,7 +101,7 @@ export function destinationInfo(
     const titleTop = lineHeight; // + ctx.canvas.height / 1.5;
 
     // Title
-    ctx.font = `bold ${fontSize * 1.5}px SpaceGrotesk, Arial, sans-serif`;
+    ctx.font = `bold ${fontSize * 1.5}px 'Oncyber Sans', Arial, sans-serif`;
     ctx.fillStyle = color;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";

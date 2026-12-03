@@ -382,7 +382,7 @@ const Label = styled.div`
 
     color: #070707;
     text-align: center;
-    font-family: Aeonik;
+    font-family: "Oncyber Sans";
     font-size: 14px;
     font-style: normal;
     font-weight: 500;
@@ -402,7 +402,7 @@ const InfoWrapper = styled.div`
 
     & > h2.headline {
         color: #070707;
-        font-family: Aeonik;
+        font-family: "Oncyber Sans";
         font-size: 16px;
         font-style: normal;
         font-weight: 500;
@@ -436,7 +436,7 @@ const InfoWrapper = styled.div`
         }
 
         span {
-            font-family: Aeonik;
+            font-family: "Oncyber Sans";
             font-size: 12px;
             font-style: normal;
             font-weight: 400;
@@ -477,7 +477,7 @@ const FooterWrapper = styled.div`
         background: transparent;
         border: 1px solid #e0e0e0;
 
-        font-family: Aeonik;
+        font-family: "Oncyber Sans";
         font-size: 12px;
         font-style: normal;
         font-weight: 500;
@@ -533,7 +533,7 @@ const HeaderWrapper = styled.div`
     // justify-content: flex-start;
 
     & > .date {
-        font-family: Aeonik;
+        font-family: "Oncyber Sans";
         font-size: 12px;
         font-style: normal;
         font-weight: 400;
@@ -568,7 +568,7 @@ const HeaderWrapper = styled.div`
     }
 
     .title {
-        font-family: Aeonik;
+        font-family: "Oncyber Sans";
         font-size: 12px;
         font-style: normal;
         font-weight: 400;

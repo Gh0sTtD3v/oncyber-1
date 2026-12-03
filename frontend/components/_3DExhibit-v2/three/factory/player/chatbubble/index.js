@@ -19,7 +19,7 @@ export class ChatBubble {
             color: "white",
             backgroundColor: "rgba(33, 33, 33, .95)",
             padding: [16, 8],
-            font: "Aeonik",
+            font: "Oncyber Sans",
             fontSize: 45,
             fontWeight: "normal",
             borderRadius: 14,

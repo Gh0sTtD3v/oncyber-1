@@ -1,62 +1,7 @@
 import { css } from "styled-components";
-import {
-    baseTokens as base,
-    hasLicensedFonts,
-    studioTokens as studio,
-} from "@styles/tokens";
-
-/**
- * Studio Aeonik is licensed (docs/fonts.md). A build without its files does
- * not declare it, and the stack continues to the open fallback.
- * Keeps studio weights independent of the legacy Aeonik/local font mappings.
- */
-const studioAeonikFaces = css`
-    @font-face {
-        font-family: "Studio Aeonik";
-        src: url("${base.font.files.regular}") format("opentype");
-        font-weight: 400;
-        font-style: normal;
-        font-display: swap;
-    }
-    @font-face {
-        font-family: "Studio Aeonik";
-        src: url("${base.font.files.medium}") format("opentype");
-        font-weight: 500;
-        font-style: normal;
-        font-display: swap;
-    }
-    @font-face {
-        font-family: "Studio Aeonik";
-        src: url("${base.font.files.bold}") format("opentype");
-        font-weight: 700;
-        font-style: normal;
-        font-display: swap;
-    }
-    @font-face {
-        font-family: "Studio Aeonik";
-        src: url("${base.font.files.regularItalic}") format("opentype");
-        font-weight: 400;
-        font-style: italic;
-        font-display: swap;
-    }
-    @font-face {
-        font-family: "Studio Aeonik";
-        src: url("${base.font.files.mediumItalic}") format("opentype");
-        font-weight: 500;
-        font-style: italic;
-        font-display: swap;
-    }
-    @font-face {
-        font-family: "Studio Aeonik";
-        src: url("${base.font.files.boldItalic}") format("opentype");
-        font-weight: 700;
-        font-style: italic;
-        font-display: swap;
-    }
-`;
+import { baseTokens as base, studioTokens as studio } from "@styles/tokens";
 
 export const studioFontFaces = css`
-    ${hasLicensedFonts ? studioAeonikFaces : ""}
     @font-face {
         font-family: "Studio Space Mono";
         src: url("${base.font.files.mono}") format("woff2");

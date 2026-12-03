@@ -6,7 +6,7 @@ Derived from the Cyber brand material supplied for Oncyber.
 -   `cyberloop-still.webp`: frame 90, used for reduced motion and static illustrations.
 -   `oncyber-wordmark-white.png`: the supplied ONCYBER wordmark from `Artboard_1_copy_51x.webp`, cropped to its lettering with the black background converted to transparency.
 
-The landing UI uses locally hosted Aeonik for titles and interface copy, with
+The landing UI uses locally hosted Allo (Oncyber Sans) for titles and interface copy, with
 Space Mono for compact utilities and counters. Space Mono’s license is included
 beside its font file. See the [working brand guide](../../../docs/brand/README.md)
 for typography roles, token values, reference learnings, and current rollout scope.
@@ -35,7 +35,6 @@ card transitions, feed/search/pagination, template loading/opening, dynamic grid
 loading, visible preview textures, fallback images and Next.js route navigation.
 Signals clear on completion, failure or teardown independently. Offscreen lazy
 fallback images are excluded so they cannot keep playback alive indefinitely.
-
 
 ## Scroll-linked identity · 5 November 2026
 

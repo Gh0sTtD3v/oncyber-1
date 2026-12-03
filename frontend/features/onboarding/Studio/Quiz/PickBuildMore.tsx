@@ -170,7 +170,7 @@ const LoginWrapper = styled.div`
 
     & > span {
         color: #fff;
-        font-family: Aeonik;
+        font-family: "Oncyber Sans";
         font-size: 18px;
         font-style: normal;
         font-weight: 500;

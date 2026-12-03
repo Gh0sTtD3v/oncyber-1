@@ -107,7 +107,7 @@ const Header = styled.div`
 
     .title {
         text-align: center;
-        font-family: "Aeonik";
+        font-family: "Oncyber Sans";
         font-style: normal;
         font-weight: 600;
         font-size: 64px;
@@ -129,7 +129,7 @@ const Header = styled.div`
     }
 
     .desc {
-        font-family: "Aeonik";
+        font-family: "Oncyber Sans";
         font-style: normal;
         font-weight: 500;
         font-size: 14px;

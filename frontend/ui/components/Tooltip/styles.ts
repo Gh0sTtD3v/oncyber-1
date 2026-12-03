@@ -17,7 +17,7 @@ export const Container = styled.div<StyledTooltipProps>`
     z-index: 100000;
     padding: 10px 12px;
     white-space: nowrap;
-    font-family: var(--studio-font, Aeonik);
+    font-family: var(--studio-font, "Oncyber Sans");
     font-size: var(--studio-tooltip-size, 11px);
     text-align: center;
     position: fixed;

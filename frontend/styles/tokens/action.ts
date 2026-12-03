@@ -19,13 +19,8 @@ export const actionTokens = {
     radius: { rectangle: base.radius.control, pill: 999 },
     type: {
         font: `${base.font.weight.medium} ${base.font.size.md}px/1.35`,
-        /**
-         * Also resolves outside a `brandFoundation` root: "Aeonik" is the
-         * app-wide registration of the same font files. Space Grotesk is
-         * the fallback when the licensed Aeonik files aren't deployed, as on
-         * the landing (see base.font.sans).
-         */
-        family: '"Oncyber Sans", "Aeonik", "SpaceGrotesk", "SpaceGrotesk Fallback", "Helvetica Neue", Arial, sans-serif',
+        /** Oncyber Sans is declared app-wide, so this resolves anywhere. */
+        family: base.font.sans,
     },
     /** Important actions only: sign in and publish. */
     blue: {

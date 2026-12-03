@@ -162,7 +162,7 @@ const Container = styled.div<{
             color: #fff;
 
             text-align: center;
-            font-family: Aeonik;
+            font-family: "Oncyber Sans";
             font-size: 16px;
             font-style: normal;
             font-weight: 400;
@@ -179,7 +179,7 @@ const Container = styled.div<{
             color: #ffffff;
             line-height: 36px;
             text-align: center;
-            font-family: Aeonik;
+            font-family: "Oncyber Sans";
             align-items: center;
             letter-spacing: -0.72px;
             justify-content: center;

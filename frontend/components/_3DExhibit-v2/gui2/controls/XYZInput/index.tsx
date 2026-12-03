@@ -413,7 +413,7 @@ const InputWraper = styled.div`
         width: 100px;
         min-width: 100px;
         color: #a7a7a7;
-        font-family: Aeonik;
+        font-family: "Oncyber Sans";
         font-size: 12px;
         font-style: normal;
         font-weight: 400;

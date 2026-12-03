@@ -105,7 +105,7 @@ export class SpaceLabel extends LabelAbstract {
 
         const fontSize = 9;
 
-        this.ctx.font = "bold 12px 'SpaceGrotesk', Arial, sans-serif";
+        this.ctx.font = "bold 12px 'Oncyber Sans', Arial, sans-serif";
 
         const max = "Floor 3: Observation circle".length;
 
@@ -225,7 +225,7 @@ export class SpaceLabel extends LabelAbstract {
 
         ctx.save();
 
-        ctx.font = "bold 10px 'SpaceGrotesk', Arial, sans-serif";
+        ctx.font = "bold 10px 'Oncyber Sans', Arial, sans-serif";
 
         const metrics = ctx.measureText(number)
 

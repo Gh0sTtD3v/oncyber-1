@@ -34,7 +34,7 @@ const rulesOf = (selector = "button") => {
         .map((rule) => (rule ? rule[1] : ""))
         .join(";");
 };
-const FONT = 'font:500 13px/1.35 var(--oc-font,"Oncyber Sans","Aeonik",';
+const FONT = 'font:500 13px/1.35 var(--oc-font,"Oncyber Sans",system-ui,';
 const BLUE =
     /background:linear-gradient\( ?180deg, ?#3975ff 0%, ?#2567ff 52%, ?#1854e8 100% ?\)/;
 

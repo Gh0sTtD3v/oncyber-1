@@ -752,7 +752,7 @@ const Root = styled.div`
     background: #101010;
     color: #f3f3f1;
     overflow: hidden;
-    font-family: "Oncyber Sans", Aeonik, system-ui, sans-serif;
+    font-family: "Oncyber Sans", system-ui, sans-serif;
 `;
 const Stage = styled.div`
     position: absolute;

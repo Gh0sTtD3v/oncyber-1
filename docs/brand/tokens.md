@@ -21,21 +21,21 @@ import { baseTokens, lobbyTokens } from "@styles/tokens";
 
 ## What reads from where
 
--   **Base** feeds every set: the Aeonik and Space Mono files, the type scale,
+-   **Base** feeds every set: the Allo and Space Mono files, the type scale,
     the accent blue and its gradient stops, Create red (`accentCreate`,
     `#ff3b3b`, shared with the red lens of the 3D glasses icon), the cyan-to-lime selection line,
     white hairline strengths (`line.faint` to `line.selected`), radii, motion
     durations and easing, focus rings and breakpoints.
 -   **Action** (`actionTokens`) is the one button spec for the whole app: 40 px
-    minimum height, 10/16 padding, a 1 px border, Aeonik 500 at 13 px/1.35, and
+    minimum height, 10/16 padding, a 1 px border, Allo 500 at 13 px/1.35, and
     a 12 px or fully round corner. It also holds the colours of the three
     variants (blue, white, outline) and the focus and disabled states. The
     primitives in `frontend/styles/brand/index.ts` read it: `actionSpec`,
     `actionButton`, `pillAction`, `blueAction`, `whiteAction`, `outlineAction`
     and the `ActionButton` component. So do the older `NButton` and
-    `RoundButton`. Its font stack ends in the app-wide "Aeonik" family, so a
-    button also renders correctly on a page that does not mount
-    `brandFoundation`. `landingTokens.action` points at the same values.
+    `RoundButton`. Its font stack is the app-wide "Oncyber Sans" family
+    (declared in globals.css), so a button also renders correctly on a page
+    that does not mount `brandFoundation`. `landingTokens.action` points at the same values.
 -   **Landing** is exposed as CSS variables by `brandFoundation`
     (`frontend/styles/brand/index.ts`, the `--oc-*` variables) and through
     `brandTokens`, which is kept so existing imports keep working.
@@ -49,9 +49,9 @@ import { baseTokens, lobbyTokens } from "@styles/tokens";
     `lobbyPanelCurve.ts`. Lobby surfaces also mount `brandFoundation`, so
     `--oc-*` variables are available there.
 -   **Studio** is exposed as the `--studio-*` CSS variables by `StudioTheme`
-    (`features/studio/styles/StudioTheme.tsx`). Studio fonts use their own
-    family names ("Studio Aeonik") so their weights stay independent of the
-    legacy font mappings; the files are the same as the base.
+    (`features/studio/styles/StudioTheme.tsx`). Studio uses the same
+    Oncyber Sans as every surface, and its mono keeps its own family name
+    ("Studio Space Mono").
 
 The token sets record each surface's existing visual direction. Studio's shared
 controls consume its tokens directly; compatibility exports keep older controls
@@ -104,7 +104,7 @@ on that reference are samples and do not save anything.
 | Token group                 | Purpose                                                                                                                                           |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `color`                     | Canvas `bg`, solid `panel`, `card`, dark `inset` fields, raised `surface`, `hover` and `selected` states, three text levels, borders, action blue |
-| `font`                      | Aeonik body 13/20, medium actions 13/20, headings 16/22, labels 12/24; Space Mono numeric utilities 11/18                                         |
+| `font`                      | Allo body 13/20, medium actions 13/20, headings 16/22, labels 12/24; Space Mono numeric utilities 11/18                                           |
 | `radius`                    | Panels 18, cards 12, controls 10, compact controls and previews 8                                                                                 |
 | `space`                     | Panel padding 14, grid/field gap 8, section gap 12                                                                                                |
 | `field`                     | Minimum height 40, padding 9 × 12, disabled opacity 0.45                                                                                          |
@@ -124,7 +124,7 @@ cards out of editor inspectors.
 ### Use the existing primitives
 
 Mount `<StudioTheme />` once at the editor route boundary. It provides the local
-Aeonik/Space Mono fonts and `--studio-*` variables on the document, so portalled
+Allo/Space Mono fonts and `--studio-*` variables on the document, so portalled
 menus also inherit the theme. Existing editor routes already do
 this. Do not remount the global theme in every feature.
 

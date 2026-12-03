@@ -1,7 +1,7 @@
 import styled, { css } from "styled-components";
 import { brandTokens as brand } from "./tokens";
 import { actionTokens as action } from "@styles/tokens/action";
-import { baseTokens as base, hasLicensedFonts } from "@styles/tokens/base";
+import { baseTokens as base } from "@styles/tokens/base";
 import { landingTokens as landing } from "@styles/tokens/landing";
 
 /**
@@ -204,29 +204,10 @@ export const ActionButton = styled.button.attrs((props: any) => ({
 `;
 
 /**
- * Oncyber Sans is licensed (docs/fonts.md). A build without its files does
- * not declare it, and the stack continues to Space Grotesk.
+ * The Oncyber Mono face. Part of `brandFoundation`. Oncyber Sans (Allo) is
+ * declared once for the whole app in globals.css.
  */
-const brandSansFaces = css`
-    @font-face {
-        font-family: "Oncyber Sans";
-        src: url("${base.font.files.regular}") format("opentype");
-        font-weight: 400;
-        font-style: normal;
-        font-display: swap;
-    }
-    @font-face {
-        font-family: "Oncyber Sans";
-        src: url("${base.font.files.medium}") format("opentype");
-        font-weight: 500;
-        font-style: normal;
-        font-display: swap;
-    }
-`;
-
-/** The Oncyber Sans and Mono faces. Part of `brandFoundation`. */
 export const brandFonts = css`
-    ${hasLicensedFonts ? brandSansFaces : ""}
     @font-face {
         font-family: "Oncyber Mono";
         src: url("${base.font.files.mono}") format("woff2");

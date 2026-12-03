@@ -14,6 +14,7 @@ import {
     texture,
     vec4,
 } from "three/tsl";
+import { baseTokens } from "@styles/tokens/base";
 import { coverageToSdf } from "@features/name-tags/sdf";
 import { needsShaping } from "@features/name-tags/layout";
 import {
@@ -100,21 +101,11 @@ type Page = {
     mesh?: THREE.Mesh;
 };
 
-/** The brand's Aeonik when this build ships it (docs/fonts.md), else Open Sans. */
+/** The brand's Oncyber Sans (Allo): the variable upright and its oblique. */
 function labelFaces(): [string, FontFaceDescriptors][] {
-    if (process.env.NEXT_PUBLIC_LICENSED_FONTS === "1")
-        return [
-            ["/fonts/licensed/Aeonik-Regular.otf", { weight: "400" }],
-            ["/fonts/licensed/Aeonik-Medium.otf", { weight: "500" }],
-            [
-                "/fonts/licensed/Aeonik-RegularItalic.otf",
-                { weight: "400", style: "italic" },
-            ],
-        ];
-    // Open Sans has no italic file here; the browser slants the regular.
     return [
-        ["/fonts/OpenSans/OpenSans-Regular.woff2", { weight: "400" }],
-        ["/fonts/OpenSans/OpenSans-Bold.woff2", { weight: "500" }],
+        [baseTokens.font.files.sans, { weight: "100 900" }],
+        [baseTokens.font.files.italic, { weight: "400", style: "italic" }],
     ];
 }
 

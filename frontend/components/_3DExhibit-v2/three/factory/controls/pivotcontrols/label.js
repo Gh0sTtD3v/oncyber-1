@@ -83,7 +83,7 @@ export class ControlsLabel extends Group {
 
         ctx.font = `bold ${
             fontSize * 0.5
-        }px/${fontSize}px 'Aeonik', Arial, sans-serif`
+        }px/${fontSize}px 'Oncyber Sans', Arial, sans-serif`
         ctx.textAlign = "left"
         ctx.textBaseline = "middle"
 

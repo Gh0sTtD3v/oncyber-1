@@ -44,7 +44,7 @@ class UsernameGenerator {
         ctx.fillStyle = "#fff";
         ctx.font = `bold ${
             fontSize * 0.5
-        }px/${fontSize}px 'SpaceGrotesk', Arial, sans-serif`;
+        }px/${fontSize}px 'Oncyber Sans', Arial, sans-serif`;
         ctx.shadowColor="rgba(0, 0, 0, 0.2)";
         ctx.shadowBlur=1;
         ctx.lineWidth=2;

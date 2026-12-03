@@ -20,31 +20,18 @@ export { HOME_TITLE, SHARE_IMAGE_PATH, SITE_TITLE };
  *
  * - World pages (and the lobby's hidden world frame) show a canvas first, so
  *   they preload no font; their interface fonts load when first used.
- * - The landing and the lobby (`/`, `/?lobby=1`) show Oncyber Sans regular
- *   and medium. The mono face (small hints) loads when used.
+ * - The landing and the lobby (`/`, `/?lobby=1`) show Oncyber Sans (Allo),
+ *   one variable file for every weight. The mono face (small hints) loads
+ *   when used.
  * - Every other page keeps the previous set until each is audited. Their
  *   globals.css faces use `font-display: swap` with metric-matched fallbacks
  *   (docs/fonts.md), so a face that is not preloaded still shows once it
  *   arrives; the preloads only make it arrive sooner.
  */
-const LANDING_FONTS = [
-    baseTokens.font.files.regular,
-    baseTokens.font.files.medium,
-];
+const LANDING_FONTS = [baseTokens.font.files.sans];
 
 const OTHER_PAGE_FONTS = [
-    "/fonts/licensed/Aeonik-Air.otf",
-    "/fonts/licensed/Aeonik-AirItalic.otf",
-    "/fonts/licensed/Aeonik-Thin.otf",
-    "/fonts/licensed/Aeonik-Regular.otf",
-    "/fonts/licensed/Aeonik-Medium.otf",
-    "/fonts/licensed/Aeonik-Bold.otf",
-    "/fonts/licensed/Aeonik-Black.otf",
-    "/fonts/SpaceGrotesk/SpaceGrotesk-Light.woff2",
-    "/fonts/SpaceGrotesk/SpaceGrotesk-Regular.woff2",
-    "/fonts/SpaceGrotesk/SpaceGrotesk-Medium.woff2",
-    "/fonts/SpaceGrotesk/SpaceGrotesk-SemiBold.woff2",
-    "/fonts/SpaceGrotesk/SpaceGrotesk-Bold.woff2",
+    baseTokens.font.files.sans,
     "/fonts/licensed/PPNeueBit-Regular.ttf",
     "/fonts/licensed/PPNeueBit-Bold.ttf",
     "/fonts/licensed/PPEditorialNew-Regular.ttf",

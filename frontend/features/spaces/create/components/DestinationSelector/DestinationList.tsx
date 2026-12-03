@@ -478,7 +478,7 @@ const TabHeaders = styled.div`
         text-align: center;
         border-bottom: 1px solid #e0e0e0;
 
-        font-family: "Aeonik";
+        font-family: "Oncyber Sans";
         font-style: normal;
         font-weight: 500;
         font-size: 14px;
