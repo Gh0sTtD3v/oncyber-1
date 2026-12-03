@@ -138,8 +138,11 @@ const Label = styled(motion.button)`
 
     .icon {
         flex-shrink: 0;
-        width: 24px;
+        /* Height only, as in the desktop bubble: the badges aren't square. */
+        width: auto;
+        max-width: 32px;
         height: 24px;
+        object-fit: contain;
         opacity: 0.85;
     }
     .text {

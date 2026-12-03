@@ -1,6 +1,7 @@
 import { passwordRefusalMessage } from "@components/_3DExhibit-v2/utils/gating";
 import { goToExperience } from "@utils/experienceNavigation";
 import { requestLobbyPartyTravel } from "@utils/lobbyDestinationBridge";
+import { lobbyTokens as lobby } from "@styles/tokens";
 import React, { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/router";
@@ -845,7 +846,7 @@ const NativeChromeFrame = styled.div`
                 transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
         }
         .experience-dock-item {
-            flex: 0 0 38px;
+            flex: 0 0 ${lobby.control.dockTouchSize}px;
             pointer-events: auto;
             transition: opacity 160ms ease, transform 200ms ease, visibility 0s;
         }
@@ -858,8 +859,8 @@ const NativeChromeFrame = styled.div`
                 visibility 0s 120ms;
         }
         .experience-dock-item > button {
-            width: 38px;
-            height: 38px;
+            width: ${lobby.control.dockTouchSize}px;
+            height: ${lobby.control.dockTouchSize}px;
         }
         &[data-phone-chat-open] .experience-dock {
             left: max(16px, env(safe-area-inset-left));
