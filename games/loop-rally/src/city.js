@@ -54,7 +54,7 @@ const HOLOS = ["oncyber_logo", "jap_writing_1", "jap_writing_2"];
  * u1, v1, as the GLB samples it) and how many metres one repeat covers.
  * `image` names the kit part whose texture it comes from.
  */
-const FACADES = [
+export const FACADES = [
     { image: "building_2", rect: [0.0, 0.02, 0.95, 0.24], tile: [16, 3.7] },
     { image: "building_1", rect: [0.6, 0.45, 0.81, 0.97], tile: [4, 10] },
     { image: "building_0", rect: [0.0, 0.16, 0.3, 0.37], tile: [8, 6] },
@@ -171,7 +171,7 @@ export function trackClearance(track, cell = 6) {
 }
 
 /** Four walls of a box, uv in metres (u round the walls, v down from the top). */
-function walls(w, h, d, x, y0, z, offset) {
+export function walls(w, h, d, x, y0, z, offset) {
     const pos = [],
         nor = [],
         uv = [],

@@ -10,13 +10,20 @@ import * as THREE from "three/webgpu";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { abs, color, floor, mix, mod, uv, vec2 } from "three/tsl";
 import { FLAG_BOOST, FLAG_LOOP } from "./track.js";
+import { FACADES, walls } from "./city.js";
 import {
     PAINT,
     barrierMaterial,
+    kitFacadeMaterial,
     neon,
     roadMaterial,
     structureMaterial,
 } from "./materials.js";
+
+/** The kit facades the road wears: its fascia, and its pylons. */
+const FASCIA = FACADES[0]; // a band of lit windows
+const FASCIA_TILE = 12; // metres along the road per repeat
+const PYLON = { ...FACADES[2], tile: [2.8, 3] }; // panels, at pylon scale
 
 export const WALL = 0.95; // barrier height above the road
 const LIP = 0.5; // barrier thickness
@@ -28,12 +35,13 @@ const DEPTH = 0.7; // deck thickness
  * pattern = (across, along, boost, w) where w is `half` for the deck and
  * 0 to 1 across the face otherwise.
  */
-function ribbon(track, a, b, normalOf, { half = null } = {}) {
+function ribbon(track, a, b, normalOf, { half = null, flat = false } = {}) {
     const n = track.count;
     const rings = n + 1;
     const pos = new Float32Array(rings * 2 * 3);
     const nor = new Float32Array(rings * 2 * 3);
     const pat = new Float32Array(rings * 2 * 4);
+    const uvs = new Float32Array(rings * 2 * 2);
     const d = track.data;
     const P = new THREE.Vector3(),
         U = new THREE.Vector3(),
@@ -56,6 +64,10 @@ function ribbon(track, a, b, normalOf, { half = null } = {}) {
             pat[o + 1] = k * track.step;
             pat[o + 2] = d.flag[i] & FLAG_BOOST ? 1 : 0;
             pat[o + 3] = half ?? (y > Math.min(a[1], b[1]) + 1e-3 ? 1 : 0);
+            // In metres: along the track, and down the face (for the kit's
+            // facade textures, whose v runs down).
+            uvs[(k * 2 + e) * 2] = k * track.step;
+            uvs[(k * 2 + e) * 2 + 1] = flat ? x : -y;
         }
     }
     const index = [];
@@ -70,15 +82,18 @@ function ribbon(track, a, b, normalOf, { half = null } = {}) {
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
     g.setAttribute("pattern", new THREE.BufferAttribute(pat, 4));
+    g.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
     g.setIndex(index);
     return g;
 }
 
 /**
- * The road: the deck, the barriers, and the underside. Three meshes, three
- * draw calls.
+ * The road: the deck, the barriers, the fascia outside them and the
+ * underside. With the city's kit, the fascia wears the kit's own facade
+ * (a band of its lit windows and panels), so the road reads as one more of
+ * the city's buildings run long. Four meshes, four draw calls.
  */
-export function buildRoad(track) {
+export function buildRoad(track, { kit = null } = {}) {
     const h = track.width / 2;
     const up = (U, R, N) => N.copy(U);
     const down = (U, R, N) => N.copy(U).negate();
@@ -93,23 +108,48 @@ export function buildRoad(track) {
         // Tops.
         ribbon(track, [-h, WALL], [-h - LIP, WALL], up),
         ribbon(track, [h + LIP, WALL], [h, WALL], up),
-        // Outer faces.
+    ]);
+    // Outer faces: the fascia.
+    const outside = mergeGeometries([
         ribbon(track, [-h - LIP, WALL], [-h - LIP, -DEPTH], left),
         ribbon(track, [h + LIP, -DEPTH], [h + LIP, WALL], right),
     ]);
-    const under = ribbon(track, [-h - LIP, -DEPTH], [h + LIP, -DEPTH], down);
+    const fasciaMap = kit?.maps.get(FASCIA.image);
+    const fascia = new THREE.Mesh(
+        outside,
+        fasciaMap
+            ? kitFacadeMaterial(fasciaMap, FASCIA.rect, {
+                  tile: [FASCIA_TILE, WALL + DEPTH],
+                  glow: 1.8,
+              })
+            : barrierMaterial()
+    );
+    fascia.name = "road-fascia";
+    const under = ribbon(track, [-h - LIP, -DEPTH], [h + LIP, -DEPTH], down, {
+        flat: true,
+    });
     const road = new THREE.Mesh(surface, roadMaterial());
     const shell = new THREE.Mesh(barriers, barrierMaterial());
-    const belly = new THREE.Mesh(under, structureMaterial());
+    // The underside in the kit's panels too, what a loop shows outside.
+    const bellyMap = kit?.maps.get(PYLON.image);
+    const belly = new THREE.Mesh(
+        under,
+        bellyMap
+            ? kitFacadeMaterial(bellyMap, PYLON.rect, {
+                  tile: [6, 4.5],
+                  glow: 1.4,
+              })
+            : structureMaterial()
+    );
     road.name = "road";
     shell.name = "road-barriers";
     belly.name = "road-underside";
-    for (const m of [road, shell, belly]) {
+    for (const m of [road, shell, belly, fascia]) {
         m.castShadow = true;
         m.receiveShadow = true;
     }
     road.material.userData.uniforms.trackLength.value = track.length;
-    shell.add(belly);
+    shell.add(belly, fascia);
     return { road, shell, material: road.material };
 }
 
@@ -119,9 +159,13 @@ export function buildRoad(track) {
  * pylon, and a frame each loop stands in. Merged: one draw call for the
  * steel, one for the lights.
  */
-export function buildSupports(track, { groundY = 0, spacing = 22 } = {}) {
+export function buildSupports(
+    track,
+    { groundY = 0, spacing = 22, kit = null } = {}
+) {
     const steel = [];
     const lights = [];
+    const skins = []; // pylon walls, in the kit's facade where it has one
     const d = track.data;
     const P = new THREE.Vector3(),
         U = new THREE.Vector3(),
@@ -130,9 +174,7 @@ export function buildSupports(track, { groundY = 0, spacing = 22 } = {}) {
     const column = (x, z, top, size) => {
         const height = top - groundY;
         if (height < 1.2) return;
-        const g = new THREE.BoxGeometry(size, height, size);
-        g.translate(x, groundY + height / 2, z);
-        steel.push(g);
+        skins.push(walls(size, height, size, x, groundY, z, x + z));
         const foot = new THREE.BoxGeometry(size * 2, 0.6, size * 2);
         foot.translate(x, groundY + 0.3, z);
         steel.push(foot);
@@ -188,6 +230,21 @@ export function buildSupports(track, { groundY = 0, spacing = 22 } = {}) {
     }
     const group = new THREE.Group();
     group.name = "supports";
+    if (skins.length) {
+        const map = kit?.maps.get(PYLON.image);
+        const m = new THREE.Mesh(
+            mergeGeometries(skins),
+            map
+                ? kitFacadeMaterial(map, PYLON.rect, {
+                      tile: PYLON.tile,
+                      glow: 1.6,
+                  })
+                : structureMaterial()
+        );
+        m.castShadow = m.receiveShadow = true;
+        m.name = "pylons";
+        group.add(m);
+    }
     if (steel.length) {
         const m = new THREE.Mesh(mergeGeometries(steel), structureMaterial());
         m.castShadow = m.receiveShadow = true;

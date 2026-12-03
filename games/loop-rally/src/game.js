@@ -138,6 +138,7 @@ export default function createGame(context) {
     const simSteps = Math.max(1, Math.min(16, Number(params.get("sim")) || 1));
     const freezeAt = Number(params.get("freeze")) || 0;
     const aerial = params.get("cam") === "top";
+    const beside = params.get("cam") === "side";
 
     const state = {
         screen: "boot",
@@ -185,9 +186,14 @@ export default function createGame(context) {
         const track = generateTrack({ seed });
         const group = new THREE.Group();
         group.name = "world";
-        const road = buildRoad(track);
+        const road = buildRoad(track, { kit });
         const gate = buildStartGate(track);
-        group.add(road.road, road.shell, buildSupports(track), gate.group);
+        group.add(
+            road.road,
+            road.shell,
+            buildSupports(track, { kit }),
+            gate.group
+        );
         const city = buildCity(track, { kit });
         group.add(city.group);
         scene.add(group);
@@ -557,7 +563,16 @@ export default function createGame(context) {
             .addScaledVector(camRig.up, 1.1);
         camera.up.copy(camRig.up);
         camera.lookAt(tmpW);
-        if (aerial) {
+        if (beside) {
+            // ?cam=side: off the road's edge, low, to see the road's side.
+            camera.position
+                .copy(st.pos)
+                .addScaledVector(tmpV.crossVectors(camRig.fwd, camRig.up), 22)
+                .addScaledVector(camRig.fwd, 14)
+                .add(tmpW.set(0, -4, 0));
+            camera.up.set(0, 1, 0);
+            camera.lookAt(st.pos);
+        } else if (aerial) {
             // ?cam=top: high over the car, for looking at the city.
             camera.position
                 .copy(st.pos)
