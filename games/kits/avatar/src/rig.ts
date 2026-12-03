@@ -710,6 +710,9 @@ export function createAvatar(
             const want = clock ? {} : clipWeights(motion, hasEmote);
             const speed = motion.speed ?? 0;
             let top = 0;
+            const emoteBlending =
+                hasEmote ||
+                (!!lastEmote && (r.clips.get(lastEmote)?.weight ?? 0) > 0.001);
             for (const [name, clip] of r.clips) {
                 const isEmote = name === lastEmote || name === motion.emote;
                 const out = name === lastEmote && !want[name];
@@ -721,6 +724,20 @@ export function createAvatar(
                         blend,
                         want[name] ?? 0,
                         out ? EMOTE_OUT_EASE : EMOTE_IN_EASE,
+                        seconds
+                    );
+                    clip.weight = Math.max(0, Math.min(1, blend.x));
+                    clip.rate = blend.v;
+                } else if (emoteBlending && name !== "JUMP") {
+                    // The clips under an emote ease with it, the same
+                    // curve the other way: a fixed-rate step put the idle
+                    // in at 15% on the frame the emote let go.
+                    blend.x = clip.weight;
+                    blend.v = clip.rate ?? 0;
+                    easeToward(
+                        blend,
+                        want[name] ?? 0,
+                        hasEmote ? EMOTE_IN_EASE : EMOTE_OUT_EASE,
                         seconds
                     );
                     clip.weight = Math.max(0, Math.min(1, blend.x));

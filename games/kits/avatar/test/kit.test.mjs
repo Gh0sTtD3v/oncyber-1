@@ -751,3 +751,46 @@ test("an emote's blend eases in and out: its first frame is its gentlest, never 
     const moving = easeToward({ x: 1, v: -2 }, 0, 7, 1 / 60);
     assert.ok(1 - moving.x > 0.025);
 });
+
+test("without the lobby's clock, the idle eases in as an emote lets go: no jolt that frame", async () => {
+    const { kimodoClip } = await import("../src/index.ts");
+    const { readNpz } = await import("../src/kimodo.ts");
+    const fx = readFileSync(file("./fixtures/kimodo/run-leap.npz"));
+    const clip = kimodoClip(
+        readNpz(fx.buffer.slice(fx.byteOffset, fx.byteOffset + fx.byteLength)),
+        { name: "SHOT" }
+    ).clip;
+    const avatar = createAvatar({ height: 1.75 });
+    avatar.attach(await loadVRM(bytes()));
+    avatar.addClips(locomotion);
+    settle(avatar);
+    avatar.addClips({ SHOT: clip });
+    const parts = ["rightHand", "leftFoot", "rightFoot"];
+    const at = () =>
+        parts.map((n) =>
+            avatar.vrm.humanoid
+                .getRawBoneNode(n)
+                .getWorldPosition(new THREE.Vector3())
+        );
+    avatar.motion = { emote: "SHOT" };
+    const frames = Math.floor(clip.duration * 60) - 25;
+    const steps = [];
+    let last = null;
+    const step = () => {
+        avatar.drive(1 / 60);
+        avatar.root.updateMatrixWorld(true);
+        const now = at();
+        if (last) steps.push(now.map((p, i) => p.distanceTo(last[i])));
+        last = now;
+    };
+    for (let i = 0; i < frames; i++) step();
+    avatar.motion = { speed: 0, grounded: true, stopping: true };
+    for (let i = 0; i < 30; i++) step();
+    // Frame to frame, how much faster or slower each part moved.
+    let jolt = 0;
+    for (let i = frames - 1; i < frames + 5; i++)
+        for (let j = 0; j < parts.length; j++)
+            jolt = Math.max(jolt, Math.abs(steps[i][j] - steps[i - 1][j]));
+    assert.ok(jolt < 0.015, `jolt ${jolt.toFixed(3)} m a frame`);
+    avatar.dispose();
+});
