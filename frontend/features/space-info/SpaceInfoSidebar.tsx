@@ -11,6 +11,7 @@ import dynamic from "next/dynamic";
 import type { SpaceInfo } from "./spaceInfo";
 import SpaceActions from "./SpaceActions";
 import ProfileView from "./ProfileView";
+import { recoverThumbnail, type RecoveryIdentity } from "./recoverThumbnail";
 
 type View =
     | { kind: "guestbook" }
@@ -439,6 +440,7 @@ export default function SpaceInfoSidebar({
                                                             artwork.imageUrl,
                                                         ]
                                                     }
+                                                    recover={artwork.recover}
                                                     lazy
                                                 />
                                             </span>
@@ -480,19 +482,61 @@ export default function SpaceInfoSidebar({
     );
 }
 
-/** Tries each URL in turn and hides itself when none load. */
+/**
+ * Tries each URL in turn and hides itself when none load. With `recover`, an
+ * NFT whose saved URLs are all dead asks for a live copy once it scrolls into
+ * view.
+ */
 function FallbackImage({
     urls,
     className,
     lazy = false,
+    recover,
 }: {
     urls: string[];
     className?: string;
     lazy?: boolean;
+    recover?: RecoveryIdentity;
 }) {
-    const list = urls.filter(Boolean);
+    const [recovered, setRecovered] = useState("");
+    const list = [...urls.filter(Boolean), recovered].filter(Boolean);
     const [index, setIndex] = useState(0);
-    if (index >= list.length) return null;
+    const exhausted = index >= list.length;
+    const probe = useRef<HTMLSpanElement>(null);
+    useEffect(() => {
+        const node = probe.current;
+        if (!exhausted || !recover || recovered || !node) return;
+        let live = true;
+        const ask = () =>
+            void recoverThumbnail(recover).then((url) => {
+                if (live && url) setRecovered(url);
+            });
+        if (typeof IntersectionObserver === "undefined") {
+            ask();
+            return () => {
+                live = false;
+            };
+        }
+        const observer = new IntersectionObserver((entries) => {
+            if (!entries.some((entry) => entry.isIntersecting)) return;
+            observer.disconnect();
+            ask();
+        });
+        observer.observe(node);
+        return () => {
+            live = false;
+            observer.disconnect();
+        };
+    }, [exhausted, recover, recovered]);
+    if (exhausted)
+        return recover && !recovered ? (
+            <span
+                ref={probe}
+                className={className}
+                style={{ display: "block", width: "100%", height: "100%" }}
+                aria-hidden="true"
+            />
+        ) : null;
     return (
         <img
             key={list[index]}
@@ -500,6 +544,7 @@ function FallbackImage({
             src={list[index]}
             alt=""
             loading={lazy ? "lazy" : undefined}
+            decoding="async"
             draggable={false}
             onError={() => setIndex((value) => value + 1)}
         />

@@ -171,3 +171,77 @@ test("the profile panel cap counts only spaces with a cover", () => {
         MAX_PROFILE_SPACES
     );
 });
+
+test("artwork thumbnails skip dead hosts and movies, smallest first", () => {
+    const info = buildSpaceInfo({
+        id: "x",
+        owner: wallet,
+        info: {},
+        artworks: {
+            a: {
+                data: {
+                    id: "1",
+                    name: "Old OpenSea",
+                    mime_type: "video/mp4",
+                    blockchain: "ethereum",
+                    contract_address:
+                        "0xABCDEF0123456789abcdef0123456789ABCDEF01",
+                    token_id: "7",
+                    image_preview_url:
+                        "https://i.seadn.io/gcs/files/a.png?w=500",
+                    image_url: "https://openseauserdata.com/files/a.mp4",
+                    image_original_url: "https://ipfs.io/ipfs/QmPoster/a.png",
+                },
+            },
+            b: {
+                data: {
+                    id: "2",
+                    name: "Cloudinary only",
+                    image_url:
+                        "https://res.cloudinary.com/oncyber-io/image/upload/v1/x.jpg",
+                },
+            },
+        },
+    });
+    const [old, gone] = info.artworks;
+    expect(old.imageUrls).toEqual([
+        "https://cyber.mypinata.cloud/ipfs/QmPoster/a.png?img-width=256&img-height=256&img-fit=scale-down",
+    ]);
+    expect(old.recover).toEqual({
+        chain: "ethereum",
+        contract: "0xabcdef0123456789abcdef0123456789abcdef01",
+        token: "7",
+    });
+    expect(gone.imageUrls).toEqual([]);
+    expect(gone.recover).toBeUndefined();
+});
+
+test("a backfilled derivative comes before the saved fields", () => {
+    const data = {
+        id: "1",
+        name: "Backfilled",
+        mime_type: "image/png",
+        blockchain: "ethereum",
+        contract_address: "0x" + "1".repeat(40),
+        token_id: "1",
+        image_url: "https://arweave.net/original",
+        media_variants: {
+            version: 1,
+            identity: `ethereum:0x${"1".repeat(40)}:1`,
+            images: [
+                { url: "https://cdn.test/big.webp", width: 2048, height: 2048 },
+                { url: "https://cdn.test/small.webp", width: 256, height: 256 },
+            ],
+        },
+    };
+    const info = buildSpaceInfo({
+        id: "x",
+        owner: wallet,
+        info: {},
+        artworks: { a: { data } },
+    });
+    expect(info.artworks[0].imageUrls).toEqual([
+        "https://cdn.test/small.webp",
+        "https://arweave.net/original",
+    ]);
+});
