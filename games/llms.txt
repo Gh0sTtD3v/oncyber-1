@@ -255,7 +255,8 @@ kit.self.hold("right", ball, { grip: "ball", radius: 0.108 }); // palm on its su
 kit.self.hold("right", racket, { radius: 0.017, lean: 0.9 }); // diagonally across the palm
 kit.self.support("right", 0.1); // the left hand on the same handle, 10 cm up (two-handed); null lets go
 const plan = planStrike({ natural, ball, contact, aim }); // a stroke bent to this ball
-const f = plan.at(clipTime); // each frame: kit.self.nudge("right", offset, f.weight); kit.self.kneel = f.crouch; kit.self.turnBody(f.turn)
+const f = plan.at(clipTime); // each frame: kit.self.nudge("right", f.hand in the world, 1); kit.self.kneel = f.crouch; kit.self.turnBody(f.turn)
+// plan.stance: the step to take first for a wide or close ball; compact + swing: a softer, shorter swing
 kit.style({ toon: 3, outline: { width: 0.01 } }); // the game's look on every avatar
 const packet = kit.intent(); // look, hands, feet to other players; kit.applyIntent(from, packet)
 ```

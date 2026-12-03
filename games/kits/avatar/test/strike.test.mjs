@@ -88,3 +88,39 @@ test("with aim, the turned stroke plus the hand's correction lands on the ball",
     assert.ok(Math.abs(x + f.offset.x - ball.x) < 1e-9);
     assert.ok(Math.abs(z + f.offset.z - ball.z) < 1e-9);
 });
+
+test("a softer shot draws the backswing and follow-through in toward contact, never contact itself", () => {
+    // A swing from far behind (z -0.8) through contact to far across.
+    const path = (u) =>
+        u <= 0
+            ? { x: -0.7, y: 1, z: 0.5 + 1.3 * u }
+            : { x: -0.7 + 1.2 * u, y: 1.2, z: 0.5 };
+    const plan = planStrike({
+        natural,
+        ball: natural,
+        contact: 0.6,
+        compact: 0.5,
+        swing: { path, duration: 1.4 },
+    });
+    // At the start of the backswing, half way in.
+    assert.ok(
+        Math.abs(plan.at(0).hand.z - 0.65) < 1e-9,
+        `${plan.at(0).hand.z}`
+    );
+    // At contact, nothing.
+    const c = plan.at(0.6).hand;
+    assert.ok(Math.hypot(c.x, c.y, c.z) < 1e-9);
+    // At the end of the follow-through, half way back.
+    assert.ok(
+        Math.abs(plan.at(1.4).hand.x + 0.6) < 1e-9,
+        `${plan.at(1.4).hand.x}`
+    );
+    // Without it, the swing is its own.
+    const full = planStrike({
+        natural,
+        ball: natural,
+        contact: 0.6,
+        swing: { path, duration: 1.4 },
+    });
+    assert.deepEqual(full.at(0).hand, { x: 0, y: 0, z: 0 });
+});

@@ -205,6 +205,11 @@ plan.at(clipTime)`: `nudge("right", offset in the world, f.weight)`
     The correction is nothing at the swing's start, whole at contact and
     gone after the follow-through. How hard is `paceMove`; send the ball
     off turned by the aim, at about 1.2 times the racket head's speed.
+    A softer shot is also a shorter swing: pass `compact` (0 to 0.5) and
+    the swing's own racket-head path by phase (`swing`, recorded from one
+    unbent play) and the backswing and follow-through draw in toward
+    contact; nudge by `f.hand`, which carries every correction already
+    weighted.
 -   **Footwork before the swing.** An arm straight at contact can't reach
     further, and a ball too close jams the racket into the trunk. Plan
     once when the ball is known: `stance` is the step (body frame) that

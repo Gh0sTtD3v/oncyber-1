@@ -26,6 +26,7 @@ import {
     lobbyMotionSource,
     paceMove,
     planStrike,
+    type BodyPoint,
     type StrikePlan,
     readNpz,
     smoothKimodo,
@@ -783,6 +784,9 @@ function shotAtelier(config: {
             /** The racket's head last frame, for its speed at contact. */
             headPrev: null as null | THREE.Vector3,
             headSpeed: 0,
+            power: 0.5,
+            /** The unbent swing's racket-head path, recorded as it plays. */
+            recording: null as null | Array<{ t: number; p: BodyPoint }>,
             /** How far the racket's head was from the ball at contact (m). */
             contactError: null as number | null,
         };
@@ -818,6 +822,8 @@ function shotAtelier(config: {
     };
     /** Where each stroke as played meets the ball (body frame, from the feet). */
     const naturals = new Map<string, { x: number; y: number; z: number }>();
+    /** Each stroke's unbent racket-head path by phase (-1 start, 0 contact, 1 end). */
+    const swings = new Map<string, (phase: number) => BodyPoint>();
     /** This lane's ball: how far off the stroke's own contact, and the aim. */
     const ballFor = (lane: number, id: string) => {
         const shot = pick(lane);
@@ -1053,6 +1059,7 @@ function shotAtelier(config: {
                                 (m) => m.id === value(atelier, "take")
                             ) ?? sources[0];
                         s.paced = atPower(s.source, power, NAME);
+                        s.power = power;
                         bot.avatar.addClips({ [NAME]: s.paced.clip });
                         const p = bot.walker.state;
                         s.from = { x: p.x, z: p.z };
@@ -1071,6 +1078,7 @@ function shotAtelier(config: {
                         s.strike = null;
                         s.contactError = null;
                         s.headPrev = null;
+                        s.recording = null;
                         if (config.racket) {
                             // Where the stroke as played meets the ball,
                             // learnt from its first shot (played unbent).
@@ -1083,12 +1091,19 @@ function shotAtelier(config: {
                                     y: s.ball.y,
                                     z: s.from.z - s.ball.z,
                                 };
+                                const swing = swings.get(s.source.id);
                                 s.strike = planStrike({
                                     natural,
                                     ball,
                                     contact: release,
                                     aim: s.aim,
                                     height: bot.avatar.height,
+                                    // A softer shot is a shorter swing.
+                                    compact: (1 - s.power) * 0.5,
+                                    swing: swing && {
+                                        path: swing,
+                                        duration: s.paced.clip.duration,
+                                    },
                                 });
                                 s.target.copy(s.ball);
                                 // Fed from across the court, arriving at
@@ -1141,8 +1156,8 @@ function shotAtelier(config: {
                         // Body frame (facing -z) to the world.
                         bot.avatar.nudge(
                             "right",
-                            hand.set(-f.offset.x, f.offset.y, -f.offset.z),
-                            f.weight
+                            hand.set(-f.hand.x, f.hand.y, -f.hand.z),
+                            1
                         );
                         bot.avatar.turnBody(f.turn);
                         bot.avatar.kneel = f.crouch;
@@ -1150,6 +1165,17 @@ function shotAtelier(config: {
                     if (s.racket && seconds > 0) {
                         // The racket head's speed, for the ball's.
                         s.racket.children[2].getWorldPosition(hand);
+                        // An unbent swing's path, by its phase, for a
+                        // softer shot to draw in.
+                        if (!s.strike && !swings.has(s.source.id))
+                            (s.recording ??= []).push({
+                                t: s.clock,
+                                p: {
+                                    x: -(hand.x - s.from.x),
+                                    y: hand.y,
+                                    z: -(hand.z - s.from.z),
+                                },
+                            });
                         if (s.headPrev)
                             s.headSpeed = hand.distanceTo(s.headPrev) / seconds;
                         (s.headPrev ??= new THREE.Vector3()).copy(hand);
@@ -1259,6 +1285,50 @@ function shotAtelier(config: {
                             bot.avatar.support("right", null);
                             bot.avatar.nudge("right", null);
                             s.spot = null;
+                            if (s.recording && !swings.has(s.source.id)) {
+                                const contact = paced.moments.release.time,
+                                    end = paced.clip.duration;
+                                const samples = s.recording.map((r) => ({
+                                    u:
+                                        r.t < contact
+                                            ? (r.t - contact) / contact
+                                            : (r.t - contact) /
+                                              Math.max(1e-3, end - contact),
+                                    p: r.p,
+                                }));
+                                swings.set(s.source.id, (u: number) => {
+                                    let i = 0;
+                                    while (
+                                        i < samples.length - 2 &&
+                                        samples[i + 1].u < u
+                                    )
+                                        i++;
+                                    const a = samples[i],
+                                        b =
+                                            samples[
+                                                Math.min(
+                                                    i + 1,
+                                                    samples.length - 1
+                                                )
+                                            ];
+                                    const k =
+                                        b.u > a.u
+                                            ? Math.max(
+                                                  0,
+                                                  Math.min(
+                                                      1,
+                                                      (u - a.u) / (b.u - a.u)
+                                                  )
+                                              )
+                                            : 0;
+                                    return {
+                                        x: a.p.x + (b.p.x - a.p.x) * k,
+                                        y: a.p.y + (b.p.y - a.p.y) * k,
+                                        z: a.p.z + (b.p.z - a.p.z) * k,
+                                    };
+                                });
+                            }
+                            s.recording = null;
                             bot.avatar.turnBody(0);
                             bot.avatar.kneel = 0;
                             const log = ((globalThis as any).racketClearance ??=

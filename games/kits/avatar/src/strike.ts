@@ -32,6 +32,17 @@ export interface StrikeInput {
      * moves their feet to a wide or a jamming ball; the arm only finishes.
      */
     comfort?: number;
+    /**
+     * A softer shot is a shorter swing: 0 the swing as played .. 0.5 its
+     * backswing and follow-through drawn halfway in toward contact. Needs
+     * `swing`. Pair it with a slower `paceMove`.
+     */
+    compact?: number;
+    /**
+     * The swing's own path (its racket head, body frame) by phase: -1 its
+     * start, 0 contact, 1 its end. Recorded from one unbent play.
+     */
+    swing?: { path: (phase: number) => BodyPoint; duration: number };
 }
 
 export interface StrikeFrame {
@@ -43,6 +54,12 @@ export interface StrikeFrame {
     crouch: number;
     /** Turn the trunk toward the left by this much (radians). */
     turn: number;
+    /**
+     * Everything the hand is carried by this frame, weighted (body frame,
+     * metres): the reach to the ball and a softer shot's shorter swing.
+     * Pass it to `nudge` with weight 1.
+     */
+    hand: BodyPoint;
 }
 
 export interface StrikePlan {
@@ -124,16 +141,39 @@ export function planStrike(input: StrikeInput): StrikePlan {
         t < contact
             ? smooth((t - (contact - lead * 1.4)) / (lead * 1.2))
             : 1 - smooth((t - contact - 0.15) / 0.5);
+    // A softer shot: the path drawn in toward its contact, the more so
+    // the further from contact; nothing at contact itself.
+    const compact = Math.max(0, Math.min(0.5, input.compact ?? 0));
+    const swing = compact > 0 ? input.swing : undefined;
+    const atContact = swing?.path(0);
+    const phase = (t: number) =>
+        t < contact
+            ? contact > 0
+                ? (t - contact) / contact
+                : 0
+            : swing!.duration > contact
+            ? (t - contact) / (swing!.duration - contact)
+            : 0;
     return {
         miss,
         stance,
         at(t) {
             const w = weight(t);
+            const hand = { x: arm.x * w, y: arm.y * w, z: arm.z * w };
+            if (swing && atContact) {
+                const u = Math.max(-1, Math.min(1, phase(t)));
+                const p = swing.path(u);
+                const k = compact * smooth(Math.abs(u) * 2.5);
+                hand.x += (atContact.x - p.x) * k;
+                hand.y += (atContact.y - p.y) * k;
+                hand.z += (atContact.z - p.z) * k;
+            }
             return {
                 offset: { x: arm.x, y: arm.y, z: arm.z },
                 weight: w,
                 crouch: crouch * w,
                 turn: aim * turnWeight(t),
+                hand,
             };
         },
     };
