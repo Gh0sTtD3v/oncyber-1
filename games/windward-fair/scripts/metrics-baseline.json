@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "scenes": {
+    "lobby": {
+      "drawCalls": 20,
+      "triangles": 104704,
+      "instances": 0,
+      "geometryBytes": 6002940
+    },
+    "ribbon": {
+      "drawCalls": 12,
+      "triangles": 73416,
+      "instances": 1137,
+      "geometryBytes": 1998932
+    },
+    "bells": {
+      "drawCalls": 18,
+      "triangles": 78344,
+      "instances": 310,
+      "geometryBytes": 1976800
+    },
+    "kites": {
+      "drawCalls": 23,
+      "triangles": 59522,
+      "instances": 711,
+      "geometryBytes": 1988820
+    }
+  },
+  "gameplay": {
+    "ribbon": {
+      "practicedScore": 1878,
+      "practicedSeconds": 17.72
+    },
+    "bells": {
+      "practicedScore": 79.5,
+      "practicedSeconds": 36
+    },
+    "kites": {
+      "practicedScore": 27.25,
+      "practicedSeconds": 32
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+    "version": 1,
+    "arrival": [
+        { "hold": "up", "ms": 400 },
+        { "press": "interact" },
+        { "until": { "phase": "playing" }, "timeoutMs": 20000 }
+    ],
+    "play": [
+        {
+            "repeat": [
+                { "hold": "up", "ms": 950 },
+                { "press": "jump" },
+                { "hold": "up", "ms": 1050 }
+            ],
+            "until": { "screen": "results" },
+            "timeoutMs": 180000
+        }
+    ],
+    "leave": [
+        { "press": "interact" },
+        { "until": { "screen": "arrival" }, "timeoutMs": 10000 }
+    ]
+}

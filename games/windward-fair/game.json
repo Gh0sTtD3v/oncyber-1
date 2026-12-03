@@ -1,0 +1,242 @@
+{
+    "name": "Windward Fair",
+    "avatar": "vrm",
+    "listing": {
+        "tagline": "Three games on a clockwork seaside pier",
+        "description": "Meet at the windmill and pick a ticket. Jump the ribbons, strike the bells or catch paper kites. Play for a personal best or race up to five friends in short rounds.",
+        "players": {
+            "min": 1,
+            "max": 8
+        },
+        "tags": [
+            "party",
+            "arcade",
+            "racing",
+            "seaside"
+        ]
+    },
+    "page": {
+        "slug": "windward-fair",
+        "room": "oncyber-windward-fair-social-v1",
+        "crowdLabel": "at the fair"
+    },
+    "network": [
+        "cyber.mypinata.cloud"
+    ],
+    "format": "match",
+    "devices": [
+        "desktop",
+        "phone",
+        "gamepad"
+    ],
+    "avatars": {
+        "others": "avatar",
+        "arrival": "pose",
+        "change": true
+    },
+    "arrival": {
+        "walkable": true
+    },
+    "locomotion": "lobby",
+    "departure": "matched",
+    "party": {
+        "sizes": [
+            1,
+            8
+        ],
+        "formats": [
+            {
+                "id": "duel",
+                "label": "Head to head",
+                "sizes": [
+                    2
+                ]
+            },
+            {
+                "id": "festival",
+                "label": "Festival round",
+                "sizes": [
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8
+                ]
+            },
+            {
+                "id": "solo",
+                "label": "Solo round",
+                "sizes": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8
+                ]
+            }
+        ],
+        "solo": "solo",
+        "play": "duel",
+        "late": "People arriving during a round can watch, then play the next round.",
+        "dropped": "The remaining players continue. When the host leaves, another player takes over from the latest shared round state.",
+        "extra": "Six people can compete in a round. Extra visitors can spectate or choose a solo ticket."
+    },
+    "keysCheck": {
+        "start": [
+            "KeyE"
+        ],
+        "ready": {
+            "screen": "arrival"
+        },
+        "move": "KeyW"
+    },
+    "results": {
+        "match": "autoplay&game=ribbon",
+        "timeoutSeconds": 240
+    },
+    "runtime": {
+        "profile": "portable-v1",
+        "version": "1",
+        "platforms": [
+            "web"
+        ],
+        "entries": {
+            "web": "index.html",
+            "game": "src/game.js",
+            "scenario": "scenario.json"
+        },
+        "capabilities": [
+            "audio",
+            "avatar",
+            "results",
+            "travel"
+        ],
+        "assets": [],
+        "input": {
+            "up": {
+                "keyboard": [
+                    "KeyW",
+                    "ArrowUp"
+                ],
+                "touch": "stick-up",
+                "gamepad": [
+                    "left-stick-up",
+                    "dpad-up"
+                ]
+            },
+            "down": {
+                "keyboard": [
+                    "KeyS",
+                    "ArrowDown"
+                ],
+                "touch": "stick-down",
+                "gamepad": [
+                    "left-stick-down",
+                    "dpad-down"
+                ]
+            },
+            "left": {
+                "keyboard": [
+                    "KeyA",
+                    "ArrowLeft"
+                ],
+                "touch": "stick-left",
+                "gamepad": [
+                    "left-stick-left",
+                    "dpad-left"
+                ]
+            },
+            "right": {
+                "keyboard": [
+                    "KeyD",
+                    "ArrowRight"
+                ],
+                "touch": "stick-right",
+                "gamepad": [
+                    "left-stick-right",
+                    "dpad-right"
+                ]
+            },
+            "next": {
+                "keyboard": ["KeyQ"],
+                "gamepad": "right-bumper"
+            },
+            "interact": {
+                "keyboard": [
+                    "KeyE"
+                ],
+                "touch": "button:Go",
+                "gamepad": "button-x"
+            },
+            "jump": {
+                "keyboard": [
+                    "Space"
+                ],
+                "touch": "button:Action",
+                "gamepad": "button-a"
+            },
+            "run": {
+                "keyboard": [
+                    "ShiftLeft",
+                    "ShiftRight"
+                ],
+                "touch": "button:Run",
+                "gamepad": [
+                    "right-trigger",
+                    "left-stick-press"
+                ]
+            },
+            "back": {
+                "keyboard": [
+                    "Backspace"
+                ],
+                "gamepad": "button-b"
+            },
+            "lookX": {
+                "touch": "drag",
+                "gamepad": "right-stick-x"
+            },
+            "lookY": {
+                "touch": "drag",
+                "gamepad": "right-stick-y"
+            }
+        }
+    },
+    "credits": [
+        {
+            "title": "three.js",
+            "kind": "library",
+            "package": "three",
+            "author": "three.js authors",
+            "source": "https://github.com/mrdoob/three.js",
+            "license": "MIT",
+            "licenseFile": "licenses/three-MIT.txt"
+        },
+        {
+            "title": "three-vrm",
+            "kind": "library",
+            "package": "@pixiv/three-vrm",
+            "author": "pixiv Inc.",
+            "source": "https://github.com/pixiv/three-vrm",
+            "license": "MIT",
+            "licenseFile": "licenses/three-vrm-MIT.txt"
+        },
+        {
+            "title": "Basis Universal transcoder",
+            "kind": "library",
+            "files": [
+                "assets/basis_transcoder-*.js",
+                "assets/basis_transcoder-*.wasm"
+            ],
+            "author": "Binomial LLC",
+            "source": "https://github.com/BinomialLLC/basis_universal",
+            "license": "Apache-2.0",
+            "licenseFile": "licenses/basis-universal-Apache-2.0.txt",
+            "note": "Shipped inside the three.js package; decodes compressed avatar textures."
+        }
+    ]
+}

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta
+            name="viewport"
+            content="width=device-width,initial-scale=1,viewport-fit=cover"
+        />
+        <meta name="theme-color" content="#a5e6e6" />
+        <title>Windward Fair · Oncyber</title>
+        <style>
+            html,
+            body {
+                margin: 0;
+                width: 100%;
+                height: 100%;
+                overflow: hidden;
+                background: #a5e6e6;
+            }
+            #stage {
+                display: block;
+                width: 100%;
+                height: 100%;
+                touch-action: none;
+                outline: none;
+            }
+            #boot-error {
+                position: absolute;
+                inset: 35% 12% auto;
+                padding: 1rem;
+                border-radius: 0.8rem;
+                background: #fff8dd;
+                color: #17374a;
+                font: 600 1rem system-ui, sans-serif;
+                text-align: center;
+            }
+        </style>
+      <script type="module" crossorigin src="./assets/index-CuAbzqbF.js"></script>
+      <link rel="stylesheet" crossorigin href="./assets/index-DyI7sPd8.css">
+    </head>
+    <body>
+        <canvas
+            id="stage"
+            tabindex="0"
+            aria-label="Windward Fair. Walk with WASD or the arrow keys. Choose an attraction to play."
+        ></canvas>
+        <div id="hud"></div>
+        <p id="boot-error" role="alert" hidden></p>
+    </body>
+</html>

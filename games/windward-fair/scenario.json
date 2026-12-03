@@ -1,0 +1,23 @@
+{
+    "version": 1,
+    "enter": { "arrival": "lobby" },
+    "steps": [
+        { "type": "waitUntil", "key": "standing", "equals": true, "maxFrames": 240 },
+        { "type": "assert", "key": "booted", "equals": true },
+        { "type": "assert", "key": "screen", "equals": "arrival" },
+        { "type": "assert", "key": "hostArrival", "equals": "lobby" },
+        { "type": "action", "action": "up" },
+        { "type": "wait", "frames": 36 },
+        { "type": "action", "action": "up", "value": 0 },
+        { "type": "assert", "key": "walked", "equals": true },
+        { "type": "action", "action": "interact" },
+        { "type": "wait", "frames": 2 },
+        { "type": "action", "action": "interact", "value": 0 },
+        { "type": "assert", "key": "game", "equals": "ribbon" },
+        { "type": "waitUntil", "key": "phase", "equals": "playing", "maxFrames": 210 },
+        { "type": "action", "action": "jump" },
+        { "type": "wait", "frames": 12 },
+        { "type": "action", "action": "jump", "value": 0 },
+        { "type": "assert", "key": "screen", "equals": "match" }
+    ]
+}
