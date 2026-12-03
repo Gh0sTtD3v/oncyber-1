@@ -1,0 +1,139 @@
+{
+    "name": "Party Plaza",
+    "avatar": "none",
+    "listing": {
+        "tagline": "a sunny party plaza with six mini games",
+        "description": "Walk under the balloon arch into a party plaza for up to 200 people. Step on a stage in front of a big screen to play its mini game with whoever joins: jump, dodge, grab gems, pump and react.",
+        "players": {
+            "min": 1,
+            "max": 200
+        },
+        "tags": ["party", "social", "minigames"]
+    },
+    "page": {
+        "room": "oncyber-party-plaza-v1",
+        "relay": true,
+        "peers": 200,
+        "crowdLabel": "at the plaza"
+    },
+    "network": ["cyber.mypinata.cloud"],
+    "format": "world",
+    "devices": ["desktop", "phone", "gamepad"],
+    "avatars": {
+        "others": "other",
+        "why": "Everyone is a party character drawn from one shared mesh, so 200 people fit in a few draws; looks come from each visitor's id.",
+        "arrival": "none",
+        "arrivalWhy": "The plaza draws its own party characters, not Oncyber avatars, so there is no avatar to crouch and stand up."
+    },
+    "arrival": {
+        "walkable": true
+    },
+    "locomotion": "own",
+    "party": {
+        "sizes": [1, 8],
+        "formats": [
+            {
+                "id": "plaza",
+                "label": "Join the plaza",
+                "sizes": [1, 2, 3, 4, 5, 6, 7, 8]
+            }
+        ],
+        "solo": "plaza",
+        "shared": "The plaza is one place for everyone in it; each booth's round takes whoever steps on its stage, party or not.",
+        "late": "Arrives on the plaza as it is: any booth whose round is on can be watched, and the next round can be joined by stepping on its stage.",
+        "dropped": "Their character leaves the plaza. A round they were in goes on without them; if they were running it, the next player takes over.",
+        "extra": "Each booth seats up to eight in a round; everyone else watches from the plaza and steps on for the next one."
+    },
+    "runtime": {
+        "profile": "portable-v1",
+        "version": "1",
+        "platforms": ["web"],
+        "entries": {
+            "web": "index.html",
+            "game": "src/game.js",
+            "scenario": "scenario.json"
+        },
+        "capabilities": ["audio", "network", "travel"],
+        "assets": [],
+        "input": {
+            "up": {
+                "keyboard": ["KeyW", "ArrowUp"],
+                "touch": "stick-up",
+                "gamepad": ["left-stick-up", "dpad-up"]
+            },
+            "down": {
+                "keyboard": ["KeyS", "ArrowDown"],
+                "touch": "stick-down",
+                "gamepad": ["left-stick-down", "dpad-down"]
+            },
+            "left": {
+                "keyboard": ["KeyA", "ArrowLeft"],
+                "touch": "stick-left",
+                "gamepad": ["left-stick-left", "dpad-left"]
+            },
+            "right": {
+                "keyboard": ["KeyD", "ArrowRight"],
+                "touch": "stick-right",
+                "gamepad": ["left-stick-right", "dpad-right"]
+            },
+            "interact": {
+                "keyboard": ["KeyE", "KeyJ"],
+                "touch": "button:Action",
+                "gamepad": "button-x"
+            },
+            "jump": {
+                "keyboard": ["Space"],
+                "touch": "button:Jump",
+                "gamepad": "button-a"
+            },
+            "run": {
+                "keyboard": ["ShiftLeft", "ShiftRight"],
+                "touch": "button:Run",
+                "gamepad": ["right-trigger", "left-stick-press"]
+            },
+            "back": {
+                "keyboard": ["Backspace"],
+                "gamepad": "button-b"
+            },
+            "lookX": {
+                "touch": "drag",
+                "gamepad": "right-stick-x"
+            },
+            "lookY": {
+                "touch": "drag",
+                "gamepad": "right-stick-y"
+            }
+        }
+    },
+    "credits": [
+        {
+            "title": "three.js",
+            "kind": "library",
+            "package": "three",
+            "author": "three.js authors",
+            "source": "https://github.com/mrdoob/three.js",
+            "license": "MIT",
+            "licenseFile": "licenses/three-MIT.txt"
+        },
+        {
+            "title": "Space Grotesk",
+            "kind": "font",
+            "files": ["assets/SpaceGrotesk-*.woff2"],
+            "author": "The Space Grotesk Project Authors",
+            "source": "https://github.com/floriankarsten/space-grotesk",
+            "license": "OFL-1.1",
+            "licenseFile": "licenses/SpaceGrotesk-OFL-1.1.txt",
+            "note": "Regular and Medium, bundled from Oncyber's UI kit (games/kits/ui/fonts)."
+        },
+        {
+            "title": "Space Mono",
+            "kind": "font",
+            "files": ["assets/SpaceMono-*.woff2"],
+            "author": "The Space Mono Project Authors",
+            "source": "https://github.com/googlefonts/spacemono",
+            "license": "OFL-1.1",
+            "licenseFile": "licenses/SpaceMono-OFL-1.1.txt",
+            "note": "Regular, bundled from Oncyber's UI kit (games/kits/ui/fonts)."
+        }
+    ]
+}

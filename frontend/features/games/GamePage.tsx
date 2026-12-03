@@ -543,7 +543,8 @@ export default function GamePage({
                     }
                 }
             },
-            roomLabel
+            roomLabel,
+            game.peers
         );
         if (relay)
             gameRoom.onRelay(

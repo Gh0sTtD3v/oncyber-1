@@ -104,7 +104,12 @@ const STATIC_REVALIDATED_SOURCES = [
 // Branches whose previews show games before launch: games-dev, and game
 // branches cut from it that need a playable preview before they merge
 // there (gamesPreview.ts).
-const GAMES_BRANCHES = ["games-dev", "claude/project-thread-3tvgr1"];
+const GAMES_BRANCHES = [
+    "games-dev",
+    "claude/project-thread-3tvgr1",
+    // Party Plaza; remove when the branch merges.
+    "claude/vibrant-wozniak-dlm3hj",
+];
 
 /** @type {import('next').NextConfig} */
 // The world host must be another site, not another name under this one.
