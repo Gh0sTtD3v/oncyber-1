@@ -309,6 +309,28 @@ test("what the arm can't reach of a nudge, the wrist takes: the racket's head ti
     assert.ok(run(new THREE.Vector3(0.1, -0.1, 0.15)) < 0.02);
 });
 
+test("a nudge set while a reach is still letting go grows as the reach fades, never all at once", () => {
+    const { bones, upper, root } = body();
+    upper.reach("right", new THREE.Vector3(-0.5, 1.2, 0.3));
+    for (let i = 0; i < 60; i++) {
+        upper.restore();
+        upper.update(1 / 60);
+    }
+    upper.reach("right", null, { ease: 0.5 });
+    let last = at(bones.rightHand),
+        worst = 0;
+    for (let i = 0; i < 60; i++) {
+        upper.nudge("right", new THREE.Vector3(0, 0.3, 0.2), 1);
+        upper.restore();
+        upper.update(1 / 60);
+        root.updateMatrixWorld(true);
+        const now = at(bones.rightHand);
+        worst = Math.max(worst, now.distanceTo(last));
+        last = now;
+    }
+    assert.ok(worst < 0.06, `the hand jumped ${worst.toFixed(3)} m in a frame`);
+});
+
 test("the other hand takes the handle too, lined up with the holding hand, and lets go", () => {
     const { bones, upper, frame, root } = body();
     const scene = new THREE.Scene();

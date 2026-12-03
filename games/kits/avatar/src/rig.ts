@@ -775,16 +775,26 @@ export function createAvatar(
             if (lobby) {
                 lobby.sample(
                     seconds,
-                    {
-                        speed,
-                        grounded: !motion.air,
-                        verticalVelocity: motion.verticalVelocity,
-                        jumpCount: motion.jumpCount,
-                        setDown: motion.setDown,
-                        stopping: motion.stopping,
-                        headingError: motion.headingError,
-                        turnIntent: motion.turnIntent,
-                    },
+                    // Under an emote the lobby's clock stands still, as it
+                    // stood before: an emote says no speed and no stop, and
+                    // the clock's legs left their rest pose on its first
+                    // frame while still most of the body.
+                    hasEmote
+                        ? {
+                              speed: 0,
+                              grounded: !motion.air,
+                              stopping: true,
+                          }
+                        : {
+                              speed,
+                              grounded: !motion.air,
+                              verticalVelocity: motion.verticalVelocity,
+                              jumpCount: motion.jumpCount,
+                              setDown: motion.setDown,
+                              stopping: motion.stopping,
+                              headingError: motion.headingError,
+                              turnIntent: motion.turnIntent,
+                          },
                     lobbyShare
                 );
                 if (lobbyShare >= 0.5 && lobby.playing) playing = lobby.playing;

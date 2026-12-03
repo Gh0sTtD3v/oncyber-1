@@ -247,7 +247,16 @@ function makeBot(x: number, z: number, heading = 0): Bot {
         mode: "walk",
         moves: null,
         place(px, pz, h) {
-            walker.place({ x: px, z: pz, rotation: h - Math.PI });
+            // Standing still: the speed it walked up with, kept, read as
+            // a step the first frame after a shot.
+            walker.place({
+                x: px,
+                z: pz,
+                rotation: h - Math.PI,
+                vx: 0,
+                vz: 0,
+                vy: 0,
+            });
             traversal.place(px, pz);
             avatar.root.position.set(px, 0, pz);
             avatar.root.rotation.set(0, h, 0);
@@ -1415,8 +1424,13 @@ function shotAtelier(config: {
                                 []);
                             log.push({ id: s.source.id, ...s.nearest });
                         }
-                        bot.place(bot.carried.x, bot.carried.z, Math.PI);
-                        bot.carried = null;
+                        // Stood where the shot left it until the strike
+                        // has eased out: handed to the walker at once, the
+                        // body jolted.
+                        if (!s.settling) {
+                            bot.place(bot.carried.x, bot.carried.z, Math.PI);
+                            bot.carried = null;
+                        }
                         bot.emote = null;
                         s.phase = "watch";
                         s.clock = 0;
@@ -1442,6 +1456,14 @@ function shotAtelier(config: {
                             // Both hands through the finish; the left lets
                             // go once the body is standing.
                             bot.avatar.support("right", null, { ease: 0.3 });
+                            if (bot.carried) {
+                                bot.place(
+                                    bot.carried.x,
+                                    bot.carried.z,
+                                    Math.PI
+                                );
+                                bot.carried = null;
+                            }
                         }
                     }
                     if (s.clock > 2.6) {

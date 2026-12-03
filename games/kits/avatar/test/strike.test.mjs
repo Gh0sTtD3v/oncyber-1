@@ -118,10 +118,10 @@ test("a softer shot draws the backswing and follow-through in toward contact, ne
         compact: 0.5,
         swing: { path, duration: 1.4 },
     });
-    // At the start of the backswing, half way in.
+    // Half way through the backswing (once eased in), half way in.
     assert.ok(
-        Math.abs(plan.at(0).hand.z - 0.65) < 1e-9,
-        `${plan.at(0).hand.z}`
+        Math.abs(plan.at(0.3).hand.z - 0.325) < 1e-9,
+        `${plan.at(0.3).hand.z}`
     );
     // At contact, nothing.
     const c = plan.at(0.6).hand;
@@ -198,4 +198,37 @@ test("a contact moment between two frames: how far into the frame it fell", () =
     assert.equal(momentWithin(1.0, 1.02, 1.0), null);
     assert.equal(momentWithin(1.02, 1.04, 1.01), null);
     assert.equal(momentWithin(1.0, 1.0, 1.0), null);
+});
+
+test("from the clip's first frame, nothing is bent yet: the trunk's turn and a softer shot's shorter swing ease in", () => {
+    const path = (u) => ({
+        x: -0.7 + 0.8 * u,
+        y: 1 + 0.6 * Math.abs(u),
+        z: 0.5,
+    });
+    const plan = planStrike({
+        natural,
+        ball: natural,
+        contact: 0.6,
+        aim: 0.5,
+        compact: 0.6,
+        swing: { path, duration: 1.4 },
+    });
+    const size = (f) =>
+        Math.hypot(f.hand.x, f.hand.y, f.hand.z) + Math.abs(f.turn);
+    assert.ok(size(plan.at(0)) < 1e-9, `${size(plan.at(0))}`);
+    let last = plan.at(0);
+    for (let t = 1 / 60; t < 0.6; t += 1 / 60) {
+        const f = plan.at(t);
+        assert.ok(
+            Math.hypot(
+                f.hand.x - last.hand.x,
+                f.hand.y - last.hand.y,
+                f.hand.z - last.hand.z
+            ) < 0.04,
+            `hand at ${t}`
+        );
+        assert.ok(Math.abs(f.turn - last.turn) < 0.04, `turn at ${t}`);
+        last = f;
+    }
 });

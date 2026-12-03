@@ -1161,7 +1161,6 @@ export function createUpperBody(options: {
                     support(arm, side, smooth(r.weight));
                 else if (
                     nudges[side].weight > 1e-4 &&
-                    r.weight < 1e-4 &&
                     arm.upper &&
                     arm.lower &&
                     arm.hand
@@ -1179,7 +1178,13 @@ export function createUpperBody(options: {
                             -0.35
                         ).applyQuaternion(rootRotation);
                     hint.normalize();
-                    local.add(nudges[side].offset);
+                    // A reach still letting go shares the hand with the
+                    // nudge: the nudge grows as the reach fades. Waiting
+                    // for the reach to end, the nudge came in all at once.
+                    const reaching = r.weight > 1e-4 ? smooth(r.weight) : 0;
+                    const nudged = nudges[side].weight * (1 - reaching);
+                    local.addScaledVector(nudges[side].offset, nudged);
+                    if (reaching > 0) local.lerp(r.point, reaching);
                     // Where a held handle's tip is meant to end up: moved
                     // with the hand.
                     const long =
@@ -1189,10 +1194,7 @@ export function createUpperBody(options: {
                     if (long >= 0.25) {
                         arm.held!.updateWorldMatrix(true, false);
                         arm.held!.localToWorld(tip.set(0, long, 0));
-                        tip.addScaledVector(
-                            nudges[side].offset,
-                            nudges[side].weight
-                        );
+                        tip.addScaledVector(nudges[side].offset, nudged);
                     }
                     solveTwoBone(
                         arm.upper,
@@ -1200,12 +1202,13 @@ export function createUpperBody(options: {
                         arm.hand,
                         local,
                         hint,
-                        nudges[side].weight
+                        1
                     );
                     // What the arm can't reach, the wrist takes: the
                     // racket's head tips toward where it was sent (a low
                     // ball, a wide one).
-                    if (long >= 0.25) {
+                    const wrist = WRIST_TAKES * (1 - reaching);
+                    if (long >= 0.25 && wrist > 1e-3) {
                         arm.hand.updateWorldMatrix(false, true);
                         arm.held!.updateWorldMatrix(true, false);
                         arm.hand.getWorldPosition(pivot);
@@ -1215,8 +1218,8 @@ export function createUpperBody(options: {
                             closest.subVectors(tip, pivot).normalize();
                             turn.setFromUnitVectors(away, closest);
                             const angle = 2 * Math.acos(clamp(turn.w, -1, 1));
-                            if (angle > WRIST_TAKES)
-                                turn.slerp(palmNone, 1 - WRIST_TAKES / angle);
+                            if (angle > wrist)
+                                turn.slerp(palmNone, 1 - wrist / angle);
                             worldRotate(arm.hand, turn);
                             arm.hand.updateWorldMatrix(false, true);
                         }

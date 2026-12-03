@@ -103,6 +103,8 @@ const CROUCH_DROP = 0.35;
 const CROUCH_MOST = 0.85;
 /** The most a shot turns the trunk (radians). */
 const TURN_MOST = 0.6;
+/** Seconds the correction takes to ease in from the clip's first frame. */
+const START = 0.3;
 /** Seconds the correction takes to ease out once the clip is let go. */
 export const SETTLE = 0.35;
 
@@ -200,6 +202,9 @@ export function planStrike(input: StrikeInput): StrikePlan {
         input.ends !== undefined && Number.isFinite(input.ends)
             ? Math.max(contact, input.ends)
             : Infinity;
+    // From the clip's first frame, all of it eases in: the swing starts
+    // from where the body stood, not already bent.
+    const begin = (t: number) => smooth(t / START);
     // Once the clip is let go, all of it eases out together.
     const out = (t: number) =>
         t <= ends ? 1 : 1 - smooth((t - ends) / SETTLE);
@@ -208,7 +213,7 @@ export function planStrike(input: StrikeInput): StrikePlan {
         stance,
         done: (t) => t >= ends + SETTLE,
         at(t) {
-            const e = out(t);
+            const e = out(t) * begin(t);
             const w = weight(Math.min(t, ends)) * e;
             const hand = { x: arm.x * w, y: arm.y * w, z: arm.z * w };
             if (swing && atContact) {

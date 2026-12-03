@@ -225,6 +225,10 @@ plan.at(clipTime)`: `nudge("right", offset in the world, f.weight)`
     clock; on the frame that passes contact, `momentWithin(before, now,
 contact)` says how far into it contact fell, and the ball leaves from
     `lerpVectors(headBefore, headNow, f)`.
+-   **Start without a snap.** The correction eases in over the clip's
+    first 0.3 s, and a nudge set while a reach is still letting go grows
+    as the reach fades. Let go of the ready-position reach and start the
+    stroke in the same frame; the hand never jumps to the swing.
 -   **Let go without a snap.** Pass `ends` (when the game lets go of the
     clip) to `planStrike` and keep calling `plan.at(t)` past it until
     `plan.done(t)`: the reach, the knees and the turn ease out together
