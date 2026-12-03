@@ -749,6 +749,8 @@ export function createUpperBody(options: {
     /** Fastest a held handle's push off the body grows or lets go (m/s, 1.75 m body). */
     const KEEP_OFF_SPEED = 3;
     const offBy = { left: v(), right: v() },
+        offLast = { left: v(), right: v() },
+        offSeen = { left: false, right: false },
         offStart = v(),
         offWant = v();
     /**
@@ -769,7 +771,16 @@ export function createUpperBody(options: {
                       .getWorldPosition(offFrom)
                       .distanceTo(head.getWorldPosition(offTo)) / HIPS_TO_HEAD
                 : 1;
-        const most = KEEP_OFF_SPEED * k * Math.max(seconds, 1 / 240);
+        // As fast as the swing itself, though: a push that grows no faster
+        // than the hand already moves can't be seen as a snap, and a fast
+        // finish needs it at once.
+        const dt = Math.max(seconds, 1 / 240);
+        const swing = offSeen[side]
+            ? offStart.distanceTo(offLast[side]) / dt
+            : 0;
+        offLast[side].copy(offStart);
+        offSeen[side] = true;
+        const most = Math.max(KEEP_OFF_SPEED * k, 1.5 * swing) * dt;
         local.subVectors(offWant, had);
         if (local.length() > most) local.setLength(most);
         had.add(local);
@@ -1316,7 +1327,10 @@ export function createUpperBody(options: {
                 if (arm.held && arm.hand && !arm.supporting) {
                     keepOff(arm, side, step);
                     if (keepOut(arm)) arm.hand.updateWorldMatrix(false, true);
-                } else offBy[side].set(0, 0, 0);
+                } else {
+                    offBy[side].set(0, 0, 0);
+                    offSeen[side] = false;
+                }
                 // A held ball stays out of the body: the hand moves out
                 // by as much as the ball would be inside.
                 if (

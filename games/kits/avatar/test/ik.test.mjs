@@ -298,6 +298,52 @@ test("a racket swept into the trunk in one frame is eased out of it, not snapped
     assert.ok(c.gap > -0.005, `still ${c.gap} m into the ${c.part}`);
 });
 
+test("a fast swing into the trunk is kept out as fast as it swings", () => {
+    const { bones, upper, root } = body();
+    const scene = new THREE.Scene();
+    scene.add(root);
+    const racket = new THREE.Group();
+    const stick = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.02, 0.6),
+        new THREE.MeshBasicMaterial()
+    );
+    stick.position.y = 0.3;
+    racket.add(stick);
+    scene.add(racket);
+    upper.hold("right", racket, { radius: 0.017 });
+    const target = new THREE.Vector3(-0.45, 1.2, 0.55);
+    upper.reach("right", target, { ease: 0.001 });
+    const frame = () => {
+        upper.restore();
+        bones.rightHand.quaternion.setFromAxisAngle(
+            new THREE.Vector3(0, 1, 0),
+            -Math.PI / 2
+        );
+        upper.update(1 / 60);
+        root.updateMatrixWorld(true);
+    };
+    for (let i = 0; i < 30; i++) frame();
+    let worst = Infinity;
+    // The hand sweeps in to the belly in a few frames, as a finish does.
+    for (let i = 1; i <= 20; i++) {
+        target.lerpVectors(
+            new THREE.Vector3(-0.45, 1.2, 0.55),
+            new THREE.Vector3(0.05, 1.2, 0.15),
+            Math.min(1, i / 5)
+        );
+        frame();
+        worst = Math.min(
+            worst,
+            clearance(
+                ...heldSegment(racket),
+                0.03,
+                bodyCapsules((n) => bones[n] ?? null, { skip: ["right"] })
+            ).gap
+        );
+    }
+    assert.ok(worst > -0.008, `${worst} m into the body`);
+});
+
 test("a nudge carries the hand off its clip's path; the trunk turns on top of the clip; both let go", () => {
     const { bones, upper, frame, root } = body();
     const before = at(bones.rightHand);
