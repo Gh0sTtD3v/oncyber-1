@@ -416,8 +416,11 @@ export function createProceduralRig(
         fwd.set(0, 0, 0);
         for (const leg of legs) fwd.add(leg.forward);
         fwd.y = 0;
-        if (fwd.lengthSq() < 1e-8) fwd.set(0, 0, -1);
-        fwd.normalize();
+        // The body faces along one of its root's axes: the toes only say
+        // which. Splayed or odd toe bones would turn "forward" sideways.
+        if (Math.abs(fwd.z) >= Math.abs(fwd.x))
+            fwd.set(0, 0, fwd.z > 0 ? 1 : -1);
+        else fwd.set(fwd.x > 0 ? 1 : -1, 0, 0);
         side.crossVectors(up, fwd).normalize();
         facing.copy(fwd).applyQuaternion(rootRotation).setY(0).normalize();
         const speed = motion.speed || 0;
