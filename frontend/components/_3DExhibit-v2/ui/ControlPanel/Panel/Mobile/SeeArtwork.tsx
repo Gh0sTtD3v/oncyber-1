@@ -117,7 +117,7 @@ const Label = styled(motion.button)`
     gap: 8px;
     min-width: 0;
     max-width: min(${info.wideWidth}px, 100%);
-    height: 44px;
+    height: ${info.height}px;
     padding: 0 12px 0 10px;
     border: 0;
     border-radius: ${game.radius.line}px;

@@ -12,7 +12,7 @@ import { ARTWORK_FLIGHT } from "./avatarDissolve";
  *
  * Share of the screen height the work rises by.
  */
-export const PHONE_LIFT = 0.2;
+export const PHONE_LIFT = 0.15;
 
 /**
  * How far an artwork rises for its details on a screen this size.
