@@ -33,7 +33,7 @@ test("all control artwork is a decorative 22px currentColor mask with a fixed lo
     const icons = [
         ...container.querySelectorAll<HTMLElement>(".experience-control-icon"),
     ];
-    expect(icons).toHaveLength(10);
+    expect(icons).toHaveLength(experienceControlIcons.length);
     icons.forEach((icon, index) => {
         expect(icon.style.maskImage).toContain(
             experienceControlIconAsset(experienceControlIcons[index])
@@ -67,6 +67,9 @@ test("established runtime action names resolve to the same canonical artwork", (
     );
     expect(experienceControlIconAsset("info")).toBe(
         "/icons/generated-v2/info.png"
+    );
+    expect(experienceControlIconAsset("help")).toBe(
+        "/icons/generated-v2/help.png"
     );
     expect(experienceControlIconAsset("mic-off")).toBe(
         "/lobby/icons/generated-v3/mic-off.png"
