@@ -14,7 +14,7 @@
 //      vertical circle and comes out beside where it went in; the course
 //      after it eases back over the next stretch.
 //   5. Resampled evenly, the frames built, the start put on a straight.
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 import { createRandom } from "./rng.js";
 
 export const TRACK_WIDTH = 14;

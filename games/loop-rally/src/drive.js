@@ -6,7 +6,7 @@
 // instead the car takes off and flies in world space until it meets the
 // road again (or the ground, and is put back). No three.js scene here, only
 // its maths, so the same code runs the player, the CPU racers and tests.
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 import { FLAG_BOOST, makeFrame } from "./track.js";
 
 export const DRIVE = {

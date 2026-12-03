@@ -3,16 +3,18 @@
 // prepares it, enters it with how the visitor arrived, and owns the clock;
 // input is the actions declared in game.json. Everything in the world is
 // made from seeds: the track (track.js), the city around it (city.js) and
-// the cars (car.js). The look is the look kit's toon look.
-import * as THREE from "three";
+// the cars (car.js). The look is the look kit's toon look on three.js's
+// WebGPURenderer (WebGL2 with ?renderer=webgl, or where WebGPU is missing).
+import * as THREE from "three/webgpu";
+import { CSMShadowNode } from "three/addons/csm/CSMShadowNode.js";
 import {
-    LOOK_RENDERER_OPTIONS,
     addLookLights,
     createLook,
-} from "@oncyber/kit-look/three";
+    splitShadow,
+} from "@oncyber/kit-look/webgpu";
 import manifest from "../game.json";
 import { buildCar, designCar } from "./car.js";
-import { buildCity } from "./city.js";
+import { buildCity, loadKit } from "./city.js";
 import { DRIVE, carQuaternion, placeOnTrack } from "./drive.js";
 import { createFx } from "./fx.js";
 import {
@@ -31,6 +33,7 @@ import { createSound } from "./sound.js";
 import * as tumble from "tumble.js";
 import tumbleWasm from "tumble.js/tumble.wasm?url";
 import { respawn as sendBack } from "./physics.js";
+import { PAINT, skyNode } from "./materials.js";
 import { FLAG_LOOP, generateTrack, makeFrame } from "./track.js";
 import { buildRoad, buildStartGate, buildSupports } from "./trackMesh.js";
 
@@ -43,7 +46,7 @@ export const bridge = { link: null, pose: null, config: {} };
 
 const CPU_COUNT = 5;
 const DEFAULT_TRACK = 7;
-const HAZE = { color: 0xcfe9ff, near: 140, far: 1100 };
+const HAZE = { color: PAINT.haze, near: 160, far: 1300 };
 const $ = (selector) => document.querySelector(selector);
 const round2 = (value) => Math.round(value * 100) / 100;
 const ordinal = (n) =>
@@ -54,11 +57,11 @@ const clock = (seconds) => {
     return `${m}:${(s - m * 60).toFixed(1).padStart(4, "0")}`;
 };
 const FAMILY_LABEL = {
-    proto: "Prototype",
-    wedge: "Wedge",
-    muscle: "Muscle",
-    bubble: "Bubble",
-    buggy: "Buggy",
+    blade: "Blade",
+    interceptor: "Interceptor",
+    hover: "Hover",
+    runner: "Runner",
+    pod: "Pod",
 };
 
 /** The first car seed of a body family, so a first visit starts in a racer. */
@@ -74,50 +77,65 @@ export default function createGame(context) {
     const link = bridge.link;
     const params = new URLSearchParams(location.search);
 
-    const renderer = new THREE.WebGLRenderer({
+    const renderer = new THREE.WebGPURenderer({
         canvas: graphics.canvas,
-        ...LOOK_RENDERER_OPTIONS,
+        antialias: false, // the look's scene pass is multisampled
+        forceWebGL: params.get("renderer") === "webgl",
     });
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(HAZE.color);
+    scene.backgroundNode = skyNode();
     scene.fog = new THREE.Fog(HAZE.color, HAZE.near, HAZE.far);
     const camera = new THREE.PerspectiveCamera(62, 1, 0.3, 4000);
     const lookOff = params.get("look") === "off";
     const look = lookOff
         ? null
-        : createLook({
-              renderer,
-              scene,
-              camera,
-              options: {
-                  ink: { fadeNear: 70, fadeFar: 320, width: 0.8 },
-                  bloom: { strength: 0.22, threshold: 0.85 },
-              },
+        : createLook(renderer, scene, camera, {
+              msaa: Number(params.get("msaa") ?? 4),
+              ink:
+                  params.get("ink") === "off"
+                      ? false
+                      : { fadeNear: 70, fadeFar: 320, width: 0.8 },
+              // Night: the neon blooms, the dark panels don't.
+              bloom:
+                  params.get("bloom") === "off"
+                      ? false
+                      : { strength: 0.55, threshold: 0.62, radius: 0.35 },
           });
-    const { sun } = addLookLights(scene);
-    // The sun from the side, so the track throws a long shadow on the city.
+    if (!look) {
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFShadowMap;
+    }
+    // Night levels: a violet sky fill and a cool moon for the shadows.
+    const { sun } = addLookLights(scene, {
+        // sky + sun sum to a little under 1: lit faces show their colour
+        // a touch dimmed; the shadow side keeps a violet third of it.
+        sky: [0.32, 0.28, 0.55],
+        ground: [0.18, 0.12, 0.3],
+        sun: [0.6, 0.66, 0.45],
+        intensity: Math.PI * 0.85,
+    });
+    // The moon from the side, so the track throws a long shadow on the city.
     const SUN_DIR = new THREE.Vector3(-0.55, 0.72, 0.42).normalize();
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -70;
-    sun.shadow.camera.right = 70;
-    sun.shadow.camera.top = 70;
-    sun.shadow.camera.bottom = -70;
-    sun.shadow.camera.near = 1;
-    sun.shadow.camera.far = 400;
-    sun.shadow.bias = -0.0006;
-    sun.shadow.normalBias = 0.04;
+    sun.position.copy(SUN_DIR).multiplyScalar(100);
+    // Shadows in two reaches: a sharp map round the camera and the car,
+    // wider ones out over the track and the city.
+    const shadow = splitShadow(sun, camera, {
+        cascades: 3,
+        far: 700,
+        mapSize: 2048,
+        margin: 220,
+        CSMShadowNode,
+    });
     const size = { w: 0, h: 0 };
     const simSteps = Math.max(1, Math.min(16, Number(params.get("sim")) || 1));
     const freezeAt = Number(params.get("freeze")) || 0;
+    const aerial = params.get("cam") === "top";
 
     const state = {
         screen: "boot",
         came: "direct",
         trackSeed: Number(params.get("track")) || DEFAULT_TRACK,
-        carSeed: Number(params.get("car")) || firstSeedOf("proto"),
+        carSeed: Number(params.get("car")) || firstSeedOf("blade"),
         inputPaused: false,
         clock: 0,
         noticeUntil: 0,
@@ -131,6 +149,7 @@ export default function createGame(context) {
         lastBeep: 99,
     };
     let world = null; // { track, group, city, road }
+    let kit = null; // the city's kit, once loaded
     let race = null;
     let fx = null;
     let sound = null;
@@ -145,7 +164,9 @@ export default function createGame(context) {
     function buildWorld(seed) {
         if (world) {
             scene.remove(world.group);
+            // The city frees its own (the kit's parts are shared).
             world.city.dispose();
+            world.group.remove(world.city.group);
             world.group.traverse((o) => {
                 if (o.isMesh) {
                     o.geometry.dispose();
@@ -159,7 +180,7 @@ export default function createGame(context) {
         const road = buildRoad(track);
         const gate = buildStartGate(track);
         group.add(road.road, road.shell, buildSupports(track), gate.group);
-        const city = buildCity(track);
+        const city = buildCity(track, { kit });
         group.add(city.group);
         scene.add(group);
         world = { track, group, city, road, gate };
@@ -519,6 +540,15 @@ export default function createGame(context) {
             .addScaledVector(camRig.up, 1.1);
         camera.up.copy(camRig.up);
         camera.lookAt(tmpW);
+        if (aerial) {
+            // ?cam=top: high over the car, for looking at the city.
+            camera.position
+                .copy(st.pos)
+                .addScaledVector(camRig.fwd, -140)
+                .add(tmpW.set(0, 150, 0));
+            camera.up.set(0, 1, 0);
+            camera.lookAt(st.pos);
+        }
         const speedFov =
             60 +
             Math.min(1, Math.abs(st.speed) / DRIVE.boostSpeed) * 16 +
@@ -553,7 +583,7 @@ export default function createGame(context) {
         size.h = h;
         const phone = matchMedia?.("(pointer: coarse)").matches ?? false;
         // A check's small visits (pixel ratio under 1) draw plainly.
-        if (look && graphics.pixelRatio >= 1) look.setSize(w, h, phone);
+        if (look && graphics.pixelRatio >= 1) look.resize(w, h, phone);
         else {
             renderer.setPixelRatio(graphics.pixelRatio);
             renderer.setSize(w, h, false);
@@ -568,16 +598,8 @@ export default function createGame(context) {
         else renderer.render(scene, camera);
     }
 
-    const shadowFocus = new THREE.Vector3();
     function placeSun(focus) {
-        shadowFocus.copy(focus);
-        // Snap to shadow texels so the shadow doesn't shimmer as it moves.
-        const texel = 140 / 2048;
-        shadowFocus.x = Math.round(shadowFocus.x / texel) * texel;
-        shadowFocus.z = Math.round(shadowFocus.z / texel) * texel;
-        sun.target.position.copy(shadowFocus);
-        sun.position.copy(shadowFocus).addScaledVector(SUN_DIR, 200);
-        sun.target.updateMatrixWorld();
+        shadow.update(focus);
     }
 
     const roll = new THREE.Quaternion();
@@ -861,8 +883,13 @@ export default function createGame(context) {
         };
         progress(0.1, "Laying the track…");
         fx = createFx(scene);
-        // The physics engine (tumble, about 1.4 MB with its wasm).
-        await tumble.init({ wasm: tumbleWasm });
+        // The physics engine (tumble, about 1.4 MB with its wasm), the
+        // renderer, and the city's kit (about 5 MB), side by side.
+        [, , kit] = await Promise.all([
+            tumble.init({ wasm: tumbleWasm }),
+            renderer.init(),
+            loadKit(),
+        ]);
         sound = createSound(context.audio);
         await new Promise((r) => setTimeout(r, 0));
         buildWorld(state.trackSeed);
@@ -873,7 +900,7 @@ export default function createGame(context) {
         const st = garageCar.state;
         orbitCamera(st.pos, st.up, st.forward, 0.6, 8.5, 2.4);
         placeSun(st.pos);
-        renderer.compile(scene, camera);
+        await renderer.compileAsync(scene, camera);
         progress(1, "Ready");
         booted = true;
         render();
@@ -1030,7 +1057,7 @@ export default function createGame(context) {
         world?.city.dispose();
         fx?.dispose();
         sound?.dispose();
-        look?.dispose();
+        shadow.dispose();
         renderer.dispose();
         for (const key of [
             "stageDeparture",

@@ -19,12 +19,11 @@ import {
     clamp,
     color,
     diffuseColor,
-    packNormalToRGB,
-    unpackRGBToNormal,
     dot,
     float,
     floor,
     fract,
+    fwidth,
     length,
     max,
     min,
@@ -51,6 +50,13 @@ import {
     vec4,
 } from "three/tsl";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
+import * as TSL from "three/tsl";
+
+// Normal packing was renamed (directionToColor in r180, packNormalToRGB
+// later); take whichever this three.js has.
+const packNormalToRGB = (TSL as any).packNormalToRGB ?? (TSL as any).directionToColor;
+const unpackRGBToNormal =
+    (TSL as any).unpackRGBToNormal ?? (TSL as any).colorToDirection;
 import { BLOOM, HAZE, INK, LIGHT, pixelRatioFor } from "./index.ts";
 
 export { BLOOM, HAZE, INK, LIGHT, pixelRatioFor };
@@ -278,6 +284,66 @@ export function followShadow(
     };
 }
 
+/**
+ * The near/far pair: one sun, its shadow split along the camera's view into
+ * `cascades` maps (practical splits out to `far` metres), so what is near
+ * the camera gets a sharp map and the rest of the world a wider one. Each
+ * map is fitted to its slice and snapped to its own texels, so edges stay
+ * still as the camera moves. WebGPU and its WebGL2 fallback alike (three's
+ * CSMShadowNode).
+ */
+export function splitShadow(
+    sun: THREE.DirectionalLight,
+    camera: THREE.PerspectiveCamera,
+    {
+        cascades = 3,
+        far = 600,
+        mapSize = 2048,
+        margin = 200,
+        CSMShadowNode,
+    }: {
+        cascades?: number;
+        far?: number;
+        mapSize?: number;
+        margin?: number;
+        /** `CSMShadowNode` from three/addons/csm/CSMShadowNode.js. */
+        CSMShadowNode: any;
+    },
+): LookShadow & { node: any } {
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(mapSize, mapSize);
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.05;
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = far * 2 + margin;
+    const node = new CSMShadowNode(sun, {
+        cascades,
+        maxFar: far,
+        mode: "practical",
+        lightMargin: margin,
+    });
+    node.fade = true;
+    // The node takes the camera it is first drawn with (setting it here
+    // would skip its own setup).
+    (sun.shadow as any).shadowNode = node;
+    const direction = new THREE.Vector3();
+    return {
+        node,
+        update(focus) {
+            // The cascades follow the camera; the sun only keeps its
+            // direction, centred on the focus.
+            direction.copy(sun.position).sub(sun.target.position).normalize();
+            sun.target.position.copy(focus);
+            sun.position.copy(focus).addScaledVector(direction, 100);
+            sun.target.updateMatrixWorld();
+        },
+        dispose() {
+            node.dispose?.();
+            sun.shadow.dispose();
+        },
+    };
+}
+
 // ------------------------------------------------------------------ ink
 
 const inkIds = new WeakMap<THREE.Object3D, number>();
@@ -332,13 +398,22 @@ export function createLook(
     const objectId = uniform(0).onObjectUpdate(({ object }: any) =>
         inkIdOf(object),
     );
+    // See-through light (underglow, flames) blends into every target of
+    // the pass: it writes no normal, so it adds nothing to the one below
+    // and the ink doesn't outline the quad it is drawn on.
+    const normalWeight = uniform(1).onObjectUpdate(({ object }: any) => {
+        const m = object?.material;
+        return m && !Array.isArray(m) && m.transparent && m.userData?.noInk
+            ? 0
+            : 1;
+    });
     const scenePass = pass(scene, camera, {
         samples: options.msaa ?? 4,
     } as any);
     scenePass.setMRT(
         mrt({
             output,
-            normal: packNormalToRGB(normalView),
+            normal: packNormalToRGB(normalView).mul(normalWeight),
             ink: vec4(objectId, 0, 0, 1),
         }),
     );
@@ -429,17 +504,29 @@ export function createLook(
         );
         outputNode = outputNode.add(glow);
     }
-    const pipeline = new (THREE as any).RenderPipeline(renderer, outputNode);
+    // three.js renamed PostProcessing to RenderPipeline (r18x); take the
+    // new name where it exists.
+    const Pipeline =
+        (THREE as any).RenderPipeline ?? (THREE as any).PostProcessing;
+    const pipeline = new Pipeline(renderer, outputNode);
 
-    function resize(w: number, h: number) {
+    /**
+     * Size the drawing buffer at the screen's density (up to 2, 1.75 on a
+     * phone). The page owns the canvas's CSS size, so it is left alone.
+     */
+    function resize(
+        w: number,
+        h: number,
+        phone = /Mobi|Android/i.test(navigator.userAgent),
+    ) {
         const ratio = pixelRatioFor({
             devicePixelRatio: window.devicePixelRatio,
             width: w,
             height: h,
-            phone: /Mobi|Android/i.test(navigator.userAgent),
+            phone,
         });
         renderer.setPixelRatio(ratio);
-        renderer.setSize(w, h);
+        renderer.setSize(w, h, false);
         width.value = (inkSet?.width ?? 1) * ratio;
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
@@ -456,6 +543,19 @@ export function createLook(
         },
     };
 }
+
+/**
+ * Antialiased steps for patterns drawn by a shader: the edge is blurred
+ * over one pixel's footprint (fwidth), so stripes, windows and dashes stay
+ * crisp up close and turn to their average far away instead of shimmering.
+ */
+export const aaStep = (edge: any, x: any) => {
+    const w = max(fwidth(x), float(1e-4)).mul(0.75);
+    return smoothstep(float(edge).sub(w), float(edge).add(w), x);
+};
+/** 1 inside [a, b], antialiased. */
+export const aaBand = (a: any, b: any, x: any) =>
+    aaStep(a, x).mul(float(1).sub(aaStep(b, x)));
 
 /** Haze as a TSL-friendly fog. */
 export function lookFog(c = HAZE.color, nearM = HAZE.near, farM = HAZE.far) {

@@ -10,7 +10,17 @@ export default defineConfig({
     base: "./",
     resolve: {
         alias: [
+            // One three.js: the WebGPU build carries the whole core, so the
+            // addons (GLTFLoader) that import "three" share it.
+            {
+                find: /^three$/,
+                replacement: resolve("node_modules/three/build/three.webgpu.js"),
+            },
             // The look kit: Oncyber's toon look (games/kits/look).
+            {
+                find: /^@oncyber\/kit-look\/webgpu$/,
+                replacement: resolve("../kits/look/src/webgpu.ts"),
+            },
             {
                 find: /^@oncyber\/kit-look\/three$/,
                 replacement: resolve("../kits/look/src/three.ts"),
@@ -73,6 +83,8 @@ export default defineConfig({
         outDir: "../../frontend/public/game-builds/loop-rally",
         emptyOutDir: true,
         assetsInlineLimit: 0,
-        chunkSizeWarningLimit: 1400,
+        chunkSizeWarningLimit: 2400,
+        // WebGPU: top-level await in three/webgpu's setup.
+        target: "es2022",
     },
 });

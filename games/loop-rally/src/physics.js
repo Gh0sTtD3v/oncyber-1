@@ -12,7 +12,7 @@
 //
 // Gravity is the toy's (DRIVE.gravity), applied here, so only the cars feel
 // it and it can be read in the same units as the old drive model's.
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 // Imported by path (not the kit alias) so the tests run it in Node too.
 import { createPhysicsWorld, STEP } from "../../kits/physics/src/world.ts";
 import { DRIVE } from "./drive.js";

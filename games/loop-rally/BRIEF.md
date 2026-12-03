@@ -2,15 +2,23 @@
 
 ## Game
 
-Race a toy car round an orange track that loops, banks and rolls over a toy
-city, against five CPU cars, for three laps. Boost pads and drift boosts make
+Race a neon car round an elevated track that loops, banks and rolls over a
+night city, against five CPU cars, for three laps. Boost pads and drift boosts make
 the speed; a loop taken too slowly drops you off. The race ends when you cross
 the line after the last lap. "format": "match".
 
 Everything is built from seeds: the track (`src/track.js`, a closed spline with
 hills, banked curves and loop-the-loops), the city around it (`src/city.js`)
-and the cars (`src/car.js`, lofted bodies from five families). "New track" and
-"New car" in the garage roll new ones.
+and the cars (`src/car.js`, cyberpunk wedges from five families). "New track"
+and "New car" in the garage roll new ones.
+
+Every car is a tumble body (`src/physics.js`): four sprung wheels against the
+track, drive and grip as impulses, walls and the road as colliders. It draws
+with three.js's WebGPURenderer and the look kit's WebGPU look (TSL materials,
+ink, bloom, MSAA, near/far shadows), WebGL2 with `?renderer=webgl`. The city
+is the notnyc kitbash (loaded by URL from `cyber.mypinata.cloud`, one
+InstancedMesh per part, turned in quarter turns on a seeded grid) with towers
+built from the kit's own facade textures between them.
 
 ## Players
 

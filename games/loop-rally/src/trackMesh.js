@@ -1,21 +1,34 @@
-// tokens-ok-file: paint for a 3D scene (track supports).
-// The track as meshes, from the generator's samples: the road with its low
-// walls (one ribbon per face, so every crease is sharp and inked), and the
-// toy supports that hold it up over the city.
-import * as THREE from "three";
+// tokens-ok-file: paint for a 3D scene (track structure and lights).
+// The track as the city's own elevated road, from the generator's samples:
+// a deck of the kit's navy panels with neon lanes, barriers with a light
+// strip and running lights, a dark underside, and steel pylons and beams
+// holding it over the streets, each with a ring of light like the kit's
+// signage. Every ribbon carries a `pattern` attribute (across, along,
+// boost, across-the-face) that the materials draw from, so every crease is
+// sharp and inked and the markings stay crisp at any distance.
+import * as THREE from "three/webgpu";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { abs, color, floor, mix, mod, uv, vec2 } from "three/tsl";
 import { FLAG_BOOST, FLAG_LOOP } from "./track.js";
-import { PAINT, roadMaterial, toon } from "./materials.js";
+import {
+    PAINT,
+    barrierMaterial,
+    neon,
+    roadMaterial,
+    structureMaterial,
+} from "./materials.js";
 
-const WALL = 0.75; // wall height above the road
-const LIP = 0.45; // wall thickness
-const DEPTH = 0.6; // road thickness
+export const WALL = 0.95; // barrier height above the road
+const LIP = 0.5; // barrier thickness
+const DEPTH = 0.7; // deck thickness
 
 /**
  * One ribbon along the track: at each sample, two points given in the
  * sample's (right, up) plane, with one normal for the whole face.
+ * pattern = (across, along, boost, w) where w is `half` for the deck and
+ * 0 to 1 across the face otherwise.
  */
-function ribbon(track, a, b, normalOf, { pattern = null } = {}) {
+function ribbon(track, a, b, normalOf, { half = null } = {}) {
     const n = track.count;
     const rings = n + 1;
     const pos = new Float32Array(rings * 2 * 3);
@@ -38,13 +51,11 @@ function ribbon(track, a, b, normalOf, { pattern = null } = {}) {
             Q.copy(P).addScaledVector(R, x).addScaledVector(U, y);
             Q.toArray(pos, (k * 2 + e) * 3);
             N.toArray(nor, (k * 2 + e) * 3);
-            if (pattern) {
-                const o = (k * 2 + e) * 4;
-                pat[o] = x;
-                pat[o + 1] = k * track.step;
-                pat[o + 2] = d.flag[i] & FLAG_BOOST ? 1 : 0;
-                pat[o + 3] = track.width / 2;
-            }
+            const o = (k * 2 + e) * 4;
+            pat[o] = x;
+            pat[o + 1] = k * track.step;
+            pat[o + 2] = d.flag[i] & FLAG_BOOST ? 1 : 0;
+            pat[o + 3] = half ?? (y > Math.min(a[1], b[1]) + 1e-3 ? 1 : 0);
         }
     }
     const index = [];
@@ -63,7 +74,10 @@ function ribbon(track, a, b, normalOf, { pattern = null } = {}) {
     return g;
 }
 
-/** The road, its walls and its underside: two meshes, two draw calls. */
+/**
+ * The road: the deck, the barriers, and the underside. Three meshes, three
+ * draw calls.
+ */
 export function buildRoad(track) {
     const h = track.width / 2;
     const up = (U, R, N) => N.copy(U);
@@ -71,57 +85,63 @@ export function buildRoad(track) {
     const left = (U, R, N) => N.copy(R).negate();
     const right = (U, R, N) => N.copy(R);
     // Wound so the front faces look outward (right = tangent x up).
-    const surface = ribbon(track, [h, 0], [-h, 0], up, { pattern: true });
-    const sides = mergeGeometries([
-        // Inner walls.
+    const surface = ribbon(track, [h, 0], [-h, 0], up, { half: h });
+    const barriers = mergeGeometries([
+        // Inner faces.
         ribbon(track, [-h, 0], [-h, WALL], right),
         ribbon(track, [h, WALL], [h, 0], left),
-        // Wall tops.
+        // Tops.
         ribbon(track, [-h, WALL], [-h - LIP, WALL], up),
         ribbon(track, [h + LIP, WALL], [h, WALL], up),
-        // Outer walls.
+        // Outer faces.
         ribbon(track, [-h - LIP, WALL], [-h - LIP, -DEPTH], left),
         ribbon(track, [h + LIP, -DEPTH], [h + LIP, WALL], right),
-        // Underside.
-        ribbon(track, [-h - LIP, -DEPTH], [h + LIP, -DEPTH], down),
     ]);
+    const under = ribbon(track, [-h - LIP, -DEPTH], [h + LIP, -DEPTH], down);
     const road = new THREE.Mesh(surface, roadMaterial());
-    const shell = new THREE.Mesh(sides, toon(PAINT.trackSide));
+    const shell = new THREE.Mesh(barriers, barrierMaterial());
+    const belly = new THREE.Mesh(under, structureMaterial());
     road.name = "road";
-    shell.name = "road-walls";
-    for (const m of [road, shell]) {
+    shell.name = "road-barriers";
+    belly.name = "road-underside";
+    for (const m of [road, shell, belly]) {
         m.castShadow = true;
         m.receiveShadow = true;
     }
-    road.material.side = THREE.FrontSide;
     road.material.userData.uniforms.trackLength.value = track.length;
+    shell.add(belly);
     return { road, shell, material: road.material };
 }
 
 /**
- * Supports: a column from the ground to the road's underside every so
- * often, with a coloured collar and foot like a toy track's stand, and a
- * cradle under each loop.
+ * Supports: a steel pylon from the street to the deck every so often, a
+ * beam under the deck tilted with its bank, a ring of light round each
+ * pylon, and a frame each loop stands in. Merged: one draw call for the
+ * steel, one for the lights.
  */
-export function buildSupports(track, { groundY = 0, spacing = 18 } = {}) {
-    const white = [];
-    const caps = [];
+export function buildSupports(track, { groundY = 0, spacing = 22 } = {}) {
+    const steel = [];
+    const lights = [];
     const d = track.data;
     const P = new THREE.Vector3(),
         U = new THREE.Vector3(),
-        T = new THREE.Vector3();
+        T = new THREE.Vector3(),
+        Rv = new THREE.Vector3();
     const column = (x, z, top, size) => {
         const height = top - groundY;
         if (height < 1.2) return;
         const g = new THREE.BoxGeometry(size, height, size);
         g.translate(x, groundY + height / 2, z);
-        white.push(g);
-        const foot = new THREE.BoxGeometry(size * 2.2, 0.5, size * 2.2);
-        foot.translate(x, groundY + 0.25, z);
-        caps.push(foot);
-        const collar = new THREE.BoxGeometry(size * 1.5, 0.7, size * 1.5);
-        collar.translate(x, top - 0.35, z);
-        caps.push(collar);
+        steel.push(g);
+        const foot = new THREE.BoxGeometry(size * 2, 0.6, size * 2);
+        foot.translate(x, groundY + 0.3, z);
+        steel.push(foot);
+        // Rings of light up the pylon, like the kit's light bars.
+        for (let y = 3; y < height - 1; y += 9) {
+            const ring = new THREE.BoxGeometry(size + 0.12, 0.22, size + 0.12);
+            ring.translate(x, groundY + y, z);
+            lights.push(ring);
+        }
     };
     const step = Math.round(spacing / track.step);
     for (let i = 0; i < track.count; i += step) {
@@ -129,145 +149,128 @@ export function buildSupports(track, { groundY = 0, spacing = 18 } = {}) {
         P.fromArray(d.p, i * 3);
         U.fromArray(d.u, i * 3);
         if (U.y < 0.6) continue;
-        // The underside below the centre line.
         const top = P.y - DEPTH * U.y - 0.1;
-        column(P.x, P.z, top, 1.1);
-        // A cross beam under the road, like a toy stand's saddle, tilted
-        // with the road's bank.
+        column(P.x, P.z, top, 1.4);
         T.fromArray(d.t, i * 3);
-        const Rv = new THREE.Vector3().fromArray(d.r, i * 3);
-        const beam = new THREE.BoxGeometry(track.width + 1.2, 0.5, 1.1);
-        beam.applyMatrix4(new THREE.Matrix4().makeBasis(Rv, U, T));
-        const at = P.clone().addScaledVector(U, -DEPTH - 0.25);
+        Rv.fromArray(d.r, i * 3);
+        const beam = new THREE.BoxGeometry(track.width + 2, 0.7, 1.4);
+        // Across = up x tangent (the track's right negated): a proper turn.
+        beam.applyMatrix4(new THREE.Matrix4().makeBasis(Rv.negate(), U, T));
+        const at = P.clone().addScaledVector(U, -DEPTH - 0.35);
         beam.translate(at.x, at.y, at.z);
-        caps.push(beam);
+        steel.push(beam);
     }
-    // Under each loop: two legs and a base the loop stands on.
+    // Each loop stands in a frame: two legs and a beam over the top.
     for (const loop of track.loops) {
         const mid = track.frame((loop.enter + loop.exit) / 2);
         const enter = track.frame(loop.enter);
         const base = enter.pos.clone().lerp(track.frame(loop.exit).pos, 0.5);
-        const top = mid.pos.y + 0.8;
+        const top = mid.pos.y + 1;
         for (const side of [-1, 1]) {
-            const g = new THREE.BoxGeometry(1.2, top - groundY, 1.2);
             const at = base
                 .clone()
-                .addScaledVector(enter.right, side * (track.width + 4));
-            g.translate(at.x, groundY + (top - groundY) / 2, at.z);
-            white.push(g);
-            const foot = new THREE.BoxGeometry(2.8, 0.5, 2.8);
-            foot.translate(at.x, groundY + 0.25, at.z);
-            caps.push(foot);
+                .addScaledVector(enter.right, side * (track.width + 5));
+            column(at.x, at.z, top, 1.6);
         }
-        // The arch over the top that the legs hold.
-        const arch = new THREE.BoxGeometry(1.0, 1.0, track.width * 2 + 9.2);
+        const arch = new THREE.BoxGeometry(1.2, 1.2, track.width * 2 + 11.6);
         const m = new THREE.Matrix4().lookAt(
             new THREE.Vector3(),
             new THREE.Vector3(enter.right.x, 0, enter.right.z).normalize(),
             new THREE.Vector3(0, 1, 0),
         );
         arch.applyMatrix4(m);
-        arch.translate(base.x, top + 0.5, base.z);
-        caps.push(arch);
+        arch.translate(base.x, top + 0.6, base.z);
+        steel.push(arch);
+        const strip = new THREE.BoxGeometry(0.3, 0.3, track.width * 2 + 11.8);
+        strip.applyMatrix4(m);
+        strip.translate(base.x, top + 1.25, base.z);
+        lights.push(strip);
     }
     const group = new THREE.Group();
     group.name = "supports";
-    if (white.length) {
-        const m = new THREE.Mesh(mergeGeometries(white), toon(PAINT.support));
+    if (steel.length) {
+        const m = new THREE.Mesh(mergeGeometries(steel), structureMaterial());
         m.castShadow = m.receiveShadow = true;
         group.add(m);
     }
-    if (caps.length) {
-        const m = new THREE.Mesh(mergeGeometries(caps), toon(PAINT.supportCap));
-        m.castShadow = m.receiveShadow = true;
+    if (lights.length) {
+        const m = new THREE.Mesh(mergeGeometries(lights), neon(PAINT.violet, 2.4));
         group.add(m);
     }
     return group;
 }
 
 /**
- * The start gate: two towers beside the road at the line, a beam over it
- * with a checkered banner, and three lamps for the countdown. Returns the
- * group and `setLamps(lit, go)`.
+ * The start gate: two pylons beside the road at the line, a beam spanning
+ * the road between them with a lit checkered band, and three lamps for the
+ * countdown facing the grid. Built in the track's frame at the line:
+ * x across the road, y up, z down it. Returns the group and
+ * `setLamps(lit, go)`.
  */
 export function buildStartGate(track) {
     const f = track.frame(0);
     const group = new THREE.Group();
     group.name = "start-gate";
-    const tower = toon(PAINT.supportCap);
-    const white = toon(PAINT.support);
-    const span = track.width + 2 * LIP + 2.4;
-    const height = 8;
+    const steel = structureMaterial({ light: PAINT.cyan });
+    const span = track.width + 2 * LIP + 2.8;
+    const height = 8.5;
     for (const side of [-1, 1]) {
-        const t = new THREE.Mesh(
-            new THREE.BoxGeometry(1.4, height, 1.4),
-            tower,
+        const t = new THREE.Mesh(new THREE.BoxGeometry(1.6, height + 6, 1.6), steel);
+        t.position.set((side * span) / 2, height / 2 - DEPTH - 3, 0);
+        const strip = new THREE.Mesh(
+            new THREE.BoxGeometry(0.2, height + 4, 0.2),
+            neon(PAINT.cyan, 2.6),
         );
-        t.position.set((side * span) / 2, height / 2 - DEPTH, 0);
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(2, 0.6, 2), white);
-        cap.position.set((side * span) / 2, -DEPTH + 0.3, 0);
-        group.add(t, cap);
+        strip.position.set((side * span) / 2 - side * 0.82, height / 2 - DEPTH - 2, -0.82);
+        group.add(t, strip);
     }
-    const beam = new THREE.Mesh(
-        new THREE.BoxGeometry(span + 1.4, 1.6, 1.2),
-        white,
-    );
+    // The beam: a box spanning the road (its long side across, x).
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(span + 1.6, 1.8, 1.4), steel);
     beam.position.set(0, height - DEPTH, 0);
     group.add(beam);
-    // A checkered banner hung from the beam.
-    const banner = new THREE.Mesh(
-        new THREE.PlaneGeometry(track.width * 0.8, 1.4),
-        new THREE.MeshToonMaterial({
-            map: checkerTexture(),
-            side: THREE.DoubleSide,
-        }),
-    );
-    banner.position.set(0, height - DEPTH - 1.6, 0);
-    group.add(banner);
-    // Countdown lamps on the beam's face, toward the cars coming up.
+    // A lit checkered band under the beam, facing the grid (-z).
+    const checkerMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+    checkerMat.colorNode = checkerNode();
+    checkerMat.userData.noInk = true;
+    const band = new THREE.Mesh(new THREE.PlaneGeometry(track.width, 1.1), checkerMat);
+    band.position.set(0, height - DEPTH - 1.5, -0.2);
+    group.add(band);
+    // Countdown lamps on the beam's face toward the grid.
     const lamps = [];
     for (let i = 0; i < 3; i++) {
-        const lamp = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.42, 0.42, 0.25, 16).rotateX(
-                Math.PI / 2,
-            ),
-            new THREE.MeshBasicMaterial({ color: 0x3a1418 }),
-        );
-        lamp.position.set((i - 1) * 1.3, height - DEPTH, -0.65);
+        const mat = new THREE.MeshBasicNodeMaterial();
+        mat.color = new THREE.Color(0x2a0c14);
+        mat.userData.noInk = true;
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 0.2), mat);
+        lamp.position.set((i - 1) * 1.5, height - DEPTH, -0.75);
         group.add(lamp);
         lamps.push(lamp);
     }
     group.traverse((o) => {
         if (o.isMesh) o.castShadow = o.receiveShadow = true;
     });
-    // Place it: x across the road, y up, z along it.
-    const m = new THREE.Matrix4().makeBasis(f.right, f.up, f.tangent);
+    // Place it: x across the road, y up, z along it. The track's `right`
+    // is tangent x up, so x here is its opposite, for a proper rotation
+    // (a mirrored basis turns the gate side-on).
+    const across = f.right.clone().negate();
+    const m = new THREE.Matrix4().makeBasis(across, f.up, f.tangent);
     group.quaternion.setFromRotationMatrix(m);
     group.position.copy(f.pos);
+    const off = new THREE.Color(0x2a0c14);
+    const red = new THREE.Color(PAINT.red).multiplyScalar(3);
+    const green = new THREE.Color(PAINT.green).multiplyScalar(3);
     return {
         group,
         setLamps(lit, go = false) {
             lamps.forEach((lamp, i) =>
-                lamp.material.color.setHex(
-                    go ? 0x3dff7a : i < lit ? 0xff3344 : 0x3a1418,
-                ),
+                lamp.material.color.copy(go ? green : i < lit ? red : off),
             );
         },
     };
 }
 
-let checker = null;
-function checkerTexture() {
-    if (checker) return checker;
-    const data = new Uint8Array(16 * 2 * 4);
-    for (let y = 0; y < 2; y++)
-        for (let x = 0; x < 16; x++) {
-            const v = (x + y) % 2 ? 255 : 30;
-            data.set([v, v, v, 255], (y * 16 + x) * 4);
-        }
-    checker = new THREE.DataTexture(data, 16, 2);
-    checker.magFilter = THREE.NearestFilter;
-    checker.colorSpace = THREE.SRGBColorSpace;
-    checker.needsUpdate = true;
-    return checker;
+function checkerNode() {
+    const p = uv().mul(vec2(24, 2));
+    const k = abs(mod(floor(p.x).add(floor(p.y)), 2));
+    return mix(color(0x0b0b18), color(0xffffff).mul(2.2), k);
 }
