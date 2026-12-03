@@ -1,7 +1,7 @@
 {
     "version": 1,
     "arrival": [
-        { "until": { "screen": "plaza" }, "timeoutMs": 10000 },
+        { "until": { "screen": "arrival" }, "timeoutMs": 10000 },
         { "hold": "up", "ms": 1500 },
         { "until": { "walked": true }, "timeoutMs": 5000 }
     ],

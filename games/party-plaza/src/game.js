@@ -52,6 +52,7 @@ import { buildPlaza } from "./plaza/index.js";
 import { createCrowd, headHeight, lookFromSeed } from "./crowd/index.js";
 import { GAMES } from "./minigames/index.js";
 import { createScreens } from "./booth/screens.js";
+import { describeArrival } from "@oncyber/game-runtime/arrival";
 import { STATE, createClient, stageAt } from "./sim/client.js";
 import { createBots } from "./sim/bots.js";
 import { createSound } from "./sound.js";
@@ -952,9 +953,37 @@ export default function createGame(context) {
         const body = client?.body;
         const frames = state.frames.slice().sort((a, b) => a - b);
         const median = frames.length ? frames[frames.length >> 1] : 0;
+        // The runtime's screens: walking the plaza is the arrival (a world
+        // the visitor walks), a round they are in is a match.
+        const inRound = client?.playingBooth() >= 0;
+        const screen = inRound
+            ? "match"
+            : state.screen === "plaza" || state.screen === "leaving"
+            ? "arrival"
+            : state.screen;
         return {
             booted,
-            screen: state.screen,
+            screen,
+            place: state.screen, // the plaza's own screen (boot, plaza, leaving)
+            // While arriving (until the visitor first walks): what is drawn.
+            arrival:
+                body && !state.walked
+                    ? describeArrival({
+                          camera: camera.position,
+                          fov: camera.fov,
+                          avatar: { x: body.x, y: body.y, z: body.z },
+                          avatarForward: {
+                              x: Math.sin(body.h),
+                              z: Math.cos(body.h),
+                          },
+                          avatarHeight: headHeight(
+                              crowd?.lookOf?.(client.id) ??
+                                  lookFromSeed(client.id)
+                          ),
+                          crouched: false,
+                          handsEmpty: true,
+                      })
+                    : null,
             position: body
                 ? [
                       Math.round(body.x * 100) / 100,

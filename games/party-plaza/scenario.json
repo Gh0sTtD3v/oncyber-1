@@ -3,6 +3,6 @@
     "steps": [
         { "type": "wait", "frames": 30 },
         { "type": "assert", "key": "booted", "equals": true },
-        { "type": "assert", "key": "screen", "equals": "plaza" }
+        { "type": "assert", "key": "screen", "equals": "arrival" }
     ]
 }
