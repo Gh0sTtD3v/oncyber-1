@@ -302,7 +302,7 @@ test("authored turn weight suppresses duplicate crowd lean and native torso twis
     ).toBeLessThan(1e-6);
 });
 
-test("a stop keeps the foot that led in front, in one half step, and either foot can lead", () => {
+test("a stop keeps the front foot where it landed, and the back foot steps up beside it", () => {
     const r = rig();
     // The body faces -z here: a foot further ahead has the lower z.
     const stagger = (left: number) => {
@@ -314,38 +314,41 @@ test("a stop keeps the foot that led in front, in one half step, and either foot
         for (let i = 0; i < n; i++) r.step({ ...grounded, ...motion });
         r.root.updateMatrixWorld(true);
     };
-    // The idle clip stands left foot ahead.
+    // The idle clip stands left foot ahead, 10 cm apart.
     stagger(0.05);
     frames(90, {});
-    // Running with the right foot ahead (too fast to plant), then stopping
-    // with that foot off the ground, so the swap carries it.
-    stagger(-0.05);
+    // Running with the right foot well ahead (too fast to plant), then
+    // stopping while the clip eases into its idle.
+    stagger(-0.12);
     frames(20, { speed: 2 });
-    stagger(0.05);
-    const heights: number[] = [];
+    const landed = position(r.bones.rightFoot);
+    const lifted: number[] = [];
     for (let i = 0; i < 40; i++) {
-        // The idle's sway: the swap was decided once and plays out.
-        if (i === 20) stagger(0.04);
+        stagger(-0.12 + 0.17 * Math.min(1, i / 15));
         r.step({ ...grounded, stopping: true });
         r.root.updateMatrixWorld(true);
-        heights.push(position(r.bones.rightFoot).y);
+        lifted.push(position(r.bones.leftFoot).y);
     }
-    // The right foot stays ahead, though the idle clip has the left ahead.
-    expect(position(r.bones.rightFoot).z).toBeLessThan(
-        position(r.bones.leftFoot).z - 0.05
-    );
-    // Lifted on the way, then down again.
-    expect(Math.max(...heights)).toBeGreaterThan(heights[0] + 0.02);
-    const last = heights[heights.length - 1];
-    expect(Math.abs(last - heights[0])).toBeLessThan(0.01);
+    const right = position(r.bones.rightFoot);
+    const left = position(r.bones.leftFoot);
+    // The front foot never moved.
+    expect(right.distanceTo(landed)).toBeLessThan(0.01);
+    // The back foot stepped, lifted on the way, then down again, and
+    // stands the idle's gap behind the front one.
+    expect(Math.max(...lifted)).toBeGreaterThan(lifted[0] + 0.02);
+    expect(Math.abs(left.y - right.y)).toBeLessThan(0.01);
+    expect(left.z - right.z).toBeCloseTo(0.1, 1);
 
-    // Running with the left foot ahead, the idle's own stance: no swap.
-    stagger(0.05);
+    // Running with the left foot ahead, the idle's own way round: the
+    // left foot stays and the right one steps up.
+    stagger(0.12);
     frames(20, { speed: 2 });
+    const front = position(r.bones.leftFoot);
     frames(40, { stopping: true });
-    expect(position(r.bones.leftFoot).z).toBeLessThan(
-        position(r.bones.rightFoot).z - 0.05
-    );
+    expect(position(r.bones.leftFoot).distanceTo(front)).toBeLessThan(0.01);
+    expect(
+        position(r.bones.rightFoot).z - position(r.bones.leftFoot).z
+    ).toBeCloseTo(0.1, 1);
 });
 
 test("a foot planted where the walk left it stays planted through the stop", () => {
