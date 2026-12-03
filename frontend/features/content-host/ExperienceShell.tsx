@@ -904,6 +904,14 @@ const Shell = styled.div`
             font-size: 12px;
             line-height: 18px;
         }
+        /* The count sits right under the title on phones (Rayan,
+           2026-12-03: the gap read as too much). */
+        .experience-title small,
+        .experience-title .presence-status,
+        .experience-title .presence-reason {
+            margin-top: 0;
+            line-height: 14px;
+        }
         .experience-dock {
             gap: 6px;
         }

@@ -70,8 +70,6 @@ const MobileControls: React.FC<MobileControlsProps> = ({
 
     const { isTyping, setIsTyping, sendMessage } = chat;
 
-    const closeChatButtonRef = useRef(null);
-
     const world = useWorld();
 
     const assetType =
@@ -146,36 +144,6 @@ const MobileControls: React.FC<MobileControlsProps> = ({
             }
         };
     }, []);
-
-    useEffect(() => {
-        // When keyboard is showing we want to show the chat close icon
-        function resizeHandler(e) {
-            const isPortrait = window.innerHeight > window.innerWidth;
-
-            const isKeyboardOpen =
-                window.visualViewport.height < window.innerHeight;
-
-            if (!closeChatButtonRef.current) return;
-
-            if (isKeyboardOpen) {
-                closeChatButtonRef.current.style.top = `${
-                    window.innerHeight - window.visualViewport.height + 16
-                }px`;
-            } else {
-                if (isPortrait) {
-                    closeChatButtonRef.current.style.top = "24px";
-                } else {
-                    closeChatButtonRef.current.style.top = "16px";
-                }
-            }
-        }
-
-        window.visualViewport.addEventListener("resize", resizeHandler);
-
-        return () => {
-            window.visualViewport.removeEventListener("resize", resizeHandler);
-        };
-    }, [isTyping]);
 
     const onFullScreen = useCallback(() => {
         openFullscreen(containerRef.current);
@@ -324,23 +292,6 @@ const MobileControls: React.FC<MobileControlsProps> = ({
                     </NButton>
                 </div>
             ) : null}
-
-            <div
-                className="pause"
-                style={{ display: isChatDisplayed ? "block" : "none" }}
-                onClick={() => {
-                    toggleChat(false);
-                    setIsTyping(false);
-                    // sendMessage({
-                    //     type: CHAT_TYPES.IS_CHATTING.label,
-                    //     payload: false,
-                    //     roomId: room.id,
-                    // });
-                }}
-                ref={closeChatButtonRef}
-            >
-                <IconButton name="x" mode="light" />
-            </div>
 
             {hasBackPortal && isPlaying && !artwork && (
                 <NButton
