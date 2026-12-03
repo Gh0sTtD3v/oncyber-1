@@ -9,7 +9,7 @@ import { KIND, place, tint } from "./kit.js";
 import { SCREEN_LEG, STAGE_TIERS } from "./plan.js";
 import { CANDY } from "./candy.js";
 
-export function buildBooths(B, S) {
+export function buildBooths(B, S, { openStages = [] } = {}) {
     const W = SCREEN.width,
         H = SCREEN.height,
         lift = SCREEN.lift;
@@ -270,6 +270,60 @@ export function buildBooths(B, S) {
                 }),
                 opts
             );
+        if (openStages.includes(b.index)) {
+            // The game draws its own floor (a pit): walls and rim rings only.
+            const wallGeo = (S.stageWall ??= new THREE.CylinderGeometry(
+                1,
+                1,
+                1,
+                segs,
+                1,
+                true
+            ));
+            const ring = (r, h, opts) => {
+                const g = new THREE.RingGeometry(ARENA_RADIUS / r, 1, segs, 1);
+                g.rotateX(-Math.PI / 2);
+                B.add(
+                    g,
+                    place({
+                        x: b.arena.x,
+                        y: h,
+                        z: b.arena.z,
+                        ry: b.facing,
+                        sx: r,
+                        sy: 1,
+                        sz: r,
+                    }),
+                    opts
+                );
+            };
+            const wall = (r, h, opts) =>
+                B.add(
+                    wallGeo,
+                    place({
+                        x: b.arena.x,
+                        y: h / 2,
+                        z: b.arena.z,
+                        ry: b.facing,
+                        sx: r,
+                        sy: h,
+                        sz: r,
+                    }),
+                    opts
+                );
+            const lowPaint = { color: tint(accent, -0.12), base: 0, ao: 0.35 };
+            const midPaint = {
+                color: tint(accent, 0.18),
+                base: low.y,
+                ao: 0.3,
+            };
+            wall(low.r, low.y, lowPaint);
+            ring(low.r, low.y, lowPaint);
+            wall(mid.r, mid.y, midPaint);
+            ring(mid.r, mid.y, midPaint);
+            wall(top.r, top.y, { color: PAINT.stageRim, base: mid.y, ao: 0.3 });
+            continue;
+        }
         at(low.r, low.y, { color: tint(accent, -0.12), base: 0, ao: 0.35 });
         at(mid.r, mid.y, { color: tint(accent, 0.18), base: low.y, ao: 0.3 });
         at(top.r, top.y, {

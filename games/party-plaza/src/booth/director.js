@@ -49,6 +49,10 @@ export function createDirector({ index, game, self, seedFor }) {
         outbox: [], // announcements to send (the game packs them)
         now: 0,
         seen: [],
+        // When each id now on the stage stepped on (this screen's view).
+        // Seats go to the earliest arrivals; who just played goes to the
+        // back of the line, so a crowded booth takes turns.
+        arrived: new Map(),
     };
 
     const isHost = () => s.host === self;
@@ -75,7 +79,7 @@ export function createDirector({ index, game, self, seedFor }) {
     /** The phase's own end: what every screen does when time runs out. */
     function advance(now) {
         if (s.phase === "gather") {
-            const on = s.seen.slice(0, game.maxPlayers);
+            const on = queue().slice(0, game.maxPlayers);
             if (on.length < game.minPlayers) return enter("idle", now, 0);
             // Only the host fixes who plays; others wait for its word
             // (briefly: they also fix it themselves if the host is silent).
@@ -89,7 +93,21 @@ export function createDirector({ index, game, self, seedFor }) {
         }
         if (s.phase === "intro") return enter("play", now, game.seconds);
         if (s.phase === "play") return enter("results", now, RESULTS_SECONDS);
-        if (s.phase === "results") return enter("idle", now, 0);
+        if (s.phase === "results") {
+            for (const id of s.players)
+                if (s.arrived.has(id)) s.arrived.set(id, now);
+            return enter("idle", now, 0);
+        }
+    }
+
+    /** Who is on the stage, in seating order: first come, then id. */
+    function queue() {
+        return s.seen
+            .slice()
+            .sort(
+                (a, b) =>
+                    s.arrived.get(a) - s.arrived.get(b) || (a < b ? -1 : 1)
+            );
     }
 
     function electHost(now) {
@@ -157,6 +175,11 @@ export function createDirector({ index, game, self, seedFor }) {
         tick(now, seen) {
             s.now = now;
             s.seen = sortedPlayers(seen);
+            for (const id of s.seen)
+                if (!s.arrived.has(id)) s.arrived.set(id, now);
+            if (s.arrived.size > s.seen.length)
+                for (const id of s.arrived.keys())
+                    if (!s.seen.includes(id)) s.arrived.delete(id);
             electHost(now);
             if (s.phase === "idle") {
                 if (s.seen.length && isHost()) {

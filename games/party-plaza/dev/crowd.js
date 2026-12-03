@@ -262,11 +262,7 @@ async function checkWebGPU() {
     canvas.height = h;
     const ctx = canvas.getContext("2d");
     const img = ctx.createImageData(w, h);
-    for (let y = 0; y < h; y++)
-        img.data.set(
-            px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4),
-            y * w * 4
-        );
+    img.data.set(px.subarray(0, w * h * 4)); // WebGPU targets read top row first
     ctx.putImageData(img, 0, 0);
     window.__facts = {
         backend: renderer.backend.isWebGPUBackend ? "webgpu" : "webgl",

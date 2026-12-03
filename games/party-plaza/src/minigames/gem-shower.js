@@ -561,7 +561,7 @@ function build(kit) {
                                 b.x,
                                 0.4,
                                 b.z,
-                                [PAINT.coral, PAINT.sun, PAINT.ink],
+                                [PAINT.coral, PAINT.sun, PAINT.white],
                                 14,
                                 { speed: 3, up: 3 }
                             );

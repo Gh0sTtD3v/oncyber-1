@@ -319,7 +319,8 @@ export function createClient({
                 d &&
                 (d.phase === "intro" ||
                     !game.controls.move ||
-                    (me.out && false));
+                    me.out ||
+                    body.stun > 0);
             const wish = frozen ? { moveX: 0, moveZ: 0 } : input;
             const what = stepBody(
                 body,
@@ -328,7 +329,11 @@ export function createClient({
                     moveX: wish.moveX,
                     moveZ: wish.moveZ,
                     jumpPressed:
-                        input.jumpPressed && !(d && d.phase === "intro"),
+                        input.jumpPressed &&
+                        !(
+                            d &&
+                            (d.phase === "intro" || me.out || body.stun > 0)
+                        ),
                 },
                 dt,
                 {

@@ -464,15 +464,22 @@ function build(kit) {
                 );
                 // A puff when a tile falls away and when it lands back.
                 if (st.state !== wasState[i]) {
-                    if (st.state === "falling")
+                    // A goo splash where every other dropped tile lands.
+                    if (st.state === "down" && i % 3 === 0)
                         sparks.burst(
                             now,
                             tile.x,
-                            0.05,
+                            TUMBLE.goo + 0.05,
                             tile.z,
-                            [COLORS[tile.color].getHex(), PAINT.white],
-                            3,
-                            { speed: 1.5, up: 1.5, life: 0.5 }
+                            [PAINT.teal, PAINT.white],
+                            2,
+                            {
+                                speed: 1.2,
+                                up: 2.6,
+                                life: 0.55,
+                                size: 0.55,
+                                floor: TUMBLE.goo,
+                            }
                         );
                     if (wasState[i] === "rising" && st.state === "up")
                         sparks.burst(
@@ -497,7 +504,7 @@ function build(kit) {
                         p.z,
                         [PAINT.teal, PAINT.white, PAINT.sky],
                         18,
-                        { speed: 2.5, up: 5, life: 0.9 }
+                        { speed: 2.5, up: 5, life: 0.9, floor: TUMBLE.goo }
                     );
                 seen.set(p.id, Boolean(p.out));
             }

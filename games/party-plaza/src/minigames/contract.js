@@ -61,6 +61,9 @@
 //   minPlayers: 1, maxPlayers: 8,
 //   controls: { move: true, jump: true, action: "Pump" | null },
 //                                // action: the verb on the action button, or null
+//   stage: "pit",                // optional: the plaza leaves the stage's cream
+//                                // top off and the game draws its own floor
+//                                // (walls and rim rings stay)
 //   build(kit) -> Arena,         // visuals, made once (kit below)
 //   start(setup) -> Round,       // a new round's simulation
 // }
@@ -100,6 +103,8 @@
 //   // The local player's turn, called by the director every frame of play
 //   // for the one player this screen controls. `me` is mutable:
 //   //   { x, y, z, vx, vy, vz, h, grounded, out, outAt, score, stun }
+//   // The director ignores move and jump input while `me.out` is true or
+//   // `me.stun > 0` (the game owns the body then: knockback, a stun hold).
 //   // The director has already applied input and gravity for this frame;
 //   // `step` applies the game: what the ground is at (x, z) (it may be a
 //   // hole), knockback, being out, pickups, scoring. It returns the events

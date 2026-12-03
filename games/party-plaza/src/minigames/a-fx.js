@@ -4,7 +4,7 @@
 
 export function createSparks(
     kit,
-    { max = 96, size = 0.15, seed = 0x5ba7c } = {}
+    { max = 96, size = 0.17, seed = 0x5ba7c } = {}
 ) {
     const { THREE } = kit;
     const geo = new THREE.OctahedronGeometry(size, 0);
@@ -35,6 +35,7 @@ export function createSparks(
         g: 9,
         s: 1,
         spin: 0,
+        floor: 0.03,
         c: new THREE.Color(),
     }));
     let head = 0;
@@ -59,6 +60,7 @@ export function createSparks(
             size: s = 1,
             gravity = 9,
             spread = 1,
+            floor = 0.03,
         } = {}
     ) {
         for (let i = 0; i < n; i++) {
@@ -77,6 +79,7 @@ export function createSparks(
             k.g = gravity;
             k.s = s * rng.range(0.6, 1.3);
             k.spin = rng.range(-9, 9);
+            k.floor = floor;
             k.c.set(Array.isArray(color) ? rng.pick(color) : color);
         }
     }
@@ -92,7 +95,7 @@ export function createSparks(
                 k.y + k.vy * a - 0.5 * k.g * a * a,
                 k.z + k.vz * a
             );
-            if (p.y < 0.03) p.y = 0.03;
+            if (p.y < k.floor) p.y = k.floor;
             const s =
                 k.s * (u < 0.1 ? u / 0.1 : u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4);
             sc.set(s, s, s);

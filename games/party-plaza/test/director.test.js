@@ -156,3 +156,27 @@ test("alone, a visitor hosts and plays", () => {
     w.run(12, () => ["solo"]);
     assert.equal(w.screens.get("solo").phase, "play");
 });
+
+test("a crowded booth seats first arrivals, then takes turns", () => {
+    // Six on the stage for a four-seat game, arriving f first, a last.
+    const ids = ["f", "e", "d", "c", "b", "a"];
+    const w = world(ids);
+    const onStage = () => ids.filter((_, k) => w.now >= k * 0.5);
+    const rounds = [];
+    let last = 0;
+    for (let i = 0; i < 2 * 30 * 30; i++) {
+        w.run(1 / 30, onStage);
+        const d = w.screens.get("a");
+        if (d.phase === "intro" && d.n !== last) {
+            last = d.n;
+            rounds.push(d.players.join(""));
+        }
+        if (rounds.length === 2) break;
+    }
+    assert.deepEqual(rounds[0].split("").sort(), ["c", "d", "e", "f"]);
+    const played = new Set(rounds.join("").split(""));
+    assert.equal(played.size, 6, `everyone plays within two rounds: ${rounds}`);
+    w.run(1, onStage); // the host's word reaches everyone
+    for (const d of w.screens.values())
+        assert.equal(d.players.join(""), rounds[1], "all screens agree");
+});

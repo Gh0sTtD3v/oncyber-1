@@ -374,6 +374,23 @@ function pairShape(id, s, u) {
 // ------------------------------------------------------------ material
 
 /**
+ * The toon surface, writing its own per-character ink id only where the
+ * look's multi-target pass is drawing (a plain render target, such as a
+ * reflection or a preview, has no "ink" target to write to).
+ */
+class CrowdMaterial extends ToonSurfaceMaterial {
+    setup(builder) {
+        const own = this.mrtNode;
+        if (builder.renderer.getMRT() === null) this.mrtNode = null;
+        try {
+            return super.setup(builder);
+        } finally {
+            this.mrtNode = own;
+        }
+    }
+}
+
+/**
  * The crowd's material for one level of detail. `time` is a shared
  * uniform (seconds); `inkBase` + slot is each character's ink id.
  */
@@ -727,7 +744,7 @@ export function createCrowdMaterial({
         return c;
     })();
 
-    const material = new ToonSurfaceMaterial();
+    const material = new CrowdMaterial();
     material.colorNode = paint;
     material.positionNode = deform;
     // A soft toy-like shine, fixed to the view (sun-independent).

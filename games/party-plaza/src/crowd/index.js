@@ -59,25 +59,66 @@ export function createCrowd({
     group.name = "party-folk";
     const levels = LODS.map((spec, lod) => {
         const g = buildPartGeometry(lod);
+        // WebGPU allows 8 vertex buffers: everything goes in three. One for
+        // the parts' vertices, one for what changes every frame (place,
+        // animation) and one for looks (written only when a slot moves).
         const geometry = new THREE.InstancedBufferGeometry();
+        const nv = g.vertices;
+        const verts = new Float32Array(nv * 14);
+        for (let v = 0; v < nv; v++) {
+            verts.set(g.position.subarray(v * 3, v * 3 + 3), v * 14);
+            verts.set(g.normal.subarray(v * 3, v * 3 + 3), v * 14 + 3);
+            verts.set(g.aPart.subarray(v * 4, v * 4 + 4), v * 14 + 6);
+            verts.set(g.aLocal.subarray(v * 4, v * 4 + 4), v * 14 + 10);
+        }
+        const vb = new THREE.InterleavedBuffer(verts, 14);
         geometry.setAttribute(
             "position",
-            new THREE.BufferAttribute(g.position, 3)
+            new THREE.InterleavedBufferAttribute(vb, 3, 0)
         );
-        geometry.setAttribute("normal", new THREE.BufferAttribute(g.normal, 3));
-        geometry.setAttribute("aPart", new THREE.BufferAttribute(g.aPart, 4));
-        geometry.setAttribute("aLocal", new THREE.BufferAttribute(g.aLocal, 4));
+        geometry.setAttribute(
+            "normal",
+            new THREE.InterleavedBufferAttribute(vb, 3, 3)
+        );
+        geometry.setAttribute(
+            "aPart",
+            new THREE.InterleavedBufferAttribute(vb, 4, 6)
+        );
+        geometry.setAttribute(
+            "aLocal",
+            new THREE.InterleavedBufferAttribute(vb, 4, 10)
+        );
         geometry.setIndex(new THREE.BufferAttribute(g.index, 1));
-        const attrs = {};
-        for (const name of ["iPos", "iAnim", "iAnim2", "iLook0", "iLook1"]) {
-            const a = new THREE.InstancedBufferAttribute(
-                new Float32Array(max * 4),
-                4
-            );
-            a.setUsage(THREE.DynamicDrawUsage);
-            geometry.setAttribute(name, a);
-            attrs[name] = a;
-        }
+        const dyn = new THREE.InstancedInterleavedBuffer(
+            new Float32Array(max * 12),
+            12
+        );
+        dyn.setUsage(THREE.DynamicDrawUsage);
+        const looks = new THREE.InstancedInterleavedBuffer(
+            new Float32Array(max * 8),
+            8
+        );
+        looks.setUsage(THREE.DynamicDrawUsage);
+        geometry.setAttribute(
+            "iPos",
+            new THREE.InterleavedBufferAttribute(dyn, 4, 0)
+        );
+        geometry.setAttribute(
+            "iAnim",
+            new THREE.InterleavedBufferAttribute(dyn, 4, 4)
+        );
+        geometry.setAttribute(
+            "iAnim2",
+            new THREE.InterleavedBufferAttribute(dyn, 4, 8)
+        );
+        geometry.setAttribute(
+            "iLook0",
+            new THREE.InterleavedBufferAttribute(looks, 4, 0)
+        );
+        geometry.setAttribute(
+            "iLook1",
+            new THREE.InterleavedBufferAttribute(looks, 4, 4)
+        );
         geometry.instanceCount = 0;
         geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
         const material = createCrowdMaterial({
@@ -101,7 +142,8 @@ export function createCrowd({
             geometry,
             material,
             mesh,
-            attrs,
+            dyn,
+            looks,
             slots: new Int32Array(max).fill(-1), // which slot sits at each index
             count: 0,
         };
@@ -149,7 +191,24 @@ export function createCrowd({
         };
         chars.set(id, rec);
         bySlot[slot] = rec;
+        forgetLook(slot);
         return slot;
+    }
+
+    /** Make every level write this slot's look again next frame. */
+    function forgetLook(slot) {
+        for (const level of levels)
+            for (let i = 0; i < level.slots.length; i++)
+                if (level.slots[i] === slot) level.slots[i] = -1;
+    }
+
+    /** Change a character's look (a new outfit, a new seed). */
+    function setLook(id, look) {
+        const rec = chars.get(id);
+        if (!rec) return;
+        rec.look = normalizeLook(look);
+        rec.packed = packLook(rec.look);
+        forgetLook(rec.slot);
     }
 
     function remove(id) {
@@ -208,28 +267,23 @@ export function createCrowd({
     }
 
     function write(level, i, rec) {
-        const a = level.attrs;
-        const o = i * 4;
-        const p = a.iPos.array;
-        p[o] = rec.x;
-        p[o + 1] = rec.y;
-        p[o + 2] = rec.z;
-        p[o + 3] = rec.h;
-        const n = a.iAnim.array;
-        n[o] = rec.cur;
-        n[o + 1] = rec.prev;
-        n[o + 2] = rec.blend;
-        n[o + 3] = rec.phase;
-        const m = a.iAnim2.array;
-        m[o] = rec.st;
-        m[o + 1] = rec.speed;
-        m[o + 2] = rec.land;
-        m[o + 3] = rec.slot;
+        const d = level.dyn.array;
+        const o = i * 12;
+        d[o] = rec.x;
+        d[o + 1] = rec.y;
+        d[o + 2] = rec.z;
+        d[o + 3] = rec.h;
+        d[o + 4] = rec.cur;
+        d[o + 5] = rec.prev;
+        d[o + 6] = rec.blend;
+        d[o + 7] = rec.phase;
+        d[o + 8] = rec.st;
+        d[o + 9] = rec.speed;
+        d[o + 10] = rec.land;
+        d[o + 11] = rec.slot;
         if (level.slots[i] !== rec.slot) {
             level.slots[i] = rec.slot;
-            const k = rec.packed;
-            a.iLook0.array.set(k.subarray(0, 4), o);
-            a.iLook1.array.set(k.subarray(4, 8), o);
+            level.looks.array.set(rec.packed, i * 8);
             return true;
         }
         return false;
@@ -240,19 +294,13 @@ export function createCrowd({
         level.geometry.instanceCount = count;
         level.mesh.visible = count > 0;
         if (count === 0) return;
-        for (const name of ["iPos", "iAnim", "iAnim2"]) {
-            const a = level.attrs[name];
-            a.clearUpdateRanges();
-            a.addUpdateRange(0, count * 4);
-            a.needsUpdate = true;
-        }
+        level.dyn.clearUpdateRanges();
+        level.dyn.addUpdateRange(0, count * 12);
+        level.dyn.needsUpdate = true;
         if (lookHi >= lookLo) {
-            for (const name of ["iLook0", "iLook1"]) {
-                const a = level.attrs[name];
-                a.clearUpdateRanges();
-                a.addUpdateRange(lookLo * 4, (lookHi - lookLo + 1) * 4);
-                a.needsUpdate = true;
-            }
+            level.looks.clearUpdateRanges();
+            level.looks.addUpdateRange(lookLo * 8, (lookHi - lookLo + 1) * 8);
+            level.looks.needsUpdate = true;
         }
     }
 
@@ -335,8 +383,35 @@ export function createCrowd({
         setVisible,
         update,
         inspect,
+        setLook,
         has: (id) => chars.has(id),
         lookOf: (id) => chars.get(id)?.look ?? null,
+        /**
+         * Compile every level's shaders (main and shadow) before play:
+         * `await crowd.prewarm(renderer, camera, scene)`.
+         */
+        async prewarm(renderer, camera, target = scene) {
+            const saved = levels.map((l) => [
+                l.mesh.visible,
+                l.geometry.instanceCount,
+            ]);
+            for (const l of levels) {
+                l.mesh.visible = true;
+                l.geometry.instanceCount = Math.max(1, l.count);
+            }
+            try {
+                await renderer.compileAsync(
+                    target ?? group,
+                    camera,
+                    target ?? undefined
+                );
+            } finally {
+                levels.forEach((l, i) => {
+                    l.mesh.visible = saved[i][0];
+                    l.geometry.instanceCount = saved[i][1];
+                });
+            }
+        },
         setQuality(q) {
             thresholds = LOD_PIXELS[q] ?? LOD_PIXELS.high;
         },

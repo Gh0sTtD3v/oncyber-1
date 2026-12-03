@@ -69,6 +69,10 @@ const CAMERA_SCALE = 0.72; // the lobby's follow camera, for a 1.1 m avatar
 export default function createGame(context) {
     const { graphics, services } = context;
     const params = new URLSearchParams(location.search);
+    const SIM_SPEED = Math.min(
+        16,
+        Math.max(1, Number(params.get("speed")) | 0 || 1)
+    );
     const config = bridge.config;
     const phone = /Mobi|Android/i.test(navigator.userAgent);
 
@@ -255,9 +259,9 @@ export default function createGame(context) {
             // Arena framing: from the plaza side of the stage, high, looking
             // at the stage with the screen behind it; leaning toward the player.
             const l = worldToArena(booth, body.x, body.z);
-            const from = arenaToWorld(booth, l.x * 0.35, ARENA_RADIUS + 6.5);
+            const from = arenaToWorld(booth, l.x * 0.3, ARENA_RADIUS + 6);
             const to = arenaToWorld(booth, l.x * 0.25, -1.2 + l.z * 0.2);
-            const ap = new THREE.Vector3(from.x, STAGE_HEIGHT + 6.2, from.z);
+            const ap = new THREE.Vector3(from.x, STAGE_HEIGHT + 7.6, from.z);
             const at = new THREE.Vector3(to.x, STAGE_HEIGHT + 0.6, to.z);
             const s = view.arena * view.arena * (3 - 2 * view.arena);
             p.lerp(ap, s);
@@ -481,24 +485,29 @@ export default function createGame(context) {
         updateCamera(follow, dt, Math.hypot(move.moveX, move.moveZ) > 0.05);
 
         const before = { x: client.body.x, z: client.body.z };
-        const pose = client.update(dt, move);
+        // `?speed=N` (checks only): N simulation steps a frame, so a slow
+        // headless renderer still reaches a live round in reasonable time.
+        let pose;
+        for (let k = 0; k < SIM_SPEED; k++) {
+            pose = client.update(dt, move);
+            for (const e of client.events) react(e);
+            // Send the plaza's packet when there is one.
+            const packet = client.packet();
+            if (packet) bridge.sendNet?.(packet);
+            if (bots) setPeers(bots.update(dt, client, packet));
+        }
         state.walked += Math.hypot(
             client.body.x - before.x,
             client.body.z - before.z
         );
         if (client.body.z < 12) step("walk");
         if (stageAt(client.body.x, client.body.z) >= 0) step("stage");
-        for (const e of client.events) react(e);
 
-        // Tell the room where the visitor stands, ten times a second; and
-        // send the plaza's packet when there is one.
-        const packet = client.packet();
-        if (packet) bridge.sendNet?.(packet);
+        // Tell the room where the visitor stands, ten times a second.
         if (bridge.pose && state.clock - state.poseAt > 0.1) {
             state.poseAt = state.clock;
             bridge.pose(pose);
         }
-        if (bots) setPeers(bots.update(dt, client, packet));
 
         // Draw everyone.
         crowd.set(client.id, { ...client.body, state: client.state() });
@@ -564,7 +573,7 @@ export default function createGame(context) {
         });
 
         plaza.update(seconds, state.clock);
-        placeCamera(dt);
+        placeCamera(dt * SIM_SPEED);
         crowd.update(seconds, camera);
         shadow.update(new THREE.Vector3(client.body.x, 0, client.body.z));
         sound.update(seconds);
@@ -614,7 +623,12 @@ export default function createGame(context) {
             actionPressed: false,
         };
         if (b < 0) {
-            const a = BOOTHS[0].arena;
+            // `?booth=N` picks the booth a check walks to (0 by default).
+            const pick = Math.min(
+                5,
+                Math.max(0, Number(params.get("booth")) || 0)
+            );
+            const a = BOOTHS[pick].arena;
             const dx = a.x - body.x;
             const dz = a.z - body.z;
             const d = Math.hypot(dx, dz);
@@ -683,6 +697,7 @@ export default function createGame(context) {
             scene,
             seed: "plaza",
             quality: phone ? "low" : "high",
+            openStages: GAMES.flatMap((g, i) => (g.stage === "pit" ? [i] : [])),
         });
 
         progress(0.45, "Setting up the booths…");

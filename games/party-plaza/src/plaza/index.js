@@ -59,6 +59,9 @@ export async function buildPlaza({
     scene,
     seed = "plaza",
     quality = "high",
+    // Booths whose game draws its own stage top (a pit of tiles): the plaza
+    // leaves the cream top off there and builds only the terraced rim.
+    openStages = [],
 }) {
     const started = performance.now();
     const lean = quality === "low";
@@ -137,7 +140,7 @@ export async function buildPlaza({
 
     // ---- Booths: frames, legs, bases, stages.
     const boothB = new Builder();
-    buildBooths(boothB, S);
+    buildBooths(boothB, S, { openStages });
     merged(boothB, "booths");
 
     // ---- Props on the grass.
