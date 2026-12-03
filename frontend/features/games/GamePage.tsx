@@ -190,6 +190,30 @@ export default function GamePage({
     // Progress and the first frame (gameLoading.ts): a cover until the game
     // has drawn. The page's menu pauses a solo game under it (gamePause.ts).
     const loading = useGameLoading(GAME, frame);
+    // In development, a rebuilt game reloads itself (no Cmd+R): its
+    // index.html names new hashed bundles after each build.
+    useEffect(() => {
+        if (process.env.NODE_ENV !== "development" || gameFrame) return;
+        const src = committedFrame(GAME).src;
+        let seen = "";
+        let busy = false;
+        const timer = setInterval(async () => {
+            if (busy || document.hidden) return;
+            busy = true;
+            try {
+                const text = await fetch(src, { cache: "no-store" }).then(
+                    (answer) => (answer.ok ? answer.text() : "")
+                );
+                if (text && seen && text !== seen && frame.current)
+                    frame.current.src = src;
+                if (text) seen = text;
+            } catch {
+            } finally {
+                busy = false;
+            }
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [GAME, gameFrame]);
     useGamePause(GAME, frame, (message) => send.current(message));
     // Match results: validated, recorded and shown by the page.
     const results = useGameResults({
