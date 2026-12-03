@@ -26,6 +26,7 @@ import Interactive from "./../Intractive";
 
 import ArtworkInfoBulle from "./../ArtworkInfoBulle";
 import { InWorldArtworkPrompt } from "./../ArtworkInfoBulle/InWorld";
+import { useLeavingArtwork } from "./../ArtworkInfoBulle/bulleMotion";
 
 import {
     FUD_SPACE_SLUG,
@@ -100,6 +101,12 @@ export default function DesktopControlPanel({
         setIsFirstTimeOpenModeMenu,
         isFirstTimeOpenModeMenu,
     } = usePanel();
+
+    // The bubble of the artwork being looked at, kept a moment after the
+    // look leaves so it can fade out.
+    const bulle = useLeavingArtwork(
+        currentTab === "" && !isModeMenuOpen ? artwork : null
+    );
 
     useEffect(() => {
         if (isPlaying && !enteredFirstTime.current) {
@@ -234,7 +241,11 @@ export default function DesktopControlPanel({
 
             {isInteractive && !isModeMenuOpen ? (
                 <Interactive
-                    sharedChrome={worldMode !== "edit" && selectedMode !== Mode.VIRTUAL_TOUR && !isFlyMode.current}
+                    sharedChrome={
+                        worldMode !== "edit" &&
+                        selectedMode !== Mode.VIRTUAL_TOUR &&
+                        !isFlyMode.current
+                    }
                     pause={pause}
                     close={handleChatClose}
                     isChatActive={isChatActive}
@@ -279,17 +290,16 @@ export default function DesktopControlPanel({
             ) : null}
 
             <InWorldArtworkPrompt
-                artwork={
-                    currentTab === "" && !isModeMenuOpen ? artwork : null
-                }
+                artwork={currentTab === "" && !isModeMenuOpen ? artwork : null}
                 exhibit={exhibit}
                 isPlaying={isPlaying}
                 showArtworkInfo={showArtworkInfo}
                 toggleArtworkInfo={toggleArtworkInfo}
             />
-            {artwork && currentTab === "" && !isModeMenuOpen && (
+            {bulle.artwork && (
                 <ArtworkInfoBulle
-                    artwork={artwork}
+                    leaving={bulle.leaving}
+                    artwork={bulle.artwork}
                     exhibit={exhibit}
                     isPlaying={isPlaying}
                     showArtworkInfo={showArtworkInfo}
@@ -318,18 +328,19 @@ export default function DesktopControlPanel({
             {!showArtworkInfo &&
                 isPlaying &&
                 !isPanelHidden &&
-                !isFlyMode.current && (
-                    worldMode !== "edit" && selectedMode !== Mode.VIRTUAL_TOUR ? (
-                        <NativeExperienceChrome exhibit={exhibit}>
-                            <Toolbar
-                                embedded
-                                worldMode={worldMode}
-                                switchMode={switchMode}
-                                sceneContainer={sceneContainer}
-                                onFlyMode={handleToggleFlyMode}
-                            />
-                        </NativeExperienceChrome>
-                    ) : <div
+                !isFlyMode.current &&
+                (worldMode !== "edit" && selectedMode !== Mode.VIRTUAL_TOUR ? (
+                    <NativeExperienceChrome exhibit={exhibit}>
+                        <Toolbar
+                            embedded
+                            worldMode={worldMode}
+                            switchMode={switchMode}
+                            sceneContainer={sceneContainer}
+                            onFlyMode={handleToggleFlyMode}
+                        />
+                    </NativeExperienceChrome>
+                ) : (
+                    <div
                         className="panel-container"
                         onMouseLeave={onMouseLeave}
                     >
@@ -347,7 +358,7 @@ export default function DesktopControlPanel({
                             <TourPanel />
                         ) : null}
                     </div>
-                )}
+                ))}
         </Container>
     );
 }
