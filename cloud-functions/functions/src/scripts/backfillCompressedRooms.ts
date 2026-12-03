@@ -24,6 +24,7 @@
  *                                  and for the --slugs/--only rooms (default: free)
  *   --skip-larger                  leave out copies bigger than their source. Off by
  *                                  default: KTX2 also uploads to the GPU without a stall
+ *   --redo                         encode and replace copies that already exist
  *   --apply                        upload and write (default: encode and report sizes)
  *
  * Credentials: FIREBASE_ADMIN_PROJECT_ID, FIREBASE_ADMIN_CLIENT_EMAIL and
@@ -52,6 +53,7 @@ const SLUGS = list(option("slugs"));
 const ONLY = list(option("only"));
 const STATUSES = list(option("status") ?? "active");
 const SKIP_LARGER = flag("skip-larger");
+const REDO = flag("redo");
 const HIGH_TAGS = list(option("high-tags") ?? "free");
 
 /** Each copy: the key it is saved under, its texture size, the files to make it from. */
@@ -84,7 +86,7 @@ export function missingCopies(
         for (const copy of COPIES) {
             if (copy.onlyHigh && !withHigh) continue;
             const key = `${prefix}${copy.tier}_compressed`;
-            if (usable(paths[key])) continue;
+            if (usable(paths[key]) && !REDO) continue;
             const source = copy.sources
                 .map((tier) => paths[`${prefix}${tier}`])
                 .find(usable);
