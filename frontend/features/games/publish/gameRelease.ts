@@ -119,7 +119,7 @@ export function liveFrame(port: unknown): GameFrame | null {
     if (!/^\d{4,5}$/.test(String(port)) || number < 1024 || number > 65535)
         return null;
     return {
-        src: `http://127.0.0.1:${number}/`,
+        src: `/api/dev/game-live/${number}/`,
         release: null,
         source: "live",
     };

@@ -6,8 +6,12 @@ import { defineConfig } from "vite";
 // frontend's static folder for game builds: /games/van frames it.
 const runtime = resolve("../runtime/src");
 const avatarKit = resolve("../kits/avatar");
-export default defineConfig({
-    base: "./",
+// Live edits: the site serves this dev server from its own address,
+// /api/dev/game-live/<port>/ (frontend/pages/api/dev/game-live), and frames
+// it at /games/van?live=<port>. GAME_DEV_PORT picks another port.
+const port = Number(process.env.GAME_DEV_PORT) || 14760;
+export default defineConfig(({ command }) => ({
+    base: command === "serve" ? `/api/dev/game-live/${port}/` : "./",
     // The van draws with WebGPU (top-level await in three/webgpu's setup).
     resolve: {
         alias: [
@@ -63,11 +67,14 @@ export default defineConfig({
         dedupe: ["three", "@pixiv/three-vrm"],
     },
     server: {
+        host: "127.0.0.1",
+        port,
+        strictPort: true,
         fs: { allow: ["..", "../../frontend/features"] },
-        // The site frames this server for live edits
-        // (/games/van?live=14760, development only). The frame is sandboxed,
-        // so its requests come from the opaque origin "null".
+        // The hot-reload socket comes straight here from the sandboxed
+        // frame, whose origin is the opaque "null".
         cors: true,
+        hmr: { protocol: "ws", host: "127.0.0.1", port, clientPort: port },
     },
     optimizeDeps: { esbuildOptions: { target: "es2022" } },
     build: {
@@ -77,4 +84,4 @@ export default defineConfig({
         chunkSizeWarningLimit: 2400,
         target: "es2022",
     },
-});
+}));
