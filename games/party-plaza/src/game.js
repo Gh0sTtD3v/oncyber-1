@@ -39,6 +39,7 @@ import {
 import { ACCENTS, PAINT } from "./palette.js";
 import { createRandom } from "./rng.js";
 import {
+    ARCH,
     ARENA_RADIUS,
     BOOTHS,
     BOUNDS,
@@ -136,6 +137,7 @@ export default function createGame(context) {
     }
 
     function render() {
+        if (compiling) return; // warm(): the look's target is borrowed
         if (look) look.render();
         else renderer.render(scene, camera);
     }
@@ -415,9 +417,6 @@ export default function createGame(context) {
         for (const [id, peer] of peers)
             if (peer.shown)
                 add(id, peer.shown.x, peer.shown.y, peer.shown.z, id);
-        if (bots)
-            for (const bot of bots.bots)
-                add(bot.id, bot.pose.x, bot.pose.y, bot.pose.z, bot.id);
         list.sort((a, b) => a.d - b.d);
         const v = new THREE.Vector3();
         for (let i = 0; i < TAGS; i++) {
@@ -649,6 +648,10 @@ export default function createGame(context) {
     async function prepare() {
         const progress = (value, label) => {
             context.loading.progress(value, label);
+            if (params.has("timing"))
+                console.log(
+                    `[timing] ${Math.round(performance.now())} ${label}`
+                );
             const el = $("#boot-text");
             if (el) el.textContent = label;
         };
@@ -715,7 +718,8 @@ export default function createGame(context) {
             const b = BOOTHS[i];
             arena.group.position.set(b.arena.x, STAGE_HEIGHT, b.arena.z);
             arena.group.rotation.y = b.facing;
-            scene.add(arena.group);
+            arena.group.updateMatrixWorld(true);
+            // Added to the scene once its shaders are compiled (warmArenas).
             arenas[i] = arena;
         });
         screens = createScreens(BOOTHS, GAMES);
@@ -786,18 +790,25 @@ export default function createGame(context) {
         progress(0.8, "Warming up…");
         resize();
         placeCamera(1);
-        // Every shader before the first frame (hidden things included).
-        const hidden = [];
-        scene.traverse((o) => {
-            if (!o.visible) {
-                hidden.push(o);
-                o.visible = true;
-            }
-        });
-        try {
-            await renderer.compileAsync(scene, camera);
-        } finally {
-            for (const o of hidden) o.visible = false;
+        // The plaza's shaders before the first frame (hidden things
+        // included), through the look's own pass so they match its targets.
+        await warm(scene);
+        if (params.has("timing"))
+            console.log(`[timing] ${Math.round(performance.now())} compiled`);
+        if (params.has("timing")) {
+            const mats = new Map();
+            scene.traverse((o) => {
+                if (!o.material) return;
+                for (const m of [].concat(o.material)) {
+                    const k = o.parent?.name || o.name || o.type;
+                    mats.set(m, `${k}:${m.type}`);
+                }
+            });
+            console.log(
+                `[timing] materials ${mats.size} ${[
+                    ...new Set(mats.values()),
+                ].join(" ")}`
+            );
         }
         booted = true;
         // A real frame: post passes and shadow casters compile too.
@@ -805,6 +816,61 @@ export default function createGame(context) {
         render();
         progress(1, "Ready");
         setScreen("plaza");
+        // The six arenas after the first frame, one at a time: each appears
+        // on its stage when its shaders are ready, so nothing compiles
+        // during play. The visitor is 20 m from the nearest stage meanwhile.
+        warming = warmArenas();
+        void warming;
+    }
+
+    let warming = null;
+    let arenasReady = 0;
+
+    /** Compile `root`'s materials, hidden pieces included, without drawing. */
+    async function warm(root, target = scene) {
+        const hidden = [];
+        root.traverse((o) => {
+            if (!o.visible) {
+                hidden.push(o);
+                o.visible = true;
+            }
+        });
+        const pass = look?.scenePass;
+        const before = renderer.getRenderTarget();
+        const beforeMRT = renderer.getMRT();
+        // As PassNode.compileAsync does, for one object: compiled against the
+        // look's own target and outputs, so the programs match its frames.
+        // Its work runs over several ticks, so nothing is drawn meanwhile
+        // (the canvas keeps its last frame); the simulation goes on.
+        compiling += 1;
+        try {
+            if (pass) {
+                renderer.setRenderTarget(pass.renderTarget);
+                renderer.setMRT(pass._mrt ?? null);
+            }
+            await renderer.compileAsync(root, camera, target);
+        } finally {
+            if (pass) {
+                renderer.setRenderTarget(before);
+                renderer.setMRT(beforeMRT);
+            }
+            compiling -= 1;
+            for (const o of hidden) o.visible = false;
+        }
+    }
+    let compiling = 0;
+
+    async function warmArenas() {
+        for (const arena of arenas) {
+            if (!booted) return;
+            try {
+                await warm(arena.group);
+            } catch (error) {
+                console.warn("party-plaza: arena warm-up failed", error);
+            }
+            scene.add(arena.group);
+            arenasReady += 1;
+        }
     }
 
     function enter(continuity) {
@@ -901,6 +967,15 @@ export default function createGame(context) {
             pixelRatio: renderer?.getPixelRatio?.() ?? 0,
             fps: median ? Math.round(1 / median) : 0,
             people: 1 + peers.size,
+            arenas: arenasReady,
+            // Where the visitor stands: on the path, in the plaza, or on a
+            // booth's stage (the bot walks until it reads "stage").
+            zone:
+                client && stageAt(client.body.x, client.body.z) >= 0
+                    ? "stage"
+                    : client && client.body.z < ARCH.z
+                    ? "plaza"
+                    : "path",
             booths: client
                 ? client.directors.map((d) => d.phase).join(",")
                 : "",

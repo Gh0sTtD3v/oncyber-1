@@ -46,3 +46,88 @@ and round events. Every mini game is a pure function of its seed and the
 round's clock, and each player simulates only themself against it, so no
 server simulation is needed and nobody waits on a fast channel. See
 `src/minigames/contract.js` and `src/booth/director.js`.
+
+## Game
+
+Walk a round party plaza with up to 200 people and play quick mini games
+at six booths. Step on a booth's stage and you are in its next round
+(up to eight seats; the earliest arrivals sit first, and who just played
+goes to the back of the line): Spin Sweep (jump the bar), Tile Tumble
+(stand on the sign's colour), Gem Shower (grab gems, dodge spiky balls),
+Quick Draw (press on green, not on a fake), Shadow Drop (get out from
+under the shadows), Pump Pop (pump your balloon, stop on red). Each
+round runs 15 to 40 seconds and ends on a podium on the booth's screen.
+"format": "world".
+
+Everything is built in code from seeds: the plaza (`src/plaza/`), the
+crowd (`src/crowd/`, every visitor one instance of three shared meshes,
+animated in the vertex shader) and each arena (`src/minigames/`). It
+draws with three.js's WebGPURenderer and the look kit's WebGPU look (TSL
+toon materials, ink, bloom, MSAA, split shadows), WebGL2 with
+`?renderer=webgl`.
+
+## Players
+
+1 to 200 in one room. Booths seat 1 to 8; nobody waits on anyone to
+start, and a booth with one person on it plays a round alone.
+
+## Formats
+
+-   1 player: the plaza (`solo`), alone or with whoever is there.
+-   2 to 8 players: the plaza, together: a party walks in as a group and
+    plays the booths with everyone else.
+-   Late, dropped and extra players: game.json's `party` says each; a late
+    member arrives on the plaza as it is, a dropped one's round goes on.
+
+## Arrival
+
+Walkable ("arrival": { "walkable": true }): visitors appear on the sand
+path facing the arch, with the plaza and its screens ahead. The plaza
+draws its own party characters ("avatars": { "others": "other" }), so
+there is no Oncyber avatar to stand up.
+
+## Devices
+
+Desktop, phone and gamepad. Keyboard: W A S D or the arrows to walk,
+Shift to run, Space to jump, E for a game's action (Press, Pump), drag to
+look. Touch: the stick walks, Jump and Action buttons, drag to look.
+Gamepad: left stick walks, right stick looks, A jumps, X is the action.
+The HUD sits in the page's safe areas; the round card takes the top left
+so the booth's big screen stays clear.
+
+## Kits
+
+The look kit (`@oncyber/kit-look/webgpu`), the locomotion kit's follow
+camera, the UI kit for the HUD. No avatar kit: the crowd is the game's own.
+
+## Sound and pausing
+
+All sound is synthesised (`src/sound.js`) into `connectGameAudio`. Alone
+in a round, a hidden tab, the page's menu or typing suspends the session;
+otherwise the plaza goes on and catches up (`sessionPausing`). Loading
+progress goes to the page; the first frame shows the plaza and the
+arenas appear on their stages as their shaders finish compiling.
+
+## Leaving and results
+
+Leaving is the page's: walk away or use its menu. Rounds are the plaza's
+own; standings show on the booth's screen, and no match result is sent.
+
+## Saved data
+
+Nothing.
+
+## Inspect
+
+`booted`, `screen`, `position`, `walked`, `standing`, `people`, `arenas`
+(how many are warmed and on their stage), `booths` (each booth's phase),
+`playing` (the booth the visitor is in, or -1), `crowd` and `plaza`
+counts.
+
+## Bot
+
+bot.json walks up the path, then holds right and up toward the first
+booth on the left of the plaza until it stands on a stage
+(`playing` or `screen` and `walked` asserted), jumping on the way.
+`?autoplay&booth=N` walks to booth N and plays it; `?bots=N` adds N
+local players through an in-memory room.

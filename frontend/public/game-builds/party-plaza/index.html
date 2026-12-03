@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta
+            name="viewport"
+            content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+        />
+        <meta name="theme-color" content="#7cc4fa" />
+        <title>Party Plaza — Oncyber</title>
+      <script type="module" crossorigin src="./assets/index-vF7TWyN3.js"></script>
+      <link rel="stylesheet" crossorigin href="./assets/index-kXW_xNt9.css">
+    </head>
+    <body class="oui" data-screen="boot">
+        <canvas
+            id="stage"
+            tabindex="0"
+            aria-label="Party Plaza. Walk with W A S D or the arrow keys, Shift to run, Space to jump, drag to look around. Step on a stage in front of a big screen to play its mini game; E is the action button."
+        ></canvas>
+
+        <!-- The page shows the loading stars; this line only shows when the
+             game is opened on its own. -->
+        <p id="boot-text" class="standalone-only" aria-live="polite"></p>
+
+        <div id="tags" aria-hidden="true"></div>
+
+        <div id="hud" class="layer">
+            <div class="oui-panel game-card" id="round" data-hud="round">
+                <span class="oui-label" id="round-phase">Get ready</span>
+                <b id="round-title">Spin Sweep</b>
+                <span class="oui-text--small" id="round-how"></span>
+                <div class="round-stats">
+                    <span><i>Time</i><b id="round-time">0</b></span>
+                    <span id="round-score-box"
+                        ><i id="round-score-label">Score</i
+                        ><b id="round-score">0</b></span
+                    >
+                </div>
+            </div>
+            <p class="oui-panel chip" id="prompt" data-hud="prompt"></p>
+            <p
+                class="oui-panel chip"
+                id="notice"
+                data-hud="notice"
+                role="status"
+            ></p>
+            <div class="keys" id="keys" data-hud="keys">
+                <span class="key"><kbd>W A S D</kbd>Move</span>
+                <span class="key"><kbd>␣</kbd>Jump</span>
+                <span class="key" id="key-action"
+                    ><kbd>E</kbd><em id="key-action-verb">Pump</em></span
+                >
+            </div>
+            <div
+                class="oui-panel checklist"
+                id="checklist"
+                data-hud="checklist"
+            >
+                <span class="oui-label">First minute</span>
+                <span data-step="walk">Walk under the balloon arch</span>
+                <span data-step="stage"
+                    >Step on a stage in front of a screen</span
+                >
+                <span data-step="play">Play a round</span>
+            </div>
+        </div>
+    </body>
+</html>

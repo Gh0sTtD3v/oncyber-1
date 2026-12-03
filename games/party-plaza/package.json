@@ -9,7 +9,6 @@
         "test": "node --test test/*.test.js"
     },
     "dependencies": {
-        "@pixiv/three-vrm": "3.5.5",
         "three": "file:../../vendor/three/three-0.187.0-dev.d90ae4b.tgz"
     },
     "devDependencies": {

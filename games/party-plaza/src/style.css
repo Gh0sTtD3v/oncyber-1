@@ -77,22 +77,22 @@ body[data-screen="plaza"] .layer {
 #notice.show {
     opacity: 1;
 }
+/* Top left, so the booth's big screen (centre, above the stage) stays clear. */
 .game-card {
-    left: 50%;
+    left: calc(var(--oncyber-safe-left, 0px) + 16px);
     top: calc(var(--oncyber-safe-top, 0px) + 16px);
-    transform: translateX(-50%);
     display: none;
     flex-direction: column;
-    align-items: center;
+    align-items: flex-start;
     gap: 2px;
-    min-width: 260px;
-    padding: 12px 22px;
+    max-width: min(300px, calc(100vw - 32px));
+    padding: 12px 18px;
     border-radius: 22px;
     background: rgba(18, 18, 30, 0.55);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     color: #fff;
-    text-align: center;
+    text-align: left;
 }
 body.in-round .game-card {
     display: flex;
@@ -211,4 +211,8 @@ body.has-action #key-action {
 body[data-screen="leaving"] .layer,
 body[data-screen="leaving"] #tags {
     opacity: 0;
+}
+/* The round card takes the top left; the checklist steps aside meanwhile. */
+body.in-round #checklist {
+    display: none;
 }

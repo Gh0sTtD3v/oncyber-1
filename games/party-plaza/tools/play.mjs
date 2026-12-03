@@ -39,6 +39,9 @@ await new Promise((r) => setTimeout(r, +run));
 facts = await read().catch(() => null);
 await page.screenshot({ path: out });
 await browser.close();
-for (const l of logs.slice(-30)) console.log(l);
+for (const l of logs
+    .filter((l) => !/GL Driver|GL_INVALID|AudioContext|\[vite\]/.test(l))
+    .slice(-40))
+    console.log(l);
 console.log("facts", JSON.stringify(facts));
 console.log("wrote", out);
