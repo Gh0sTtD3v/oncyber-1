@@ -16,7 +16,7 @@ export default function Jump({ className = "" }) {
     return (
         <IconButton
             mode="dark"
-            name="run"
+            name="arrow-up-white"
             variants="studio"
             size="large"
             className={className}

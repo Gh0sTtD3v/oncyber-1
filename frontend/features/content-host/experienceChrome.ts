@@ -78,6 +78,10 @@ export const experienceControl = css`
 export const experienceDockControl = css`
     ${experienceControl}
     border-radius: ${lobby.control.dockRadius};
+    @media (max-width: 680px) {
+        width: ${lobby.control.dockTouchSize}px;
+        height: ${lobby.control.dockTouchSize}px;
+    }
 `;
 
 /**
