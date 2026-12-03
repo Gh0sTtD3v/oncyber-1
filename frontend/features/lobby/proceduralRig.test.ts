@@ -138,7 +138,8 @@ test("teleports and scale changes discard old contact anchors", () => {
 test("a lifting swing foot releases its old floor contact", () => {
     const r = rig();
     for (let i = 0; i < 6; i++) r.step({ ...grounded, speed: 0.1 });
-    for (let i = 0; i < 12; i++) {
+    // Past a short press, which the rig steps itself: a walk.
+    for (let i = 0; i < 40; i++) {
         r.controller.restore();
         r.bones.leftUpperLeg.rotation.x = -0.7;
         r.controller.update(1 / 60, { ...grounded, speed: 1 });
@@ -302,57 +303,62 @@ test("authored turn weight suppresses duplicate crowd lean and native torso twis
     ).toBeLessThan(1e-6);
 });
 
-test("a stop keeps the front foot where it landed, and the back foot steps up beside it", () => {
+test("a short press is one step: the back foot steps past the front one, which stays", () => {
     const r = rig();
     // The body faces -z here: a foot further ahead has the lower z.
-    const stagger = (left: number) => {
-        r.bones.leftUpperLeg.position.z = -left;
-        r.bones.rightUpperLeg.position.z = left;
-        r.root.updateMatrixWorld(true);
-    };
-    const frames = (n: number, motion: object) => {
-        for (let i = 0; i < n; i++) r.step({ ...grounded, ...motion });
-        r.root.updateMatrixWorld(true);
-    };
     // The idle clip stands left foot ahead, 10 cm apart.
-    stagger(0.05);
-    frames(90, {});
-    // Running with the right foot well ahead (too fast to plant), then
-    // stopping while the clip eases into its idle.
-    stagger(-0.12);
-    frames(20, { speed: 2 });
-    const landed = position(r.bones.rightFoot);
-    const lifted: number[] = [];
-    for (let i = 0; i < 40; i++) {
-        stagger(-0.12 + 0.17 * Math.min(1, i / 15));
-        r.step({ ...grounded, stopping: true });
+    r.bones.leftUpperLeg.position.z = -0.05;
+    r.bones.rightUpperLeg.position.z = 0.05;
+    r.root.updateMatrixWorld(true);
+    for (let i = 0; i < 90; i++) r.step();
+    r.root.updateMatrixWorld(true);
+    const left = position(r.bones.leftFoot);
+    const heights: number[] = [];
+    let lifts = 0,
+        up = false;
+    const watch = () => {
         r.root.updateMatrixWorld(true);
-        lifted.push(position(r.bones.leftFoot).y);
+        const y = position(r.bones.rightFoot).y;
+        heights.push(y);
+        if (!up && y > heights[0] + 0.02) (up = true), lifts++;
+        if (up && y < heights[0] + 0.005) up = false;
+        // The left foot never leaves its spot.
+        expect(position(r.bones.leftFoot).distanceTo(left)).toBeLessThan(0.002);
+    };
+    // A press that carries the body one idle gap forward, then a stop.
+    for (let i = 0; i < 15; i++) {
+        r.root.position.z -= 0.1 / 15;
+        r.step({ ...grounded, speed: 0.4 });
+        watch();
+    }
+    for (let i = 0; i < 60; i++) {
+        r.step({ ...grounded, stopping: true });
+        watch();
     }
     const right = position(r.bones.rightFoot);
-    const left = position(r.bones.leftFoot);
-    // The front foot never moved.
-    expect(right.distanceTo(landed)).toBeLessThan(0.01);
-    // The back foot stepped, lifted on the way, then down again, and
-    // stands about the idle's gap behind the front one.
-    expect(Math.max(...lifted)).toBeGreaterThan(lifted[0] + 0.02);
-    expect(Math.abs(left.y - right.y)).toBeLessThan(0.01);
+    // One step, and the stepped foot now leads by the idle's gap.
+    expect(lifts).toBe(1);
     expect(left.z - right.z).toBeCloseTo(0.1, 1);
+    expect(Math.abs(right.y - left.y)).toBeLessThan(0.005);
+});
 
-    // Running with the left foot ahead, the idle's own way round: the
-    // left foot stays and the right one steps up.
-    stagger(0.12);
-    frames(20, { speed: 2 });
-    const front = position(r.bones.leftFoot);
-    for (let i = 0; i < 40; i++) {
-        stagger(0.12 - 0.07 * Math.min(1, i / 15));
-        r.step({ ...grounded, stopping: true });
-    }
+test("a press backwards steps the front foot back behind the other", () => {
+    const r = rig();
+    r.bones.leftUpperLeg.position.z = -0.05;
+    r.bones.rightUpperLeg.position.z = 0.05;
     r.root.updateMatrixWorld(true);
-    expect(position(r.bones.leftFoot).distanceTo(front)).toBeLessThan(0.01);
-    expect(
-        position(r.bones.rightFoot).z - position(r.bones.leftFoot).z
-    ).toBeCloseTo(0.1, 1);
+    for (let i = 0; i < 90; i++) r.step();
+    r.root.updateMatrixWorld(true);
+    const right = position(r.bones.rightFoot);
+    for (let i = 0; i < 15; i++) {
+        r.root.position.z += 0.1 / 15;
+        r.step({ ...grounded, speed: 0.4 });
+    }
+    for (let i = 0; i < 60; i++) r.step({ ...grounded, stopping: true });
+    r.root.updateMatrixWorld(true);
+    // The right foot stayed; the left stepped back past it.
+    expect(position(r.bones.rightFoot).distanceTo(right)).toBeLessThan(0.002);
+    expect(position(r.bones.leftFoot).z - right.z).toBeCloseTo(0.1, 1);
 });
 
 test("a foot planted where the walk left it stays planted through the stop", () => {

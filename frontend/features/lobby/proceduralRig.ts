@@ -114,6 +114,8 @@ export function createProceduralRig(
                 anchor: v(),
                 target: v(),
                 orientation: q(),
+                /** How the foot last showed while standing (world). */
+                shown: q(),
                 animated: v(),
                 previous: v(),
                 weight: 0,
@@ -134,8 +136,7 @@ export function createProceduralRig(
         nodes.add(leg.ankle);
     }
     const bases = Array.from(nodes, (node) => ({ node, rotation: q() }));
-    const turned = q(),
-        identity = q();
+    const turned = q();
     const facing = v(),
         center = v(),
         spot = v(),
@@ -148,8 +149,6 @@ export function createProceduralRig(
      * every stop would end with one leg sliding back.
      */
     const stance = {
-        /** Which foot the idle clip stands with ahead, once seen. */
-        idleFront: -1,
         idleFor: 0,
         /** Standing: the feet are placed here, not by the clip. */
         active: false,
@@ -168,9 +167,24 @@ export function createProceduralRig(
         down: [false, false],
         /** Handed to the walk's own planting as walking began. */
         handed: [false, false],
-        /** Where the body stood and faced last frame. */
+        /** Where the body stood and faced last frame, and how it moves. */
         origin: v(),
         rotation: q(),
+        velocity: v(),
+        tracked: false,
+        /** The idle clip's feet in root space, once seen. */
+        idle: [v(), v()],
+        /** And how they turn, in root space. */
+        idleTurn: [q(), q()],
+        idleKnown: false,
+        /** How long the key has been pressed. */
+        movingFor: 0,
+        /** Which way the body last moved (flat, unit length, or zero). */
+        heading: v(),
+        /** Seconds standing still with no step. */
+        rest: 0,
+        /** Where the stepping foot lands, in root space. */
+        land: v(),
         /** Whether that puts a foot anywhere the clip doesn't. */
         moved: false,
     };
@@ -196,9 +210,10 @@ export function createProceduralRig(
             leg.locked = leg.initialized = false;
             leg.weight = leg.releaseTime = 0;
         }
-        stance.active = false;
-        stance.weight = stance.idleFor = 0;
+        stance.active = stance.tracked = false;
+        stance.weight = stance.idleFor = stance.movingFor = 0;
         stance.stepping = -1;
+        stance.handed[0] = stance.handed[1] = false;
         leaning.set(0, 0, 0);
     }
     function worldRotate(node: THREE.Object3D, rotation: THREE.Quaternion) {
@@ -296,73 +311,161 @@ export function createProceduralRig(
         leg.ankle.updateWorldMatrix(false, true);
     }
     const smooth = (x: number) => x * x * (3 - 2 * x);
-    /** Where foot `i` stands in the idle, either way round (world). */
-    function idleSpot(
+    const unrotate = q(),
+        fwd = v(),
+        ahead2 = v();
+    /** Root space (per unit of scale) from world, and back. */
+    const toLocal = (world: THREE.Vector3, unit: number, out: THREE.Vector3) =>
+        out
+            .copy(world)
+            .sub(origin)
+            .applyQuaternion(unrotate)
+            .multiplyScalar(1 / unit);
+    const toWorld = (local: THREE.Vector3, unit: number, out: THREE.Vector3) =>
+        out
+            .copy(local)
+            .multiplyScalar(unit)
+            .applyQuaternion(rootRotation)
+            .add(origin);
+    /**
+     * Where foot `i` stands in the idle as the front (or back) foot, in
+     * the world, with the body `lead` seconds further along.
+     */
+    function spotOf(
         i: number,
-        swap: boolean,
-        gap: number,
+        front: boolean,
+        unit: number,
+        lead: number,
         out: THREE.Vector3
     ) {
-        out.copy(legs[i].animated);
-        if (swap) out.addScaledVector(facing, i === 0 ? -gap : gap);
-        return out;
+        const f0 = stance.idle[0].dot(fwd),
+            f1 = stance.idle[1].dot(fwd);
+        out.copy(stance.idle[i]).addScaledVector(
+            fwd,
+            (front ? Math.max(f0, f1) : Math.min(f0, f1)) - (i === 0 ? f0 : f1)
+        );
+        toWorld(out, unit, out);
+        return out.addScaledVector(stance.velocity, lead);
     }
-    /** Where the back foot steps to: the idle's place for it, moved half
-     * as far as the front foot stands from its own, so the stance keeps
-     * the idle's shape and stays under the body. */
-    function backSpot(swap: boolean, gap: number, out: THREE.Vector3) {
-        const front = stance.front,
-            back = 1 - front;
-        idleSpot(front, swap, gap, there);
-        there.subVectors(stance.planted[front], there).setY(0);
-        return idleSpot(back, swap, gap, out).addScaledVector(there, 0.5);
+    const flat = (a: THREE.Vector3, b: THREE.Vector3) =>
+        Math.hypot(a.x - b.x, a.z - b.z);
+    const side = v(),
+        up = v().set(0, 1, 0);
+    /** Foot `i`'s planted spot in root space, the body `lead` seconds on. */
+    const footAt = (
+        i: number,
+        unit: number,
+        lead: number,
+        out: THREE.Vector3
+    ) =>
+        toLocal(
+            out.copy(stance.planted[i]).addScaledVector(stance.velocity, -lead),
+            unit,
+            out
+        );
+    /** How far a stance (root space, foot 0 then 1) is off the idle's. */
+    function offness(a: THREE.Vector3, b: THREE.Vector3) {
+        const i0 = stance.idle[0],
+            i1 = stance.idle[1];
+        const middle = Math.abs(
+            (a.dot(fwd) + b.dot(fwd) - i0.dot(fwd) - i1.dot(fwd)) / 2
+        );
+        const sides = Math.max(
+            Math.abs(a.dot(side) - i0.dot(side)),
+            Math.abs(b.dot(side) - i1.dot(side))
+        );
+        const apart = Math.abs(a.dot(fwd) - b.dot(fwd)) - stride();
+        return Math.max(middle, sides, apart);
     }
-    /** The stop's steps: see `stance`. */
+    /** How far apart, front to back, the idle's feet stand. */
+    const gap = () =>
+        Math.abs(stance.idle[0].dot(fwd) - stance.idle[1].dot(fwd));
+    /** The furthest apart, front to back, the feet stand: a stride. */
+    const stride = () => Math.max(gap() + 0.15, 0.45);
+    /**
+     * Where foot `i` steps (root space) beside the other, at `other`: on
+     * its own side, with the feet's middle where the idle's is, no
+     * further than a stride from the other foot.
+     */
+    function landing(i: number, other: THREE.Vector3, out: THREE.Vector3) {
+        const idle = stance.idle[i];
+        const middle =
+            stance.idle[0].dot(fwd) + stance.idle[1].dot(fwd) - other.dot(fwd);
+        const most = stride(),
+            ahead = other.dot(fwd);
+        const along = Math.min(ahead + most, Math.max(ahead - most, middle));
+        return out
+            .copy(fwd)
+            .multiplyScalar(along)
+            .addScaledVector(side, idle.dot(side))
+            .addScaledVector(up, idle.dot(up));
+    }
+    /** The feet: see `stance`. */
     function settle(step: number, unit: number, motion: LobbyMotionInput) {
-        // Which way the body faces, flat.
-        facing.set(0, 0, 0);
-        for (const leg of legs) facing.add(leg.forward);
-        facing.y = 0;
-        if (facing.lengthSq() < 1e-8) facing.set(0, 0, -1);
-        facing.normalize().applyQuaternion(rootRotation);
-        facing.y = 0;
-        facing.normalize();
-        const idle =
-            (motion.speed || 0) <= 0.04 &&
-            Math.abs(motion.turnRate || 0) <= 0.25;
-        // How far the first foot is ahead of the second in the clip.
-        const gap = legs[0].animated.dot(facing) - legs[1].animated.dot(facing);
-        // Stopping: the input let go, or already still, and not turning.
-        const halting =
-            (idle || motion.stopping === true) &&
-            Math.abs(motion.turnRate || 0) <= 0.25;
-        // The idle clip stands with one foot ahead; learn which.
+        unrotate.copy(rootRotation).invert();
+        fwd.set(0, 0, 0);
+        for (const leg of legs) fwd.add(leg.forward);
+        fwd.y = 0;
+        if (fwd.lengthSq() < 1e-8) fwd.set(0, 0, -1);
+        fwd.normalize();
+        side.crossVectors(up, fwd).normalize();
+        facing.copy(fwd).applyQuaternion(rootRotation).setY(0).normalize();
+        const speed = motion.speed || 0;
+        const turning = Math.abs(motion.turnRate || 0) > 0.25;
+        const idle = speed <= 0.04 && !turning;
+        // The body's velocity, smoothed, to place a step where it will be.
+        if (stance.tracked && step > 0) {
+            ahead2.subVectors(origin, stance.origin).multiplyScalar(1 / step);
+            ahead2.y = 0;
+            stance.velocity.lerp(ahead2, Math.min(1, 12 * step));
+        } else stance.velocity.set(0, 0, 0);
+        if (idle) stance.velocity.set(0, 0, 0);
+        // Which way the body last went, until it has stood a while.
+        if (stance.velocity.lengthSq() > 0.04 * unit * unit)
+            stance.heading.copy(stance.velocity).setY(0).normalize();
+        else if (stance.rest > 0.4) stance.heading.set(0, 0, 0);
+        stance.tracked = true;
+        // The idle clip's own stance, learned once it has played a while.
         stance.idleFor = idle ? stance.idleFor + step : 0;
-        if (stance.idleFor > 0.8 && Math.abs(gap) > 0.06 * unit)
-            stance.idleFront = gap > 0 ? 0 : 1;
-        // Where the feet were placed moves and turns with the body: as
-        // the clip takes them back, they come from under the body, never
+        if (stance.idleFor > 0.8 || !stance.idleKnown) {
+            toLocal(legs[0].animated, unit, stance.idle[0]);
+            toLocal(legs[1].animated, unit, stance.idle[1]);
+            legs.forEach((leg, i) =>
+                leg.ankle
+                    .getWorldQuaternion(stance.idleTurn[i])
+                    .premultiply(unrotate)
+            );
+            stance.idleKnown = stance.idleFor > 0.8;
+        }
+        // A press of the key that lasts a step or so moves the feet by
+        // steps of their own; a walk hands them to the clip's stride.
+        const pressing = speed > 0.04 && motion.stopping !== true;
+        stance.movingFor = pressing ? stance.movingFor + step : 0;
+        const standing =
+            !turning && speed < 2.5 && (!pressing || stance.movingFor < 0.45);
+        // Where the feet were placed moves and turns with the body while
+        // the clip takes them back: they come from under the body, never
         // from a spot the body has turned away from.
         turned.copy(rootRotation).multiply(stance.rotation.invert());
-        if (stance.weight > 0 && (!halting || !stance.active)) {
+        if (stance.weight > 0 && !stance.active) {
             for (const planted of stance.planted)
                 planted.sub(stance.origin).applyQuaternion(turned).add(origin);
         }
         stance.origin.copy(origin);
         stance.rotation.copy(rootRotation);
-        if (!halting) {
+        if (!standing) {
             if (stance.active) {
-                // Walking again: a foot standing on the ground is planted
-                // where it stands, as the walk plants its own, so it stays
-                // until the clip lifts it (or the body turns off it) and
-                // never slides back to the clip's place.
+                // Walking (or turning): a foot standing on the ground is
+                // planted where it stands, as the walk plants its own, so
+                // it stays until the clip lifts it and never slides back.
                 legs.forEach((leg, i) => {
                     if (!stance.down[i] || stance.stepping === i) return;
                     leg.locked = true;
                     leg.releaseTime = 0;
                     leg.weight = 1;
+                    // Turned as it showed while standing.
+                    leg.orientation.copy(leg.shown);
                     leg.anchor.copy(stance.planted[i]);
-                    leg.ankle.getWorldQuaternion(leg.orientation);
                     leg.target.copy(stance.planted[i]);
                     stance.handed[i] = true;
                 });
@@ -372,46 +475,33 @@ export function createProceduralRig(
             stance.stepping = -1;
             stance.weight = Math.max(0, stance.weight - step / 0.12);
         } else if (!stance.active) {
-            // The stop begins: each foot stands where it is now, and the
-            // one further ahead stays in front.
+            // Standing begins: each foot stands where it shows now (still
+            // partly where the last stand put it when a press was shorter
+            // than the hand-back), and the one further ahead is in front.
             stance.active = true;
             stance.since = 0;
             stance.stepping = -1;
-            const ahead =
-                legs[0].target.dot(facing) - legs[1].target.dot(facing);
-            stance.front =
-                Math.abs(ahead) > 0.03 * unit
-                    ? ahead > 0
-                        ? 0
-                        : 1
-                    : stance.idleFront >= 0
-                    ? stance.idleFront
-                    : gap > 0
-                    ? 0
-                    : 1;
-            // From where the feet show now: still partly where the last
-            // stop put them when a tap was shorter than the hand-back.
             const shown = smooth(stance.weight);
             legs.forEach((leg, i) => {
-                // A foot handed to the walk shows where the walk has it.
                 stance.planted[i].lerpVectors(
                     leg.target,
                     stance.planted[i],
                     stance.handed[i] ? 0 : shown
                 );
-                stance.down[i] = false;
+                // A foot the walk has on the ground stays there.
+                stance.down[i] =
+                    leg.locked ||
+                    leg.target.y - (origin.y + leg.sole * unit) < 0.03 * unit;
                 stance.handed[i] = false;
             });
+            stance.front =
+                stance.planted[0].dot(facing) >= stance.planted[1].dot(facing)
+                    ? 0
+                    : 1;
             stance.weight = 1;
         }
         if (stance.active) {
             stance.since += step;
-            const front = stance.front,
-                back = 1 - front;
-            // The idle the other way round when its front foot isn't ours.
-            const swap =
-                (stance.idleFront >= 0 ? stance.idleFront : gap > 0 ? 0 : 1) !==
-                front;
             legs.forEach((leg, i) => {
                 if (stance.down[i] || stance.stepping === i) return;
                 // A foot still in the air comes down as the clip has it,
@@ -424,46 +514,96 @@ export function createProceduralRig(
                 if (leg.target.y - floor < 0.03 * unit || stance.since > 0.3)
                     stance.down[i] = true;
             });
-            if (stance.stepping < 0 && stance.down[front]) {
-                // One step at a time: the back foot up into the idle,
-                // and the front one only when it stands far off its place.
-                backSpot(swap, gap, spot);
-                // A single step that ends near an idle stance is the
-                // whole move: the back foot stays where it is.
-                if (
-                    stance.planted[back].distanceTo(spot) > 0.1 * unit ||
-                    !stance.down[back]
-                )
-                    stance.stepping = back;
-                else if (
-                    stance.planted[front].distanceTo(
-                        idleSpot(front, swap, gap, spot)
-                    ) >
-                    0.14 * unit
-                )
-                    stance.stepping = front;
-                if (stance.stepping >= 0) {
-                    stance.from.copy(stance.planted[stance.stepping]);
+            const lead = pressing ? 0.3 : 0;
+            stance.rest =
+                pressing || stance.stepping >= 0 ? 0 : stance.rest + step;
+            if (stance.stepping < 0 && stance.down[0] && stance.down[1]) {
+                // One step at a time, and only while the stance is off:
+                // the feet's middle away from the idle's, a foot off its
+                // own side, or the feet further apart than a stride.
+                // Settled a moment, a stance a little off stays: no
+                // shuffle long after the stop.
+                const tolerance = pressing
+                    ? 0.07
+                    : stance.rest > 0.4
+                    ? 0.15
+                    : 0.1;
+                footAt(0, unit, 0, ahead2);
+                footAt(1, unit, 0, there);
+                if (offness(ahead2, there) > tolerance) {
+                    // The foot whose step leaves the stance nearest right,
+                    // judged where the body will be. Moving on, that is
+                    // the foot behind: it steps through and leads, or, on
+                    // a move shorter than a stride, up beside the other.
+                    let best = -1,
+                        bestCost = Infinity;
+                    for (let i = 0; i < 2; i++) {
+                        footAt(1 - i, unit, lead, there);
+                        landing(i, there, spot);
+                        const left =
+                            i === 0
+                                ? offness(spot, there)
+                                : offness(there, spot);
+                        toWorld(spot, unit, hipsWorld).addScaledVector(
+                            stance.velocity,
+                            lead
+                        );
+                        // Kept to the idle's shape where it can be: the
+                        // foot behind passes rather than the stance
+                        // stretching.
+                        const shape = Math.abs(
+                            Math.abs(spot.dot(fwd) - there.dot(fwd)) - gap()
+                        );
+                        // Never back against the way the body went.
+                        const back = Math.max(
+                            0,
+                            -center
+                                .subVectors(hipsWorld, stance.planted[i])
+                                .setY(0)
+                                .dot(stance.heading) /
+                                unit -
+                                0.03
+                        );
+                        const cost =
+                            left +
+                            0.3 * shape +
+                            2 * back +
+                            (0.25 * flat(stance.planted[i], hipsWorld)) / unit;
+                        if (cost < bestCost) {
+                            bestCost = cost;
+                            best = i;
+                            stance.land.copy(spot);
+                        }
+                    }
+                    stance.stepping = best;
+                    footAt(1 - best, unit, lead, there);
+                    stance.front =
+                        stance.land.dot(fwd) > there.dot(fwd) ? best : 1 - best;
+                    stance.from.copy(stance.planted[best]);
                     stance.t = 0;
                 }
             }
             if (stance.stepping >= 0) {
                 const i = stance.stepping;
-                if (i === back) backSpot(swap, gap, spot);
-                else idleSpot(i, swap, gap, spot);
-                const far = Math.hypot(
-                    spot.x - stance.from.x,
-                    spot.z - stance.from.z
+                // Landed beside where the other foot stands from the body
+                // as it goes: a press that ends early lands short.
+                const ahead = lead * (1 - stance.t);
+                footAt(1 - i, unit, ahead, there);
+                landing(i, there, stance.land);
+                toWorld(stance.land, unit, spot).addScaledVector(
+                    stance.velocity,
+                    ahead
                 );
+                const far = flat(spot, stance.from);
                 stance.t = Math.min(
                     1,
-                    stance.t + step / Math.min(0.4, 0.24 + far / unit)
+                    stance.t + step / Math.min(0.4, 0.24 + (0.5 * far) / unit)
                 );
                 const t = smooth(stance.t);
                 stance.planted[i].lerpVectors(stance.from, spot, t);
                 stance.planted[i].y +=
                     Math.sin(Math.PI * stance.t) *
-                    Math.min(0.06 * unit, 0.5 * far + 0.015 * unit);
+                    Math.min(0.07 * unit, 0.4 * far + 0.02 * unit);
                 if (stance.t >= 1) {
                     stance.planted[i].copy(spot);
                     stance.down[i] = true;
@@ -484,9 +624,19 @@ export function createProceduralRig(
             leg.bendForward = k;
             if (leg.target.distanceToSquared(leg.animated) > 1e-8)
                 stance.moved = true;
-            // Placed here, a foot turns as the clip turns it: a lock
-            // taken mid-stride would keep its toes up.
+            // Placed here, a foot stands flat as it does in the idle,
+            // turned with the body: never as the walk had it mid-stride,
+            // toes up.
             if (stance.active) leg.locked = false;
+            if (!leg.locked) {
+                leg.orientation.copy(rootRotation).multiply(stance.idleTurn[i]);
+                const turns =
+                    leg.ankle
+                        .getWorldQuaternion(turned)
+                        .angleTo(leg.orientation) > 1e-3;
+                leg.weight = turns ? k : 0;
+                if (turns) stance.moved = true;
+            }
         });
         // The weight over the feet: the hips follow the stance's middle
         // a little, and lean onto the standing foot while one steps.
@@ -495,7 +645,10 @@ export function createProceduralRig(
             .multiplyScalar(0.5)
             .sub(
                 hipsWorld
-                    .addVectors(legs[0].animated, legs[1].animated)
+                    .addVectors(
+                        spotOf(0, stance.front === 0, unit, 0, spot),
+                        spotOf(1, stance.front === 1, unit, 0, there)
+                    )
                     .multiplyScalar(0.5)
             )
             .multiplyScalar(0.5);
@@ -715,6 +868,10 @@ export function createProceduralRig(
                     (motion.warping && sampled && motion.speed > 0.04)
                 )
                     solve(leg);
+            // A foot placed while standing keeps how it last showed, for
+            // the walk's planting to hold when it takes the foot over.
+            if (stance.active)
+                for (const leg of legs) leg.ankle.getWorldQuaternion(leg.shown);
         },
     };
 }
