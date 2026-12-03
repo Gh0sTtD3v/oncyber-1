@@ -47,28 +47,26 @@ import {
     type GameRoomMember,
 } from "./contract/gameContract";
 import { useGameSocial } from "./social/useGameSocial";
-import GameChat from "./social/GameChat";
+import ExperienceShell from "@features/content-host/ExperienceShell";
+import { WorldStars } from "@features/worlds/WorldStars";
+import { GAME_CHAT_ATTRIBUTE } from "./contract/gameInput";
 import GameInputLayer from "./interface/GameInputLayer";
-import { bridgeGameSafeArea, CONTROLS_PLACEMENT } from "./contract/safeArea";
+import { bridgeGameSafeArea } from "./contract/safeArea";
 import { useGameDeparture } from "./room/useGameDeparture";
 import { readPartyLeave } from "./room/gamePartyLeave";
 import { MatchBridge, matchSeatKey, type PageRoster } from "./room/gameMatch";
 import { useGameResults } from "./results/useGameResults";
-import { GameLoadingCover, useGameLoading } from "./loading/GameLoadingCover";
+import { useGameLoading } from "./loading/GameLoadingCover";
 import { useGamePause } from "./contract/gamePause";
-import { GameSoundButton, useGameAudio } from "./interface/GameSound";
+import { useGameAudio } from "./interface/GameSound";
+import { soundStore } from "./contract/gameAudio";
 import { attachSavedData, signedInAccount } from "./saved/savedDataBridge";
 import { createRemoteSavedStore } from "./saved/savedDataRemote";
 import { joinedParty, rememberGameParty } from "./room/gamePartyJoin";
 import { useGameHealth } from "./health/gameHealth";
 import { useGameAvatar } from "./interface/useGameAvatar";
 import { gameChrome } from "./interface/gameChrome";
-import {
-    ActionButton,
-    GameControl,
-    GameGlass,
-    GameNotice,
-} from "./interface/gameControls";
+import { ActionButton, GameNotice } from "./interface/gameControls";
 
 const PEER_INTERVAL = 100;
 
@@ -113,13 +111,7 @@ export default function GamePage({
     /** Where the frame loads from; the committed build when not given. */
     frame?: GameFrame;
 }) {
-    const {
-        id: GAME,
-        room: sharedRoom,
-        title: gameName,
-        controlsStyle,
-        crowdLabel,
-    } = game;
+    const { id: GAME, room: sharedRoom, title: gameName, crowdLabel } = game;
     const title = `${game.title} · ${game.tagline}`;
     const { userData, user, authenticated, isAnonymous } =
         useContext(UserContext);
@@ -236,7 +228,15 @@ export default function GamePage({
         speaking: !!social.state?.talking?.some((id) => id !== room?.sessionId),
     });
     // Enter is the page's key for chat (docs/games/keys-focus.md).
-    const [chatRequest, setChatRequest] = useState(0);
+    const [chatOpen, setChatOpen] = useState(false);
+    const [draft, setDraft] = useState("");
+    const chatInput = useRef<HTMLInputElement>(null);
+    // The page's sound setting, for the dock's button.
+    const [muted, setMuted] = useState(false);
+    useEffect(() => {
+        setMuted(soundStore().get().muted);
+        return soundStore().subscribe((setting) => setMuted(setting.muted));
+    }, []);
     // Every way out asks the game for its last frame first (gameDeparture.ts).
     const departure = useGameDeparture({
         game: GAME,
@@ -608,18 +608,87 @@ export default function GamePage({
         };
     }, [identity, roomLabel, relay, playsInRoom]);
 
-    const voiceLabel =
-        roomState?.voiceState === "live"
-            ? "Mute microphone"
-            : roomState?.voiceState === "connecting"
-            ? "Connecting voice…"
-            : "Talk to people nearby";
-    const people =
-        roomState?.status === "connected"
-            ? `${roomState.players} ${party ? "in your party" : crowdLabel}`
-            : roomState?.status === "error"
-            ? "Offline"
-            : "Connecting…";
+    const voiceLive = roomState?.voiceState === "live";
+    const connected = roomState?.status === "connected";
+    const backToGame = () => frame.current?.focus();
+    const messages = social.state?.messages ?? [];
+    const talking = social.state?.talking ?? [];
+    // The dock, as a space has it (features/content-host/ExperienceShell):
+    // the page's own buttons over every game.
+    const actions = [
+        ...(roomLabel
+            ? [
+                  {
+                      id: "voice",
+                      label: voiceLive
+                          ? "Mute microphone"
+                          : roomState?.voiceState === "connecting"
+                          ? "Connecting voice…"
+                          : "Enable microphone",
+                      icon: voiceLive ? "mic" : "mic-off",
+                      active: voiceLive,
+                      shortcut: "KeyM",
+                      disabled:
+                          !room ||
+                          !connected ||
+                          roomState?.voiceState === "connecting",
+                      onClick: () => {
+                          void room?.toggleVoice();
+                          backToGame();
+                      },
+                  },
+              ]
+            : []),
+        {
+            id: "avatar",
+            label: "Avatars",
+            icon: "user",
+            onClick: () => {
+                document.exitPointerLock?.();
+                avatarPicker.open();
+            },
+        },
+        {
+            id: "sound",
+            label: muted ? "Turn sound on" : "Turn sound off",
+            icon: muted ? "volume-x" : "volume-2",
+            active: !muted,
+            onClick: () => {
+                soundStore().set({ muted: !muted });
+                backToGame();
+            },
+        },
+    ];
+    const chat =
+        ready && !error && roomLabel
+            ? {
+                  open: chatOpen,
+                  onToggle: () => setChatOpen((open) => !open),
+                  messages: messages.map((message) => ({
+                      id: message.id,
+                      name: message.self ? "You" : message.name,
+                      text: message.text,
+                      own: message.self,
+                  })),
+                  value: draft,
+                  onChange: setDraft,
+                  onSend: () => {
+                      if (social.sendChat(draft)) setDraft("");
+                  },
+                  disabled: !social.state?.connected,
+                  notice: talking.length
+                      ? `${talking
+                            .map(social.nameOf)
+                            .slice(0, 2)
+                            .join(", ")} talking`
+                      : undefined,
+                  inputRef: chatInput,
+                  inputAttributes: { [GAME_CHAT_ATTRIBUTE]: "" },
+                  onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
+                      if (event.key === "Escape") backToGame();
+                  },
+              }
+            : undefined;
 
     return (
         <main
@@ -649,55 +718,51 @@ export default function GamePage({
                     display: "block",
                 }}
             />
-            {!error && <GameLoadingCover state={loading} title={gameName} />}
-            {departure.offer}
-            {ready && !error && roomLabel && !departure.leaving && (
-                <GameGlass
-                    role="group"
-                    aria-label="Game social controls"
-                    data-game-overlay="controls"
-                    style={{
-                        position: "absolute",
-                        ...CONTROLS_PLACEMENT,
-                        ...controlsStyle,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 8,
-                        padding: 6,
-                        borderRadius: gameChrome.radius.pill,
-                        whiteSpace: "nowrap",
-                    }}
-                >
-                    <span
-                        aria-live="polite"
-                        style={{ padding: "0 10px", opacity: 0.85 }}
-                    >
-                        {people}
-                    </span>
-                    <GameControl
-                        disabled={!room || roomState?.status !== "connected"}
-                        aria-pressed={roomState?.voiceState === "live"}
-                        title={roomState?.voiceError || voiceLabel}
-                        onClick={() => {
-                            void room?.toggleVoice();
-                            frame.current?.focus();
-                        }}
-                    >
-                        {roomState?.voiceState === "live"
-                            ? "Mic on"
-                            : "Mic off"}
-                    </GameControl>
-                    <GameSoundButton onDone={() => frame.current?.focus()} />
-                    <GameControl onClick={() => leave.current()}>
-                        Lobby
-                    </GameControl>
-                </GameGlass>
+            {/* One loading screen for every world, a game's too: the
+                host's stars until it has drawn. */}
+            {!error && (
+                <WorldStars
+                    phase={loading.phase === "loading" ? "loading" : "ready"}
+                    gated={false}
+                />
             )}
-            {ready && !error && roomLabel && (
-                <GameChat
-                    social={social}
-                    openRequest={chatRequest}
-                    onClose={() => frame.current?.focus()}
+            {departure.offer}
+            {!departure.leaving && (
+                <ExperienceShell
+                    title={gameName}
+                    onExit={() => leave.current()}
+                    onBack={() => leave.current()}
+                    status={
+                        error
+                            ? "Could not load"
+                            : loading.phase === "loading"
+                            ? "Loading…"
+                            : undefined
+                    }
+                    connection={
+                        roomLabel
+                            ? {
+                                  state: connected
+                                      ? "connected"
+                                      : roomState?.status === "error"
+                                      ? "offline"
+                                      : "connecting",
+                                  count: roomState?.players ?? 0,
+                                  label: connected
+                                      ? `${roomState.players} ${
+                                            party ? "in your party" : crowdLabel
+                                        }`
+                                      : undefined,
+                              }
+                            : undefined
+                    }
+                    actions={ready && !error ? actions : []}
+                    chat={chat}
+                    notice={
+                        roomState?.voiceError && ready && !error
+                            ? { message: roomState.voiceError }
+                            : undefined
+                    }
                 />
             )}
             {ready && !error && (
@@ -708,22 +773,6 @@ export default function GamePage({
                     onClose={() => frame.current?.focus()}
                 />
             )}
-            {roomState?.voiceError && ready && !error && (
-                <p
-                    role="status"
-                    data-game-overlay="voice-error"
-                    style={{
-                        position: "absolute",
-                        top: 132,
-                        left: 24,
-                        margin: 0,
-                        font: gameChrome.font.note,
-                        opacity: 0.85,
-                    }}
-                >
-                    {roomState.voiceError}
-                </p>
-            )}
             {!error && (
                 <GameInputLayer
                     game={GAME}
@@ -732,11 +781,14 @@ export default function GamePage({
                     send={send.current}
                     fromGame={fromGame}
                     onLeave={leave.current}
-                    onChat={() => setChatRequest((n) => n + 1)}
+                    onChat={() => {
+                        setChatOpen(true);
+                        chatInput.current?.focus();
+                    }}
                 />
             )}
             {ready && !error && results.card}
-            {!error && avatarPicker}
+            {!error && avatarPicker.node}
             {error && (
                 <GameNotice role="status">
                     <p style={{ margin: 0 }}>{error}</p>

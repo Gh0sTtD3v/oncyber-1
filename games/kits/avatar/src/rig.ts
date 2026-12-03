@@ -74,7 +74,7 @@ export function retargetClip(
     data: ClipData,
     vrm: VrmLike,
     ref: { x: number; z: number; height: number },
-    sourceHeight: number,
+    sourceHeight: number
 ): THREE.AnimationClip {
     const tracks: THREE.KeyframeTrack[] = [];
     const vrm0 = vrm.meta?.metaVersion === "0";
@@ -102,8 +102,8 @@ export function retargetClip(
                 new THREE.QuaternionKeyframeTrack(
                     `${key}.quaternion`,
                     track.times,
-                    values,
-                ),
+                    values
+                )
             );
         } else if (property === "position" && bone === "mixamorigHips") {
             for (let i = 0; i < values.length; i += 3) {
@@ -115,8 +115,8 @@ export function retargetClip(
                 new THREE.VectorKeyframeTrack(
                     `${key}.position`,
                     track.times,
-                    values,
-                ),
+                    values
+                )
             );
         }
     }
@@ -132,11 +132,11 @@ function standInBody(height: number, color: number) {
         geometry: THREE.BufferGeometry,
         tint: number,
         y: number,
-        x = 0,
+        x = 0
     ) => {
         const mesh = new THREE.Mesh(
             geometry,
-            new THREE.MeshLambertMaterial({ color: tint }),
+            new THREE.MeshLambertMaterial({ color: tint })
         );
         mesh.position.set(x * k, y * k, 0);
         mesh.castShadow = true;
@@ -149,7 +149,7 @@ function standInBody(height: number, color: number) {
             new THREE.CapsuleGeometry(0.085 * k, 0.5 * k, 4, 8),
             0x2a2f45,
             0.34,
-            side * 0.12,
+            side * 0.12
         );
     return group;
 }
@@ -235,7 +235,7 @@ export interface Avatar {
     hold(
         side: Side,
         object: THREE.Object3D | null,
-        options?: HoldOptions,
+        options?: HoldOptions
     ): void;
     /** Close (1) or open (0) a hand that holds nothing. */
     grip(side: Side, amount: number): void;
@@ -258,7 +258,7 @@ const approach = (
     current: number,
     target: number,
     rate: number,
-    seconds: number,
+    seconds: number
 ) => current + (target - current) * Math.min(1, rate * seconds);
 const q = new THREE.Quaternion();
 const euler = new THREE.Euler();
@@ -268,9 +268,11 @@ const w = new THREE.Vector3();
 
 /** How fast an emote hands the body back (per second). */
 const EMOTE_OUT = 4;
+/** A clip shorter than this (seconds) is a held pose: kept on its first frame. */
+const HELD_CLIP = 0.25;
 
 export function createAvatar(
-    options: { height?: number; standIn?: boolean; color?: number } = {},
+    options: { height?: number; standIn?: boolean; color?: number } = {}
 ): Avatar {
     const height = options.height ?? 1.75;
     const root = new THREE.Group();
@@ -290,6 +292,8 @@ export function createAvatar(
     // in place of another, plays the same ones.
     const given: Array<Record<string, ClipData>> = [];
     let lastEmote = "";
+    /** Bones the last adjust touched, with what they were before it. */
+    const adjusted: [THREE.Object3D, THREE.Quaternion][] = [];
     let emote = "",
         wasAir = false,
         bob = 0,
@@ -354,7 +358,7 @@ export function createAvatar(
                 r.mixer.uncacheAction(had.action.getClip());
             }
             const action = r.mixer.clipAction(
-                retargetClip(clip, r.vrm, r.ref, r.sourceHeight),
+                retargetClip(clip, r.vrm, r.ref, r.sourceHeight)
             );
             action.play();
             const weight =
@@ -373,7 +377,7 @@ export function createAvatar(
             x: number,
             y: number,
             z: number,
-            weight: number,
+            weight: number
         ) => {
             if (!bone) return;
             q.setFromEuler(euler.set(x, y, z, "YZX"));
@@ -581,7 +585,7 @@ export function createAvatar(
             const motion = avatar.motion;
             const crouch = Math.min(
                 1,
-                Math.max(given, 0) + Math.max(0, avatar.crouch || 0),
+                Math.max(given, 0) + Math.max(0, avatar.crouch || 0)
             );
             if (!rig) {
                 // The stand-in bobs when it moves and sinks when it crouches.
@@ -594,7 +598,7 @@ export function createAvatar(
                     crouch * 0.42 * height * 0.5;
                 standIn.scale.y = 1 - crouch * 0.25;
                 playing = Object.entries(clipWeights(motion)).sort(
-                    (a, b) => b[1] - a[1],
+                    (a, b) => b[1] - a[1]
                 )[0][0];
                 return;
             }
@@ -612,7 +616,7 @@ export function createAvatar(
                       lobbyShare,
                       clock ? 1 : 0,
                       clock ? EMOTE_OUT : 9,
-                      seconds,
+                      seconds
                   )
                 : 0;
             if (lobbyShare > 0.999) lobbyShare = 1;
@@ -626,15 +630,19 @@ export function createAvatar(
                     name === "JUMP"
                         ? 14
                         : name === lastEmote && !want[name]
-                          ? EMOTE_OUT
-                          : 9,
-                    seconds,
+                        ? EMOTE_OUT
+                        : 9,
+                    seconds
                 );
                 clip.action.setEffectiveWeight(clip.weight);
                 // An emote that is handing the body back holds its pose:
                 // played on, it would run off its end and start again.
+                // So does a clip too short to be a move (the lobby's
+                // sitting is 0.1 s of a held pose): looped, its few
+                // slightly different keys shake the body ten times a second.
                 clip.action.timeScale =
-                    name === lastEmote && !want[name]
+                    (name === lastEmote && !want[name]) ||
+                    clip.action.getClip().duration < HELD_CLIP
                         ? 0
                         : clipRate(name, speed);
                 if (clip.weight > top) {
@@ -655,6 +663,11 @@ export function createAvatar(
             wasAir = air;
             r.upper?.restore();
             r.lobby?.restore();
+            // Undo last frame's adjust: three.js writes a bone only when
+            // its animated value changes, so on a held pose the touch
+            // would otherwise land on top of itself.
+            for (const [bone, was] of adjusted) bone.quaternion.copy(was);
+            adjusted.length = 0;
             if (lobby) {
                 lobby.sample(
                     seconds,
@@ -668,7 +681,7 @@ export function createAvatar(
                         headingError: motion.headingError,
                         turnIntent: motion.turnIntent,
                     },
-                    lobbyShare,
+                    lobbyShare
                 );
                 if (lobbyShare >= 0.5 && lobby.playing) playing = lobby.playing;
             }
@@ -681,9 +694,14 @@ export function createAvatar(
             if (!r.clips.size) r.bones.hips?.position.copy(r.hipsRest);
             if (crouch > 0) applyCrouch(r, crouch);
             if (avatar.adjust)
-                avatar.adjust((name) =>
-                    r.vrm.humanoid.getNormalizedBoneNode(name as any),
-                );
+                avatar.adjust((name) => {
+                    const bone = r.vrm.humanoid.getNormalizedBoneNode(
+                        name as any
+                    );
+                    if (bone && !adjusted.some(([b]) => b === bone))
+                        adjusted.push([bone, bone.quaternion.clone()]);
+                    return bone;
+                });
             // Head, hands and grip over everything the clips did.
             r.upper?.update(seconds);
             r.vrm.update(seconds);
@@ -739,7 +757,7 @@ export function createAvatar(
             const home =
                 before?.[0] === object
                     ? before[1]?.home
-                    : (opts?.home ?? object.parent);
+                    : opts?.home ?? object.parent;
             const given = { ...opts, home };
             wish.hold[side] = [object, given];
             if (rig?.upper) rig.upper.hold(side, object, given);
@@ -749,7 +767,7 @@ export function createAvatar(
                 object.position.set(
                     (side === "left" ? 0.3 : -0.3) * (height / 1.75),
                     height * 0.5,
-                    0.1,
+                    0.1
                 );
                 object.quaternion.identity();
             }

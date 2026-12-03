@@ -114,14 +114,14 @@ function headwear(kind: PersonSpec["hat"], seed: number) {
     if (kind === "headphones") {
         const band = new THREE.Mesh(
             new THREE.TorusGeometry(0.105, 0.014, 8, 24, Math.PI),
-            mat(PAINT.black),
+            mat(PAINT.black)
         );
         band.position.y = 0.02;
         g.add(band);
         for (const s of [-1, 1]) {
             const cup = new THREE.Mesh(
                 new THREE.CylinderGeometry(0.05, 0.05, 0.045, 18),
-                mat(PAINT.red),
+                mat(PAINT.red)
             );
             cup.rotation.z = Math.PI / 2;
             cup.position.set(s * 0.1, 0.0, 0);
@@ -137,26 +137,26 @@ function headwear(kind: PersonSpec["hat"], seed: number) {
                 0,
                 Math.PI * 2,
                 0,
-                Math.PI / 2,
+                Math.PI / 2
             ),
             mat(seed % 2 ? PAINT.yellow : PAINT.teal, {
                 pattern: "ribs",
                 patternColor: seed % 2 ? 0xe0a81a : 0x22948a,
                 scale: 60,
                 space: "local",
-            }),
+            })
         );
         hat.scale.set(1.05, 1.15, 1.1);
         g.add(hat);
         const cuff = new THREE.Mesh(
             new THREE.CylinderGeometry(0.106, 0.106, 0.04, 20),
-            mat(seed % 2 ? 0xe0a81a : 0x22948a),
+            mat(seed % 2 ? 0xe0a81a : 0x22948a)
         );
         cuff.position.y = 0.012;
         g.add(cuff);
         const bobble = new THREE.Mesh(
             new THREE.SphereGeometry(0.03, 10, 8),
-            mat(PAINT.cream),
+            mat(PAINT.cream)
         );
         bobble.position.y = 0.125;
         g.add(bobble);
@@ -170,9 +170,9 @@ function headwear(kind: PersonSpec["hat"], seed: number) {
                 0,
                 Math.PI * 2,
                 0,
-                Math.PI / 2,
+                Math.PI / 2
             ),
-            mat(PAINT.red),
+            mat(PAINT.red)
         );
         crown.scale.set(1.05, 0.9, 1.1);
         g.add(crown);
@@ -185,9 +185,9 @@ function headwear(kind: PersonSpec["hat"], seed: number) {
                 1,
                 false,
                 -Math.PI / 2,
-                Math.PI,
+                Math.PI
             ),
-            mat(PAINT.red),
+            mat(PAINT.red)
         );
         brim.position.set(0, 0.0, 0.07);
         brim.scale.set(1, 1, 0.9);
@@ -202,7 +202,7 @@ function headwear(kind: PersonSpec["hat"], seed: number) {
 export function createPerson(
     scene: THREE.Scene,
     spec: PersonSpec,
-    clips: any,
+    clips: any
 ): Person {
     const rand = mulberry(spec.seed * 977);
     const avatar = createAvatar({ height: HEIGHT, standIn: false });
@@ -232,6 +232,10 @@ export function createPerson(
     let keySide: "left" | "right" = "left";
     let sip = 6 + rand() * 6;
     const handGoal = { left: new THREE.Vector3(), right: new THREE.Vector3() };
+    // Where each hand is now: it glides to its key over a few frames
+    // instead of landing there in one.
+    const handNow = { left: new THREE.Vector3(), right: new THREE.Vector3() };
+    const liftNow = { left: 0, right: 0 };
     const v = new THREE.Vector3();
     const forward = new THREE.Vector3();
     const rightV = new THREE.Vector3();
@@ -241,7 +245,7 @@ export function createPerson(
             const turn = new THREE.Quaternion().setFromAxisAngle(
                 // Forward is a turn about -x on these normalized bones.
                 new THREE.Vector3(1, 0, 0),
-                -spec.lean! / 2,
+                -spec.lean! / 2
             );
             for (const name of ["spine", "chest"]) {
                 const b = bone(name);
@@ -262,7 +266,7 @@ export function createPerson(
             avatar.drive(dt);
             if (!avatar.vrm) return;
             headBone ??= (avatar.vrm as any).humanoid.getNormalizedBoneNode(
-                "head",
+                "head"
             );
             hips ??= (avatar.vrm as any).humanoid.getNormalizedBoneNode("hips");
             headBone!.getWorldPosition(head.position);
@@ -288,7 +292,7 @@ export function createPerson(
             person.talking = open;
             if (expressions) {
                 VISEMES.forEach((name, i) =>
-                    expressions.setValue(name, mouth.weights[i]),
+                    expressions.setValue(name, mouth.weights[i])
                 );
             } else if (basicFace) basicFace.talk.value = open;
 
@@ -302,12 +306,12 @@ export function createPerson(
                 since < 0
                     ? 0
                     : since < 0.06
-                      ? since / 0.06
-                      : since < 0.1
-                        ? 1
-                        : since < 0.22
-                          ? 1 - (since - 0.1) / 0.12
-                          : 0;
+                    ? since / 0.06
+                    : since < 0.1
+                    ? 1
+                    : since < 0.22
+                    ? 1 - (since - 0.1) / 0.12
+                    : 0;
             if (expressions) expressions.setValue("blink", blink);
             else if (basicFace) basicFace.blink.value = blink;
 
@@ -315,7 +319,7 @@ export function createPerson(
             forward.set(
                 Math.sin(avatar.root.rotation.y),
                 0,
-                Math.cos(avatar.root.rotation.y),
+                Math.cos(avatar.root.rotation.y)
             );
             rightV.set(forward.z, 0, -forward.x);
             const cam = world.camera.position;
@@ -325,7 +329,7 @@ export function createPerson(
                 glanceOff.set(
                     (rand() - 0.5) * 0.25,
                     (rand() - 0.5) * 0.12,
-                    (rand() - 0.5) * 0.25,
+                    (rand() - 0.5) * 0.25
                 );
             }
             if (
@@ -346,7 +350,7 @@ export function createPerson(
                 // The speaker looks round at the others, or ahead.
                 const others = world.people.filter(
                     (p) =>
-                        p.spec.group === spec.group && p !== person && p.ready,
+                        p.spec.group === spec.group && p !== person && p.ready
                 );
                 const pick =
                     others[
@@ -372,18 +376,23 @@ export function createPerson(
                     // who faces -x.
                     v.copy(k).addScaledVector(
                         rightV,
-                        across + (rand() - 0.5) * 0.1,
+                        across + (rand() - 0.5) * 0.1
                     );
                     v.x += (rand() - 0.5) * 0.05;
                     v.y += 0.04;
                     handGoal[keySide].copy(v);
                 }
                 for (const s of ["left", "right"] as const) {
-                    const g = v.copy(handGoal[s]);
-                    if (g.lengthSq() === 0) continue;
-                    const lift =
-                        s === keySide && t < nextKey - 0.04 ? 0.025 : 0;
-                    avatar.reach(s, g.clone().setY(g.y + lift - 0.02), {
+                    if (handGoal[s].lengthSq() === 0) continue;
+                    const now = handNow[s];
+                    if (now.lengthSq() === 0) now.copy(handGoal[s]);
+                    else now.lerp(handGoal[s], Math.min(1, dt * 18));
+                    liftNow[s] +=
+                        ((s === keySide && t < nextKey - 0.04 ? 0.025 : 0) -
+                            liftNow[s]) *
+                        Math.min(1, dt * 25);
+                    const g = v.copy(now);
+                    avatar.reach(s, g.clone().setY(g.y + liftNow[s] - 0.02), {
                         palm: "down",
                         ease: 0.07,
                     });
@@ -433,8 +442,8 @@ export function createPerson(
                     spec.hands === "mug"
                         ? "left"
                         : rand() < 0.6
-                          ? "right"
-                          : "left";
+                        ? "right"
+                        : "left";
                 gestureUntil = t + 0.8 + rand() * 1.2;
                 nextGesture = gestureUntil + 0.6 + rand() * 2.5;
             }
@@ -485,7 +494,7 @@ export function createPerson(
             basicFace = figure.face;
             if (spec.hat) {
                 const bone = (vrm as any).humanoid.getNormalizedBoneNode(
-                    "head",
+                    "head"
                 );
                 const raw = (vrm as any).humanoid.getRawBoneNode("head");
                 (raw ?? bone).add(headwear(spec.hat, spec.seed));
@@ -511,7 +520,7 @@ export function conversations(people: Person[], rand = mulberry(3)) {
             for (const g of groups) {
                 if ((until.get(g) ?? 0) > t) continue;
                 const members = people.filter(
-                    (p) => p.spec.group === g && p.ready,
+                    (p) => p.spec.group === g && p.ready
                 );
                 const current = speaker.get(g);
                 if (current && rand() < 0.35) {
@@ -522,7 +531,7 @@ export function conversations(people: Person[], rand = mulberry(3)) {
                 }
                 const total = members.reduce(
                     (s, p) => s + (p === current ? 0 : p.spec.chatty),
-                    0,
+                    0
                 );
                 let r = rand() * total;
                 let pick: Person | null = null;
