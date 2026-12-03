@@ -251,9 +251,10 @@ contact)` says how far into it contact fell, and the ball leaves from
     it away by as much as it would be in; when a shorter swing or a
     finish draws it into the trunk, the neck or the other arm, the hand
     moves straight out from that part by as much, so the racket goes by
-    in front. The push changes no faster than 3 m/s or one and a
-    half times the racket's own speed, so a whipping finish is kept out
-    at once and a slow blend is eased out, never snapped.
+    in front. Mid-swing the push is whole at once, so a whipping
+    finish never goes in; while an emote hands the body back to standing
+    the avatar eases it (3 m/s, `easeKeepOff`), so a racket swept through
+    the trunk by that blend is eased out, never snapped.
 -   **Carrying.** A walk swings the arms, and what the hand holds swings
     with them. To carry something on the way, reach the holding hand to a
     point that moves with the body (an `Object3D` under `avatar.root`,

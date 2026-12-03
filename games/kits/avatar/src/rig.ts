@@ -340,7 +340,8 @@ export function createAvatar(
         wasAir = false,
         bob = 0,
         playing = "",
-        lobbyShare = 0;
+        lobbyShare = 0,
+        handingBack = false;
     const share = { x: 0, v: 0 },
         blend = { x: 0, v: 0 };
 
@@ -710,6 +711,10 @@ export function createAvatar(
             const want = clock ? {} : clipWeights(motion, hasEmote);
             const speed = motion.speed ?? 0;
             let top = 0;
+            handingBack =
+                !hasEmote &&
+                !!lastEmote &&
+                (r.clips.get(lastEmote)?.weight ?? 0) > 0.001;
             const emoteBlending =
                 hasEmote ||
                 (!!lastEmote && (r.clips.get(lastEmote)?.weight ?? 0) > 0.001);
@@ -827,6 +832,9 @@ export function createAvatar(
             const kneel = Math.min(1, Math.max(0, avatar.kneel || 0));
             if (kneel > 0) applyKneel(r, kneel);
             // Head, hands and grip over everything the clips did.
+            // A racket swept through the body as an emote hands it back is
+            // eased out of it, not snapped.
+            r.upper?.easeKeepOff(handingBack);
             r.upper?.update(seconds);
             r.vrm.update(seconds);
         },

@@ -350,6 +350,60 @@ test("a fast swing into the trunk is kept out as fast as it swings", () => {
     assert.ok(worst > -0.008, `${worst} m into the body`);
 });
 
+test("keep-off: whole at once mid-swing; eased while the body is handed back", () => {
+    const run = (ease) => {
+        const { bones, upper, root } = body();
+        const scene = new THREE.Scene();
+        scene.add(root);
+        const racket = new THREE.Group();
+        const stick = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.02, 0.02, 0.6),
+            new THREE.MeshBasicMaterial()
+        );
+        stick.position.y = 0.3;
+        racket.add(stick);
+        scene.add(racket);
+        upper.reach("right", new THREE.Vector3(0.05, 1.2, 0.15));
+        upper.hold("right", racket, { radius: 0.017 });
+        upper.easeKeepOff(ease);
+        const frame = (across) => {
+            upper.restore();
+            bones.rightHand.quaternion.setFromAxisAngle(
+                new THREE.Vector3(0, 1, 0),
+                across ? -Math.PI / 2 : 0
+            );
+            upper.update(1 / 60);
+            root.updateMatrixWorld(true);
+            return at(bones.rightHand);
+        };
+        for (let i = 0; i < 60; i++) frame(false);
+        let last = frame(false),
+            worst = 0;
+        const gaps = [];
+        for (let i = 0; i < 40; i++) {
+            const now = frame(true);
+            worst = Math.max(worst, now.distanceTo(last));
+            last = now;
+            gaps.push(
+                clearance(
+                    ...heldSegment(racket),
+                    0.03,
+                    bodyCapsules((n) => bones[n] ?? null, { skip: ["right"] })
+                ).gap
+            );
+        }
+        return { worst, first: gaps[0], end: gaps[gaps.length - 1] };
+    };
+    const swing = run(false);
+    assert.ok(swing.first > -0.005, `mid-swing, ${swing.first} m in`);
+    const back = run(true);
+    assert.ok(
+        back.worst < 0.075,
+        `handing back, the hand jumped ${back.worst}`
+    );
+    assert.ok(back.end > -0.005, `and ends ${back.end} m in`);
+});
+
 test("a nudge carries the hand off its clip's path; the trunk turns on top of the clip; both let go", () => {
     const { bones, upper, frame, root } = body();
     const before = at(bones.rightHand);

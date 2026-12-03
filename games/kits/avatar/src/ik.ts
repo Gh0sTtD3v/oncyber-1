@@ -746,31 +746,22 @@ export function createUpperBody(options: {
         }
         return moved;
     };
-    /** Slowest a held handle's push off the body may grow or let go (m/s, 1.75 m body); faster when the racket itself moves faster. */
+    /** How fast a held handle's push off the body changes while eased (m/s, 1.75 m body). */
     const KEEP_OFF_SPEED = 3;
+    let keepOffEase = false;
     const offBy = { left: v(), right: v() },
-        offLast = { left: v(), right: v() },
-        offSeen = { left: false, right: false },
         offStart = v(),
-        offTip = v(),
         offWant = v();
     /**
-     * `pushOff`, eased over frames: a racket swept into the body in one
-     * frame (a finish handed back to standing) moved the hand 25 cm at
-     * once. The push follows what is wanted at up to `KEEP_OFF_SPEED`,
-     * and lets go the same way.
+     * `pushOff`, and while `easeKeepOff` is on, eased over frames: a racket
+     * swept into the body in one frame (a finish handed back to standing)
+     * moved the hand 25 cm at once. Eased, the push follows what is
+     * wanted at up to `KEEP_OFF_SPEED`, and lets go the same way.
      */
     const keepOff = (arm: (typeof arms)[Side], side: Side, seconds: number) => {
         if (!arm.hand || !arm.upper || !arm.lower) return false;
         const had = offBy[side];
         arm.hand.getWorldPosition(offStart);
-        // Where the held thing's far end is before the push: how fast the
-        // racket itself is moving.
-        const long = arm.held ? heldLength(arm) : 0;
-        if (arm.held && long > 0) {
-            arm.held.updateWorldMatrix(true, false);
-            arm.held.localToWorld(offTip.set(0, long, 0));
-        } else offTip.copy(offStart);
         pushOff(arm, side);
         arm.hand.getWorldPosition(offWant).sub(offStart);
         const k =
@@ -779,14 +770,12 @@ export function createUpperBody(options: {
                       .getWorldPosition(offFrom)
                       .distanceTo(head.getWorldPosition(offTo)) / HIPS_TO_HEAD
                 : 1;
-        // As fast as the racket itself moves, though: a push no faster than
-        // the racket already sweeps can't be seen as a snap, and a fast
-        // finish (the head whipping round on the wrist) needs it at once.
         const dt = Math.max(seconds, 1 / 240);
-        const swing = offSeen[side] ? offTip.distanceTo(offLast[side]) / dt : 0;
-        offLast[side].copy(offTip);
-        offSeen[side] = true;
-        const most = Math.max(KEEP_OFF_SPEED * k, 1.5 * swing) * dt;
+        // Mid-swing it is whole at once: lagging, the racket went into the
+        // neck. Only while the body is handed back to standing (`ease`) is
+        // it eased, where a racket swept into the trunk by the blend
+        // snapped the hand 25 cm.
+        const most = keepOffEase ? KEEP_OFF_SPEED * k * dt : Infinity;
         local.subVectors(offWant, had);
         if (local.length() > most) local.setLength(most);
         had.add(local);
@@ -1084,6 +1073,14 @@ export function createUpperBody(options: {
             }
         },
         /**
+         * Ease the push that keeps a held handle off the body, rather than
+         * taking it whole each frame: while a clip hands the body back to
+         * standing (the avatar does this itself as an emote ends).
+         */
+        easeKeepOff(on: boolean) {
+            keepOffEase = !!on;
+        },
+        /**
          * Turn the trunk about the vertical on top of the clip, shared
          * between the spine and the chest (radians, + to the left). Set
          * each frame; 0 lets go.
@@ -1333,10 +1330,7 @@ export function createUpperBody(options: {
                 if (arm.held && arm.hand && !arm.supporting) {
                     keepOff(arm, side, step);
                     if (keepOut(arm)) arm.hand.updateWorldMatrix(false, true);
-                } else {
-                    offBy[side].set(0, 0, 0);
-                    offSeen[side] = false;
-                }
+                } else offBy[side].set(0, 0, 0);
                 // A held ball stays out of the body: the hand moves out
                 // by as much as the ball would be inside.
                 if (
