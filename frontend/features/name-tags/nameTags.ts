@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { SCENE_RENDER_ORDER } from "@3/three/utils/sceneRenderOrder";
+import { SCENE_RENDER_ORDER } from "../../components/_3DExhibit-v2/three/utils/sceneRenderOrder";
 import {
     Fn,
     abs,
