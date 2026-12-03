@@ -44,12 +44,17 @@ export function selectRoomModelSource(room = {}, options = {}) {
         hour = new Date().getHours(),
     } = options;
     const low = preferLowResolution || quality === "low";
-    // The compressed file (KTX2 textures) is the smallest by far: The Zone's
-    // is 11 MB against 70 MB for mid. A desktop direct visit starts with it
-    // too and sharpens to mid/high once its frame rate allows.
+    // Compressed files (KTX2 textures) are far smaller to download and stay
+    // compressed on the GPU: The Zone's 1024 copy is 11 MB against 70 MB for
+    // the PNG mid. A desktop direct visit takes the 2048 KTX2 copy when the
+    // room has one (nothing to sharpen afterwards), otherwise the 1024 one,
+    // sharpening to mid/high once its frame rate allows.
     const compressed =
         compressedSupport && (preferLowResolution || isMobile || midFirst);
+    const desktopCompressed =
+        compressed && midFirst && !low && !isMobile && !preferLowResolution;
     const tiers = [
+        ...(desktopCompressed ? ["mid_compressed"] : []),
         ...(compressed ? ["low_compressed"] : []),
         ...(low
             ? ["low", "mid", "high"]
@@ -57,7 +62,8 @@ export function selectRoomModelSource(room = {}, options = {}) {
             ? ["mid", "high", "low"]
             : ["high", "mid", "low"]),
     ];
-    // Starting below high means the room may sharpen after arrival.
+    // Starting below high means the room may sharpen after arrival; the 2048
+    // KTX2 copy is already the size a desktop visit sharpens to.
     const refine = !low && midFirst;
     const night = room.type === "cycle" && !(hour > 6 && hour < 20);
     const select = (paths, source) => {
@@ -74,7 +80,11 @@ export function selectRoomModelSource(room = {}, options = {}) {
                     quality,
                     source,
                     cycle: key.startsWith("night_") ? "night" : "day",
-                    ...(refine && quality !== "high" ? { refine: true } : {}),
+                    ...(refine &&
+                    quality !== "high" &&
+                    quality !== "mid_compressed"
+                        ? { refine: true }
+                        : {}),
                 };
             }
         }
@@ -219,7 +229,13 @@ export function selectRoomTextureUpgradeSource(
         options.isMobile || options.quality === "low"
             ? ["mid"]
             : ["high", "mid"];
-    const rank = { low_compressed: 0, low: 0, mid: 1, high: 2 };
+    const rank = {
+        low_compressed: 0,
+        low: 0,
+        mid_compressed: 1,
+        mid: 1,
+        high: 2,
+    };
     for (const quality of targetTiers) {
         if (!(rank[quality] > rank[initial.quality])) continue;
         const key = initial.cycle === "night" ? `night_${quality}` : quality;

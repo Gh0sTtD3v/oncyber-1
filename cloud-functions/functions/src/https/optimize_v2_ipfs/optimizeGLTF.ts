@@ -33,7 +33,12 @@ import draco3d from "draco3dgltf";
 
 export async function optimizeGLTF(
     data: ArrayBuffer,
-    ids: { high: string; low: string; lowCompressed: string }
+    ids: {
+        high: string;
+        low: string;
+        lowCompressed: string;
+        highCompressed: string;
+    }
 ) {
     // Load file and print contents
 
@@ -144,9 +149,57 @@ export async function optimizeGLTF(
         name: ids.lowCompressed,
     };
 
+    // high compressed: the high (2048) textures as KTX2, what a desktop
+    // loads when it can read KTX2.
+
+    const highCompressedDocument = highDocument.clone();
+
+    await highCompressedDocument.transform(...ktx2Steps(2048));
+
+    // basisu failing leaves a texture as it was; such a copy is no smaller.
+    const resultHighCompressed = onlyKtx2(highCompressedDocument)
+        ? {
+              buffer: await io.writeBinary(highCompressedDocument),
+              name: ids.highCompressed,
+          }
+        : null;
+
     return {
         high: resultHigh,
         low: resultlow,
         lowCompressed: resultlowCompressed,
+        highCompressed: resultHighCompressed,
     };
+}
+
+/**
+ * KTX2 encoding at `size`: colour textures in ETC1S (small), normal maps in
+ * UASTC (ETC1S smears them), both power-of-two as WebGL needs for mipmaps.
+ */
+export function ktx2Steps(size: number) {
+    return [
+        textureResize({ size: [size, size] } as any),
+        toktx({
+            mode: "etc1s",
+            quality: 255,
+            powerOfTwo: true,
+            slots: "!normalTexture",
+        }),
+        toktx({
+            mode: "uastc",
+            level: 2,
+            rdo: 4,
+            zstd: 18,
+            powerOfTwo: true,
+            slots: "normalTexture",
+        }),
+    ];
+}
+
+/** True when every texture in the document is KTX2. */
+export function onlyKtx2(document: Document) {
+    return document
+        .getRoot()
+        .listTextures()
+        .every((texture) => texture.getMimeType() === "image/ktx2");
 }

@@ -1,81 +1,98 @@
-import * as imageConversion from 'image-conversion';
-
-import { Document, Node, Scene, WebIO, VertexLayout,vec2 , vec3 } from  '@gltf-transform/core'
-
-import { normals, inspect } from '@gltf-transform/functions';
-
-import { BufferUtils, HTTPUtils } from  '@gltf-transform/core'
-
-import { prune, dedup, resample, simplify, metalRough, draco, weld, textureCompress, instance, clearNodeTransform, transformMesh } from '@gltf-transform/functions'
-
-import { fromTranslation } from 'gl-matrix/mat4';
-
-import { reorder, setUnlit, createRootNodes, process, addRootNodes, setInstance, lightReorder } from './reorder.js'
-
-import { MeshoptSimplifier } from 'meshoptimizer';
-
-import { instancetransform } from './instancer.js'
+import * as imageConversion from "image-conversion";
 
 import {
+    Document,
+    Node,
+    Scene,
+    WebIO,
+    VertexLayout,
+    vec2,
+    vec3,
+} from "@gltf-transform/core";
 
-	KHRDracoMeshCompression,
-	KHRLightsPunctual,
-	KHRMaterialsAnisotropy,
-	KHRMaterialsClearcoat,
-	KHRMaterialsEmissiveStrength,
-	KHRMaterialsIOR,
-	KHRMaterialsIridescence,
-	KHRMaterialsPBRSpecularGlossiness,
-	KHRMaterialsSpecular,
-	KHRMaterialsSheen,
-	KHRMaterialsTransmission,
-	KHRMaterialsUnlit,
-	KHRMaterialsVariants,
-	KHRMaterialsVolume,
-	KHRMeshQuantization,
-	KHRTextureBasisu,
-	KHRTextureTransform,
-	KHRXMP,
-	EXTMeshGPUInstancing,
-	EXTMeshoptCompression,
-	EXTTextureAVIF,
-	EXTTextureWebP
-} from  '@gltf-transform/extensions'
+import { normals, inspect } from "@gltf-transform/functions";
 
-import { loadBasisEncoderModule } from './ktx/loadbasisencodermodule.js';
-
-import { toktx } from './ktx/toktx.js'
+import { BufferUtils, HTTPUtils } from "@gltf-transform/core";
 
 import {
+    prune,
+    dedup,
+    resample,
+    simplify,
+    metalRough,
+    draco,
+    weld,
+    textureCompress,
+    instance,
+    clearNodeTransform,
+    transformMesh,
+} from "@gltf-transform/functions";
 
-	VRMExtension, VRMC_materials_mtoon, VRMC_springBone, VRMC_Extension, VRMC_node_constraint
-
-} from './extensions/VRMextensions.js'
-
-import {
-
-	FileLoader
-
-} from 'three'
-
-import {
-
-	CURRENT_SPACE,
-
-	DOWNLOAD,
-
-	IS_FUTURE,
-
-    RE_PORTAL_PREVIEW
-
-} from '@3constants'
-
-import Loader from '@3loader'
-
+import { fromTranslation } from "gl-matrix/mat4";
 
 import {
+    reorder,
+    setUnlit,
+    createRootNodes,
+    process,
+    addRootNodes,
+    setInstance,
+    lightReorder,
+} from "./reorder.js";
 
+import { MeshoptSimplifier } from "meshoptimizer";
 
+import { instancetransform } from "./instancer.js";
+
+import {
+    KHRDracoMeshCompression,
+    KHRLightsPunctual,
+    KHRMaterialsAnisotropy,
+    KHRMaterialsClearcoat,
+    KHRMaterialsEmissiveStrength,
+    KHRMaterialsIOR,
+    KHRMaterialsIridescence,
+    KHRMaterialsPBRSpecularGlossiness,
+    KHRMaterialsSpecular,
+    KHRMaterialsSheen,
+    KHRMaterialsTransmission,
+    KHRMaterialsUnlit,
+    KHRMaterialsVariants,
+    KHRMaterialsVolume,
+    KHRMeshQuantization,
+    KHRTextureBasisu,
+    KHRTextureTransform,
+    KHRXMP,
+    EXTMeshGPUInstancing,
+    EXTMeshoptCompression,
+    EXTTextureAVIF,
+    EXTTextureWebP,
+} from "@gltf-transform/extensions";
+
+import { loadBasisEncoderModule } from "./ktx/loadbasisencodermodule.js";
+
+import { toktx } from "./ktx/toktx.js";
+
+import {
+    VRMExtension,
+    VRMC_materials_mtoon,
+    VRMC_springBone,
+    VRMC_Extension,
+    VRMC_node_constraint,
+} from "./extensions/VRMextensions.js";
+
+import { FileLoader } from "three";
+
+import {
+    CURRENT_SPACE,
+    DOWNLOAD,
+    IS_FUTURE,
+    RE_PORTAL_PREVIEW,
+} from "@3constants";
+
+import Loader from "@3loader";
+
+import {
     // WEB_WORKER_SUPPORT,
 
     // SUPPORT_TRANSFERRABLE,
@@ -84,539 +101,527 @@ import {
 
     // SUPPORT_OFFSCREEN_CANVAS,
 
-    SUPPORT_KTX_SUITE
-
-} from '@3constants'
+    SUPPORT_KTX_SUITE,
+} from "@3constants";
 
 const list = [
-
-		'display'
-	, 	'collision'
-	, 	'collision_invisible'
-	,   'floor'
-	,   'floor_invisible'
-	, 	'portal'
-	, 	'placeholder'
-	,   'grass',
-	,   'cameras'
-	,   'reflector'
-	, 	'pbr'
-]
+    "display",
+    "collision",
+    "collision_invisible",
+    "floor",
+    "floor_invisible",
+    "portal",
+    "placeholder",
+    "grass",
+    ,
+    "cameras",
+    "reflector",
+    "pbr",
+];
 
 const defaultSaveOptions = {
+    draco: true,
 
-	draco: true,
+    geometrySimplifier: true,
 
-	geometrySimplifier: true,
-
-	weld : true
-}
+    weld: true,
+};
 
 class Optimiser {
-
-	constructor(){
-
-		this.isInit = false
-
-		this.isBasisInit = false
-
-		// this.supportKTXSuite = WEB_WORKER_SUPPORT && SUPPORT_TRANSFERRABLE && BITMAP_SUPPORT && SUPPORT_OFFSCREEN_CANVAS
-	}
-
-	async init(){
-
-		if( this.isInit == false ) {
-
-			await this.loadEncoderDecoder()
-
-			this.io = new WebIO()
-
-			const dracoDecoder = await new DracoDecoderModule()
-			const dracoEncoder = await new DracoEncoderModule()
-
-			this.io.registerExtensions(
-				[
-					KHRDracoMeshCompression,
-					KHRLightsPunctual,
-					KHRMaterialsAnisotropy,
-					KHRMaterialsClearcoat,
-					KHRMaterialsEmissiveStrength,
-					KHRMaterialsIOR,
-					KHRMaterialsIridescence,
-					KHRMaterialsPBRSpecularGlossiness,
-					KHRMaterialsSpecular,
-					KHRMaterialsSheen,
-					KHRMaterialsTransmission,
-					KHRMaterialsUnlit,
-					KHRMaterialsVariants,
-					KHRMaterialsVolume,
-					KHRMeshQuantization,
-					KHRTextureBasisu,
-					KHRTextureTransform,
-					KHRXMP,
-					EXTMeshGPUInstancing,
-					EXTMeshoptCompression,
-					EXTTextureAVIF,
-					EXTTextureWebP
-				]
-			)
-			.registerDependencies({
-		        'draco3d.decoder': dracoDecoder, // Optional.
-		        'draco3d.encoder': dracoEncoder, // Optional.
-		    });
-
-	    	this.io.registerExtensions([VRMExtension, VRMC_materials_mtoon, VRMC_springBone, VRMC_Extension, VRMC_node_constraint])
-
-			this.isInit = true
-
-		}
-
-
-	}
-
-	async initBasis(){
-
-		if( this.isBasisInit == false ) {
-
-			if( SUPPORT_KTX_SUITE ) {
-
-				this.basisWorkerEncoder = await loadBasisEncoderModule({webWorker : true});
-
-				this.isBasisInit = true
-			}
-
-			else {
-
-				const { BasisEncoder } = await loadBasisEncoderModule();
-
-				this.basisEncoder = BasisEncoder
-
-				this.isBasisInit = true
-			}
-		}
-	}
-
-	async get(url, opts = {}){
-
-		var defaultopts = Object.assign({}, defaultSaveOptions)
-
-		var saveOptions = Object.assign(defaultopts, CURRENT_SPACE.roomParameters.saveOptions != null ? CURRENT_SPACE.roomParameters.saveOptions : {})
-
-		await this.init()
-
-		await this.initBasis()
-
-		console.log(url)
-
-		console.log('%c optimiser read' , 'background: #222; color: #bada55');
-
-        url = await this.fetchAndReorder(url)
-
-		const response = await fetch(url)
-
-		const data = await response.arrayBuffer()
-
-		const uint8 = new Uint8Array(data)
-
-		this.documentMax = await this.io.readBinary(uint8)  // → Document
-
-		let fixed = 0;
-
-		// fix over tex coords
-
-		if(  saveOptions.draco == true ) {
-
-			for (const mesh of this.documentMax.getRoot().listMeshes()) {
-				for (const prim of mesh.listPrimitives()){
-					const texcoord = prim.getAttribute('TEXCOORD_0');
-
-					if( texcoord != null ) {
-						const texcoordArray = texcoord.getArray();
-						for (let i = 0; i < texcoordArray.length; i++) {
-							if (Math.abs(texcoordArray[i]) > 100) {
-								texcoordArray[i] = 0;
-								fixed++;
-							}
-						}
-						texcoord.setArray(texcoordArray);
-					}
-				}
-			}
-
-			console.log(`fixed over tex coords ${fixed / 2} vertices`);
-			console.log(`fixed over tex coords ${fixed / 2} vertices`);
-			console.log(`fixed over tex coords ${fixed / 2} vertices`);
-		}
-
-
-		await this.documentMax.transform(
-
-			metalRough(),
-
-			// Losslessly resample animation frames.
-			resample(),
-
-			// Remove duplicate vertex or texture data, if any.
-			// dedup(),
-
-			// Remove unused nodes, textures, or other data.
-			prune(
-				{
-				 	keepIndices: true,
-				}
-			),
-
-		)
-
-		if( opts.isFuture == true ) {
-
-			await this.processTransformKitbash( this.documentMax )
-		}
-
-		await this.documentMax.transform(
-
-			// Remove duplicate vertex or texture data, if any.
-			dedup()
-
-		)
-
-		
-		if( saveOptions.weld == true  ) {
-
-			await this.documentMax.transform(
-
-				weld({tolerance: 0.0001}),
-			)
-		}
-
-		if( saveOptions.geometrySimplifier == true  ) {
-
-			await this.documentMax.transform(
-
-				simplify(
-
-					{ simplifier: MeshoptSimplifier, ratio: 0.0, error: 0.001, lockBorder: true }
-				)
-			)
-
-		}
-
-		if( saveOptions.draco == true  ) { 
-
-			await this.documentMax.transform(
-
-				draco()
-			)
-		}
-
-		this.documentMid =  this.documentMax.clone()
-
-		this.documentLow =  this.documentMax.clone()
-
-		console.log('%c optimiser optimise' , 'background: #222; color: #bada55');
-
-		await this.optimise( this.documentMax, 4096 )
-
-		await this.optimise( this.documentMid, 2048 )
-
-		await this.optimise( this.documentLow, 1024 )
-
-		// lod file 
-
-		if( opts.isFuture && false ) {
-
-			const loddocument = this.documentLow.clone()
-
-			await loddocument.transform(
-
-				simplify(
-
-					{ simplifier: MeshoptSimplifier, ratio: 0.9, error: 1 }
-				)
-			)
-
-			const root = loddocument.getRoot()
-
-
-			// remove texture from lod
-			for (const texture of root.listTextures()) {
-			    texture.dispose()
-			}
-
-			const list = root.listNodes()
-
-			let i = 0
-
-			while( i < list.length ) {
-
-				const node = list[i]
-
-
-				if( node.getName().includes('collision') ){
-
-					node.detach()
-					
-				}
-
-				i++
-			}
-
-			const lodfile 			= await this.prepareFile( loddocument, 'lod' )
-			
-		}
-
-		this.documentCompressedLow = this.documentLow.clone()
-
-		await this.documentCompressedLow.transform(
-
-			toktx({
-
-				basisEncoder : SUPPORT_KTX_SUITE ? this.basisWorkerEncoder : this.basisEncoder,
-
-				mode: 'etc1s',
-
-				quality: 255,
-
-				powerOfTwo: true
-			})
-		)
-
-		console.log('%c optimiser download' , 'background: #222; color: #bada55');
-
-		const fileHigh 			= await this.prepareFile( this.documentMax, 'max' )
-
-		const fileMid 			= await this.prepareFile( this.documentMid, 'mid' )
-
-		const fileLow 			= await this.prepareFile( this.documentLow, 'low' )
-
-		const lowCompressed 	= await this.prepareFile( this.documentCompressedLow, 'lowCompressed' )
-
-		return {
-
-			low  : fileLow,
-
-			mid  : fileMid,
-
-			high : fileHigh,
-
-			lowCompressed : lowCompressed
-		}
-
-		console.log('%c done' , 'background: #222; color: #bada55');
-	}
-
-	getObjectByName( root, name ){
-
-		const list = root.listNodes()
-
-		var tempnode = null
-
-		let i = 0
-
-		while( i < list.length ) {
-
-			const node = list[i]
-
-			if( node.getName() == name ){
-
-				tempnode = node
-			}
-
-			i++
-		}
-
-		return tempnode
-	}
-
-	isValidNode( name ){
-
-		let i = 0
-
-		let isValid = false
-
-		while( i < list.length ) {
-
-			if( name == list[i] ){
-
-				isValid = true
-			}
-
-			i++
-		}
-
-		return isValid
-	}
-
-	checkIfneedsProcessing( doc ){
-
-		const root = doc.getRoot()
-
-		const defaultScene = root.getDefaultScene()
-
-		const firstchilds = defaultScene.listChildren()
-
-		let i = 0
-
-		var needsProcessing = false
-
-
-		while( i < firstchilds.length ) {
-
-			console.log( 'NODE : ', firstchilds[i].getName() )
-
-			if( this.isValidNode( firstchilds[i].getName().toLowerCase() ) == false ){
-
-				console.log('THIS NODE ISNT VALID : ', firstchilds[i].getName() )
-
-				needsProcessing = true
-			}
-
-			i++
-		}
-
-		return needsProcessing
-	}
-
-	async fetchAndReorder( url ){
-
-		if ( CURRENT_SPACE?.roomParameters?.isFuture ) {
-
-            return url
+    constructor() {
+        this.isInit = false;
+
+        this.isBasisInit = false;
+
+        // this.supportKTXSuite = WEB_WORKER_SUPPORT && SUPPORT_TRANSFERRABLE && BITMAP_SUPPORT && SUPPORT_OFFSCREEN_CANVAS
+    }
+
+    async init() {
+        if (this.isInit == false) {
+            await this.loadEncoderDecoder();
+
+            this.io = new WebIO();
+
+            const dracoDecoder = await new DracoDecoderModule();
+            const dracoEncoder = await new DracoEncoderModule();
+
+            this.io
+                .registerExtensions([
+                    KHRDracoMeshCompression,
+                    KHRLightsPunctual,
+                    KHRMaterialsAnisotropy,
+                    KHRMaterialsClearcoat,
+                    KHRMaterialsEmissiveStrength,
+                    KHRMaterialsIOR,
+                    KHRMaterialsIridescence,
+                    KHRMaterialsPBRSpecularGlossiness,
+                    KHRMaterialsSpecular,
+                    KHRMaterialsSheen,
+                    KHRMaterialsTransmission,
+                    KHRMaterialsUnlit,
+                    KHRMaterialsVariants,
+                    KHRMaterialsVolume,
+                    KHRMeshQuantization,
+                    KHRTextureBasisu,
+                    KHRTextureTransform,
+                    KHRXMP,
+                    EXTMeshGPUInstancing,
+                    EXTMeshoptCompression,
+                    EXTTextureAVIF,
+                    EXTTextureWebP,
+                ])
+                .registerDependencies({
+                    "draco3d.decoder": dracoDecoder, // Optional.
+                    "draco3d.encoder": dracoEncoder, // Optional.
+                });
+
+            this.io.registerExtensions([
+                VRMExtension,
+                VRMC_materials_mtoon,
+                VRMC_springBone,
+                VRMC_Extension,
+                VRMC_node_constraint,
+            ]);
+
+            this.isInit = true;
+        }
+    }
+
+    async initBasis() {
+        if (this.isBasisInit == false) {
+            if (SUPPORT_KTX_SUITE) {
+                this.basisWorkerEncoder = await loadBasisEncoderModule({
+                    webWorker: true,
+                });
+
+                this.isBasisInit = true;
+            } else {
+                const { BasisEncoder } = await loadBasisEncoderModule();
+
+                this.basisEncoder = BasisEncoder;
+
+                this.isBasisInit = true;
+            }
+        }
+    }
+
+    async get(url, opts = {}) {
+        var defaultopts = Object.assign({}, defaultSaveOptions);
+
+        var saveOptions = Object.assign(
+            defaultopts,
+            CURRENT_SPACE.roomParameters.saveOptions != null
+                ? CURRENT_SPACE.roomParameters.saveOptions
+                : {}
+        );
+
+        await this.init();
+
+        await this.initBasis();
+
+        console.log(url);
+
+        console.log("%c optimiser read", "background: #222; color: #bada55");
+
+        url = await this.fetchAndReorder(url);
+
+        const response = await fetch(url);
+
+        const data = await response.arrayBuffer();
+
+        const uint8 = new Uint8Array(data);
+
+        this.documentMax = await this.io.readBinary(uint8); // → Document
+
+        let fixed = 0;
+
+        // fix over tex coords
+
+        if (saveOptions.draco == true) {
+            for (const mesh of this.documentMax.getRoot().listMeshes()) {
+                for (const prim of mesh.listPrimitives()) {
+                    const texcoord = prim.getAttribute("TEXCOORD_0");
+
+                    if (texcoord != null) {
+                        const texcoordArray = texcoord.getArray();
+                        for (let i = 0; i < texcoordArray.length; i++) {
+                            if (Math.abs(texcoordArray[i]) > 100) {
+                                texcoordArray[i] = 0;
+                                fixed++;
+                            }
+                        }
+                        texcoord.setArray(texcoordArray);
+                    }
+                }
+            }
+
+            console.log(`fixed over tex coords ${fixed / 2} vertices`);
+            console.log(`fixed over tex coords ${fixed / 2} vertices`);
+            console.log(`fixed over tex coords ${fixed / 2} vertices`);
         }
 
-		await this.init()
+        await this.documentMax.transform(
+            metalRough(),
 
-        const response = await fetch(url)
+            // Losslessly resample animation frames.
+            resample(),
 
-        const data = await response.arrayBuffer()
+            // Remove duplicate vertex or texture data, if any.
+            // dedup(),
 
-        const uint8 = new Uint8Array(data)
+            // Remove unused nodes, textures, or other data.
+            prune({
+                keepIndices: true,
+            })
+        );
 
-        const glbdocument = await this.io.readBinary(uint8)
+        if (opts.isFuture == true) {
+            await this.processTransformKitbash(this.documentMax);
+        }
+
+        await this.documentMax.transform(
+            // Remove duplicate vertex or texture data, if any.
+            dedup()
+        );
+
+        if (saveOptions.weld == true) {
+            await this.documentMax.transform(weld({ tolerance: 0.0001 }));
+        }
+
+        if (saveOptions.geometrySimplifier == true) {
+            await this.documentMax.transform(
+                simplify({
+                    simplifier: MeshoptSimplifier,
+                    ratio: 0.0,
+                    error: 0.001,
+                    lockBorder: true,
+                })
+            );
+        }
+
+        if (saveOptions.draco == true) {
+            await this.documentMax.transform(draco());
+        }
+
+        this.documentMid = this.documentMax.clone();
+
+        this.documentLow = this.documentMax.clone();
+
+        console.log(
+            "%c optimiser optimise",
+            "background: #222; color: #bada55"
+        );
+
+        await this.optimise(this.documentMax, 4096);
+
+        await this.optimise(this.documentMid, 2048);
+
+        await this.optimise(this.documentLow, 1024);
+
+        // lod file
+
+        if (opts.isFuture && false) {
+            const loddocument = this.documentLow.clone();
+
+            await loddocument.transform(
+                simplify({
+                    simplifier: MeshoptSimplifier,
+                    ratio: 0.9,
+                    error: 1,
+                })
+            );
+
+            const root = loddocument.getRoot();
+
+            // remove texture from lod
+            for (const texture of root.listTextures()) {
+                texture.dispose();
+            }
+
+            const list = root.listNodes();
+
+            let i = 0;
+
+            while (i < list.length) {
+                const node = list[i];
+
+                if (node.getName().includes("collision")) {
+                    node.detach();
+                }
+
+                i++;
+            }
+
+            const lodfile = await this.prepareFile(loddocument, "lod");
+        }
+
+        this.documentCompressedLow = this.documentLow.clone();
+
+        await this.documentCompressedLow.transform(
+            toktx({
+                basisEncoder: SUPPORT_KTX_SUITE
+                    ? this.basisWorkerEncoder
+                    : this.basisEncoder,
+
+                mode: "etc1s",
+
+                quality: 255,
+
+                powerOfTwo: true,
+            })
+        );
+
+        // The same at 2048: what a desktop visit loads (smaller to download
+        // than the PNG mid, and it stays compressed on the GPU).
+        this.documentCompressedMid = this.documentMid.clone();
+
+        await this.documentCompressedMid.transform(
+            toktx({
+                basisEncoder: SUPPORT_KTX_SUITE
+                    ? this.basisWorkerEncoder
+                    : this.basisEncoder,
+
+                mode: "etc1s",
+
+                quality: 255,
+
+                powerOfTwo: true,
+            })
+        );
+
+        console.log(
+            "%c optimiser download",
+            "background: #222; color: #bada55"
+        );
+
+        const fileHigh = await this.prepareFile(this.documentMax, "max");
+
+        const fileMid = await this.prepareFile(this.documentMid, "mid");
+
+        const fileLow = await this.prepareFile(this.documentLow, "low");
+
+        const lowCompressed = await this.prepareFile(
+            this.documentCompressedLow,
+            "lowCompressed"
+        );
+
+        const midCompressed = await this.prepareFile(
+            this.documentCompressedMid,
+            "midCompressed"
+        );
+
+        return {
+            low: fileLow,
+
+            mid: fileMid,
+
+            high: fileHigh,
+
+            lowCompressed: lowCompressed,
+
+            midCompressed: midCompressed,
+        };
+
+        console.log("%c done", "background: #222; color: #bada55");
+    }
+
+    getObjectByName(root, name) {
+        const list = root.listNodes();
+
+        var tempnode = null;
+
+        let i = 0;
+
+        while (i < list.length) {
+            const node = list[i];
+
+            if (node.getName() == name) {
+                tempnode = node;
+            }
+
+            i++;
+        }
+
+        return tempnode;
+    }
+
+    isValidNode(name) {
+        let i = 0;
+
+        let isValid = false;
+
+        while (i < list.length) {
+            if (name == list[i]) {
+                isValid = true;
+            }
+
+            i++;
+        }
+
+        return isValid;
+    }
+
+    checkIfneedsProcessing(doc) {
+        const root = doc.getRoot();
+
+        const defaultScene = root.getDefaultScene();
+
+        const firstchilds = defaultScene.listChildren();
+
+        let i = 0;
+
+        var needsProcessing = false;
+
+        while (i < firstchilds.length) {
+            console.log("NODE : ", firstchilds[i].getName());
+
+            if (
+                this.isValidNode(firstchilds[i].getName().toLowerCase()) ==
+                false
+            ) {
+                console.log(
+                    "THIS NODE ISNT VALID : ",
+                    firstchilds[i].getName()
+                );
+
+                needsProcessing = true;
+            }
+
+            i++;
+        }
+
+        return needsProcessing;
+    }
+
+    async fetchAndReorder(url) {
+        if (CURRENT_SPACE?.roomParameters?.isFuture) {
+            return url;
+        }
+
+        await this.init();
+
+        const response = await fetch(url);
+
+        const data = await response.arrayBuffer();
+
+        const uint8 = new Uint8Array(data);
+
+        const glbdocument = await this.io.readBinary(uint8);
 
         var reorderdoc = glbdocument;
 
         const root = reorderdoc.getRoot();
 
+        if (this.checkIfneedsProcessing(reorderdoc) == true) {
+            reorderdoc = await reorder(reorderdoc);
+        } else {
+            console.log(
+                "does not need a re-order but unlit, and instancing if needed"
+            );
 
-        if( this.checkIfneedsProcessing(reorderdoc) == true ){
+            const defaultScene = root.getDefaultScene();
 
-            reorderdoc = await reorder(reorderdoc)
-        }
-        else {
-
-            console.log('does not need a re-order but unlit, and instancing if needed')
-
-            const defaultScene = root.getDefaultScene()
-
-			await setUnlit(reorderdoc, defaultScene)
+            await setUnlit(reorderdoc, defaultScene);
 
             await reorderdoc.transform(
+                metalRough(),
 
-				metalRough(),
+                resample(),
 
-				resample(),
+                dedup(),
 
-				dedup(),
+                prune({
+                    keepIndices: true,
+                })
 
-				prune({
-		            keepIndices: true,
-		        })
+                // draco()
+            );
 
-				// draco()
-			);
-
-			await setInstance(reorderdoc)
+            await setInstance(reorderdoc);
 
             await reorderdoc.transform(
+                dedup(),
 
-				dedup(),
-				
-				prune({
-		            keepIndices: true,
-		        })
-			);
+                prune({
+                    keepIndices: true,
+                })
+            );
 
-			await lightReorder( reorderdoc )
-
+            await lightReorder(reorderdoc);
         }
-
 
         // const report = await inspect(reorderdoc)
 
-    	const defaultScene = root.getDefaultScene()
+        const defaultScene = root.getDefaultScene();
 
-
-       // const nodes = defaultScene.listChildren().map((node) => context.nodeIndexMap.get(node)!);
+        // const nodes = defaultScene.listChildren().map((node) => context.nodeIndexMap.get(node)!);
 
         // console.log( report )
         // console.log( report )
         // console.log( report )
 
-        const input = await this.io.writeBinary(reorderdoc)
+        const input = await this.io.writeBinary(reorderdoc);
 
         // const input2 = await this.io.writeJSON(reorderdoc)
 
-        const file = new Blob([input], {type: "model/gltf+binary;charset=utf-8"})
+        const file = new Blob([input], {
+            type: "model/gltf+binary;charset=utf-8",
+        });
 
-    	if( DOWNLOAD ) {
-
-    		var a = document.createElement("a"), url = URL.createObjectURL(file);
+        if (DOWNLOAD) {
+            var a = document.createElement("a"),
+                url = URL.createObjectURL(file);
 
             a.href = url;
 
-            a.download = 'test.glb';
+            a.download = "test.glb";
 
-    		document.body.appendChild(a);
+            document.body.appendChild(a);
 
-    		a.click();
+            a.click();
 
-    		document.body.removeChild(a);
+            document.body.removeChild(a);
 
-    		a = null
-    	}
+            a = null;
+        }
 
-        return URL.createObjectURL(file)
-	}
+        return URL.createObjectURL(file);
+    }
 
-	async optimise( document, size ){
+    async optimise(document, size) {
+        await document.transform(textureCompress({ resize: [size, size] }));
+    }
 
-		await document.transform(
+    async prepareFile(doc, quality) {
+        const input = await this.io.writeBinary(doc);
 
-			textureCompress({resize: [size, size]}),
-		);
-	}
+        var file = new Blob([input], {
+            type: "model/gltf+binary;charset=utf-8",
+        });
 
-	async prepareFile( doc, quality ){
+        if (DOWNLOAD) {
+            var a = document.createElement("a"),
+                url = URL.createObjectURL(file);
 
-		const input = await this.io.writeBinary( doc );
+            a.href = url;
 
-		var file = new Blob([input], {type: "model/gltf+binary;charset=utf-8"});
+            a.download = "test" + quality + ".glb";
 
-		if( DOWNLOAD ) {
+            document.body.appendChild(a);
 
-			var a = document.createElement("a"), url = URL.createObjectURL(file);
+            a.click();
 
-	        a.href = url;
+            document.body.removeChild(a);
 
-	        a.download = 'test' + quality + '.glb';
+            a = null;
+        }
 
-			document.body.appendChild(a);
+        // const reader = new FileReader();
 
-			a.click();
+        // reader.readAsDataURL(file);
 
-			document.body.removeChild(a);
-
-			a = null
-		}
-
-		// const reader = new FileReader();
-
-		// reader.readAsDataURL(file);
-
-		return file
-
-	}
+        return file;
+    }
 
     /**
      * @typedef { object } GetSceneDataOpts
@@ -625,128 +630,125 @@ class Optimiser {
      * @param { stGetSceneDataOptsring } opts
      * @return { Promise<import('@uitypes/destinations.js').UploaderSceneData> }
      */
-    async fetchSceneData({ url }){
+    async fetchSceneData({ url }) {
+        await this.init();
 
-		await this.init()
+        console.log(
+            "%c optimiser getSceneData",
+            "background: #222; color: #bada55"
+        );
 
-		console.log('%c optimiser getSceneData' , 'background: #222; color: #bada55');
+        const response = await fetch(url);
 
-		const response = await fetch(url)
+        const data = await response.arrayBuffer();
 
-		const data = await response.arrayBuffer()
+        const uint8 = new Uint8Array(data);
 
-		const uint8 = new Uint8Array(data)
+        const doc = await this.io.readBinary(uint8); // → Document
 
-		const doc = await this.io.readBinary(uint8)  // → Document
+        return this.getPlaceholders(doc);
+    }
 
-        return this.getPlaceholders(doc)
-	}
+    async optimiseVRM(url) {
+        await this.init();
 
-	async optimiseVRM( url ){
+        // await this.initBasis()
 
-		await this.init()
+        const response = await fetch(url);
 
-		// await this.initBasis()
+        const data = await response.arrayBuffer();
 
-		const response = await fetch(url)
+        const uint8 = new Uint8Array(data);
 
-		const data = await response.arrayBuffer()
+        this.io.setVertexLayout(VertexLayout.SEPARATE);
 
-		const uint8 = new Uint8Array(data)
+        const doc = await this.io.readBinary(uint8);
 
-		this.io.setVertexLayout(VertexLayout.SEPARATE)
+        await this.optimise(doc, 1024);
 
-		const doc = await this.io.readBinary(uint8)
+        // await this.optimise( documentCompressedLow, 256 )
 
-		await this.optimise( doc, 1024 )
+        // for (const texture of doc.getRoot().listTextures()) {
 
-		// await this.optimise( documentCompressedLow, 256 )
+        // 	const mime = texture.getMimeType()
+        // 	const image = texture.getImage()
 
-    	// for (const texture of doc.getRoot().listTextures()) {
+        // 	const blob = new Blob([image], { type: mime });
 
-    	// 	const mime = texture.getMimeType()
-    	// 	const image = texture.getImage()
+        // 	const options = {
+        // 	    type: 'image/jpeg',
+        // 	    quality: 0.7,
+        // 	}
 
-    	// 	const blob = new Blob([image], { type: mime });
+        // 	try {
+        // 		// const dataUrl = await imageConversion.filetoDataURL(imageBlob)
+        // 	    const jpegBlob = await imageConversion.compress(blob, options)
 
-    	// 	const options = {
-    	// 	    type: 'image/jpeg',
-    	// 	    quality: 0.7,
-    	// 	}
+        // 	    const buffer = await jpegBlob.arrayBuffer()
 
-    	// 	try {
-    	// 		// const dataUrl = await imageConversion.filetoDataURL(imageBlob)
-    	// 	    const jpegBlob = await imageConversion.compress(blob, options)
+        // 	    const view = BufferUtils.toView(new Uint8Array(buffer))
 
-    	// 	    const buffer = await jpegBlob.arrayBuffer()
+        // 	    texture
+        //     	    .setMimeType('image/jpeg')
+        //     	    .setImage(view)
 
-    	// 	    const view = BufferUtils.toView(new Uint8Array(buffer))
+        // 	  } catch (error) {
 
-    	// 	    texture
-	    //     	    .setMimeType('image/jpeg')
-	    //     	    .setImage(view)
+        // 	    console.error('Conversion failed:', error);
+        // 	  }
 
+        // }
 
-    	// 	  } catch (error) {
+        // const documentCompressedLow =  doc.clone()
 
-    	// 	    console.error('Conversion failed:', error);
-    	// 	  }
+        // bug not cloning extras...
+        // documentCompressedLow.getRoot().extras = doc.getRoot().extras
 
-    	// }	
+        //       await documentCompressedLow.transform(
 
-    	// const documentCompressedLow =  doc.clone()
+        // 	toktx({
 
-    	// bug not cloning extras...
-    	// documentCompressedLow.getRoot().extras = doc.getRoot().extras
-		
+        // 		basisEncoder : SUPPORT_KTX_SUITE ? this.basisWorkerEncoder : this.basisEncoder,
 
-  		//       await documentCompressedLow.transform(
+        // 		mode: 'etc1s',
 
-		// 	toktx({
+        // 		quality: 255,
 
-		// 		basisEncoder : SUPPORT_KTX_SUITE ? this.basisWorkerEncoder : this.basisEncoder,
+        // 		powerOfTwo: true
+        // 	})
+        // );
 
-		// 		mode: 'etc1s',
+        const input = await this.io.writeBinary(doc);
 
-		// 		quality: 255,
+        const file = new Blob([input], {
+            type: "model/gltf+binary;charset=utf-8",
+        });
 
-		// 		powerOfTwo: true
-		// 	})
-		// );
+        // const inputLow = await this.io.writeBinary(documentCompressedLow)
 
+        // const fileCompressed = new Blob([inputLow], {type: "model/gltf+binary;charset=utf-8"})
 
-		const input = await this.io.writeBinary(doc)
+        // if( DOWNLOAD ) {
 
-		const file = new Blob([input], {type: "model/gltf+binary;charset=utf-8"})
+        // 	var a = document.createElement("a"), url = URL.createObjectURL(file);
 
-		// const inputLow = await this.io.writeBinary(documentCompressedLow)
+        //        a.href = url;
 
-		// const fileCompressed = new Blob([inputLow], {type: "model/gltf+binary;charset=utf-8"})
+        //        a.download = url + '.vrm';
 
-		// if( DOWNLOAD ) {
+        // 	document.body.appendChild(a);
 
-		// 	var a = document.createElement("a"), url = URL.createObjectURL(file);
+        // 	a.click();
 
-	 //        a.href = url;
+        // 	document.body.removeChild(a);
 
-	 //        a.download = url + '.vrm';
+        // 	a = null
+        // }
 
-		// 	document.body.appendChild(a);
+        this.io.setVertexLayout(VertexLayout.INTERLEAVED);
 
-		// 	a.click();
-
-		// 	document.body.removeChild(a);
-
-		// 	a = null
-		// }
-
-
-
-
-		this.io.setVertexLayout(VertexLayout.INTERLEAVED)
-
-        return { file : file, url : URL.createObjectURL(file) }
-	}
+        return { file: file, url: URL.createObjectURL(file) };
+    }
 
     /**
      *
@@ -754,309 +756,276 @@ class Optimiser {
      * @returns { import('@uitypes/destinations.js').UploaderSceneData }
      */
     getPlaceholders(doc) {
+        const root = doc.getRoot();
 
-        const root = doc.getRoot()
+        const defaultScene = root.getDefaultScene();
 
-		const defaultScene = root.getDefaultScene()
+        let placeholderNode = null;
 
-        let placeholderNode = null
+        let portalNode = null;
 
-        let portalNode = null
+        defaultScene.listChildren().forEach((node) => {
+            const name = node.getName();
 
-		defaultScene.listChildren().forEach(node => {
-
-            const name = node.getName()
-
-            if(name === 'placeholder') {
-
-                placeholderNode = node
+            if (name === "placeholder") {
+                placeholderNode = node;
+            } else if (name === "portal") {
+                portalNode = node;
             }
+        });
 
-            else if(name === 'portal') {
+        let placeholders = [];
 
-                portalNode = node
-            }
-        })
+        let portals = [];
 
+        placeholderNode?.listChildren()?.forEach((it) => {
+            const position = it.getTranslation();
 
-        let placeholders = []
+            const rotation = it.getRotation();
 
-        let portals = []
+            placeholders.push({ position, rotation });
+        });
 
-        placeholderNode?.listChildren()?.forEach(it => {
-
-            const position = it.getTranslation()
-
-            const rotation = it.getRotation()
-
-            placeholders.push({ position, rotation })
-
-        })
-
-        portalNode?.listChildren().forEach(it => {
-
-            const name = it.getName()
+        portalNode?.listChildren().forEach((it) => {
+            const name = it.getName();
 
             let match = RE_PORTAL_PREVIEW.exec(name);
 
-                if (match != null) {
+            if (match != null) {
+                portals.push(name);
+            }
+        });
 
-                    portals.push(name)
-
-                }
-        })
-
-		return {
+        return {
             placeholders,
             portals,
+        };
+    }
+
+    async transformRoughness(url) {
+        if (this.isInit == false) {
+            await this.init();
         }
+
+        const response = await fetch(url);
+
+        const data = await response.arrayBuffer();
+
+        const uint8 = new Uint8Array(data);
+
+        const glbdocument = await this.io.readBinary(uint8);
+
+        await glbdocument.transform(
+            // Losslessly resample animation frames.
+            metalRough()
+        );
+
+        const input = await this.io.writeBinary(glbdocument);
+
+        // console.log(input)
+
+        return new Blob([input], { type: "model/gltf+binary;charset=utf-8" });
     }
 
-    async transformRoughness( url ){
+    async loadEncoderDecoder() {
+        const decoder = await this._loadLibrary(
+            "/draco/draco_decoder.js",
+            "text"
+        );
 
-    	if( this.isInit == false ) {
+        await this._loadScript(URL.createObjectURL(new Blob([decoder])));
 
-			await this.init()
-		}
+        const encoder = await this._loadLibrary(
+            "/draco/draco_encoder.js",
+            "text"
+        );
 
-    	const response = await fetch(url)
-
-    	const data = await response.arrayBuffer()
-
-    	const uint8 = new Uint8Array(data)
-
-    	const glbdocument = await this.io.readBinary(uint8)
-
-    	await glbdocument.transform(
-
-    		// Losslessly resample animation frames.
-    		metalRough()
-
-    	);
-
-    	const input = await this.io.writeBinary( glbdocument );
-
-    	// console.log(input)
-
-    	return new Blob([input], {type: "model/gltf+binary;charset=utf-8"});
-
+        await this._loadScript(URL.createObjectURL(new Blob([encoder])));
     }
 
-    async loadEncoderDecoder(){
+    async _loadLibrary(url, responseType) {
+        const loader = new FileLoader(this.manager);
+        loader.setPath(this.decoderPath);
+        loader.setResponseType(responseType);
+        loader.setWithCredentials(this.withCredentials);
 
-		const decoder = await this._loadLibrary( '/draco/draco_decoder.js', 'text' )
+        return new Promise((resolve, reject) => {
+            loader.load(url, resolve, undefined, reject);
+        });
+    }
 
-		await this._loadScript( URL.createObjectURL( new Blob( [ decoder ] ) ) );
+    async processKitBash(url) {
+        await this.init();
 
-		const encoder = await this._loadLibrary( '/draco/draco_encoder.js', 'text' )
+        const response = await fetch(url);
 
-		await this._loadScript( URL.createObjectURL( new Blob( [ encoder ] ) ) );
-	}
+        const data = await response.arrayBuffer();
 
-	async _loadLibrary( url, responseType ) {
+        const uint8 = new Uint8Array(data);
 
-		const loader = new FileLoader( this.manager );
-		loader.setPath( this.decoderPath );
-		loader.setResponseType( responseType );
-		loader.setWithCredentials( this.withCredentials );
+        const glbdocument = await this.io.readBinary(uint8);
 
-		return new Promise( ( resolve, reject ) => {
+        await this.processTransformKitbash(glbdocument);
 
-			loader.load( url, resolve, undefined, reject );
+        const input = await this.io.writeBinary(glbdocument);
 
-		} );
+        const file = new Blob([input], {
+            type: "model/gltf+binary;charset=utf-8",
+        });
 
-	}
+        // var a = document.createElement("a"), url = URL.createObjectURL(file);
 
+        //       a.href = url;
 
-	async processKitBash( url ){
+        //       a.download = 'test.glb';
 
-		await this.init()
+        // document.body.appendChild(a);
 
-		const response = await fetch(url)
+        // a.click();
 
-		const data = await response.arrayBuffer()
+        // document.body.removeChild(a);
 
-		const uint8 = new Uint8Array(data)
+        // a = null
 
-		const glbdocument = await this.io.readBinary(uint8)
+        return URL.createObjectURL(file);
 
-	 	await this.processTransformKitbash( glbdocument )
+        // await setUnlit(glbdocument, defaultScene)
+    }
 
-        const input = await this.io.writeBinary(glbdocument)
+    async processTransformKitbash(doc) {
+        // await doc.transform(unweld());
 
-        const file = new Blob([input], {type: "model/gltf+binary;charset=utf-8"})
+        const root = doc.getRoot();
 
+        const scenes = root.listScenes();
 
+        const defaultScene = root.getDefaultScene() || root.listScenes()[0];
 
-    		// var a = document.createElement("a"), url = URL.createObjectURL(file);
+        const childrens = defaultScene.listChildren();
 
-      //       a.href = url;
+        let i = 0;
 
-      //       a.download = 'test.glb';
+        while (i < childrens.length) {
+            this.processKitBashChild(childrens[i]);
 
-    		// document.body.appendChild(a);
-
-    		// a.click();
-
-    		// document.body.removeChild(a);
-
-    		// a = null
-
-
-        return URL.createObjectURL(file)
-
-		// await setUnlit(glbdocument, defaultScene)
-
-	}
-
-	async processTransformKitbash( doc ) {
-
-		// await doc.transform(unweld());
-
-	    const root = doc.getRoot();
-
-	    const scenes = root.listScenes()
-
-        const defaultScene = root.getDefaultScene() || root.listScenes()[0]
-
-        const childrens = defaultScene.listChildren()
-
-        let i = 0
-
-        while( i < childrens.length ) {
-
-        	this.processKitBashChild( childrens[i] )
-
-        	i++
+            i++;
         }
 
         await doc.transform(
-
-        	normals(
-        		{
-        			overwrite: false
-        		}
-    		)
-
-    	
+            normals({
+                overwrite: false,
+            })
         );
+    }
 
-	}
+    // https://stackoverflow.com/a/23709352/1314762
+    computeNormal(a, b, c) {
+        const A = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        const B = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        const n = [
+            A[1] * B[2] - A[2] * B[1],
+            A[2] * B[0] - A[0] * B[2],
+            A[0] * B[1] - A[1] * B[0],
+        ];
+        return vec3.normalize([0, 0, 0], n);
+    }
 
+    processKitBashChild(child) {
+        let i = 0;
 
-	// https://stackoverflow.com/a/23709352/1314762
-	computeNormal(a, b, c) {
-		const A = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-		const B = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-		const n = [
-			A[1] * B[2] - A[2] * B[1],
-			A[2] * B[0] - A[0] * B[2],
-			A[0] * B[1] - A[1] * B[0],
-		];
-		return vec3.normalize([0, 0, 0], n);
-	}
+        const childs = child.listChildren();
 
-	processKitBashChild( child ){
+        const bounds = [];
 
-		let i = 0
+        const attributes = [];
 
-		const childs = child.listChildren()
+        while (i < childs.length) {
+            const thatchild = childs[i];
 
-		const bounds = []
+            const mesh = thatchild.getMesh();
 
-		const attributes = []
+            transformMesh(mesh, thatchild.getWorldMatrix());
 
-		while(i < childs.length ) {
+            thatchild.setTranslation([0, 0, 0]);
+            thatchild.setScale([1, 1, 1]);
+            thatchild.setRotation([0, 0, 0, 1]);
 
-			const thatchild = childs[i]
+            for (const prim of mesh.listPrimitives()) {
+                const attribute = prim.getAttribute("POSITION");
 
-			const mesh = thatchild.getMesh()
+                attributes.push(attribute);
+            }
 
-			transformMesh(mesh, thatchild.getWorldMatrix())
+            i++;
+        }
 
-			thatchild.setTranslation([0,0,0])
-			thatchild.setScale([1,1,1])
-			thatchild.setRotation([0,0,0,1])
+        child.setTranslation([0, 0, 0]);
+        child.setScale([1, 1, 1]);
+        child.setRotation([0, 0, 0, 1]);
 
-    		for (const prim of mesh.listPrimitives()) {
+        const firstBox = bounds[0];
 
-				const attribute = prim.getAttribute('POSITION');
+        const globalBox = this.flatBounds(attributes, 3);
 
-				attributes.push(attribute)
+        const globalCenter = {
+            x: (globalBox.max[0] + globalBox.min[0]) * 0.5,
+            y: (globalBox.max[1] + globalBox.min[1]) * 0.5,
+            z: (globalBox.max[2] + globalBox.min[2]) * 0.5,
+        };
 
-			}
+        i = 0;
 
-			i++
-		}
+        while (i < childs.length) {
+            const mesh = childs[i].getMesh();
 
-		child.setTranslation([0,0,0])
-		child.setScale([1,1,1])
-		child.setRotation([0,0,0,1])
+            const currentBox = bounds[mesh.boxIndex];
 
-		const firstBox = bounds[0]
+            transformMesh(
+                mesh,
+                fromTranslation(
+                    [],
+                    [-globalCenter.x, -globalBox.min[1], -globalCenter.z]
+                )
+            );
 
-		const globalBox = this.flatBounds(attributes, 3)
+            i++;
+        }
+    }
 
-		const globalCenter = {
+    flatBounds(accessors, elementSize) {
+        const min = new Array(elementSize).fill(Infinity);
+        const max = new Array(elementSize).fill(-Infinity);
 
-			x: (globalBox.max[0] + globalBox.min[0]) * 0.5,
-			y: (globalBox.max[1] + globalBox.min[1]) * 0.5,
-			z: (globalBox.max[2] + globalBox.min[2]) * 0.5,
-		}
+        const tmpMin = [];
+        const tmpMax = [];
 
-		i = 0
+        for (const accessor of accessors) {
+            accessor.getMinNormalized(tmpMin);
+            accessor.getMaxNormalized(tmpMax);
+            for (let i = 0; i < elementSize; i++) {
+                min[i] = Math.min(min[i], tmpMin[i]);
+                max[i] = Math.max(max[i], tmpMax[i]);
+            }
+        }
 
-		while( i < childs.length ) {
+        return { min, max };
+    }
 
-			const mesh = childs[i].getMesh()
-
-			const currentBox = bounds[ mesh.boxIndex ]
-
-			transformMesh(mesh, fromTranslation([], [-globalCenter.x, -globalBox.min[1], -globalCenter.z]));
-
-			i++
-		}
-
-	}
-
-	flatBounds(accessors, elementSize) {
-		const min  = new Array(elementSize).fill(Infinity);
-		const max  = new Array(elementSize).fill(-Infinity);
-
-		const tmpMin = [];
-		const tmpMax = [];
-
-
-		for (const accessor of accessors) {
-			accessor.getMinNormalized(tmpMin);
-			accessor.getMaxNormalized(tmpMax);
-			for (let i = 0; i < elementSize; i++) {
-				min[i] = Math.min(min[i], tmpMin[i]);
-				max[i] = Math.max(max[i], tmpMax[i]);
-			}
-		}
-
-		return { min, max };
-	}
-
-	async _loadScript( src ) {
-
-	  // var prevScript = document.getElementById( 'decoder_script' );
-	  // if ( prevScript !== null ) {
-	  //   prevScript.parentNode.removeChild( prevScript );
-	  // }
-	  var head = document.getElementsByTagName( 'head' )[ 0 ];
-	  var script = document.createElement( 'script' );
-	  // script.id = 'decoder_script';
-	  script.type = 'text/javascript';
-	  script.src = src;
-	  return new Promise( function ( resolve ) {
-	    script.onload = resolve;
-	    head.appendChild( script );
-
-	  });
-	};
+    async _loadScript(src) {
+        // var prevScript = document.getElementById( 'decoder_script' );
+        // if ( prevScript !== null ) {
+        //   prevScript.parentNode.removeChild( prevScript );
+        // }
+        var head = document.getElementsByTagName("head")[0];
+        var script = document.createElement("script");
+        // script.id = 'decoder_script';
+        script.type = "text/javascript";
+        script.src = src;
+        return new Promise(function (resolve) {
+            script.onload = resolve;
+            head.appendChild(script);
+        });
+    }
 }
 
-export default new Optimiser
+export default new Optimiser();

@@ -457,3 +457,42 @@ test("without compressed texture support a desktop visit keeps mid first", () =>
     const options = classicRoomModelOptions({ gpuTier: "mid" });
     expect(selectRoomModelSource(room, options).url).toBe("mid.glb");
 });
+
+test("a desktop visit takes the 2048 compressed room when there is one, with nothing to sharpen", () => {
+    const options = classicRoomModelOptions({
+        gpuTier: "mid",
+        compressedSupport: true,
+    });
+    const withMid = {
+        paths: { ...room.paths, mid_compressed: "mid-ktx.glb" },
+    };
+    const chosen = selectRoomModelSource(withMid, options);
+    expect(chosen).toMatchObject({
+        url: "mid-ktx.glb",
+        quality: "mid_compressed",
+    });
+    expect(chosen.refine).toBeUndefined();
+    // Falls back to the 1024 compressed file, then the plain tiers.
+    expect(
+        roomModelFallbacks(withMid, options, chosen)
+            .map((source) => source.url)
+            .slice(0, 3)
+    ).toEqual(["low-ktx.glb", "mid.glb", "high.glb"]);
+    // Phones, lobby entry and browsers without KTX2 never take it.
+    for (const other of [
+        classicRoomModelOptions({
+            gpuTier: "mid",
+            isMobile: true,
+            compressedSupport: true,
+        }),
+        classicRoomModelOptions({
+            gpuTier: "mid",
+            preferLowResolution: true,
+            compressedSupport: true,
+        }),
+        classicRoomModelOptions({ gpuTier: "mid" }),
+    ])
+        expect(selectRoomModelSource(withMid, other).url).not.toBe(
+            "mid-ktx.glb"
+        );
+});

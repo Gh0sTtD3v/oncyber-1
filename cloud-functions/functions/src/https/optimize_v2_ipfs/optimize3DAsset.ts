@@ -40,6 +40,7 @@ export async function optimize3DAsset(
         high: `${baseId}_high.glb`,
         low: `${baseId}_low.glb`,
         lowCompressed: `${baseId}_low_compressed.glb`,
+        highCompressed: `${baseId}_high_compressed.glb`,
     };
 
     // let urls = await Promise.all([
@@ -51,7 +52,10 @@ export async function optimize3DAsset(
 
     // if (urls.some((url) => url == null)) {
     //
-    const { high, low, lowCompressed } = await optimizeGLTF(buffer, ids);
+    const { high, low, lowCompressed, highCompressed } = await optimizeGLTF(
+        buffer,
+        ids
+    );
 
     let urls = [];
 
@@ -64,7 +68,10 @@ export async function optimize3DAsset(
     urls.push(
         await uploadModel3D(high.buffer, high.name),
         await uploadModel3D(low.buffer, low.name),
-        await uploadModel3D(lowCompressed.buffer, lowCompressed.name)
+        await uploadModel3D(lowCompressed.buffer, lowCompressed.name),
+        highCompressed
+            ? await uploadModel3D(highCompressed.buffer, highCompressed.name)
+            : null
     );
     // }
 
@@ -103,6 +110,7 @@ export async function update3DAssetDB(
         high: urls[1],
         low: urls[2],
         low_compressed: urls[3],
+        ...(urls[4] ? { high_compressed: urls[4] } : {}),
     };
 
     const exhibitRef = database.collection("exhibits").doc(exhibitId);

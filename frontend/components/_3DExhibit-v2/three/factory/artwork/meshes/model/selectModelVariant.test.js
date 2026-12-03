@@ -41,3 +41,16 @@ test("missing variants fall back to a usable authored source without requiring t
     ).toBe("high.glb");
     expect(selectModelVariant(null)).toBeUndefined();
 });
+test("the 2048 compressed copy replaces high when the browser reads KTX2", () => {
+    const withHigh = { ...files, high_compressed: "high-ktx.glb" };
+    expect(selectModelVariant(withHigh, { compressedSupport: true })).toBe(
+        "high-ktx.glb"
+    );
+    expect(selectModelVariant(withHigh)).toBe("high.glb");
+    expect(
+        selectModelVariant(withHigh, {
+            isMobile: true,
+            compressedSupport: true,
+        })
+    ).toBe("low-ktx.glb");
+});
