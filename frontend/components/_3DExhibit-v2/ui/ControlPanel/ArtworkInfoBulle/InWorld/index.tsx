@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Box3, Vector3 } from "three";
 import styled from "styled-components";
-import Camera from "@3/three/camera";
-import Players from "@3/three/factory/player";
 import ExperienceControlIcon from "@ui/components/ExperienceControlIcon";
 import { useWorld } from "@components/_3DExhibit-v2/hooks/useWorld";
 import { gameTokens } from "@styles/tokens";
@@ -148,6 +146,14 @@ export default function InWorldArtworkInfoBulle({
         let face: any = null;
         let frame = 0;
         let raf = 0;
+        let stopped = false;
+        // The engine's camera and players are loaded here, not imported at
+        // the top: a static import from this panel made the page start the
+        // engine from its camera module, which then ran into its own
+        // circular imports before it was ready ("Cannot access ... before
+        // initialization") and left every space loading forever.
+        let Camera: any = null;
+        let Players: any = null;
         // Where it is drawn, eased toward where it should be.
         let at: { x: number; y: number } | null = null;
         const measure = () => {
@@ -299,8 +305,19 @@ export default function InWorldArtworkInfoBulle({
                 ` rotateX(${turnX.toFixed(1)}deg)`;
             el.style.opacity = leavingRef.current ? "0" : "1";
         };
-        tick();
-        return () => cancelAnimationFrame(raf);
+        Promise.all([
+            import("@3/three/camera"),
+            import("@3/three/factory/player"),
+        ]).then(([camera, players]) => {
+            if (stopped) return;
+            Camera = camera.default;
+            Players = players.default;
+            tick();
+        });
+        return () => {
+            stopped = true;
+            cancelAnimationFrame(raf);
+        };
     }, [shown, artwork?.id, world]);
 
     if (!shown) return null;
