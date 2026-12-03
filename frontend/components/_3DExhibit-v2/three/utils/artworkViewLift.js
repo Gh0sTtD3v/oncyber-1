@@ -32,15 +32,20 @@ let value = 0;
 const cameras = new Set();
 
 /**
- * The offset is given as a share of the view (a 1 x 1 full view), so it
- * holds through a resize.
+ * The offset is given as a share of the view, so it holds through a
+ * resize. setViewOffset also sets the camera's aspect to fullWidth /
+ * fullHeight, so the full view keeps the camera's own aspect.
  * @param {any} camera
  * @param {number} lift
  */
 function apply(camera, lift) {
     if (!camera?.setViewOffset) return;
-    if (lift <= 0) camera.clearViewOffset();
-    else camera.setViewOffset(1, 1, 0, lift, 1, 1);
+    if (lift <= 0) {
+        camera.clearViewOffset();
+        return;
+    }
+    const aspect = camera.aspect || 1;
+    camera.setViewOffset(aspect, 1, 0, lift, aspect, 1);
 }
 
 /**
