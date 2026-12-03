@@ -26,52 +26,56 @@ export function artworkLift(width, height) {
 /** @type {gsap.core.Tween | null} */
 let tween = null;
 
-/** @type {{ camera: any, value: number } | null} */
-let lifted = null;
+let value = 0;
+
+/** Every camera that has been lifted, so all are put back. */
+const cameras = new Set();
 
 /**
  * The offset is given as a share of the view (a 1 x 1 full view), so it
  * holds through a resize.
  * @param {any} camera
- * @param {number} value
+ * @param {number} lift
  */
-function apply(camera, value) {
+function apply(camera, lift) {
     if (!camera?.setViewOffset) return;
-    if (value <= 0) camera.clearViewOffset();
-    else camera.setViewOffset(1, 1, 0, value, 1, 1);
+    if (lift <= 0) camera.clearViewOffset();
+    else camera.setViewOffset(1, 1, 0, lift, 1, 1);
 }
 
 /**
- * Tween the lift on the camera over the flight's own time and curve; 0
- * brings the view back.
- * @param {any} camera the camera that renders the flight
+ * Tween the lift over the flight's own time and curve; 0 brings the view
+ * back. The flight is drawn by more than one camera (the one you walk
+ * with, the transition's, the one that holds the view at the end), so
+ * each of them takes the same offset.
+ * @param {any[]} using the cameras of the flight
  * @param {number} to share of the screen height
  */
-export function liftArtworkView(camera, to) {
+export function liftArtworkView(using, to) {
     if (tween) {
         tween.kill();
         tween = null;
     }
-    // A different camera took over: put the old one back first.
-    if (lifted && lifted.camera !== camera) {
-        apply(lifted.camera, 0);
-        lifted = null;
+    for (const camera of using) if (camera) cameras.add(camera);
+    const applyAll = (lift) => cameras.forEach((c) => apply(c, lift));
+    if (value === to) {
+        applyAll(to);
+        if (to === 0) cameras.clear();
+        return;
     }
-    const from = lifted?.value ?? 0;
-    if (from === to) return;
-    const state = { value: from };
-    lifted = { camera, value: from };
+    const state = { value };
     tween = gsap.to(state, {
         value: to,
         ...ARTWORK_FLIGHT,
         onUpdate: () => {
-            if (lifted) lifted.value = state.value;
-            apply(camera, state.value);
+            value = state.value;
+            applyAll(value);
         },
         onComplete: () => {
             tween = null;
-            apply(camera, to);
-            if (to === 0) lifted = null;
+            value = to;
+            applyAll(to);
+            if (to === 0) cameras.clear();
         },
     });
 }
