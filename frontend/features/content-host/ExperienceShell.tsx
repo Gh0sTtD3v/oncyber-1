@@ -86,6 +86,8 @@ export interface ExperienceShellChat {
     onBlur?(): void;
     onKeyDown?(event: React.KeyboardEvent<HTMLInputElement>): void;
     inputRef?: React.RefObject<HTMLInputElement>;
+    /** Extra attributes for the message field (a game's page marks it). */
+    inputAttributes?: Record<string, string>;
 }
 
 export interface ExperienceShellProps {
@@ -97,6 +99,11 @@ export interface ExperienceShellProps {
      */
     onHome?(): void;
     exitLabel?: string;
+    /**
+     * Runs the back button instead of the usual way back, for a page that
+     * has its own (a game asks its frame for a last picture first).
+     */
+    onBack?(): void;
     /** A line about the place itself, such as "Ready to enter". */
     status?: string;
     /**
@@ -106,7 +113,7 @@ export interface ExperienceShellProps {
      */
     connection?: Pick<
         ConnectionStatusProps,
-        "state" | "count" | "reason" | "action"
+        "state" | "count" | "reason" | "action" | "label"
     >;
     actions?: ExperienceShellAction[];
     /** A failure of one of `actions`, shown above the dock. */
@@ -166,6 +173,7 @@ export default function ExperienceShell({
     onExit,
     onHome,
     exitLabel = "Back to previous world",
+    onBack,
     status,
     connection,
     actions = [],
@@ -242,12 +250,14 @@ export default function ExperienceShell({
                     className="experience-back"
                     aria-label={exitLabel}
                     onClick={() =>
-                        // Back to the 3D lobby only for a visitor who came
-                        // from it; otherwise to the 2D main page.
-                        goToPreviousExperience(
-                            () => goToLobby(onExit),
-                            onHome ?? onExit
-                        )
+                        onBack
+                            ? onBack()
+                            : // Back to the 3D lobby only for a visitor who
+                              // came from it; otherwise to the 2D main page.
+                              goToPreviousExperience(
+                                  () => goToLobby(onExit),
+                                  onHome ?? onExit
+                              )
                     }
                 >
                     <Icon name="back" size={17} />
@@ -422,7 +432,15 @@ function ExperienceChat({ chat }: { chat: ExperienceShellChat }) {
         } else if (newRemote) setUnread(true);
     }, [chat.messages, chat.open]);
     return (
-        <section className="experience-chat" aria-label="World chat">
+        <section
+            className="experience-chat"
+            aria-label="World chat"
+            // Over a game, its band along the bottom is kept clear
+            // (features/games/contract/safeArea.ts): the composer, not the
+            // log that opens above it.
+            data-game-overlay="chat"
+            data-game-overlay-edge="bottom"
+        >
             {chat.open && (
                 <div
                     ref={logRef}
@@ -471,6 +489,7 @@ function ExperienceChat({ chat }: { chat: ExperienceShellChat }) {
             )}
             <form
                 className="experience-chat-composer"
+                data-game-overlay-box
                 onSubmit={(event) => {
                     event.preventDefault();
                     if (!chat.disabled && chat.value.trim()) chat.onSend();
@@ -480,6 +499,7 @@ function ExperienceChat({ chat }: { chat: ExperienceShellChat }) {
                     <ExperienceIcon name="message-square" size={16} />
                     <input
                         ref={chat.inputRef}
+                        {...chat.inputAttributes}
                         aria-label="Message everyone"
                         placeholder="Message everyone"
                         autoComplete="off"
