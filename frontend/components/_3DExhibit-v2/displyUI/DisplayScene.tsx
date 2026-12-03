@@ -199,6 +199,13 @@ function Exhibit3DDisplay_Child(props) {
     const [hasBackPortal, setHasBackPortal] = useState(false);
     const { exhibit, setExhibit } = useCurrentExhibit();
     const [destination, setDestination] = useState(props?.destination);
+    // The room the scene session loaded. A portal trip swaps the room in
+    // place (`destination` follows it for the interface), so it must not
+    // reach the session: a new room slug there restarts the whole session,
+    // which released the player mid-trip and left the visitor on black.
+    const [sessionDestination, setSessionDestination] = useState(
+        props?.destination
+    );
 
     const [currentArtwork, setCurrentArtwork] = useState(null);
     const [isElevatorLabelHovered, setElevatorLabelHovered] = useState(null);
@@ -257,6 +264,7 @@ function Exhibit3DDisplay_Child(props) {
     function onInitSpace(destination) {
         if (props.destination !== destination) {
             setDestination(destination);
+            setSessionDestination(destination);
         }
 
         const shouldEnterSolo = soloDefaultSpaces.includes(destination?.slug);
@@ -1357,7 +1365,7 @@ function Exhibit3DDisplay_Child(props) {
     return (
         <Scene3D
             {...props}
-            destination={destination}
+            destination={sessionDestination}
             onInitSpace={onInitSpace}
             setIsPlaying={setIsPlaying}
             setSceneLoaded={setSceneLoaded}

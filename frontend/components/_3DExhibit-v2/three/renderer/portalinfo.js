@@ -56,7 +56,10 @@ class PortalInfoMaterial extends MeshBasicNodeMaterial {
 
 		const aspect = uniform( opts.aspect )
 
-		const vUv = vec2( 0.5 ).add( positionGeometry.xy.mul( 0.5 ) ).toVarying( 'vUv' )
+		// The card is read back through the portal's plain map, which samples a
+		// render target the other way up from the GLSL bake ( both backends ).
+		// Bake it flipped so the hero image and its label stand upright.
+		const vUv = vec2( 0.5 ).add( positionGeometry.xy.mul( vec2( 0.5, - 0.5 ) ) ).toVarying( 'vUv' )
 
 		const vUvBackground = correctRatio( vUv, 1.0, aspect ).toVarying( 'vUvBackground' )
 
