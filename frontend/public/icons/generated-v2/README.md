@@ -2,7 +2,7 @@
 
 Generated with the built-in image generation tool, transparent background, one
 call per icon. Six established lobby glyphs are reused without replacement;
-these four complete the shared visitor toolbar family. All ten route through
+these four complete the shared visitor toolbar family. All of them route through
 `frontend/ui/components/ExperienceControlIcon.tsx` and render as 22 px
 currentColor alpha masks. Utility arrows, close, send and builder-provided
 content icons retain their existing dedicated assets.
@@ -13,6 +13,10 @@ content icons retain their existing dedicated assets.
 - `permissions.png`: rounded tilted padlock / Content permissions.
 - `reload.png`: rounded circular arrow / Reload experience.
 - `info.png`: lowercase i inside a tilted orbit / About this space.
+- `help.png`: question mark inside the same tilted orbit / Studio help. Made
+  from `info.png` (3 December 2026): the orbit ring is kept as is and the i is
+  replaced by a drawn question mark with the i's stroke weight and dot size,
+  so the two read as a pair.
 
 ## Prompt set
 
