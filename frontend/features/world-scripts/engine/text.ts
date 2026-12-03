@@ -13,14 +13,14 @@ export function drawText(props: ThingProps, texture?: CanvasTexture) {
     const lines = text.split("\n").slice(0, 6);
     const font = 64;
     const context = canvas.getContext("2d");
-    context.font = `600 ${font}px Aeonik, "Helvetica Neue", Arial, sans-serif`;
+    context.font = `600 ${font}px "Oncyber Sans", "Helvetica Neue", Arial, sans-serif`;
     const width = Math.max(
         64,
         ...lines.map((line) => context.measureText(line).width)
     );
     canvas.width = Math.ceil(width + font);
     canvas.height = Math.ceil(lines.length * font * 1.25 + font * 0.5);
-    context.font = `600 ${font}px Aeonik, "Helvetica Neue", Arial, sans-serif`;
+    context.font = `600 ${font}px "Oncyber Sans", "Helvetica Neue", Arial, sans-serif`;
     if (props.background) {
         context.fillStyle = props.background;
         context.fillRect(0, 0, canvas.width, canvas.height);

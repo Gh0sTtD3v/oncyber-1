@@ -224,7 +224,7 @@ function Layer({ experience }: { experience: LayerExperience }) {
 
 /*
  * The game interface: small soft-glass pills in play, white key glyphs,
- * one bold banner for big moments. Plus Jakarta Sans ("Oncyber Game Sans").
+ * one bold banner for big moments. Oncyber Sans (Allo).
  */
 
 const Overlay = styled.div`

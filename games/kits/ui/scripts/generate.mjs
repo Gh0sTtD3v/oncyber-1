@@ -24,16 +24,10 @@ const fontsDir = join(root, "frontend/public/fonts");
 /** The open fonts the kit ships: [file in the kit, source, family, weight]. */
 export const FONTS = [
     [
-        "SpaceGrotesk-Regular.woff2",
-        "SpaceGrotesk/SpaceGrotesk-Regular.woff2",
-        "SpaceGrotesk",
-        400,
-    ],
-    [
-        "SpaceGrotesk-Medium.woff2",
-        "SpaceGrotesk/SpaceGrotesk-Medium.woff2",
-        "SpaceGrotesk",
-        500,
+        "Allo-Variable.woff2",
+        "Allo/Allo-Variable.woff2",
+        "Oncyber Sans",
+        "100 900",
     ],
     [
         "SpaceMono-Regular.woff2",
@@ -47,7 +41,7 @@ export const FONTS = [
 export const guide = {
     /** "Shape, spacing, and controls": the 4 px rhythm. */
     space: [4, 8, 12, 16, 20, 24, 32],
-    /** "Typography": panel title, Aeonik 500 at 16 px / 1.5. */
+    /** "Typography": panel title, Allo 500 at 16 px / 1.5. */
     titleSize: 16,
     lineHeight: 1.5,
     /** "Typography": small section labels, tracking 0.02em. */
@@ -246,7 +240,7 @@ export async function outputs() {
     return [
         ["oncyber-ui.css", Buffer.from(renderKit(tokens))],
         ["fonts.css", Buffer.from(renderFonts())],
-        ["fonts/OFL.txt", readFileSync(join(fontsDir, "SpaceGrotesk/OFL.txt"))],
+        ["fonts/OFL.txt", readFileSync(join(fontsDir, "Allo/OFL.txt"))],
         [
             "fonts/OFL-SpaceMono.txt",
             readFileSync(join(fontsDir, "SpaceMono/OFL.txt")),
