@@ -112,3 +112,21 @@ test("?walkmax= tunes the walk ceiling within the walk-to-run range", () => {
     expect(walkCeilingFrom("?walkmax=9")).toBe(4);
     expect(walkCeilingFrom("?walkmax=1")).toBe(1.6);
 });
+
+test("a short avatar walks instead of jogging at the space's speed", () => {
+    const { walkPaceFor, WALK_PACE, WALK_GAIT } = require("./groundMotion");
+    const gait = (pace, height) =>
+        (100 * pace * LEGACY_PACE * 1.8) / height;
+    // The usual avatar keeps the walk pace Rayan chose.
+    expect(walkPaceFor(WALK_PACE, 100, 2.85)).toBeCloseTo(WALK_PACE);
+    expect(walkPaceFor(WALK_PACE, 100, 4.35)).toBe(WALK_PACE);
+    // A short one slows just enough to keep a walk's gait.
+    const short = walkPaceFor(WALK_PACE, 100, 1.98);
+    expect(short).toBeLessThan(WALK_PACE);
+    expect(gait(short, 1.98)).toBeCloseTo(WALK_GAIT);
+    // Never below 60% of the walk, and no change without a height or with
+    // ?walk=1.
+    expect(walkPaceFor(WALK_PACE, 100, 1)).toBeCloseTo(WALK_PACE * 0.6);
+    expect(walkPaceFor(WALK_PACE, 100, undefined)).toBe(WALK_PACE);
+    expect(walkPaceFor(1, 100, 1.5)).toBe(1);
+});

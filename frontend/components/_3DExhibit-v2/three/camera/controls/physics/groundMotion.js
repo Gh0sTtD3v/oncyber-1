@@ -67,6 +67,30 @@ export function walkPaceFrom(search) {
     }
 }
 
+/** The walk's gait in lobby metres per second: the default space speed (100)
+ * at WALK_PACE, for an avatar of the usual size (2.85 units). */
+export const WALK_GAIT = 2.9;
+/** A short avatar walks at no less than this fraction of the walk pace. */
+const MIN_WALK_FIT = 0.6;
+const LOBBY_AVATAR_METRES = 1.8;
+
+/**
+ * The walk pace for this avatar. Travel speed is the space's, but a short
+ * avatar has to stride faster to cover it, so at the same speed it jogged
+ * (a visitor's own small avatar in a space that sets no avatar size). Slow
+ * the walk just enough that every avatar's gait stays a walk; never faster
+ * than the plain walk pace.
+ * @param {number} pace fraction of the authored speed (WALK_PACE)
+ * @param {number} speed the space's impulse rate (playerState.speed)
+ * @param {number | undefined} height the avatar's height, world units
+ */
+export function walkPaceFor(pace, speed, height) {
+    const travel = pace * speed * LEGACY_PACE;
+    if (pace >= 1 || !(height > 0.5) || !(travel > 0)) return pace;
+    const gait = (travel * LOBBY_AVATAR_METRES) / height;
+    return pace * Math.min(1, Math.max(MIN_WALK_FIT, WALK_GAIT / gait));
+}
+
 /** Air control as a fraction of the ground impulse rate (100 -> 20, as before). */
 export const AIR_CONTROL = 0.2;
 

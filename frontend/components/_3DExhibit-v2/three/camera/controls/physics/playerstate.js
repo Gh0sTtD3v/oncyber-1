@@ -16,6 +16,7 @@ import {
     AIR_CONTROL,
     DIAGONAL_SCALE,
     advanceHeading,
+    walkPaceFor,
     walkPaceFrom,
 } from "./groundMotion";
 
@@ -166,7 +167,11 @@ export class PlayerState {
             this.currentSpeed *= 2
         }
         else if (walks) {
-            this.currentSpeed *= WALK
+            this.currentSpeed *= walkPaceFor(
+                WALK,
+                this.speed,
+                Players.main?.avatar3D?.headPosition?.y
+            )
         }
 
         if (
