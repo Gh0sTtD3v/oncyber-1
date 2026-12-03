@@ -874,6 +874,10 @@ export function createProceduralRig(
                 leg.initialized = true;
             }
             if (legs.length === 2) settle(step, unit, motion);
+            // TEMPORARY (preview measuring only, remove before review).
+            const probe = (globalThis as { __rigDebug?: Function }).__rigDebug;
+            if (typeof probe === "function")
+                probe({ stance, motion, unit, fwd, origin, legs });
             const residualTurn = 1 - (sampled?.turnWeight || 0);
             if (hips) {
                 rotate(hips, 1, 0, 0, pose.pitch * 0.3);
