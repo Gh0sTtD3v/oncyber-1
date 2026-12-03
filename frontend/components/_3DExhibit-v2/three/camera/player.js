@@ -132,8 +132,11 @@ const CAMERA_RELEASE_RATE = 3
 const CAMERA_LOOKAHEAD = 0.25
 
 // when the straight-behind clearance is under CAMERA_RELIEF_BELOW, try these
-// pitch offsets (degrees) and drift to one that gains CAMERA_RELIEF_GAIN
-const CAMERA_RELIEF_BELOW = 3
+// pitch offsets (degrees) and drift to one that gains CAMERA_RELIEF_GAIN.
+// Only when the camera is about to fold into the avatar (stairs, a low
+// ceiling): a wall a few metres behind just brings the camera closer, level.
+// At 3 a visitor spawning 2.75 m from a wall saw the camera rise to 45°.
+const CAMERA_RELIEF_BELOW = 1.5
 
 const CAMERA_RELIEF_PITCHES = [15, -15, 30, -30, 45]
 
