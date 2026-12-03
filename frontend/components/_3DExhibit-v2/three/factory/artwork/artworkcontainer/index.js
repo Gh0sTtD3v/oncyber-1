@@ -410,10 +410,20 @@ export class ArtworkContainer extends Group {
             this.hoveredArtwork,
             Camera.current.position,
             IS_DESKTOP && !IS_VR && !EDIT_MODE && !document.pointerLockElement,
-            this.hoveredArtwork === Raycaster.currentSpaceItem
-                ? Raycaster.currentSpaceItemDistance
-                : null
+            this.hoverDistance()
         )
+    }
+
+    /**
+     * How far the camera is now from where the pointer sits on the hovered
+     * artwork (measured each time, as the camera may have moved since the
+     * pointer did); Infinity when the pointer only crossed a big model's
+     * box. null falls back to the artwork's centre.
+     */
+    hoverDistance() {
+        if (this.hoveredArtwork !== Raycaster.currentSpaceItem) return null
+        const point = Raycaster.currentSpaceItemPoint
+        return point ? Camera.current.position.distanceTo(point) : Infinity
     }
 
     onMouseMove(e) {
