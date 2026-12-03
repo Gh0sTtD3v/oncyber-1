@@ -704,3 +704,18 @@ test("a player who reloads rejoins under the match's id; walking away reports no
         ["a", "b"]
     );
 });
+
+test("a guest who rejoins draws no NaN before the first snapshot lands", () => {
+    const { party, a, b } = started();
+    party.run(6);
+    party.drop(b);
+    party.run(2, [a]);
+    const again = party.reload(b);
+    party.run(2);
+    again.duel.rejoin();
+    // One frame of this side alone: the authority has not answered yet.
+    again.duel.frame(EMPTY_INPUT, 1 / 60);
+    for (const a of again.duel.engine.athletes)
+        for (const k of ["x", "z", "tx", "tz"])
+            assert.ok(Number.isFinite(a[k]), `${k} is ${a[k]}`);
+});

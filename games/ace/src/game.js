@@ -198,6 +198,17 @@ export default function createGame(context) {
     pageFrame.versus = () => versusLive();
     pageFrame.soloMatch = () => state.screen === "playing" && !versusLive();
     pageFrame.away = (hidden) => duel.hidden(hidden);
+    // Back from a hidden tab, Chrome can hand the canvas back blank and keep
+    // showing it black over a live match. Reallocate the drawing buffer and
+    // redraw on return, and once more when the compositor has settled.
+    const redrawOnReturn = () => {
+        if (document.hidden) return;
+        size.w = 0; // the next frame resizes, which redraws
+        setTimeout(() => (size.w = 0), 400);
+    };
+    document.addEventListener("visibilitychange", redrawOnReturn, { signal });
+    window.addEventListener("pageshow", redrawOnReturn, { signal });
+    window.addEventListener("focus", redrawOnReturn, { signal });
 
     const size = { w: 0, h: 0 };
     const courtFov = () => (camera.aspect < 1 ? 58 : 42);
@@ -1841,6 +1852,14 @@ export default function createGame(context) {
         const rate =
             state.camMode === "play" ? 5 : state.camMode === "winner" ? 3 : 2;
         const a = 1 - Math.exp(-rate * dt);
+        // A NaN would stick in the eased camera forever (a black court).
+        const finite = (v) =>
+            Number.isFinite(v.x) &&
+            Number.isFinite(v.y) &&
+            Number.isFinite(v.z);
+        if (!finite(camPos) || !finite(camLook)) return;
+        if (!finite(state.cam.pos)) state.cam.pos.copy(camPos);
+        if (!finite(state.cam.look)) state.cam.look.copy(camLook);
         state.cam.pos.lerp(camPos, a);
         state.cam.look.lerp(camLook, a);
         camera.position.copy(state.cam.pos);

@@ -13,6 +13,11 @@ import {
     snapshot,
     standIn,
     stepView,
+    createPredictor,
+    measureRtt,
+    leadOf,
+    predictSelf,
+    reconcile,
     wireEvents,
 } from "./versus.js";
 
@@ -86,6 +91,10 @@ export function createDuel({
     let wantAt = 0;
     let liveAt = 0;
     let stateAt = 0;
+    // The guest's prediction (versus.js), and the newest input stamp the
+    // authority has had from the guest, echoed back with each snapshot.
+    let pred = createPredictor();
+    let inputStamp = null;
     let snapTime = 0;
     let authority = "";
     let adopted = false;
@@ -129,6 +138,8 @@ export function createDuel({
     function begin(role, players, games, resume) {
         duel.state = "playing";
         duel.role = role;
+        pred = createPredictor();
+        inputStamp = null;
         duel.players = players;
         duel.foe = players.find((id) => id !== self()) ?? "";
         duel.games = games;
@@ -379,11 +390,21 @@ export function createDuel({
                     duel.role !== "authority" &&
                     from === authority
                 ) {
+                    const ball = duel.engine.ball;
+                    const before =
+                        duel.role === "guest" && duel.engine.remote
+                            ? { ...ball.p, vz: ball.v.z }
+                            : null;
                     if (
                         applySnapshot(duel.engine, d.s, duel.role === "guest")
                     ) {
                         stateAt = now();
                         snapTime = duel.engine.time;
+                        if (duel.role === "guest") {
+                            if (typeof d.a === "number")
+                                measureRtt(pred, d.a, stateAt);
+                            reconcile(pred, duel.engine, stateAt, before);
+                        }
                     }
                 } else if (
                     fromFoe &&
@@ -420,13 +441,15 @@ export function createDuel({
                 }
                 break;
             case "in":
-                if (fromFoe && duel.role === "authority")
+                if (fromFoe && duel.role === "authority") {
                     applyRivalMove(duel.engine, d.i);
+                    if (Number.isFinite(d.c)) inputStamp = d.c;
+                }
                 break;
             case "press":
             case "release":
                 if (fromFoe && duel.role === "authority")
-                    applyRivalEdge(duel.engine, d.t, d.s, d.g);
+                    applyRivalEdge(duel.engine, d.t, d.s, d.g, d.l);
                 break;
             case "rejoin":
                 if (
@@ -501,7 +524,12 @@ export function createDuel({
                 // over it. Alone against the CPU it can wait.
                 if (!paused || !duel.standIn) {
                     out = [...update(e, input, dt)];
-                    channel.state({ t: "s", n: duel.n, s: snapshot(e) });
+                    channel.state({
+                        t: "s",
+                        n: duel.n,
+                        s: snapshot(e),
+                        ...(inputStamp === null ? {} : { a: inputStamp }),
+                    });
                     if (out.length) {
                         const point = out.some(
                             (x) => x.type === "point" || x.type === "match"
@@ -525,17 +553,28 @@ export function createDuel({
                 }
             } else {
                 stepView(e, dt);
+                if (duel.role === "guest")
+                    predictSelf(pred, e, input, dt, time);
                 out = events;
                 events = [];
                 if (duel.role === "guest") {
                     e.humanAim = input.aim;
-                    channel.state({ t: "in", n: duel.n, i: packInput(input) });
+                    channel.state({
+                        t: "in",
+                        n: duel.n,
+                        i: packInput(input),
+                        c: Math.round(time * 10) / 10,
+                    });
                     const gauge =
                         e.phase === "toss" && e.match.server === 0
                             ? serveGaugeAt(e.time - e.tossAt)
                             : undefined;
                     if (input.press)
-                        send("press", { s: input.press, g: gauge });
+                        send("press", {
+                            s: input.press,
+                            g: gauge,
+                            l: Math.round(leadOf(pred) * 1000) / 1000,
+                        });
                     if (input.release) send("release", { g: gauge });
                     // No word from the authority and no roster change: it
                     // has stalled. Take the match rather than freeze.

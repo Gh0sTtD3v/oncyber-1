@@ -25,6 +25,10 @@ test("games are on for the development server and where GAMES_PREVIEW=1", () => 
     expect(gamesPreviewEnabled({ ...hidden, GAMES_PREVIEW: "true" })).toBe(
         false
     );
+    // What next.config.js hands the browser and the edge.
+    expect(
+        gamesPreviewEnabled({ ...hidden, NEXT_PUBLIC_GAMES_PREVIEW: "1" })
+    ).toBe(true);
     // One function, whichever file it is imported from.
     expect(fromCatalog).toBe(gamesPreviewEnabled);
 });

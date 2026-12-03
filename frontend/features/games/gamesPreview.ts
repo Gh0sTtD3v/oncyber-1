@@ -4,12 +4,10 @@
  * (/game-builds/<id>/..., `hiddenGameFile` below, asked by middleware.ts),
  * its hosted releases, its saved data, its results and its publishing.
  *
- * On: the development server, or a deployment that sets `GAMES_PREVIEW=1`.
- *
- * `GAMES_PREVIEW` is a server variable, so in the browser only the
- * development server reads as on: a preview deployment serves a game to
- * someone who has its address, and the lobby lists games on the development
- * server alone (gameCards.ts).
+ * On: the development server, or a deployment that sets `GAMES_PREVIEW=1`,
+ * or a preview of the games-dev branch. next.config.js turns either of the
+ * last two into `NEXT_PUBLIC_GAMES_PREVIEW=1`, which reaches the browser and
+ * the edge too, so there the lobby lists games and travels to them.
  *
  * No imports: the middleware loads this file at the edge.
  */
@@ -19,9 +17,14 @@ export function gamesPreviewEnabled(
     env: Record<string, string | undefined> = {
         NODE_ENV: process.env.NODE_ENV,
         GAMES_PREVIEW: process.env.GAMES_PREVIEW,
+        NEXT_PUBLIC_GAMES_PREVIEW: process.env.NEXT_PUBLIC_GAMES_PREVIEW,
     }
 ): boolean {
-    return env.NODE_ENV === "development" || env.GAMES_PREVIEW === "1";
+    return (
+        env.NODE_ENV === "development" ||
+        env.GAMES_PREVIEW === "1" ||
+        env.NEXT_PUBLIC_GAMES_PREVIEW === "1"
+    );
 }
 
 /**

@@ -78,7 +78,9 @@ export function readLinkParty(value: any): LinkParty | null {
                     ? m.name.trim().slice(0, 24)
                     : "Player",
         }));
-    if (!members.length) return null;
+    // A late arrival (a `?join=` link) knows nobody yet: the room's roster
+    // says who is there, so its party still counts.
+    if (!members.length && value.late !== true) return null;
     return { id: value.id.slice(0, 96), size: members.length + 1, members };
 }
 
