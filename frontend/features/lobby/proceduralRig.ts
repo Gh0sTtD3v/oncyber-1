@@ -114,6 +114,8 @@ export function createProceduralRig(
                 anchor: v(),
                 target: v(),
                 orientation: q(),
+                /** How far the stance swap moves this foot from the clip's. */
+                swapped: v(),
                 animated: v(),
                 previous: v(),
                 weight: 0,
@@ -132,6 +134,24 @@ export function createProceduralRig(
         nodes.add(leg.ankle);
     }
     const bases = Array.from(nodes, (node) => ({ node, rotation: q() }));
+    const facing = v();
+    /**
+     * The idle with its legs either way round: the idle clip always stands
+     * with the same foot ahead, so on its own every stop ends with that
+     * foot in front. Instead the foot that was ahead when the walk stopped
+     * stays ahead: when it isn't the clip's, the feet swap places in one
+     * half step, riding the clip's own stop.
+     */
+    const stance = {
+        /** The foot further ahead while walking (-1: not yet known). */
+        lead: -1,
+        weight: 0,
+        /** Decided once per stop; null until then. */
+        swap: null as boolean | null,
+        /** Which foot the idle clip stands with ahead, once seen. */
+        idleFront: -1,
+        idleFor: 0,
+    };
     let applied = false;
     let tracked = false;
     let oldScale = 0;
@@ -146,7 +166,12 @@ export function createProceduralRig(
         for (const leg of legs) {
             leg.locked = leg.initialized = false;
             leg.weight = leg.releaseTime = 0;
+            leg.swapped.set(0, 0, 0);
         }
+        stance.lead = -1;
+        stance.weight = 0;
+        stance.swap = null;
+        stance.idleFor = 0;
     }
     function worldRotate(node: THREE.Object3D, rotation: THREE.Quaternion) {
         node.getWorldQuaternion(world);
@@ -296,8 +321,13 @@ export function createProceduralRig(
                 const rising = leg.initialized
                     ? (leg.animated.y - leg.previous.y) / step
                     : 0;
+                // Measured from where the foot is wanted: the clip's, or
+                // the other foot's place while the feet swap.
                 const drift = leg.locked
-                    ? leg.animated.distanceTo(leg.anchor)
+                    ? from
+                          .copy(leg.animated)
+                          .add(leg.swapped)
+                          .distanceTo(leg.anchor)
                     : 0;
                 const turning = Math.abs(motion.turnRate || 0);
                 const moving = motion.speed > 0.04 || turning > 0.25;
@@ -402,6 +432,61 @@ export function createProceduralRig(
                 leg.previous.copy(leg.animated);
                 leg.initialized = true;
             }
+            if (legs.length === 2) {
+                // Which way the body faces, flat.
+                facing.set(0, 0, 0);
+                for (const leg of legs) facing.add(leg.forward);
+                facing.y = 0;
+                if (facing.lengthSq() < 1e-8) facing.set(0, 0, -1);
+                facing.normalize().applyQuaternion(rootRotation);
+                facing.y = 0;
+                facing.normalize();
+                const idle =
+                    (motion.speed || 0) <= 0.04 &&
+                    Math.abs(motion.turnRate || 0) <= 0.25;
+                // How far the first foot is ahead of the second in the clip.
+                const gap =
+                    legs[0].animated.dot(facing) - legs[1].animated.dot(facing);
+                // Stopping: the input let go, or already still.
+                const halting = idle || motion.stopping === true;
+                // The idle clip stands with one foot ahead; learn which.
+                stance.idleFor = idle ? stance.idleFor + step : 0;
+                if (stance.idleFor > 0.8 && Math.abs(gap) > 0.06 * unit)
+                    stance.idleFront = gap > 0 ? 0 : 1;
+                if (!halting) {
+                    // The foot further ahead leads when the walk stops.
+                    if (Math.abs(gap) > 0.02 * unit)
+                        stance.lead = gap > 0 ? 0 : 1;
+                    stance.swap = null;
+                } else if (stance.swap === null && stance.lead >= 0) {
+                    // Decided once per stop, as the stop begins when the
+                    // idle's front foot is known: the swap then rides the
+                    // clip's own stop step, one step, not a second one after.
+                    if (stance.idleFront >= 0)
+                        stance.swap = stance.idleFront !== stance.lead;
+                    else if (idle && Math.abs(gap) > 0.06 * unit)
+                        stance.swap = (gap > 0 ? 0 : 1) !== stance.lead;
+                }
+                const swap = halting && stance.swap === true;
+                stance.weight = swap
+                    ? Math.min(1, stance.weight + step / 0.3)
+                    : Math.max(0, stance.weight - step / 0.2);
+                // The idle with its legs the other way round: each foot
+                // takes the other's place along the way the body faces,
+                // lifted on the way there. A planted foot stays planted:
+                // where the walk left it is already its place.
+                const w = stance.weight;
+                const t = w * w * (3 - 2 * w);
+                const lift = w < 1 ? Math.sin(Math.PI * t) * 0.05 * unit : 0;
+                legs.forEach((leg, i) => {
+                    leg.swapped
+                        .copy(facing)
+                        .multiplyScalar((i === 0 ? -gap : gap) * t);
+                    const free = 1 - leg.weight;
+                    leg.target.addScaledVector(leg.swapped, free);
+                    leg.target.y += lift * free;
+                });
+            }
             const residualTurn = 1 - (sampled?.turnWeight || 0);
             if (hips) {
                 rotate(hips, 1, 0, 0, pose.pitch * 0.3);
@@ -416,6 +501,7 @@ export function createProceduralRig(
             for (const leg of legs)
                 if (
                     leg.weight > 0 ||
+                    stance.weight > 0 ||
                     (motion.warping && sampled && motion.speed > 0.04)
                 )
                     solve(leg);

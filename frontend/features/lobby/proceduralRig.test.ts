@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { createProceduralRig, createCrowdPosture } from "./proceduralRig";
 import { createLobbyPosture } from "./lobbyPosture";
-import { createLobbyLocomotion } from "./locomotion";
+import { createLobbyLocomotion, type LobbyMotionInput } from "./locomotion";
 
 const grounded = { speed: 0, grounded: true, quality: "full" as const };
 function rig(displayScale = 1) {
@@ -33,7 +33,7 @@ function rig(displayScale = 1) {
     }
     root.updateMatrixWorld(true);
     const controller = createProceduralRig(THREE, root, (name) => bones[name]);
-    const step = (motion = grounded, dt = 1 / 60) => {
+    const step = (motion: LobbyMotionInput = grounded, dt = 1 / 60) => {
         controller.restore();
         controller.update(dt, motion);
     };
@@ -300,4 +300,72 @@ test("authored turn weight suppresses duplicate crowd lean and native torso twis
     expect(
         r.bones.chest.quaternion.angleTo(new THREE.Quaternion())
     ).toBeLessThan(1e-6);
+});
+
+test("a stop keeps the foot that led in front, in one half step, and either foot can lead", () => {
+    const r = rig();
+    // The body faces -z here: a foot further ahead has the lower z.
+    const stagger = (left: number) => {
+        r.bones.leftUpperLeg.position.z = -left;
+        r.bones.rightUpperLeg.position.z = left;
+        r.root.updateMatrixWorld(true);
+    };
+    const frames = (n: number, motion: object) => {
+        for (let i = 0; i < n; i++) r.step({ ...grounded, ...motion });
+        r.root.updateMatrixWorld(true);
+    };
+    // The idle clip stands left foot ahead.
+    stagger(0.05);
+    frames(90, {});
+    // Running with the right foot ahead (too fast to plant), then stopping
+    // with that foot off the ground, so the swap carries it.
+    stagger(-0.05);
+    frames(20, { speed: 2 });
+    stagger(0.05);
+    const heights: number[] = [];
+    for (let i = 0; i < 40; i++) {
+        // The idle's sway: the swap was decided once and plays out.
+        if (i === 20) stagger(0.04);
+        r.step({ ...grounded, stopping: true });
+        r.root.updateMatrixWorld(true);
+        heights.push(position(r.bones.rightFoot).y);
+    }
+    // The right foot stays ahead, though the idle clip has the left ahead.
+    expect(position(r.bones.rightFoot).z).toBeLessThan(
+        position(r.bones.leftFoot).z - 0.05
+    );
+    // Lifted on the way, then down again.
+    expect(Math.max(...heights)).toBeGreaterThan(heights[0] + 0.02);
+    const last = heights[heights.length - 1];
+    expect(Math.abs(last - heights[0])).toBeLessThan(0.01);
+
+    // Running with the left foot ahead, the idle's own stance: no swap.
+    stagger(0.05);
+    frames(20, { speed: 2 });
+    frames(40, { stopping: true });
+    expect(position(r.bones.leftFoot).z).toBeLessThan(
+        position(r.bones.rightFoot).z - 0.05
+    );
+});
+
+test("a foot planted where the walk left it stays planted through the stop", () => {
+    const r = rig();
+    const stagger = (left: number) => {
+        r.bones.leftUpperLeg.position.z = -left;
+        r.bones.rightUpperLeg.position.z = left;
+        r.root.updateMatrixWorld(true);
+    };
+    stagger(0.05);
+    for (let i = 0; i < 90; i++) r.step();
+    // Walking slowly, feet planted with the right foot ahead.
+    stagger(-0.05);
+    for (let i = 0; i < 20; i++) r.step({ ...grounded, speed: 0.5 });
+    r.root.updateMatrixWorld(true);
+    const right = position(r.bones.rightFoot);
+    const left = position(r.bones.leftFoot);
+    stagger(0.05);
+    for (let i = 0; i < 40; i++) r.step({ ...grounded, stopping: true });
+    r.root.updateMatrixWorld(true);
+    expect(position(r.bones.rightFoot).distanceTo(right)).toBeLessThan(0.005);
+    expect(position(r.bones.leftFoot).distanceTo(left)).toBeLessThan(0.005);
 });
