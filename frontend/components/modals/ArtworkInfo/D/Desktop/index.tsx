@@ -405,14 +405,6 @@ const Details = styled.div`
             justify-content: flex-end;
         }
     }
-
-    @media (pointer: coarse) {
-        .artwork-order-actions > a,
-        .artwork-order-actions > button,
-        .artwork-credit-action a {
-            height: 44px;
-        }
-    }
 `;
 
 const TopBar = styled.div`
@@ -428,10 +420,6 @@ const TopBar = styled.div`
 const Control = styled.button`
     ${experienceControl}
     padding: 0;
-    @media (pointer: coarse) {
-        width: 44px;
-        height: 44px;
-    }
     & .img {
         filter: invert(1);
     }
