@@ -1,130 +1,172 @@
-import { formatUser } from "@components/modals/ArtworkInfo/D/utils";
-import React, { useEffect, useState } from "react";
-import styled, { css } from "styled-components";
-import { usePanel } from "../../context/PanelProvider";
-import { getMime } from "@utils/formatAssets";
-import { useWorld } from "@components/_3DExhibit-v2/hooks/useWorld";
+import React from "react";
+import styled from "styled-components";
 import { motion } from "framer-motion";
+import { useCyberTranslation } from "@components/context/I18nContext";
+import { useWorld } from "@components/_3DExhibit-v2/hooks/useWorld";
+import { artworkTitle } from "@components/modals/ArtworkInfo/artworkTitle";
+import IconImg from "@ui/components/IconImg";
+import { brandFoundation } from "@styles/brand";
+import { gameGlass } from "@styles/brand/game";
+import { baseTokens as base, gameTokens } from "@styles/tokens";
+import { usePanel } from "../../context/PanelProvider";
+import useArtworkInfoBulle from "../../ArtworkInfoBulle/useArtworkInfoBulle";
 
-export default function SeeArtwork({ artwork, assetType }) {
+const game = gameTokens;
+const info = game.info;
+
+/** The label's rise, the dock panels' own (lobby/lobbyPanelStyles.ts). */
+const ARRIVE = {
+    duration: base.motion.enter / 1000,
+    ease: [0.2, 0.8, 0.2, 1],
+};
+
+/**
+ * The artwork you look at, on a phone: the desktop bubble's glass, just
+ * under the header. A tap opens its details the way E does on desktop
+ * (the camera flies to the work); a mintable work opens its mint sheet.
+ */
+export default function SeeArtwork({ artwork, exhibit, toggleArtworkInfo }) {
+    const { t } = useCyberTranslation();
     const { setIsMobileArtworkInfoOpened } = usePanel();
-
     const world = useWorld();
 
-    const title =
-        artwork?.name ||
-        `${artwork?.collection?.name} #${artwork?.token_id}` ||
-        `${artwork?.contract_address}`;
-
-    const author = formatUser(artwork?.creator);
+    const { assetType, assetIcon, creator, moreDetails, hasDetails, title } =
+        useArtworkInfoBulle({ artwork, exhibit, toggleArtworkInfo });
 
     const art = world.current
-        .getArtworks()
+        ?.getArtworks()
         .find((a) => a.userData.id === artwork?.id);
 
-    const shouldShowAction = art?.infoAction || assetType === "Nft";
+    const opens =
+        !!artwork?.mintable ||
+        !!art?.infoAction ||
+        assetType === "Nft" ||
+        hasDetails;
 
-    const toggleArtwork = async () => {
-        if (art.infoAction) {
-            //
-            const cont = await Promise.resolve(art.infoAction()).catch((e) => {
-                //
-                console.error(e);
-
-                return false;
-            });
-
-            if (!cont) return;
+    const open = () => {
+        if (!opens) return;
+        if (artwork?.mintable) {
+            setIsMobileArtworkInfoOpened(true);
+            return;
         }
-
-        if (assetType !== "Nft") return;
-        setIsMobileArtworkInfoOpened(true);
+        void moreDetails();
     };
 
-    useEffect(() => {
-        if (assetType !== "Nft") return;
-    }, [assetType]);
-
-    const assetMimeType = getMime(artwork);
-
-    const assetIcon =
-        assetType == "Nft"
-            ? "/icons/NFT.svg" //nft
-            : assetMimeType.split("/")[0] == "image"
-            ? "https://cyber.mypinata.cloud/ipfs/QmeNSRu7rG9e1ZiKEjUXM78oJVfhhTTC887fPzHnkzwrQe?filename=PNG_1_vvdzj8.png" //png
-            : assetMimeType.split("/")[0] == "video"
-            ? "https://cyber.mypinata.cloud/ipfs/QmecjJWLnnFVC25dAd8Z9sKJX9rApTVD7Y92MvN67HNn6X?filename=videomp4_w5acp8.svg" //video
-            : assetMimeType.split("/")[0] == "model"
-            ? "https://cyber.mypinata.cloud/ipfs/QmYu49iEEj6scSxyQCgWgxQUjMGveSBCJGtjtRCyFUSU8W?filename=3d.png" //3d
-            : assetMimeType == "embed/youtube"
-            ? "https://cyber.mypinata.cloud/ipfs/QmYS8amVLgTivAjMfibxvppA5DWPabR7Ri3k6uPoxuNh8i?filename=PNG_xmfudk.png" //ytb
-            : assetMimeType == "embed/html/website"
-            ? "https://cyber.mypinata.cloud/ipfs/QmeAkfmZAPrwGFC83GsphMXxjKzZnjbLupVjVWCVo25rqD?filename=WEB_m3sa5z.png" //web
-            : "https://cyber.mypinata.cloud/ipfs/QmSyDc8efJJZ7sxfCNrTBSossnn9nUpyPt4Ei9ZxqiZ236?filename=FILE_lypcxo.png"; //file
-
-    const createdBy = author.username ?? author.id;
+    const name = title || artworkTitle(artwork);
+    const maker =
+        creator && (assetType === "Nft" || assetType === "Upload")
+            ? `${assetType === "Upload" ? t`ADDED_BY` : t`CREATOR`}: ${creator}`
+            : assetType === "Youtube"
+            ? artwork?.collection?.name
+            : null;
 
     return (
-        <Container>
-            <motion.div
-                key={"see-artwork"}
-                exit={{ opacity: 0 }}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                onClick={toggleArtwork}
-                className="see-artwork-container"
+        <Row>
+            <Label
+                key="see-artwork"
+                type="button"
+                className="see-artwork"
+                data-opens={opens || undefined}
+                aria-label={opens ? `${name}, ${t`FOR_DETAILS`}` : name}
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={ARRIVE}
+                onClick={open}
             >
-                <span className="title ellipsis">{title}</span>
-                {createdBy && (
-                    <span className="author ellipsis">{createdBy}</span>
+                <img src={assetIcon} className="icon" alt="" />
+                <span className="text">
+                    <span className="name">{name}</span>
+                    {maker && <span className="maker">{maker}</span>}
+                </span>
+                {opens && (
+                    <IconImg
+                        className="more"
+                        mode="light"
+                        name="chevron-right"
+                        size={16}
+                    />
                 )}
-            </motion.div>
-        </Container>
+            </Label>
+        </Row>
     );
 }
 
-const Container = styled.div`
-    .see-artwork-container {
-        top: 20px;
-        left: 50%;
-        position: fixed;
-        padding: 8px 24px;
-        border-radius: 900px;
-        transform: translateX(-50%);
-        background: rgba(7, 7, 7, 0.8);
-        backdrop-filter: blur(22.2973px);
+/* A full-width row centres the label: framer-motion writes its own
+   transform, so the label itself can't be centred with one. */
+const Row = styled.div`
+    position: fixed;
+    /* Under the header's controls row (22px from the top, 44px tall). */
+    top: calc(max(22px, env(safe-area-inset-top)) + 52px);
+    left: 0;
+    right: 0;
+    z-index: 10011;
+    display: flex;
+    justify-content: center;
+    padding: 0 16px;
+    pointer-events: none;
+`;
+
+const Label = styled(motion.button)`
+    ${brandFoundation}
+    ${gameGlass}
+    pointer-events: auto;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: min(${info.wideWidth}px, 100%);
+    height: 44px;
+    padding: 0 12px 0 10px;
+    border: 0;
+    border-radius: ${game.radius.line}px;
+    font: inherit;
+    text-align: left;
+    -webkit-tap-highlight-color: transparent;
+
+    &[data-opens] {
+        cursor: pointer;
+    }
+    &[data-opens]:active {
+        filter: brightness(1.25);
+    }
+    &:focus-visible {
+        outline: ${base.focus.width}px solid ${game.color.ink};
+        outline-offset: ${base.focus.offset}px;
+    }
+
+    .icon {
+        flex-shrink: 0;
+        width: 24px;
+        height: 24px;
+        opacity: 0.85;
+    }
+    .text {
         display: flex;
         flex-direction: column;
-        max-width: calc(100% - 200px);
-
-        .ellipsis {
-            overflow: hidden;
-            white-space: nowrap;
-            text-overflow: ellipsis;
-        }
-
-        & > span {
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            margin-left: 8px;
-            margin-right: 8px;
-        }
-
-        & > span.title {
-            font-weight: 500;
-            font-size: 13px;
-            color: #ffffff;
-            margin: 0px;
-            padding: 0px;
-        }
-
-        & > span.author {
-            font-weight: 400;
-            font-size: 11px;
-            color: rgba(255, 255, 255, 0.5);
-            margin: 0px;
-            padding: 0px;
-        }
+        min-width: 0;
+    }
+    .name,
+    .maker {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .name {
+        font-size: ${info.titleSize}px;
+        font-weight: ${info.titleWeight};
+        line-height: 17px;
+    }
+    .maker {
+        color: ${game.color.dim};
+        font-size: ${info.whoSize + 1}px;
+        font-weight: ${info.whoWeight};
+        line-height: 14px;
+    }
+    .more {
+        flex-shrink: 0;
+        margin-left: 2px;
+        opacity: 0.7;
     }
 `;

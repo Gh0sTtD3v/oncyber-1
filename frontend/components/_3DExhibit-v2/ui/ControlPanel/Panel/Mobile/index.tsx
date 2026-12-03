@@ -18,6 +18,11 @@ import Helper from "@components/_3DExhibit-v2/ui/ControlPanel/Modes/shared/Helpe
 import TooltipNotification from "../../Notification/Tooltip";
 import SummonNotification from "../../Notification/SummonNotification";
 import { AnimatePresence } from "framer-motion";
+import dynamic from "next/dynamic";
+
+const ArtworkInfoD = dynamic(() => import("@components/modals/ArtworkInfo/D"), {
+    ssr: false,
+});
 
 export default function MobileControlPanel({
     isChatActive,
@@ -174,13 +179,33 @@ export default function MobileControlPanel({
                 {isPlaying &&
                     artwork &&
                     shouldShowArtwork &&
+                    !showArtworkInfo &&
+                    !isMobileArtworkInfoOpened &&
                     !isModeMenuOpen &&
                     !joystickMovingRef.current && (
-                        <SeeArtwork artwork={artwork} assetType={assetType} />
+                        <SeeArtwork
+                            artwork={artwork}
+                            exhibit={exhibit}
+                            toggleArtworkInfo={toggleArtworkInfo}
+                        />
                     )}
             </AnimatePresence>
 
             {currentTab !== "" && <Modals />}
+
+            {/* The details, once the camera has reached the work (as on
+                desktop). A mintable work keeps its own sheet below. */}
+            {artwork && showArtworkInfo && !artwork.mintable && (
+                <ArtworkInfoD
+                    exhibit={exhibit}
+                    toggle={toggleArtworkInfo}
+                    isShowing={showArtworkInfo}
+                    isTransition={isArtInfoTransition}
+                    artwork={artwork}
+                    type={"3d"}
+                    canStartFetch={true}
+                />
+            )}
 
             {artwork && !isModeMenuOpen && isMobileArtworkInfoOpened && (
                 <ArtworkInfoBulle

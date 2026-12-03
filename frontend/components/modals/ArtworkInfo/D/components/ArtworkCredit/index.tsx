@@ -60,7 +60,7 @@ export function ArtworkCreditAction({ credit }: { credit: GalleryCredit }) {
     const website = creditWebsiteUrl(credit);
     if (!website) return null;
     return (
-        <Actions>
+        <Actions className="artwork-credit-action">
             <a
                 className="primary"
                 href={website}
