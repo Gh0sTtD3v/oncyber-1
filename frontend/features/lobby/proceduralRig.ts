@@ -116,6 +116,8 @@ export function createProceduralRig(
                 orientation: q(),
                 /** How the foot last showed while standing (world). */
                 shown: q(),
+                /** Where it showed last frame, in the world. */
+                seen: v(),
                 animated: v(),
                 previous: v(),
                 weight: 0,
@@ -181,6 +183,10 @@ export function createProceduralRig(
         movingFor: 0,
         /** Which way the body last moved (flat, unit length, or zero). */
         heading: v(),
+        /** Whether the feet's last shown places are known. */
+        seen: false,
+        /** A leg's length, per unit of scale. */
+        leg: 0.9,
         /** Seconds standing still with no step. */
         rest: 0,
         /** Where the stepping foot lands, in root space. */
@@ -210,7 +216,7 @@ export function createProceduralRig(
             leg.locked = leg.initialized = false;
             leg.weight = leg.releaseTime = 0;
         }
-        stance.active = stance.tracked = false;
+        stance.active = stance.tracked = stance.seen = false;
         stance.weight = stance.idleFor = stance.movingFor = 0;
         stance.stepping = -1;
         stance.handed[0] = stance.handed[1] = false;
@@ -370,10 +376,13 @@ export function createProceduralRig(
         const middle = Math.abs(
             (a.dot(fwd) + b.dot(fwd) - i0.dot(fwd) - i1.dot(fwd)) / 2
         );
-        const sides = Math.max(
-            Math.abs(a.dot(side) - i0.dot(side)),
-            Math.abs(b.dot(side) - i1.dot(side))
-        );
+        // A foot off its own side is closer to crossing: it counts more.
+        const sides =
+            1.5 *
+            Math.max(
+                Math.abs(a.dot(side) - i0.dot(side)),
+                Math.abs(b.dot(side) - i1.dot(side))
+            );
         // Wider than a stride reads as a lunge: it counts double.
         const apart = 2 * (Math.abs(a.dot(fwd) - b.dot(fwd)) - stride());
         return Math.max(middle, sides, apart);
@@ -382,7 +391,7 @@ export function createProceduralRig(
     const gap = () =>
         Math.abs(stance.idle[0].dot(fwd) - stance.idle[1].dot(fwd));
     /** The furthest apart, front to back, the feet stand: a stride. */
-    const stride = () => Math.max(gap() + 0.12, 0.4);
+    const stride = () => Math.max(1.3 * gap(), 0.35 * stance.leg);
     /**
      * Where foot `i` steps (root space) beside the other, at `other`: on
      * its own side, with the feet's middle where the idle's is, no
@@ -487,15 +496,18 @@ export function createProceduralRig(
             stance.stepping = -1;
             const shown = smooth(stance.weight);
             legs.forEach((leg, i) => {
-                stance.planted[i].lerpVectors(
-                    leg.target,
-                    stance.planted[i],
-                    stance.handed[i] ? 0 : shown
-                );
+                if (stance.seen) stance.planted[i].copy(leg.seen);
+                else
+                    stance.planted[i].lerpVectors(
+                        leg.target,
+                        stance.planted[i],
+                        stance.handed[i] ? 0 : shown
+                    );
                 // A foot the walk has on the ground stays there.
                 stance.down[i] =
                     leg.locked ||
-                    leg.target.y - (origin.y + leg.sole * unit) < 0.03 * unit;
+                    stance.planted[i].y - (origin.y + leg.sole * unit) <
+                        0.03 * unit;
                 stance.handed[i] = false;
             });
             stance.front =
@@ -509,13 +521,18 @@ export function createProceduralRig(
             legs.forEach((leg, i) => {
                 if (stance.down[i] || stance.stepping === i) return;
                 // A foot still in the air comes down as the clip has it,
-                // from where it shows.
+                // from where it shows, eased: never a snap after a turn.
                 const floor = origin.y + leg.sole * unit;
                 stance.planted[i].lerp(
                     leg.target,
-                    stance.since > 0.12 ? 1 : Math.min(1, 30 * step)
+                    stance.since > 0.3 ? 1 : Math.min(1, 12 * step)
                 );
-                if (leg.target.y - floor < 0.03 * unit || stance.since > 0.3)
+                if (
+                    (leg.target.y - floor < 0.03 * unit &&
+                        stance.planted[i].distanceTo(leg.target) <
+                            0.02 * unit) ||
+                    stance.since > 0.3
+                )
                     stance.down[i] = true;
             });
             const lead = pressing ? 0.3 : 0;
@@ -740,6 +757,7 @@ export function createProceduralRig(
                 leg.lower.getWorldPosition(knee);
                 const length =
                     hip.distanceTo(knee) + knee.distanceTo(leg.animated);
+                stance.leg = length / unit;
                 const floor = origin.y + leg.sole * unit;
                 const clearance = leg.animated.y - floor;
                 const rising = leg.initialized
@@ -876,6 +894,8 @@ export function createProceduralRig(
             // the walk's planting to hold when it takes the foot over.
             if (stance.active)
                 for (const leg of legs) leg.ankle.getWorldQuaternion(leg.shown);
+            for (const leg of legs) leg.ankle.getWorldPosition(leg.seen);
+            stance.seen = true;
         },
     };
 }
