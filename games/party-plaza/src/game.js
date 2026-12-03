@@ -37,7 +37,7 @@ import {
     applyCameraPose,
 } from "@oncyber/kit-locomotion";
 import { ACCENTS, PAINT } from "./palette.js";
-import { createRandom } from "./rng.js";
+import { createRandom, seedOf } from "./rng.js";
 import {
     ARCH,
     ARENA_RADIUS,
@@ -807,7 +807,14 @@ export default function createGame(context) {
             groundAt: plaza.groundAt,
             colliders: plaza.colliders,
             bounds: pb,
-            spawn: { x: SPAWN.x, z: SPAWN.z, h: SPAWN.heading },
+            // Arrivals stand 2.2 m either side of the path's centre (by id),
+            // so people arriving together are not inside each other, and
+            // straight ahead from either side is a stage.
+            spawn: {
+                x: SPAWN.x + (seedOf(id) % 2 ? 2.2 : -2.2),
+                z: SPAWN.z,
+                h: SPAWN.heading,
+            },
         });
         crowd.add(id, lookFromSeed(id));
         const botCount = Math.min(

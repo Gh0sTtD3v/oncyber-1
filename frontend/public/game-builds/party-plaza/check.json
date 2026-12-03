@@ -1,7 +1,7 @@
 {
   "version": 1,
   "game": "party-plaza",
-  "checkedAt": "2026-12-03T15:06:47.248Z",
+  "checkedAt": "2026-12-03T15:15:44.493Z",
   "status": "failed",
   "scope": "scenario",
   "files": {
@@ -33,20 +33,20 @@
     "release": "7f319db2ae587056",
     "files": 13,
     "verified": 13,
-    "bootMs": 4370,
-    "ms": 4565
+    "bootMs": 5304,
+    "ms": 5494
   },
   "findings": [
     {
       "code": "BOT_STEP",
-      "message": "play[0]: gave up repeating; zone is \"path\", expected \"plaza\""
+      "message": "play[1]: gave up repeating; zone is \"plaza\", expected \"stage\""
     }
   ],
   "loading": {
     "status": "passed",
-    "firstFrameMs": 4840,
+    "firstFrameMs": 4424,
     "firstFrameBudgetMs": 5000,
-    "gameFirstFrameMs": 2746,
+    "gameFirstFrameMs": 2621,
     "progress": {
       "messages": 3,
       "labels": [
@@ -88,7 +88,7 @@
   "social": {
     "stage": "social",
     "status": "passed",
-    "ms": 21286,
+    "ms": 24442,
     "facts": {
       "chatCarried": true,
       "chatDelivered": true,
@@ -383,7 +383,7 @@
   "warnings": [
     {
       "code": "SCENE_FIRST_FRAME_WAIT",
-      "message": "1.4 MiB arrive before the first frame: about 1.3 s on a 9 Mbit/s connection, plus 4.8 s here, against a budget of 5.0 s. The largest: assets/index-iNaIB-4W.js (1.3 MiB), assets/SpaceMono-Regular-B6K0B1Cw.woff2 (34 KiB), assets/SpaceGrotesk-Regular-CLcxnAOH.woff2 (31 KiB). Load after the first frame what the first frame does not show. Of 100 visits that open an Oncyber world, 33 wait long enough to start it."
+      "message": "1.4 MiB arrive before the first frame: about 1.3 s on a 9 Mbit/s connection, plus 4.4 s here, against a budget of 5.0 s. The largest: assets/index-iNaIB-4W.js (1.3 MiB), assets/SpaceMono-Regular-B6K0B1Cw.woff2 (34 KiB), assets/SpaceGrotesk-Regular-CLcxnAOH.woff2 (31 KiB). Load after the first frame what the first frame does not show. Of 100 visits that open an Oncyber world, 33 wait long enough to start it."
     },
     {
       "code": "SCENE_TRIANGLES_PHONE",
@@ -413,15 +413,15 @@
           "bytes": 32136
         }
       ],
-      "hereMs": 4840,
+      "hereMs": 4424,
       "downloadMs": 1326,
-      "estimatedMs": 6166,
+      "estimatedMs": 5750,
       "budgetMs": 5000,
       "referenceMbit": 9
     },
     "frame": {
       "api": "webgl2",
-      "frames": 189,
+      "frames": 188,
       "triangles": {
         "usual": 298169,
         "heavy": 298537,
@@ -593,17 +593,17 @@
           "version": 1,
           "status": "passed",
           "backend": "webgl2",
-          "bootMs": 4531,
+          "bootMs": 4574,
           "stages": [
             {
               "stage": "boot",
               "status": "passed",
-              "ms": 4531
+              "ms": 4574
             },
             {
               "stage": "scenario",
               "status": "passed",
-              "ms": 13652
+              "ms": 16722
             },
             {
               "stage": "lifecycle",
@@ -613,14 +613,14 @@
             {
               "stage": "frames",
               "status": "passed",
-              "ms": 82714
+              "ms": 88687
             }
           ],
           "frames": {
             "count": 180,
-            "medianMs": 433.3,
-            "p95Ms": 600,
-            "worstMs": 733.4
+            "medianMs": 466.7,
+            "p95Ms": 649.9,
+            "worstMs": 900
           },
           "inspect": {
             "booted": true,
@@ -679,7 +679,7 @@
               "materials": 8,
               "textures": 0,
               "colliders": 93,
-              "buildMs": 64,
+              "buildMs": 68,
               "byMesh": {
                 "ground": 48,
                 "arch": 13924,
@@ -708,8 +708,8 @@
             "audioDucked": false,
             "audioSuspended": false,
             "audioGain": 1,
-            "audioInput": 0.1468,
-            "audioLevel": 0.1468,
+            "audioInput": 0.1421,
+            "audioLevel": 0.1421,
             "hostPhase": "entered",
             "hostFrames": 214,
             "hostArrival": "lobby",
@@ -731,17 +731,17 @@
           "version": 1,
           "status": "passed",
           "backend": "webgl2",
-          "bootMs": 4558,
+          "bootMs": 4797,
           "stages": [
             {
               "stage": "boot",
               "status": "passed",
-              "ms": 4558
+              "ms": 4797
             },
             {
               "stage": "scenario",
               "status": "passed",
-              "ms": 13031
+              "ms": 15353
             },
             {
               "stage": "lifecycle",
@@ -751,14 +751,14 @@
             {
               "stage": "frames",
               "status": "passed",
-              "ms": 81779
+              "ms": 88997
             }
           ],
           "frames": {
             "count": 180,
-            "medianMs": 449.9,
-            "p95Ms": 566.6,
-            "worstMs": 683.3
+            "medianMs": 483.3,
+            "p95Ms": 666.7,
+            "worstMs": 766.7
           },
           "inspect": {
             "booted": true,
@@ -817,7 +817,7 @@
               "materials": 8,
               "textures": 0,
               "colliders": 121,
-              "buildMs": 66,
+              "buildMs": 100,
               "byMesh": {
                 "ground": 72,
                 "arch": 13924,
@@ -846,8 +846,8 @@
             "audioDucked": false,
             "audioSuspended": false,
             "audioGain": 1,
-            "audioInput": 0.1198,
-            "audioLevel": 0.1198,
+            "audioInput": 0.1227,
+            "audioLevel": 0.1227,
             "hostPhase": "entered",
             "hostFrames": 214,
             "hostArrival": "lobby",
@@ -868,7 +868,7 @@
   },
   "listing": {
     "thumbnail": "thumbnail.jpg",
-    "thumbnailTaken": true,
+    "thumbnailTaken": false,
     "players": {
       "min": 1,
       "max": 200
@@ -899,17 +899,17 @@
     "version": 1,
     "status": "passed",
     "backend": "webgl2",
-    "bootMs": 4744,
+    "bootMs": 4318,
     "stages": [
       {
         "stage": "boot",
         "status": "passed",
-        "ms": 4744
+        "ms": 4318
       },
       {
         "stage": "scenario",
         "status": "passed",
-        "ms": 7480
+        "ms": 6468
       },
       {
         "stage": "lifecycle",
@@ -919,12 +919,12 @@
       {
         "stage": "frames",
         "status": "passed",
-        "ms": 87021
+        "ms": 87835
       },
       {
         "stage": "sound",
         "status": "passed",
-        "ms": 14707,
+        "ms": 16175,
         "facts": {
           "audioState": "running",
           "audioRouted": true,
@@ -933,17 +933,17 @@
           "audioVolume": 1,
           "audioDucked": false,
           "audioSuspended": false,
-          "audioGain": 0.998,
-          "audioInput": 0.1485,
-          "audioLevel": 0.1482
+          "audioGain": 0.996,
+          "audioInput": 0.123,
+          "audioLevel": 0.1225
         }
       }
     ],
     "frames": {
       "count": 180,
       "medianMs": 466.6,
-      "p95Ms": 633.2,
-      "worstMs": 816.7
+      "p95Ms": 633.3,
+      "worstMs": 850
     },
     "inspect": {
       "booted": true,
@@ -1002,7 +1002,7 @@
         "materials": 8,
         "textures": 0,
         "colliders": 121,
-        "buildMs": 101,
+        "buildMs": 83,
         "byMesh": {
           "ground": 72,
           "arch": 13924,
@@ -1031,8 +1031,8 @@
       "audioDucked": false,
       "audioSuspended": false,
       "audioGain": 1,
-      "audioInput": 0.1449,
-      "audioLevel": 0.1449,
+      "audioInput": 0.137,
+      "audioLevel": 0.137,
       "hostPhase": "entered",
       "hostFrames": 214,
       "hostArrival": "lobby",
@@ -1097,7 +1097,7 @@
         "findings": [
           {
             "code": "BOT_STEP",
-            "message": "play[0]: gave up repeating; zone is \"path\", expected \"plaza\""
+            "message": "play[1]: gave up repeating; zone is \"plaza\", expected \"stage\""
           }
         ]
       },
@@ -1124,13 +1124,13 @@
     "findings": [
       {
         "code": "BOT_STEP",
-        "message": "play[0]: gave up repeating; zone is \"path\", expected \"plaza\""
+        "message": "play[1]: gave up repeating; zone is \"plaza\", expected \"stage\""
       }
     ],
     "video": null,
     "log": [
       {
-        "at": 4.4,
+        "at": 5.2,
         "event": "revealed",
         "answered": true,
         "screen": "arrival",
@@ -1145,17 +1145,17 @@
         }
       },
       {
-        "at": 13.3,
+        "at": 16.3,
         "event": "arrival",
         "status": "passed"
       },
       {
-        "at": 36.1,
+        "at": 234.7,
         "event": "play",
         "status": "failed"
       },
       {
-        "at": 37.1,
+        "at": 235.7,
         "event": "facts",
         "facts": {
           "booted": true,
@@ -1163,8 +1163,8 @@
           "place": "plaza",
           "arrival": null,
           "position": [
-            0,
-            24.46
+            -2.55,
+            -8.48
           ],
           "walked": true,
           "standing": true,
@@ -1173,7 +1173,7 @@
           "fps": 10,
           "people": 1,
           "arenas": 6,
-          "zone": "path",
+          "zone": "plaza",
           "booths": "idle,idle,idle,idle,idle,idle",
           "playing": -1,
           "crowd": {
@@ -1214,7 +1214,7 @@
             "materials": 8,
             "textures": 0,
             "colliders": 121,
-            "buildMs": 71,
+            "buildMs": 87,
             "byMesh": {
               "ground": 72,
               "arch": 13924,
@@ -1243,10 +1243,10 @@
           "audioDucked": false,
           "audioSuspended": false,
           "audioGain": 1,
-          "audioInput": 0.127,
-          "audioLevel": 0.127,
+          "audioInput": 0.1492,
+          "audioLevel": 0.1492,
           "hostPhase": "entered",
-          "hostFrames": 71,
+          "hostFrames": 429,
           "hostArrival": "lobby",
           "hostParty": 0,
           "hostPartyArrived": 0,

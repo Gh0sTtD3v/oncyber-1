@@ -128,8 +128,9 @@ counts.
 
 ## Bot
 
-bot.json walks up the path, then holds right and up toward the first
-booth on the left of the plaza until it stands on a stage
-(`playing` or `screen` and `walked` asserted), jumping on the way.
+bot.json walks straight up the path and across the plaza, jumping on
+the way, until it stands on a stage (`zone` is "stage"): visitors arrive
+2.2 m to one side of the path's centre, and straight ahead from either
+side is a booth.
 `?autoplay&booth=N` walks to booth N and plays it; `?bots=N` adds N
 local players through an in-memory room.
