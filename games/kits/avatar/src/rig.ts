@@ -241,9 +241,10 @@ export interface Avatar {
     grip(side: Side, amount: number): void;
     /**
      * The other hand takes the handle `side` holds too, `at` metres up it
-     * (a two-handed backhand, a bat); null lets go.
+     * (a two-handed backhand, a bat); null lets go. `ease`: seconds to
+     * take it or let it go (a finish lets go slowly, not in a flick).
      */
-    support(side: Side, at: number | null): void;
+    support(side: Side, at: number | null, options?: { ease?: number }): void;
     /**
      * Carry a hand off its clip's path by `offset` (world metres),
      * `weight` of the way; set each frame (a stroke bent to the ball,
@@ -810,9 +811,9 @@ export function createAvatar(
         turnBody(radians) {
             rig?.upper?.turnBody(radians);
         },
-        support(side, at) {
+        support(side, at, options) {
             wish.support = at === null ? null : [side, at];
-            rig?.upper?.support(side, at);
+            rig?.upper?.support(side, at, options);
         },
         held(side) {
             return rig?.upper?.held(side) ?? wish.hold[side]?.[0] ?? null;

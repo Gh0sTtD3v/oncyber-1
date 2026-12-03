@@ -210,11 +210,25 @@ plan.at(clipTime)`: `nudge("right", offset in the world, f.weight)`
     The correction is nothing at the swing's start, whole at contact and
     gone after the follow-through. How hard is `paceMove`; send the ball
     off turned by the aim, at about 1.2 times the racket head's speed.
-    A softer shot is also a shorter swing: pass `compact` (0 to 0.5) and
+    A softer shot is also a shorter swing: pass `compact` (0 to 0.6) and
     the swing's own racket-head path by phase (`swing`, recorded from one
     unbent play) and the backswing and follow-through draw in toward
     contact; nudge by `f.hand`, which carries every correction already
     weighted.
+-   **Meet the ball at the contact moment, not the frame after.** At full
+    swing a racket head moves 30 cm a frame. Keep last frame's head and
+    clock; on the frame that passes contact, `momentWithin(before, now,
+contact)` says how far into it contact fell, and the ball leaves from
+    `lerpVectors(headBefore, headNow, f)`.
+-   **Let go without a snap.** Pass `ends` (when the game lets go of the
+    clip) to `planStrike` and keep calling `plan.at(t)` past it until
+    `plan.done(t)`: the reach, the knees and the turn ease out together
+    while the body stands. The knees come up slower than they went down.
+    A two-handed stroke keeps both hands through the finish; let go with
+    `support("right", null, { ease: 0.3 })`.
+-   **What the arm can't reach, the wrist takes.** A nudge past the arm's
+    reach tips a held racket's head toward where it was sent (up to half
+    a radian), so a low or wide ball is still met.
 -   **Footwork before the swing.** An arm straight at contact can't reach
     further, and a ball too close jams the racket into the trunk. Plan
     once when the ball is known: `stance` is the step (body frame) that

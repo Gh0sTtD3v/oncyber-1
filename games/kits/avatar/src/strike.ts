@@ -40,11 +40,18 @@ export interface StrikeInput {
      */
     comfort?: number;
     /**
-     * A softer shot is a shorter swing: 0 the swing as played .. 0.5 its
-     * backswing and follow-through drawn halfway in toward contact. Needs
-     * `swing`. Pair it with a slower `paceMove`.
+     * A softer shot is a shorter swing: 0 the swing as played .. 0.6 its
+     * backswing and follow-through drawn most of the way in toward
+     * contact. Needs `swing`. Pair it with a slower `paceMove`.
      */
     compact?: number;
+    /**
+     * When the game lets go of the clip (seconds into it), if before its
+     * end: every part of the correction then eases out over `SETTLE`
+     * seconds while the body goes back to standing, never a snap. Keep
+     * calling `at` until `done`.
+     */
+    ends?: number;
     /**
      * The swing's own path (its racket head, body frame) by phase: -1 its
      * start, 0 contact, 1 its end. Recorded from one unbent play.
@@ -70,8 +77,10 @@ export interface StrikeFrame {
 }
 
 export interface StrikePlan {
-    /** The correction at a moment of the clip (seconds). */
+    /** The correction at a moment of the clip (seconds); past `ends` too. */
     at(t: number): StrikeFrame;
+    /** True once nothing is left of the correction (after `ends`). */
+    done(t: number): boolean;
     /** Metres the ball is out of reach (0 when the swing gets there). */
     miss: number;
     /**
@@ -94,6 +103,24 @@ const CROUCH_DROP = 0.35;
 const CROUCH_MOST = 0.85;
 /** The most a shot turns the trunk (radians). */
 const TURN_MOST = 0.6;
+/** Seconds the correction takes to ease out once the clip is let go. */
+export const SETTLE = 0.35;
+
+/**
+ * How far into a frame (0..1) a moment fell, from the clock before the
+ * frame to the clock now; null when it fell in another frame. A racket
+ * head moves 30 cm in a frame at full swing: meet the ball where the
+ * head was at the contact moment, between last frame's head and this
+ * one's (`lerpVectors(before, now, f)`), not where this frame left it.
+ */
+export function momentWithin(
+    before: number,
+    now: number,
+    moment: number
+): number | null {
+    if (!(now > before) || moment <= before || moment > now) return null;
+    return (moment - before) / (now - before);
+}
 
 /**
  * Bend a stroke to one ball. Below where the stroke meets it, the knees
@@ -146,6 +173,10 @@ export function planStrike(input: StrikeInput): StrikePlan {
         t < contact
             ? smooth((t - (contact - lead)) / (lead - 0.03))
             : 1 - smooth((t - contact - 0.04) / 0.4);
+    // The knees come up slower than they went down: rising from a low
+    // ball in a quarter second reads as a jump.
+    const crouchWeight = (t: number) =>
+        t < contact ? weight(t) : 1 - smooth((t - contact - 0.08) / 0.6);
     // The trunk turns earlier and stays turned longer: the shot goes
     // where the body faces through it.
     const turnWeight = (t: number) =>
@@ -154,7 +185,7 @@ export function planStrike(input: StrikeInput): StrikePlan {
             : 1 - smooth((t - contact - 0.15) / 0.5);
     // A softer shot: the path drawn in toward its contact, the more so
     // the further from contact; nothing at contact itself.
-    const compact = Math.max(0, Math.min(0.5, input.compact ?? 0));
+    const compact = Math.max(0, Math.min(0.6, input.compact ?? 0));
     const swing = compact > 0 ? input.swing : undefined;
     const atContact = swing?.path(0);
     const phase = (t: number) =>
@@ -165,16 +196,35 @@ export function planStrike(input: StrikeInput): StrikePlan {
             : swing!.duration > contact
             ? (t - contact) / (swing!.duration - contact)
             : 0;
+    const ends =
+        input.ends !== undefined && Number.isFinite(input.ends)
+            ? Math.max(contact, input.ends)
+            : Infinity;
+    // Once the clip is let go, all of it eases out together.
+    const out = (t: number) =>
+        t <= ends ? 1 : 1 - smooth((t - ends) / SETTLE);
     return {
         miss,
         stance,
+        done: (t) => t >= ends + SETTLE,
         at(t) {
-            const w = weight(t);
+            const e = out(t);
+            const w = weight(Math.min(t, ends)) * e;
             const hand = { x: arm.x * w, y: arm.y * w, z: arm.z * w };
             if (swing && atContact) {
-                const u = Math.max(-1, Math.min(1, phase(t)));
+                const u = Math.max(-1, Math.min(1, phase(Math.min(t, ends))));
                 const p = swing.path(u);
-                const k = compact * smooth(Math.abs(u) * 2.5);
+                // Drawn in soon after contact, not only near the end of
+                // the follow-through: a finish rises fast.
+                const k =
+                    compact *
+                    e *
+                    smooth(
+                        Math.max(
+                            Math.abs(u) * 2.5,
+                            Math.abs(Math.min(t, ends) - contact) / 0.18
+                        )
+                    );
                 hand.x += (atContact.x - p.x) * k;
                 hand.y += (atContact.y - p.y) * k;
                 hand.z += (atContact.z - p.z) * k;
@@ -182,8 +232,8 @@ export function planStrike(input: StrikeInput): StrikePlan {
             return {
                 offset: { x: arm.x, y: arm.y, z: arm.z },
                 weight: w,
-                crouch: crouch * w,
-                turn: aim * turnWeight(t),
+                crouch: crouch * crouchWeight(Math.min(t, ends)) * e,
+                turn: aim * turnWeight(Math.min(t, ends)) * e,
                 hand,
             };
         },

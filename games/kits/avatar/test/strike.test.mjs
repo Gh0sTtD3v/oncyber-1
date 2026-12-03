@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { planStrike } from "../src/strike.ts";
+import { momentWithin, planStrike, SETTLE } from "../src/strike.ts";
 
 const natural = { x: -0.7, y: 1.0, z: 0.5 };
 
@@ -139,4 +139,63 @@ test("a softer shot draws the backswing and follow-through in toward contact, ne
         swing: { path, duration: 1.4 },
     });
     assert.deepEqual(full.at(0).hand, { x: 0, y: 0, z: 0 });
+});
+
+test("let go before its end, the whole correction eases out together, never a snap", () => {
+    const path = (u) => ({
+        x: -0.7 + 0.8 * u,
+        y: 1 + 0.6 * Math.abs(u),
+        z: 0.5,
+    });
+    const plan = planStrike({
+        natural,
+        ball: { x: -0.9, y: 0.6, z: 0.6 },
+        contact: 0.6,
+        aim: 0.4,
+        compact: 0.5,
+        swing: { path, duration: 1.4 },
+        ends: 0.85,
+    });
+    const size = (f) =>
+        Math.hypot(f.hand.x, f.hand.y, f.hand.z) + f.crouch + Math.abs(f.turn);
+    assert.ok(size(plan.at(0.85)) > 0.1, "still bent when let go");
+    assert.ok(!plan.done(0.85));
+    // Frame to frame, nothing jumps on the way out.
+    let last = plan.at(0.85);
+    for (let t = 0.85 + 1 / 60; t < 0.85 + SETTLE + 0.05; t += 1 / 60) {
+        const f = plan.at(t);
+        assert.ok(Math.abs(f.crouch - last.crouch) < 0.06, `crouch at ${t}`);
+        assert.ok(Math.abs(f.turn - last.turn) < 0.06, `turn at ${t}`);
+        assert.ok(
+            Math.hypot(
+                f.hand.x - last.hand.x,
+                f.hand.y - last.hand.y,
+                f.hand.z - last.hand.z
+            ) < 0.04,
+            `hand at ${t}`
+        );
+        last = f;
+    }
+    assert.ok(plan.done(0.85 + SETTLE));
+    assert.ok(size(plan.at(0.85 + SETTLE)) < 1e-9);
+});
+
+test("the knees come up slower than they went down", () => {
+    const plan = planStrike({
+        natural,
+        ball: { ...natural, y: 0.6 },
+        contact: 0.6,
+    });
+    const full = plan.at(0.6).crouch;
+    // A quarter second after contact, still more than half way down.
+    assert.ok(plan.at(0.85).crouch > full * 0.5, `${plan.at(0.85).crouch}`);
+    assert.ok(plan.at(1.4).crouch < 1e-9);
+});
+
+test("a contact moment between two frames: how far into the frame it fell", () => {
+    assert.equal(momentWithin(1.0, 1.02, 1.01), 0.5);
+    assert.equal(momentWithin(1.0, 1.02, 1.02), 1);
+    assert.equal(momentWithin(1.0, 1.02, 1.0), null);
+    assert.equal(momentWithin(1.02, 1.04, 1.01), null);
+    assert.equal(momentWithin(1.0, 1.0, 1.0), null);
 });

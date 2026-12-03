@@ -25,6 +25,7 @@ import {
     kimodoMoments,
     lobbyMotionSource,
     paceMove,
+    momentWithin,
     planStrike,
     type BodyPoint,
     type StrikePlan,
@@ -783,12 +784,19 @@ function shotAtelier(config: {
             spot: null as null | { x: number; z: number },
             /** The racket's head last frame, for its speed at contact. */
             headPrev: null as null | THREE.Vector3,
+            /** Last frame's racket head and clock, for contact between frames. */
+            headBefore: null as null | THREE.Vector3,
+            clockBefore: 0,
+            /** After the shot: the strike easing out as the body stands. */
+            settling: null as null | { plan: StrikePlan; t: number },
             headSpeed: 0,
             power: 0.5,
             /** The unbent swing's racket-head path, recorded as it plays. */
             recording: null as null | Array<{ t: number; p: BodyPoint }>,
             /** How far the racket's head was from the ball at contact (m). */
             contactError: null as number | null,
+            /** Where the racket head met the ball (world). */
+            contact: null as null | THREE.Vector3,
         };
     });
     type Station = (typeof stations)[number];
@@ -870,7 +878,8 @@ function shotAtelier(config: {
         if (config.racket) {
             // The ball is met at the racket's head, and leaves faster
             // than the hand: the head is further from the shoulder.
-            s.racket!.children[2].getWorldPosition(hand);
+            if (s.contact) hand.copy(s.contact);
+            else s.racket!.children[2].getWorldPosition(hand);
             s.ballMesh.visible = true;
             s.met.set(hand.x - s.from.x, hand.y, hand.z - s.from.z);
             s.toss = null;
@@ -1082,6 +1091,9 @@ function shotAtelier(config: {
                         s.strike = null;
                         s.contactError = null;
                         s.headPrev = null;
+                        s.headBefore = null;
+                        s.contact = null;
+                        s.settling = null;
                         s.recording = null;
                         if (config.racket) {
                             // Where the stroke as played meets the ball,
@@ -1104,7 +1116,13 @@ function shotAtelier(config: {
                                     pivot: natural.pivot,
                                     height: bot.avatar.height,
                                     // A softer shot is a shorter swing.
-                                    compact: (1 - s.power) * 0.5,
+                                    compact: (1 - s.power) * 0.6,
+                                    // Let go after the follow-through,
+                                    // and eased out from there.
+                                    ends: Math.min(
+                                        s.paced.clip.duration - 0.06,
+                                        release + AFTER
+                                    ),
                                     swing: swing && {
                                         path: swing,
                                         duration: s.paced.clip.duration,
@@ -1183,6 +1201,10 @@ function shotAtelier(config: {
                             });
                         if (s.headPrev)
                             s.headSpeed = hand.distanceTo(s.headPrev) / seconds;
+                        (s.headBefore ??= new THREE.Vector3()).copy(
+                            s.headPrev ?? hand
+                        );
+                        s.clockBefore = s.clock - seconds;
                         (s.headPrev ??= new THREE.Vector3()).copy(hand);
                     }
                     if (s.racket) {
@@ -1256,6 +1278,20 @@ function shotAtelier(config: {
                         s.released = true;
                         if (s.racket) {
                             s.racket.children[2].getWorldPosition(hand);
+                            // Where the head was at the contact moment,
+                            // between last frame and this one: at full
+                            // swing it moves 30 cm a frame.
+                            const f = s.headBefore
+                                ? momentWithin(
+                                      s.clockBefore,
+                                      s.clock,
+                                      paced.moments.release.time
+                                  )
+                                : null;
+                            if (f !== null)
+                                hand.lerpVectors(s.headBefore!, hand, f);
+                            s.contact = (s.contact ??=
+                                new THREE.Vector3()).copy(hand);
                             if (s.strike || s.toss)
                                 s.contactError = hand.distanceTo(s.target);
                             ((globalThis as any).strikeLog ??= []).push({
@@ -1301,8 +1337,16 @@ function shotAtelier(config: {
                     );
                     if (s.clock >= over) {
                         if (s.racket) {
-                            bot.avatar.support("right", null);
-                            bot.avatar.nudge("right", null);
+                            // Nothing let go at once: the strike eases out
+                            // while the body goes back to standing.
+                            if (s.strike)
+                                s.settling = { plan: s.strike, t: s.clock };
+                            else {
+                                bot.avatar.support("right", null, {
+                                    ease: 0.3,
+                                });
+                                bot.avatar.nudge("right", null);
+                            }
                             s.spot = null;
                             if (s.recording && !swings.has(s.source.id)) {
                                 const contact = paced.moments.release.time,
@@ -1348,8 +1392,10 @@ function shotAtelier(config: {
                                 });
                             }
                             s.recording = null;
-                            bot.avatar.turnBody(0);
-                            bot.avatar.kneel = 0;
+                            if (!s.strike) {
+                                bot.avatar.turnBody(0);
+                                bot.avatar.kneel = 0;
+                            }
                             const log = ((globalThis as any).racketClearance ??=
                                 []);
                             log.push({ id: s.source.id, ...s.nearest });
@@ -1361,6 +1407,28 @@ function shotAtelier(config: {
                         s.clock = 0;
                     }
                 } else if (s.phase === "watch") {
+                    // The strike eases out from where the shot let go.
+                    const settle = s.settling;
+                    if (settle) {
+                        const t = settle.t + s.clock;
+                        const f = settle.plan.at(t);
+                        bot.avatar.nudge(
+                            "right",
+                            hand.set(-f.hand.x, f.hand.y, -f.hand.z),
+                            1
+                        );
+                        bot.avatar.turnBody(f.turn);
+                        bot.avatar.kneel = f.crouch;
+                        if (settle.plan.done(t)) {
+                            s.settling = null;
+                            bot.avatar.nudge("right", null);
+                            bot.avatar.turnBody(0);
+                            bot.avatar.kneel = 0;
+                            // Both hands through the finish; the left lets
+                            // go once the body is standing.
+                            bot.avatar.support("right", null, { ease: 0.3 });
+                        }
+                    }
                     if (s.clock > 2.6) {
                         s.phase = "return";
                         s.clock = 0;

@@ -108,7 +108,9 @@ export {
     type TrackJoint,
 } from "./compare.ts";
 export {
+    momentWithin,
     planStrike,
+    SETTLE as STRIKE_SETTLE,
     type BodyPoint,
     type StrikeFrame,
     type StrikeInput,

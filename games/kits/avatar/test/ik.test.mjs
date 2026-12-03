@@ -280,6 +280,35 @@ test("a nudge carries the hand off its clip's path; the trunk turns on top of th
     assert.ok(upper.idle);
 });
 
+test("what the arm can't reach of a nudge, the wrist takes: the racket's head tips toward it", () => {
+    const run = (offset) => {
+        const { bones, upper, root, frame } = body();
+        const scene = new THREE.Scene();
+        scene.add(root);
+        const racket = new THREE.Group();
+        const stick = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.02, 0.02, 0.6),
+            new THREE.MeshBasicMaterial()
+        );
+        stick.position.y = 0.3;
+        racket.add(stick);
+        scene.add(racket);
+        upper.hold("right", racket, { radius: 0.017 });
+        frame(30);
+        const tipAt = () => racket.localToWorld(new THREE.Vector3(0, 0.6, 0));
+        const goal = tipAt().add(offset);
+        upper.nudge("right", offset, 1);
+        frame(1);
+        return tipAt().distanceTo(goal);
+    };
+    // The arm hangs straight out to the side: down and further out is
+    // past its reach.
+    const off = run(new THREE.Vector3(-0.3, -0.35, 0));
+    assert.ok(off < 0.2, `racket head ${off} m from where it was sent`);
+    // In reach, the head goes where it was sent.
+    assert.ok(run(new THREE.Vector3(0.1, -0.1, 0.15)) < 0.02);
+});
+
 test("the other hand takes the handle too, lined up with the holding hand, and lets go", () => {
     const { bones, upper, frame, root } = body();
     const scene = new THREE.Scene();
@@ -309,7 +338,14 @@ test("the other hand takes the handle too, lined up with the holding hand, and l
     assert.ok(
         bones.leftIndexProximal.quaternion.angleTo(new THREE.Quaternion()) > 0.6
     );
-    upper.support("right", null);
+    // Let go slowly, the hand leaves the handle a little at a time.
+    const onHandle = at(bones.leftHand);
+    upper.support("right", null, { ease: 0.3 });
+    frame(1);
+    assert.ok(
+        at(bones.leftHand).distanceTo(onHandle) < 0.03,
+        `left hand jumped ${at(bones.leftHand).distanceTo(onHandle)} m`
+    );
     frame(60);
     upper.reach("right", null);
     upper.hold("right", null);

@@ -257,6 +257,7 @@ kit.self.support("right", 0.1); // the left hand on the same handle, 10 cm up (t
 const plan = planStrike({ natural, ball, contact, aim, pivot }); // a stroke bent to this ball; pivot: the spine at its own contact
 const f = plan.at(clipTime); // each frame: kit.self.nudge("right", f.hand in the world, 1); kit.self.kneel = f.crouch; kit.self.turnBody(f.turn)
 // plan.stance: the step to take first for a wide or close ball; compact + swing: a softer, shorter swing
+// ends: when the clip is let go; keep calling plan.at(t) until plan.done(t). momentWithin(before, now, contact): meet the ball between frames
 kit.style({ toon: 3, outline: { width: 0.01 } }); // the game's look on every avatar
 const packet = kit.intent(); // look, hands, feet to other players; kit.applyIntent(from, packet)
 ```
