@@ -746,12 +746,13 @@ export function createUpperBody(options: {
         }
         return moved;
     };
-    /** Fastest a held handle's push off the body grows or lets go (m/s, 1.75 m body). */
+    /** Slowest a held handle's push off the body may grow or let go (m/s, 1.75 m body); faster when the racket itself moves faster. */
     const KEEP_OFF_SPEED = 3;
     const offBy = { left: v(), right: v() },
         offLast = { left: v(), right: v() },
         offSeen = { left: false, right: false },
         offStart = v(),
+        offTip = v(),
         offWant = v();
     /**
      * `pushOff`, eased over frames: a racket swept into the body in one
@@ -763,6 +764,13 @@ export function createUpperBody(options: {
         if (!arm.hand || !arm.upper || !arm.lower) return false;
         const had = offBy[side];
         arm.hand.getWorldPosition(offStart);
+        // Where the held thing's far end is before the push: how fast the
+        // racket itself is moving.
+        const long = arm.held ? heldLength(arm) : 0;
+        if (arm.held && long > 0) {
+            arm.held.updateWorldMatrix(true, false);
+            arm.held.localToWorld(offTip.set(0, long, 0));
+        } else offTip.copy(offStart);
         pushOff(arm, side);
         arm.hand.getWorldPosition(offWant).sub(offStart);
         const k =
@@ -771,14 +779,12 @@ export function createUpperBody(options: {
                       .getWorldPosition(offFrom)
                       .distanceTo(head.getWorldPosition(offTo)) / HIPS_TO_HEAD
                 : 1;
-        // As fast as the swing itself, though: a push that grows no faster
-        // than the hand already moves can't be seen as a snap, and a fast
-        // finish needs it at once.
+        // As fast as the racket itself moves, though: a push no faster than
+        // the racket already sweeps can't be seen as a snap, and a fast
+        // finish (the head whipping round on the wrist) needs it at once.
         const dt = Math.max(seconds, 1 / 240);
-        const swing = offSeen[side]
-            ? offStart.distanceTo(offLast[side]) / dt
-            : 0;
-        offLast[side].copy(offStart);
+        const swing = offSeen[side] ? offTip.distanceTo(offLast[side]) / dt : 0;
+        offLast[side].copy(offTip);
         offSeen[side] = true;
         const most = Math.max(KEEP_OFF_SPEED * k, 1.5 * swing) * dt;
         local.subVectors(offWant, had);
