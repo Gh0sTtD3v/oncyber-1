@@ -25,8 +25,6 @@ interface ArtworkInfoBulleProps {
     showArtworkInfo: boolean;
     isArtInfoTransition: boolean;
     selectedMode: Mode;
-    /** The look has left the artwork: the bubble plays its exit. */
-    leaving?: boolean;
 }
 
 export type AssetType = "Nft" | "Youtube" | "Unknown";
@@ -133,7 +131,6 @@ export default function ArtworkInfoBulle(props: ArtworkInfoBulleProps) {
     } else if (activeArtworkInfoBulle === "helper") {
         artworkInfoBulle = <HelperArtworkInfoBulle {...props} />;
     } else if (activeArtworkInfoBulle === "mobile") {
-        if (props.leaving) return null;
         artworkInfoBulle = (
             <StyledThemeProvider
                 theme={{
@@ -169,7 +166,6 @@ export default function ArtworkInfoBulle(props: ArtworkInfoBulleProps) {
         props.artwork?.detailsHidden !== true;
 
     const showNonMobileArtInfo =
-        !props.leaving &&
         (assetType === "Nft" || hasDetails) &&
         props.artwork &&
         props.showArtworkInfo &&

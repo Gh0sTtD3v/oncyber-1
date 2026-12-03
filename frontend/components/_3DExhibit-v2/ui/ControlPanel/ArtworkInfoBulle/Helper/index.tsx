@@ -8,7 +8,6 @@ import { gameTokens } from "@styles/tokens";
 import { Key } from "../shared/Key";
 import MintArtworkInfoBulle from "../shared/MintArtworkInfoBulle";
 import useArtworkInfoBulle from "../useArtworkInfoBulle";
-import { bulleMotion } from "../bulleMotion";
 
 const game = gameTokens;
 const info = game.info;
@@ -20,7 +19,6 @@ export default function HelperArtworkInfoBulle({
     isPlaying,
     showArtworkInfo,
     selectedMode,
-    leaving = false,
 }) {
     const { assetType, creator, owner, moreDetails, hasDetails } =
         useArtworkInfoBulle({
@@ -41,7 +39,6 @@ export default function HelperArtworkInfoBulle({
         return (
             <Container
                 className="artwork-info-bulle-container helper"
-                data-leaving={leaving || undefined}
                 style={{ padding: 12 }}
             >
                 <MintArtworkInfoBulle
@@ -53,84 +50,77 @@ export default function HelperArtworkInfoBulle({
     }
 
     return (
-        <Container
-            className="artwork-info-bulle-container helper"
-            data-leaving={leaving || undefined}
-        >
-            {/* Keyed by artwork: a new one replays its parts in place. */}
-            <div className="bulle-content" key={artwork?.id}>
-                <TitleContainer>
-                    <TitleWrapper>
-                        {assetType === "Youtube" ? (
-                            <img
-                                src="/v2/icons/youtube.svg"
-                                style={{ height: "8px", marginRight: 4 }}
-                            />
-                        ) : null}
-
-                        {artwork?.name ||
-                            artwork?.collection?.name +
-                                ` #${artwork?.token_id}`}
-                    </TitleWrapper>
-
-                    <CreatorWrapper style={{ marginLeft: 6 }}>
-                        {assetType === "Nft" ? (
-                            creator ? (
-                                <span>
-                                    {t`BY`} {creator}
-                                </span>
-                            ) : owner ? (
-                                <span>
-                                    {t`OWNER_BY`} {owner}
-                                </span>
-                            ) : null
-                        ) : null}
-
-                        {assetType === "Youtube" ? (
-                            <span>
-                                <span className="secondary">{t`BY`}</span>{" "}
-                                {artwork.collection?.name}
-                            </span>
-                        ) : assetType === "Upload" ? (
-                            <span>{t`CREATOR` + ": " + creator}</span>
-                        ) : (
-                            <span>{artwork?.description}</span>
-                        )}
-                    </CreatorWrapper>
-                </TitleContainer>
-
-                <TipWrapper>
-                    {assetType === "Nft" || hasDetails ? (
-                        IS_MOBILE ? (
-                            <button
-                                type="button"
-                                onClick={moreDetails}
-                            >{t`TAP_FOR_DETAILS`}</button>
-                        ) : (
-                            <button
-                                type="button"
-                                aria-label={t`FOR_DETAILS`}
-                                onClick={moreDetails}
-                            >
-                                <Divider
-                                    style={{
-                                        margin: "0 8px",
-                                        height: 14,
-                                        background: game.color.rule,
-                                    }}
-                                    direction="vertical"
-                                />
-                                <Key>E</Key>
-                            </button>
-                        )
-                    ) : isIframe && !IS_MOBILE ? (
-                        <div>
-                            <Key style={{ marginRight: 6 }}>Esc</Key>
-                            <span>{t`TO_CONTROL`}</span>
-                        </div>
+        <Container className="artwork-info-bulle-container helper">
+            <TitleContainer>
+                <TitleWrapper>
+                    {assetType === "Youtube" ? (
+                        <img
+                            src="/v2/icons/youtube.svg"
+                            style={{ height: "8px", marginRight: 4 }}
+                        />
                     ) : null}
-                </TipWrapper>
-            </div>
+
+                    {artwork?.name ||
+                        artwork?.collection?.name + ` #${artwork?.token_id}`}
+                </TitleWrapper>
+
+                <CreatorWrapper style={{ marginLeft: 6 }}>
+                    {assetType === "Nft" ? (
+                        creator ? (
+                            <span>
+                                {t`BY`} {creator}
+                            </span>
+                        ) : owner ? (
+                            <span>
+                                {t`OWNER_BY`} {owner}
+                            </span>
+                        ) : null
+                    ) : null}
+
+                    {assetType === "Youtube" ? (
+                        <span>
+                            <span className="secondary">{t`BY`}</span>{" "}
+                            {artwork.collection?.name}
+                        </span>
+                    ) : assetType === "Upload" ? (
+                        <span>{t`CREATOR` + ": " + creator}</span>
+                    ) : (
+                        <span>{artwork?.description}</span>
+                    )}
+                </CreatorWrapper>
+            </TitleContainer>
+
+            <TipWrapper>
+                {assetType === "Nft" || hasDetails ? (
+                    IS_MOBILE ? (
+                        <button
+                            type="button"
+                            onClick={moreDetails}
+                        >{t`TAP_FOR_DETAILS`}</button>
+                    ) : (
+                        <button
+                            type="button"
+                            aria-label={t`FOR_DETAILS`}
+                            onClick={moreDetails}
+                        >
+                            <Divider
+                                style={{
+                                    margin: "0 8px",
+                                    height: 14,
+                                    background: game.color.rule,
+                                }}
+                                direction="vertical"
+                            />
+                            <Key>E</Key>
+                        </button>
+                    )
+                ) : isIframe && !IS_MOBILE ? (
+                    <div>
+                        <Key style={{ marginRight: 6 }}>Esc</Key>
+                        <span>{t`TO_CONTROL`}</span>
+                    </div>
+                ) : null}
+            </TipWrapper>
         </Container>
     );
 }
@@ -138,7 +128,6 @@ export default function HelperArtworkInfoBulle({
 const Container = styled.div`
     ${brandFoundation}
     ${gameGlass}
-    ${bulleMotion}
     box-sizing: border-box;
     width: ${info.width}px;
     min-height: ${info.height}px;
@@ -150,11 +139,6 @@ const Container = styled.div`
     line-height: 20px;
     justify-content: space-between;
     padding: 0 ${info.padX}px;
-
-    /* Its parts lay out as the bubble's own. */
-    .bulle-content {
-        display: contents;
-    }
 `;
 
 const TitleContainer = styled.div`

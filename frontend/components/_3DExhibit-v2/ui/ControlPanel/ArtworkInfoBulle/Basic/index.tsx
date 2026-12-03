@@ -12,7 +12,6 @@ import { gameTokens } from "@styles/tokens";
 import { Key } from "../shared/Key";
 import MintArtworkInfoBulle from "../shared/MintArtworkInfoBulle";
 import useArtworkInfoBulle from "../useArtworkInfoBulle";
-import { bulleMotion } from "../bulleMotion";
 
 const game = gameTokens;
 const info = game.info;
@@ -23,7 +22,6 @@ export default function BasicArtworkInfoBulle({
     toggleArtworkInfo,
     isPlaying,
     showArtworkInfo,
-    leaving = false,
 }) {
     const { user } = useContext(UserContext);
     const world = useWorld();
@@ -52,7 +50,7 @@ export default function BasicArtworkInfoBulle({
         );
     } else if (assetType === "Nft" || assetType === "Upload") {
         content = (
-            <div className="bulle-content" key={artwork?.id}>
+            <div>
                 <img src={assetIcon} className="asset-icon" alt="" />
                 <div className="artwork">
                     <p
@@ -150,7 +148,7 @@ export default function BasicArtworkInfoBulle({
         );
     } else if (assetType === "Youtube" || assetType === "Website") {
         content = (
-            <div className="bulle-content" key={artwork?.id}>
+            <div>
                 <img src={assetIcon} className="asset-icon" alt="" />
                 <div className="artwork">
                     <p
@@ -205,7 +203,6 @@ export default function BasicArtworkInfoBulle({
                 artwork?.mintable ? { height: "auto", padding: 12 } : undefined
             }
             isMobile={IS_MOBILE}
-            data-leaving={leaving || undefined}
             className={
                 !artwork || !isPlaying || showArtworkInfo || content == null
                     ? "hide artwork-info-bulle-container basic"
@@ -222,7 +219,6 @@ const Container = styled.div<{
 }>`
     ${brandFoundation}
     ${gameGlass}
-    ${bulleMotion}
     box-sizing: border-box;
     height: ${info.height}px;
     width: ${info.wideWidth}px;
