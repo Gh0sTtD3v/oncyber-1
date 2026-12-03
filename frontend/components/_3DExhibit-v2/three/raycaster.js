@@ -168,12 +168,8 @@ class Raycast {
         /** @type { SpaceComponent } */
         this.currentSpaceItem = null
 
-        /**
-         * Where the pointer ray hit currentSpaceItem; for a big model, its
-         * own surface (null when the ray only crossed its box).
-         * @type { Vector3 | null }
-         */
-        this.currentSpaceItemPoint = null
+        /** How far the pointer ray travelled to currentSpaceItem. */
+        this.currentSpaceItemDistance = null
 
         // Camera raycast
         /** @type { SpaceComponent } */
@@ -537,12 +533,7 @@ class Raycast {
 
             if(spaceItem && spaceItem.raycastCallBack ) {
 
-                // A big model's box holds a lot of air: only a hit on the
-                // model itself counts as where the pointer is on it.
-                const hit = isBigModel(spaceItem)
-                    ? (spaceItem.scene ? this.raycaster.intersectObject(spaceItem.scene, true)[0] : null)
-                    : intersect
-                this.currentSpaceItemPoint = hit ? hit.point.clone() : null
+                this.currentSpaceItemDistance = intersect.distance
 
                 if( this.currentSpaceItem != spaceItem || spaceItem.isLabel ) {
 
@@ -593,7 +584,7 @@ class Raycast {
                 this.currentSpaceItem = null
             }
 
-            this.currentSpaceItemPoint = null
+            this.currentSpaceItemDistance = null
         }
 
         this.hasClicked = false

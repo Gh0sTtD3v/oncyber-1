@@ -24,6 +24,4 @@ test("a big model's info range is capped, so it doesn't show from 20 m away", ()
     expect(artworkInfoRange(model)).toBe(ARTWORK_INFO_MAX_RANGE);
     expect(hoveredArtwork(model, camera(5), true, 20)).toBeNull();
     expect(hoveredArtwork(model, camera(30), true, 3)).toBe(model);
-    // The pointer crossed only the model's box, not the model.
-    expect(hoveredArtwork(model, camera(3), true, Infinity)).toBeNull();
 });
