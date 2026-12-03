@@ -54,7 +54,7 @@ export const PAINT = {
 function canvasTexture(
     w: number,
     h: number,
-    draw: (g: CanvasRenderingContext2D) => void,
+    draw: (g: CanvasRenderingContext2D) => void
 ) {
     const canvas = document.createElement("canvas");
     canvas.width = w;
@@ -138,11 +138,11 @@ export const posterTexture = () =>
             g.moveTo(128 + Math.cos(a) * 58, 128 + Math.sin(a) * 58);
             g.lineTo(
                 128 + Math.cos(a + 0.13) * 92,
-                128 + Math.sin(a + 0.13) * 92,
+                128 + Math.sin(a + 0.13) * 92
             );
             g.lineTo(
                 128 + Math.cos(a - 0.13) * 92,
-                128 + Math.sin(a - 0.13) * 92,
+                128 + Math.sin(a - 0.13) * 92
             );
             g.fill();
         }

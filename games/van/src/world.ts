@@ -14,11 +14,8 @@ import {
     positionWorld,
     smoothstep,
 } from "three/tsl";
-import {
-    inkGroup,
-    surface,
-    type SurfaceParams,
-} from "@oncyber/kit-look/webgpu";
+import { inkGroup } from "@oncyber/kit-look/webgpu";
+import { mat } from "./material.ts";
 import {
     PAINT,
     boltTexture,
@@ -28,18 +25,6 @@ import {
     posterTexture,
     screenTexture,
 } from "./paint.ts";
-
-const cache = new Map<string, THREE.Material>();
-/** One shared material per look. */
-export function mat(c: number, extra: Partial<SurfaceParams> = {}) {
-    const key = c + JSON.stringify(extra, (k, v) => (k === "map" ? !!v : v));
-    let m = cache.get(key);
-    if (!m || extra.map) {
-        m = surface({ color: c, ...extra });
-        if (!extra.map) cache.set(key, m);
-    }
-    return m;
-}
 
 type V3 = [number, number, number];
 
@@ -55,13 +40,15 @@ export interface Van {
     fireLight: THREE.PointLight;
     flames: THREE.Object3D[];
     update(t: number): void;
+    /** Takes the van and the camp out of the scene and frees them. */
+    dispose(): void;
 }
 
 function mesh(
     geometry: THREE.BufferGeometry,
     material: THREE.Material | THREE.Material[],
     at: V3 = [0, 0, 0],
-    parent?: THREE.Object3D,
+    parent?: THREE.Object3D
 ) {
     const m = new THREE.Mesh(geometry, material);
     m.position.set(...at);
@@ -75,7 +62,7 @@ const box = (
     at: V3,
     material: THREE.Material | THREE.Material[],
     parent: THREE.Object3D,
-    radius = 0,
+    radius = 0
 ) =>
     mesh(
         radius
@@ -83,7 +70,7 @@ const box = (
             : new THREE.BoxGeometry(...size),
         material,
         at,
-        parent,
+        parent
     );
 
 /** A wall slab: `inside` on the face toward the van's middle, `outside` on the rest. */
@@ -93,7 +80,7 @@ function slab(
     inward: "+x" | "-x" | "+z" | "-z" | "+y" | "-y",
     inside: THREE.Material,
     outside: THREE.Material,
-    parent: THREE.Object3D,
+    parent: THREE.Object3D
 ) {
     const order = ["+x", "-x", "+y", "-y", "+z", "-z"];
     const mats = order.map((f) => (f === inward ? inside : outside));
@@ -106,6 +93,8 @@ const HALF = 1.05;
 const T = 0.07;
 const FRONT = -1.2; // the partition behind the cab
 const BACK = 2.45;
+
+export { mat };
 
 export function buildVan(scene: THREE.Scene): Van {
     const root = new THREE.Group();
@@ -141,7 +130,7 @@ export function buildVan(scene: THREE.Scene): Van {
         z1: number,
         y0: number,
         y1: number,
-        outside: THREE.Material,
+        outside: THREE.Material
     ) =>
         slab(
             [T, y1 - y0, z1 - z0],
@@ -149,7 +138,7 @@ export function buildVan(scene: THREE.Scene): Van {
             inward,
             wall,
             outside,
-            root,
+            root
         );
     // Left wall, with a window between z 0.3 and 1.3.
     const LX = -HALF + T / 2;
@@ -178,7 +167,7 @@ export function buildVan(scene: THREE.Scene): Van {
             grain: 0.5,
         }),
         body,
-        root,
+        root
     );
     slab(
         [2 * HALF + 0.04, 0.12, BACK - FRONT + 0.04],
@@ -186,7 +175,7 @@ export function buildVan(scene: THREE.Scene): Van {
         "-y",
         ceiling,
         cream,
-        root,
+        root
     );
     // Roof ribs inside.
     for (let z = FRONT + 0.5; z < BACK; z += 0.9)
@@ -194,7 +183,7 @@ export function buildVan(scene: THREE.Scene): Van {
             [2 * HALF - 0.1, 0.05, 0.08],
             [0, ROOF - 0.06, z],
             mat(PAINT.ceilingRib),
-            root,
+            root
         );
     // The partition, with two windows into the cab.
     const PZ = FRONT + T / 2;
@@ -205,7 +194,7 @@ export function buildVan(scene: THREE.Scene): Van {
             "+z",
             wall,
             black,
-            root,
+            root
         );
     part(-HALF, HALF, FLOOR, 1.5);
     part(-HALF, HALF, 2.0, ROOF);
@@ -217,7 +206,7 @@ export function buildVan(scene: THREE.Scene): Van {
         // A rounded frame, as the reference's windows have.
         const frame = new THREE.Mesh(
             new THREE.TorusGeometry(0.01, 0.025, 6, 4),
-            trim,
+            trim
         );
         frame.visible = false;
         root.add(frame);
@@ -227,7 +216,7 @@ export function buildVan(scene: THREE.Scene): Van {
         [0.12, 0.05, BACK - FRONT - 0.2],
         [-HALF + 0.12, 1.42, (FRONT + BACK) / 2],
         mat(PAINT.wallRib),
-        root,
+        root
     );
 
     // Rear frame (the doors are open).
@@ -236,7 +225,7 @@ export function buildVan(scene: THREE.Scene): Van {
             [0.12, ROOF - 0.45, 0.1],
             [x, (ROOF + 0.45) / 2, BACK],
             cream,
-            root,
+            root
         );
     box([2 * HALF, 0.22, 0.1], [0, ROOF - 0.08, BACK], cream, root);
     box([2 * HALF + 0.1, 0.16, 0.18], [0, 0.42, BACK + 0.06], trim, root, 0.05); // bumper
@@ -253,7 +242,7 @@ export function buildVan(scene: THREE.Scene): Van {
             "-z",
             mat(PAINT.wallBlue),
             body,
-            hinge,
+            hinge
         );
         slab(
             [w, 1.0, 0.06],
@@ -261,7 +250,7 @@ export function buildVan(scene: THREE.Scene): Van {
             "-z",
             mat(PAINT.wallBlue),
             cream,
-            hinge,
+            hinge
         );
         box([w - 0.25, 0.42, 0.075], [(-s * w) / 2, 1.95, 0], glass, hinge);
         box([0.06, 0.05, 0.08], [-s * (w - 0.15), 1.3, 0.05], trim, hinge);
@@ -276,7 +265,7 @@ export function buildVan(scene: THREE.Scene): Van {
         "-x",
         mat(PAINT.wallBlue),
         body,
-        door,
+        door
     );
     slab(
         [0.06, 2.3 - WAIST, 1.3],
@@ -284,7 +273,7 @@ export function buildVan(scene: THREE.Scene): Van {
         "-x",
         mat(PAINT.wallBlue),
         cream,
-        door,
+        door
     );
     box([0.07, 0.42, 0.9], [0.0, 1.85, 0.05], glass, door);
     box([0.04, 0.05, 2.2], [HALF + 0.03, 2.33, 0.4], trim, root); // its rail
@@ -295,18 +284,18 @@ export function buildVan(scene: THREE.Scene): Van {
             [0.02, 0.12, BACK - FRONT],
             [s * (HALF + 0.005), WAIST, (FRONT + BACK) / 2],
             stripe,
-            root,
+            root
         );
     for (const s of [-1, 1]) {
         const tube = new THREE.Mesh(
             new THREE.CapsuleGeometry(0.06, BACK - FRONT + 1.3, 4, 10),
-            cream,
+            cream
         );
         tube.rotation.x = Math.PI / 2;
         tube.position.set(
             s * (HALF - 0.01),
             ROOF + 0.05,
-            (FRONT + BACK) / 2 - 0.6,
+            (FRONT + BACK) / 2 - 0.6
         );
         tube.castShadow = true;
         root.add(tube);
@@ -325,27 +314,27 @@ export function buildVan(scene: THREE.Scene): Van {
             [s * (HALF + 0.2), 1.75, FRONT - 1.0],
             black,
             cab,
-            0.04,
+            0.04
         ); // mirrors
         box(
             [0.2, 0.03, 0.03],
             [s * (HALF + 0.1), 1.75, FRONT - 1.0],
             trim,
-            cab,
+            cab
         );
         // Headlights.
         const light = mesh(
             new THREE.CylinderGeometry(0.14, 0.14, 0.06, 20),
             mat(PAINT.bulb, { glow: 1.6, grain: 0 }),
             [s * 0.68, 1.05, FRONT - 1.42],
-            cab,
+            cab
         );
         light.rotation.x = Math.PI / 2;
         const ring = mesh(
             new THREE.TorusGeometry(0.15, 0.03, 8, 24),
             trim,
             [s * 0.68, 1.05, FRONT - 1.42],
-            cab,
+            cab
         );
         ring.rotation.y = 0;
     }
@@ -356,7 +345,7 @@ export function buildVan(scene: THREE.Scene): Van {
         new THREE.TorusGeometry(0.13, 0.035, 10, 28),
         cream,
         [0, 1.38, FRONT - 1.42],
-        cab,
+        cab
     );
     badge.rotation.y = 0;
     // Seats seen through the partition windows.
@@ -370,7 +359,7 @@ export function buildVan(scene: THREE.Scene): Van {
                 scale: 8,
             }),
             cab,
-            0.06,
+            0.06
         );
         box(
             [0.7, 0.7, 0.16],
@@ -381,7 +370,7 @@ export function buildVan(scene: THREE.Scene): Van {
                 scale: 8,
             }),
             cab,
-            0.06,
+            0.06
         );
     }
     const wheelRim = mat(PAINT.cream);
@@ -392,21 +381,21 @@ export function buildVan(scene: THREE.Scene): Van {
                 new THREE.CylinderGeometry(0.42, 0.42, 0.28, 28),
                 tyre,
                 [s * (HALF - 0.12), 0.42, z],
-                root,
+                root
             );
             w.rotation.z = Math.PI / 2;
             const hub = mesh(
                 new THREE.CylinderGeometry(0.2, 0.2, 0.3, 20),
                 wheelRim,
                 [s * (HALF - 0.1), 0.42, z],
-                root,
+                root
             );
             hub.rotation.z = Math.PI / 2;
             const cap = mesh(
                 new THREE.SphereGeometry(0.07, 12, 8),
                 trim,
                 [s * (HALF + 0.06), 0.42, z],
-                root,
+                root
             );
             cap.scale.x = 0.6;
         }
@@ -415,14 +404,14 @@ export function buildVan(scene: THREE.Scene): Van {
         [2 * HALF - 0.2, 0.2, BACK - FRONT + 1.2],
         [0, 0.4, (FRONT + BACK) / 2 - 0.6],
         black,
-        root,
+        root
     );
     // Plate and tail lights.
     box(
         [0.5, 0.13, 0.02],
         [0, 0.42, BACK + 0.16],
         mat(0xffffff, { map: plateTexture(), grain: 0 }),
-        root,
+        root
     );
     for (const s of [-1, 1])
         box(
@@ -430,7 +419,7 @@ export function buildVan(scene: THREE.Scene): Van {
             [s * (HALF - 0.05), 1.0, BACK + 0.04],
             mat(PAINT.red, { glow: 0.8 }),
             root,
-            0.03,
+            0.03
         );
     // Ladder up the back right, and a roof rack with luggage.
     for (const x of [0.62, 0.92])
@@ -449,7 +438,7 @@ export function buildVan(scene: THREE.Scene): Van {
         [-0.4, 0.26, 0.0],
         mat(PAINT.teal, { grain: 0.4 }),
         rack,
-        0.08,
+        0.08
     );
     box([0.5, 0.3, 0.45], [0.35, 0.24, -0.3], mat(PAINT.yellow), rack, 0.08);
     box(
@@ -457,7 +446,7 @@ export function buildVan(scene: THREE.Scene): Van {
         [0.2, 0.25, 1.2],
         mat(PAINT.cardboard, { grain: 0.5 }),
         rack,
-        0.02,
+        0.02
     );
     const board = box(
         [0.5, 0.07, 2.6],
@@ -468,7 +457,7 @@ export function buildVan(scene: THREE.Scene): Van {
             scale: 2.2,
         }),
         rack,
-        0.03,
+        0.03
     );
     board.scale.set(1, 1, 1);
     board.rotation.z = 0.06;
@@ -486,7 +475,7 @@ export function buildVan(scene: THREE.Scene): Van {
         [-0.3, TABLE, -0.05],
         mat(PAINT.felt, { grain: 0.55 }),
         root,
-        0.02,
+        0.02
     );
     box([0.95, 0.06, 0.8], [-0.3, TABLE - 0.05, -0.05], wood, root, 0.02);
     box([0.1, 0.68, 0.1], [-0.3, FLOOR + 0.34, -0.05], mat(PAINT.steel), root);
@@ -497,27 +486,27 @@ export function buildVan(scene: THREE.Scene): Van {
         [-0.3, TABLE + 0.11, -0.2],
         mat(0x3a3530, { grain: 0.35 }),
         root,
-        0.06,
+        0.06
     );
     box(
         [0.52, 0.025, 0.38],
         [-0.3, TABLE + 0.11, -0.2],
         mat(0x55504a),
         root,
-        0.01,
+        0.01
     );
     box(
         [0.16, 0.04, 0.03],
         [-0.3, TABLE + 0.2, -0.02],
         mat(0x55504a),
         root,
-        0.01,
+        0.01
     );
     const map = mesh(
         new THREE.PlaneGeometry(0.42, 0.3),
         mat(0xffffff, { map: mapTexture(), grain: 0.2 }),
         [-0.42, TABLE + 0.032, 0.18],
-        root,
+        root
     );
     map.rotation.set(-Math.PI / 2, 0, 0.25);
     const mugMat = mat(PAINT.cream);
@@ -527,20 +516,20 @@ export function buildVan(scene: THREE.Scene): Van {
             new THREE.CylinderGeometry(0.045, 0.04, 0.1, 16),
             mat(c),
             [0, 0.05, 0],
-            g,
+            g
         );
         const h = mesh(
             new THREE.TorusGeometry(0.03, 0.01, 6, 12, Math.PI),
             mat(c),
             [0.045, 0.05, 0],
-            g,
+            g
         );
         h.rotation.z = -Math.PI / 2;
         mesh(
             new THREE.CircleGeometry(0.038, 14),
             mat(0x5a3218),
             [0, 0.095, 0],
-            g,
+            g
         ).rotation.x = -Math.PI / 2;
         inkGroup(g);
         return g;
@@ -560,7 +549,7 @@ export function buildVan(scene: THREE.Scene): Van {
         new THREE.CylinderGeometry(0.035, 0.035, 0.09, 14),
         black,
         [-0.05, 0.07, 0.0],
-        radio,
+        radio
     ).rotation.x = Math.PI / 2;
     box([0.01, 0.2, 0.01], [0.09, 0.22, 0], trim, radio);
     radio.position.set(-HALF + 0.3, FLOOR + 0.805, 1.25);
@@ -578,7 +567,7 @@ export function buildVan(scene: THREE.Scene): Van {
             scale: 7,
         }),
         root,
-        0.05,
+        0.05
     );
     box([1.28, 0.36, 0.44], [-0.33, FLOOR + 0.19, FRONT + 0.32], wood, root);
     box(
@@ -590,7 +579,7 @@ export function buildVan(scene: THREE.Scene): Van {
             scale: 7,
         }),
         root,
-        0.05,
+        0.05
     );
     spots.seatLeft = new THREE.Vector3(-0.64, SEAT, FRONT + 0.34);
     spots.seatRight = new THREE.Vector3(-0.04, SEAT, FRONT + 0.34);
@@ -606,7 +595,7 @@ export function buildVan(scene: THREE.Scene): Van {
             patternColor: PAINT.woodDark,
             scale: 2.4,
         }),
-        root,
+        root
     );
     // The desk in the front right corner, by the bench.
     box([0.44, 0.05, 0.78], [HALF - 0.29, CTOP, -0.8], wood, root, 0.015);
@@ -615,7 +604,7 @@ export function buildVan(scene: THREE.Scene): Van {
             [0.05, CTOP - FLOOR, 0.05],
             [HALF - 0.47, (CTOP + FLOOR) / 2, z],
             mat(PAINT.steel),
-            root,
+            root
         );
     const pc = new THREE.Group();
     pc.position.set(HALF - 0.27, CTOP + 0.025, -0.82);
@@ -627,7 +616,7 @@ export function buildVan(scene: THREE.Scene): Van {
         new THREE.PlaneGeometry(0.29, 0.22),
         mat(0xffffff, { map: screenTexture(), glow: 0.9, grain: 0 }),
         [0.185, 0.33, 0],
-        pc,
+        pc
     );
     screen.rotation.y = Math.PI / 2;
     const keyboard = box(
@@ -639,7 +628,7 @@ export function buildVan(scene: THREE.Scene): Van {
             scale: 40,
         }),
         pc,
-        0.008,
+        0.008
     );
     keyboard.rotation.z = 0.06;
     spots.keys = new THREE.Vector3(HALF - 0.55, CTOP + 0.06, -0.84);
@@ -650,19 +639,19 @@ export function buildVan(scene: THREE.Scene): Van {
         new THREE.CylinderGeometry(0.04, 0.045, 0.16, 14),
         mat(PAINT.green),
         [0, 0.08, 0],
-        bottle,
+        bottle
     );
     mesh(
         new THREE.CylinderGeometry(0.015, 0.03, 0.08, 10),
         mat(PAINT.green),
         [0, 0.2, 0],
-        bottle,
+        bottle
     );
     mesh(
         new THREE.CylinderGeometry(0.03, 0.03, 0.05, 12),
         mat(PAINT.cream),
         [0, 0.08, 0.0],
-        bottle,
+        bottle
     ).scale.set(1.45, 1, 1.45);
     bottle.position.set(-HALF + 0.22, CTOP + 0.025, 0.62);
     inkGroup(bottle);
@@ -681,7 +670,7 @@ export function buildVan(scene: THREE.Scene): Van {
         [0.3, FLOOR + 0.5, -0.72],
         mat(PAINT.teal),
         root,
-        0.03,
+        0.03
     );
     box([0.06, 0.48, 0.06], [0.3, FLOOR + 0.24, -0.72], mat(PAINT.steel), root);
     spots.stool = new THREE.Vector3(0.3, FLOOR + 0.53, -0.72);
@@ -691,7 +680,7 @@ export function buildVan(scene: THREE.Scene): Van {
         new THREE.PlaneGeometry(0.46, 0.58),
         mat(0xffffff, { map: posterTexture(), grain: 0.35 }),
         [-HALF + 0.08, 1.85, -0.45],
-        root,
+        root
     );
     poster.rotation.y = Math.PI / 2;
     poster.rotation.x = 0.0;
@@ -703,7 +692,7 @@ export function buildVan(scene: THREE.Scene): Van {
             [0.012, 0.06, 0.14],
             [-HALF + 0.085, 1.85 + dy, -0.45 + dz],
             mat(PAINT.red),
-            root,
+            root
         );
         tape.rotation.x = 0.7;
     }
@@ -711,7 +700,7 @@ export function buildVan(scene: THREE.Scene): Van {
         new THREE.PlaneGeometry(0.42, 0.37),
         mat(0xffffff, { map: boltTexture(), grain: 0.2, transparent: true }),
         [-HALF + 0.09, 1.95, 0.25 - 0.55],
-        root,
+        root
     );
     sign.visible = false; // the window takes this spot; the sign goes right
     void sign;
@@ -720,7 +709,7 @@ export function buildVan(scene: THREE.Scene): Van {
         new THREE.PlaneGeometry(0.4, 0.35),
         mat(0xffffff, { map: boltTexture(), grain: 0.2 }),
         [HALF - 0.08, 1.95, -0.62],
-        root,
+        root
     );
     sign2.rotation.y = -Math.PI / 2;
     (sign2.material as THREE.Material).alphaTest = 0.5;
@@ -729,20 +718,20 @@ export function buildVan(scene: THREE.Scene): Van {
         new THREE.CapsuleGeometry(0.08, 0.32, 4, 16),
         mat(PAINT.red),
         [0, 0.25, 0],
-        ext,
+        ext
     );
     mesh(
         new THREE.CylinderGeometry(0.03, 0.035, 0.08, 10),
         black,
         [0, 0.5, 0],
-        ext,
+        ext
     );
     box([0.12, 0.03, 0.03], [0.04, 0.55, 0], black, ext);
     const hose = mesh(
         new THREE.TorusGeometry(0.1, 0.012, 6, 16, Math.PI * 1.2),
         black,
         [0.06, 0.38, 0.05],
-        ext,
+        ext
     );
     hose.rotation.y = Math.PI / 2;
     box([0.03, 0.06, 0.2], [-0.085, 0.3, 0], mat(PAINT.steel), ext);
@@ -759,7 +748,7 @@ export function buildVan(scene: THREE.Scene): Van {
             patternColor: PAINT.woodDark,
             scale: 2.4,
         }),
-        root,
+        root
     );
     const tools = new THREE.Group();
     tools.position.set(HALF - 0.3, CTOP + 0.025, 1.65);
@@ -779,7 +768,7 @@ export function buildVan(scene: THREE.Scene): Van {
         [0.08, 0.17, 0.15],
         mat(PAINT.yellow),
         tools,
-        0.015,
+        0.015
     );
     box([0.012, 0.012, 0.16], [0.08, 0.165, 0.29], mat(PAINT.steel), tools);
     // Rolled bedding and boxes on the floor at the back left.
@@ -796,7 +785,7 @@ export function buildVan(scene: THREE.Scene): Van {
                 FLOOR + 0.12 + (i === 2 ? 0.22 : 0),
                 2.05 + (i === 2 ? 0.0 : i * 0.25 - 0.12),
             ],
-            root,
+            root
         );
         roll.rotation.z = Math.PI / 2;
     }
@@ -805,7 +794,7 @@ export function buildVan(scene: THREE.Scene): Van {
         [HALF - 0.3, FLOOR + 0.15, 0.55],
         mat(PAINT.cardboard, { grain: 0.55 }),
         root,
-        0.01,
+        0.01
     );
     // The cable from the roof down the right wall.
     const cable = new THREE.Mesh(
@@ -818,9 +807,9 @@ export function buildVan(scene: THREE.Scene): Van {
             ]),
             24,
             0.018,
-            6,
+            6
         ),
-        black,
+        black
     );
     cable.castShadow = true;
     root.add(cable);
@@ -831,7 +820,7 @@ export function buildVan(scene: THREE.Scene): Van {
         z1: number,
         x0: number,
         x1: number,
-        c: number,
+        c: number
     ) => {
         const curve = new THREE.CatmullRomCurve3([
             new THREE.Vector3(x0, y, z0),
@@ -840,7 +829,7 @@ export function buildVan(scene: THREE.Scene): Van {
         ]);
         const strip = new THREE.Mesh(
             new THREE.TubeGeometry(curve, 32, 0.03, 6),
-            mat(c),
+            mat(c)
         );
         strip.scale.set(1, 1.0, 1);
         root.add(strip);
@@ -858,19 +847,19 @@ export function buildVan(scene: THREE.Scene): Van {
         new THREE.CylinderGeometry(0.05, 0.07, 0.03, 16),
         mat(PAINT.lampCap),
         [0, -0.01, 0],
-        lamp,
+        lamp
     );
     mesh(
         new THREE.CylinderGeometry(0.012, 0.012, 0.36, 8),
         mat(PAINT.cord),
         [0, -0.2, 0],
-        lamp,
+        lamp
     );
     mesh(
         new THREE.CylinderGeometry(0.05, 0.07, 0.08, 16),
         mat(PAINT.lampCap),
         [0, -0.4, 0],
-        lamp,
+        lamp
     );
     const shade = mesh(
         new THREE.LatheGeometry(
@@ -881,25 +870,25 @@ export function buildVan(scene: THREE.Scene): Van {
                 new THREE.Vector2(0.27, -0.15),
                 new THREE.Vector2(0.265, -0.16),
             ],
-            32,
+            32
         ),
         mat(PAINT.lampShade, { side: THREE.DoubleSide }),
         [0, -0.42, 0],
-        lamp,
+        lamp
     );
     shade.castShadow = false;
     const shadeRim = mesh(
         new THREE.TorusGeometry(0.265, 0.018, 8, 40),
         mat(0xffb15a),
         [0, -0.575, 0],
-        lamp,
+        lamp
     );
     shadeRim.rotation.x = Math.PI / 2;
     const bulb = mesh(
         new THREE.SphereGeometry(0.075, 20, 14),
         mat(PAINT.bulb, { glow: 2.4, grain: 0, noInk: true }),
         [0, -0.54, 0],
-        lamp,
+        lamp
     );
     bulb.castShadow = false;
     lamp.traverse((o) => (o.castShadow = false));
@@ -917,7 +906,7 @@ export function buildVan(scene: THREE.Scene): Van {
     scene.add(out);
     const sand = new THREE.Mesh(
         new THREE.CircleGeometry(160, 64),
-        mat(PAINT.sand, { grain: 0.8 }),
+        mat(PAINT.sand, { grain: 0.8 })
     );
     sand.rotation.x = -Math.PI / 2;
     sand.receiveShadow = true;
@@ -926,7 +915,7 @@ export function buildVan(scene: THREE.Scene): Van {
         new THREE.PlaneGeometry(6, 300),
         mat(PAINT.road, { grain: 0.6 }),
         [-6.5, 0.01, 0],
-        out,
+        out
     );
     road.rotation.x = -Math.PI / 2;
     road.castShadow = false;
@@ -935,7 +924,7 @@ export function buildVan(scene: THREE.Scene): Van {
             new THREE.PlaneGeometry(0.16, 2.2),
             mat(PAINT.stripe, { grain: 0.2 }),
             [-6.5, 0.02, z],
-            out,
+            out
         );
         dash.rotation.x = -Math.PI / 2;
         dash.castShadow = false;
@@ -945,7 +934,7 @@ export function buildVan(scene: THREE.Scene): Van {
         new THREE.CircleGeometry(6, 40),
         mat(PAINT.sandDark, { grain: 0.8 }),
         [0.8, 0.012, 0.5],
-        out,
+        out
     );
     patch.rotation.x = -Math.PI / 2;
     patch.scale.set(1, 1.5, 1);
@@ -957,7 +946,7 @@ export function buildVan(scene: THREE.Scene): Van {
     const tufts = new THREE.InstancedMesh(
         tuft,
         mat(PAINT.grass, { grain: 0.2 }),
-        1800,
+        1800
     );
     const m4 = new THREE.Matrix4();
     const qn = new THREE.Quaternion();
@@ -970,17 +959,17 @@ export function buildVan(scene: THREE.Scene): Van {
         if (Math.abs(x + 6.5) < 3.6) continue;
         for (let k = 0; k < 5 && n < 1800; k++) {
             qn.setFromEuler(
-                new THREE.Euler((rand() - 0.5) * 0.6, 0, (rand() - 0.5) * 0.6),
+                new THREE.Euler((rand() - 0.5) * 0.6, 0, (rand() - 0.5) * 0.6)
             );
             const s = 0.6 + rand() * 0.9;
             m4.compose(
                 new THREE.Vector3(
                     x + (rand() - 0.5) * 0.3,
                     0.15 * s,
-                    z + (rand() - 0.5) * 0.3,
+                    z + (rand() - 0.5) * 0.3
                 ),
                 qn,
-                new THREE.Vector3(s, s, s),
+                new THREE.Vector3(s, s, s)
             );
             tufts.setMatrixAt(n++, m4);
         }
@@ -1001,7 +990,7 @@ export function buildVan(scene: THREE.Scene): Van {
             new THREE.DodecahedronGeometry(s, 0),
             mat(PAINT.rock, { grain: 0.5 }),
             [x, s * 0.4, z],
-            out,
+            out
         );
         rock.rotation.set(rand() * 3, rand() * 3, rand() * 3);
         rock.scale.y = 0.6;
@@ -1025,26 +1014,26 @@ export function buildVan(scene: THREE.Scene): Van {
             new THREE.CylinderGeometry(0.14, 0.2, 1.6, 8),
             trunkM,
             [0, 0.8, 0],
-            tree,
+            tree
         );
         if (rand() < 0.5) {
             mesh(
                 new THREE.IcosahedronGeometry(1.1, 1),
                 leafM,
                 [0, 2.3, 0],
-                tree,
+                tree
             );
             mesh(
                 new THREE.IcosahedronGeometry(0.75, 1),
                 leafD,
                 [0.7, 1.9, 0.3],
-                tree,
+                tree
             );
             mesh(
                 new THREE.IcosahedronGeometry(0.7, 1),
                 leafM,
                 [-0.6, 2.0, -0.3],
-                tree,
+                tree
             );
         } else {
             mesh(new THREE.ConeGeometry(1.1, 1.8, 8), leafD, [0, 2.0, 0], tree);
@@ -1052,13 +1041,13 @@ export function buildVan(scene: THREE.Scene): Van {
                 new THREE.ConeGeometry(0.85, 1.5, 8),
                 leafM,
                 [0, 2.8, 0],
-                tree,
+                tree
             );
             mesh(
                 new THREE.ConeGeometry(0.55, 1.1, 8),
                 leafD,
                 [0, 3.5, 0],
-                tree,
+                tree
             );
         }
         inkGroup(tree);
@@ -1071,7 +1060,7 @@ export function buildVan(scene: THREE.Scene): Van {
             new THREE.SphereGeometry(1, 24, 12),
             mat(i % 2 ? PAINT.hill : PAINT.hillFar, { grain: 0.3 }),
             [Math.cos(a) * r, -2, Math.sin(a) * r],
-            out,
+            out
         );
         hill.scale.set(25 + rand() * 25, 10 + rand() * 14, 25 + rand() * 25);
         hill.castShadow = false;
@@ -1085,7 +1074,7 @@ export function buildVan(scene: THREE.Scene): Van {
     skyMat.colorNode = mix(
         color(PAINT.skyLow),
         color(PAINT.skyTop),
-        smoothstep(0.0, 0.6, h),
+        smoothstep(0.0, 0.6, h)
     );
     skyMat.userData.noInk = true;
     void normalWorld;
@@ -1102,12 +1091,12 @@ export function buildVan(scene: THREE.Scene): Van {
         for (let k = 0; k < 4; k++) {
             const puff = new THREE.Mesh(
                 new THREE.SphereGeometry(1, 16, 10),
-                cloudM,
+                cloudM
             );
             puff.position.set(
                 (k - 1.5) * 5 + rand() * 2,
                 rand() * 2,
-                rand() * 2,
+                rand() * 2
             );
             puff.scale.setScalar(4 + rand() * 3);
             cloud.add(puff);
@@ -1127,7 +1116,7 @@ export function buildVan(scene: THREE.Scene): Van {
             new THREE.DodecahedronGeometry(0.14, 0),
             mat(PAINT.rock),
             [Math.cos(a) * 0.45, 0.07, Math.sin(a) * 0.45],
-            ring,
+            ring
         );
         stone.scale.y = 0.7;
     }
@@ -1136,7 +1125,7 @@ export function buildVan(scene: THREE.Scene): Van {
             new THREE.CylinderGeometry(0.06, 0.06, 0.6, 8),
             trunkM,
             [0, 0.1, 0],
-            ring,
+            ring
         );
         log.rotation.set(Math.PI / 2 - 0.35, (i / 3) * Math.PI * 2, 0);
     }
@@ -1150,7 +1139,7 @@ export function buildVan(scene: THREE.Scene): Van {
             new THREE.ConeGeometry(s, s * 3.2, 7),
             mat(c, { glow: 1.8, grain: 0, noInk: true }),
             [0, y, 0],
-            ring,
+            ring
         );
         f.castShadow = false;
         flames.push(f);
@@ -1198,15 +1187,12 @@ export function buildVan(scene: THREE.Scene): Van {
         [0.06, 2.4, 0.06],
         [camp.x + 2.0, 1.2, camp.z - 0.6],
         trunkM,
-        out,
+        out
     );
     void pole;
     const from = new THREE.Vector3(HALF + 0.02, ROOF - 0.05, 0.2);
     const to = new THREE.Vector3(camp.x + 2.0, 2.35, camp.z - 0.6);
-    const sag = from
-        .clone()
-        .lerp(to, 0.5)
-        .add(new THREE.Vector3(0, -0.5, 0));
+    const sag = from.clone().lerp(to, 0.5).add(new THREE.Vector3(0, -0.5, 0));
     const wire = new THREE.CatmullRomCurve3([from, sag, to]);
     out.add(new THREE.Mesh(new THREE.TubeGeometry(wire, 40, 0.01, 4), black));
     const bulbColours = [
@@ -1222,7 +1208,7 @@ export function buildVan(scene: THREE.Scene): Van {
             new THREE.SphereGeometry(0.05, 10, 8),
             mat(bulbColours[i % 5], { glow: 1.6, grain: 0, noInk: true }),
             [p.x, p.y - 0.06, p.z],
-            out,
+            out
         );
         b.castShadow = false;
         b.scale.y = 1.3;
@@ -1252,6 +1238,32 @@ export function buildVan(scene: THREE.Scene): Van {
             fireLight.intensity =
                 4 + Math.sin(t * 13) * 0.6 + Math.sin(t * 29) * 0.3;
             void t0;
+        },
+        dispose() {
+            const freed = new Set<object>();
+            for (const group of [root, out]) {
+                group.removeFromParent();
+                group.traverse((o: any) => {
+                    const ms = Array.isArray(o.material)
+                        ? o.material
+                        : o.material
+                        ? [o.material]
+                        : [];
+                    // Materials are shared (./material.ts) and stay; a
+                    // material with its own picture was made for this van.
+                    const own = ms.filter((m: any) => m.map);
+                    for (const thing of [
+                        o.geometry,
+                        ...own,
+                        ...own.map((m: any) => m.map),
+                    ])
+                        if (thing?.dispose && !freed.has(thing)) {
+                            freed.add(thing);
+                            thing.dispose();
+                        }
+                    o.shadow?.map?.dispose?.();
+                });
+            }
         },
     };
 }

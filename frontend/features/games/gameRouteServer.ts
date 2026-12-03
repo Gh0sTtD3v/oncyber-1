@@ -6,7 +6,7 @@
 import { searchUrl } from "@utils/siteUrl";
 import { findGame, type GameEntry } from "./catalog";
 import { gameKillSwitch, killSwitchForRelease } from "./health/gameDisabled";
-import type { GameFrame } from "./publish/gameRelease";
+import { liveFrame, type GameFrame } from "./publish/gameRelease";
 import { loadGameFrame } from "./publish/gameReleaseServer";
 import type { GameRouteProps } from "./gameRoute";
 import { GAME_SLUG, catalogGameBySlug, gamePath } from "./gameSlug";
@@ -34,10 +34,19 @@ const catalogued = async (game: GameEntry, draft: boolean) =>
  */
 export async function loadGameRoute(
     id: unknown,
-    { draft = false }: { draft?: boolean } = {}
+    {
+        draft = false,
+        live,
+    }: {
+        draft?: boolean;
+        /** Development only: the port of the game's dev server. */
+        live?: unknown;
+    } = {}
 ): Promise<GameRouteProps | null> {
     if (!gamesPreviewEnabled()) return null;
     const game = findGame(id);
+    const dev = process.env.NODE_ENV === "development" ? liveFrame(live) : null;
+    if (game && dev) return route(game, dev);
     if (game) return catalogued(game, draft);
     // Not in the catalog: a game the registry holds. It runs in the same
     // page, behind the same gates.

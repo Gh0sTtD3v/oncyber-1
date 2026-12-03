@@ -5,7 +5,7 @@
     "type": "module",
     "scripts": {
         "dev": "vite --host 127.0.0.1 --port 14760",
-        "build": "vite build && node ../../scripts/games/build-record.mjs van",
+        "build": "vite build && node --input-type=module -e \"import {readFileSync} from 'node:fs'; import {networkStage} from '../../scripts/games/networkCheck.mjs'; networkStage(JSON.parse(readFileSync('game.json','utf8')), '../../frontend/public/game-builds/van')\" && node ../../scripts/games/build-record.mjs van",
         "test": "node --test test/*.test.js"
     },
     "dependencies": {

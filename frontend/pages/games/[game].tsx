@@ -16,6 +16,7 @@ export const getServerSideProps: GetServerSideProps = async ({
 }) => {
     const route = await loadGameRoute(params?.game, {
         draft: "draft" in query,
+        live: query.live,
     });
     return route
         ? { props: { ...route, lobbyWorld: true } }

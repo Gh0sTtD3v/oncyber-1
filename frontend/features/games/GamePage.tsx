@@ -193,7 +193,14 @@ export default function GamePage({
     // In development, a rebuilt game reloads itself (no Cmd+R): its
     // index.html names new hashed bundles after each build.
     useEffect(() => {
-        if (process.env.NODE_ENV !== "development" || gameFrame) return;
+        // A live frame (?live=<port>) has its dev server's own hot reload.
+        if (
+            process.env.NODE_ENV !== "development" ||
+            (gameFrame &&
+                gameFrame.source !== "committed" &&
+                gameFrame.source !== "draft")
+        )
+            return;
         const src = committedFrame(GAME).src;
         let seen = "";
         let busy = false;

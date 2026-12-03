@@ -20,3 +20,12 @@ pnpm games:publish van          # from the repository root: build, check, releas
 
 The same scene runs on its own in the avatar kit's lab
 (`games/kits/avatar`, `npm run lab`, `/van.html`).
+
+## Live edits
+
+Run the site in development (`pnpm dev`) and the van's own dev server
+(`npm run dev` here, port 14760), then open `/games/van?live=14760`. The
+page frames the dev server instead of the committed build. Saving
+`src/world.ts` (the van and camp), `src/people.ts` (faces, eyes, hands) or
+`src/residents.js` (who sits where) swaps that part in between two frames,
+while you keep walking. Any other file reloads the game by itself.

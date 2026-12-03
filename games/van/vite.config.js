@@ -62,7 +62,14 @@ export default defineConfig({
         ],
         dedupe: ["three", "@pixiv/three-vrm"],
     },
-    server: { fs: { allow: ["..", "../../frontend/features"] } },
+    server: {
+        fs: { allow: ["..", "../../frontend/features"] },
+        // The site frames this server for live edits
+        // (/games/van?live=14760, development only). The frame is sandboxed,
+        // so its requests come from the opaque origin "null".
+        cors: true,
+    },
+    optimizeDeps: { esbuildOptions: { target: "es2022" } },
     build: {
         outDir: "../../frontend/public/game-builds/van",
         emptyOutDir: true,

@@ -20,7 +20,7 @@ export interface GameFrame {
     /** The release id, when the frame is a hosted release. */
     release: string | null;
     /** hosted: from a pointer. committed: public/game-builds/<id>. draft: the working build. */
-    source: "hosted" | "committed" | "draft";
+    source: "hosted" | "committed" | "draft" | "live";
 }
 
 export interface HostedRelease {
@@ -106,6 +106,22 @@ export function committedFrame(id: string): GameFrame {
         src: `${committedBuildBase(id)}index.html`,
         release: null,
         source: "committed",
+    };
+}
+
+/**
+ * In development, the game's own dev server on this machine
+ * (`npm run dev` in games/<id>), for live edits: /games/<id>?live=<port>.
+ * Null for anything but a plain port number.
+ */
+export function liveFrame(port: unknown): GameFrame | null {
+    const number = typeof port === "string" ? Number(port) : NaN;
+    if (!/^\d{4,5}$/.test(String(port)) || number < 1024 || number > 65535)
+        return null;
+    return {
+        src: `http://127.0.0.1:${number}/`,
+        release: null,
+        source: "live",
     };
 }
 

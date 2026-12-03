@@ -1,0 +1,90 @@
+// tokens-ok-file: shirt colours for the 3D figures.
+// Who lives at the van: where each sits, what they hold, how much they
+// talk. Its own module so an edit here swaps in live (game.js).
+import * as THREE from "three/webgpu";
+import { PAINT } from "./paint.ts";
+
+/** The residents' specs, placed on this van's spots and props. */
+export function residents(van) {
+    const s = van.spots;
+    return [
+        {
+            name: "Ines",
+            shirt: PAINT.yellow,
+            lean: 0.32,
+            seed: 3,
+            hair: "bob",
+            hat: "beanie",
+            at: s.seatLeft,
+            heading: 0,
+            pose: "SITTING",
+            seat: s.seatLeft.y,
+            hands: "table",
+            keys: new THREE.Vector3(-0.6, 1.36, 0),
+            chatty: 1,
+            group: "inside",
+        },
+        {
+            name: "Theo",
+            shirt: 0xffffff,
+            lean: 0.3,
+            seed: 8,
+            hair: "short",
+            hat: "headphones",
+            at: s.seatRight,
+            heading: 0,
+            pose: "SITTING",
+            seat: s.seatRight.y,
+            hands: "mug",
+            mug: van.props.mugA,
+            chatty: 0.9,
+            group: "inside",
+        },
+        {
+            name: "Sam",
+            shirt: PAINT.teal,
+            lean: 0.4,
+            seed: 5,
+            hair: "sakurada",
+            hat: null,
+            at: s.stool,
+            heading: Math.PI / 2,
+            pose: "SITTING",
+            seat: s.stool.y,
+            hands: "typing",
+            keys: s.keys,
+            screen: s.screen,
+            chatty: 0.3,
+            group: "inside",
+        },
+        {
+            name: "Ari",
+            shirt: PAINT.orange,
+            lean: 0.12,
+            seed: 12,
+            hair: "short",
+            hat: "cap",
+            at: s.chairA,
+            heading: s.chairAHeading.x,
+            pose: "SITTING",
+            seat: s.chairA.y,
+            hands: null,
+            chatty: 1,
+            group: "camp",
+        },
+        {
+            name: "Noor",
+            shirt: 0xff9fb0,
+            seed: 21,
+            hair: "bob",
+            hat: null,
+            at: s.door,
+            heading: Math.PI / 2 + 0.3,
+            pose: null,
+            hands: "mug",
+            mug: van.props.mugB,
+            chatty: 0.8,
+            group: "camp",
+        },
+    ];
+}

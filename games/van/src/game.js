@@ -34,9 +34,9 @@ import {
     followShadow,
     HAZE,
 } from "@oncyber/kit-look/webgpu";
-import { buildVan } from "./world.ts";
-import { PAINT } from "./paint.ts";
-import { conversations, createPerson } from "./people.ts";
+import * as worldModule from "./world.ts";
+import * as peopleModule from "./people.ts";
+import * as residentsModule from "./residents.js";
 import { createSound } from "./sound.js";
 
 /**
@@ -140,6 +140,28 @@ async function loadAvatar(bytes) {
     return vrm;
 }
 
+/**
+ * The modules an edit can swap while the game runs: the van and camp, the
+ * people, and who sits where. Served by the game's dev server
+ * (`npm run dev`, then /games/van?live=14760 on the site in development),
+ * an edit to one of them is put in place between two frames; anything
+ * else (this file, the kits) reloads the frame.
+ */
+const live = {
+    world: worldModule,
+    people: peopleModule,
+    residents: residentsModule,
+    swap: null,
+};
+if (import.meta.hot)
+    import.meta.hot.accept(
+        ["./world.ts", "./people.ts", "./residents.js"],
+        ([world, people, residents]) => {
+            if (!live.swap) return import.meta.hot.invalidate();
+            live.swap({ world, people, residents });
+        }
+    );
+
 export default function createGame(context) {
     const { graphics, services, signal } = context;
     const config = bridge.config;
@@ -167,6 +189,68 @@ export default function createGame(context) {
         trip = null,
         follow = createFollowCamera({ yaw: FACING, scale: HEIGHT / 1.8 });
     const people = [];
+    let clips = null;
+
+    /** The residents, made again from the current modules. */
+    function makePeople() {
+        for (const person of people) person.dispose();
+        people.length = 0;
+        for (const spec of live.residents.residents(van))
+            people.push(
+                live.people.createPerson(
+                    scene,
+                    { outfit: "stagehand", ...spec },
+                    clips
+                )
+            );
+        talk = live.people.conversations(people);
+    }
+
+    /** Points the residents at the current van's seats and mugs. */
+    function rebindPeople() {
+        const specs = live.residents.residents(van);
+        for (const person of people) {
+            const next = specs.find((spec) => spec.name === person.spec.name);
+            if (!next) continue;
+            const mug = person.spec.mug;
+            Object.assign(person.spec, next);
+            if (next.mug && next.mug !== mug && person.avatar.vrm)
+                person.avatar.hold("right", next.mug, {
+                    grip: "handle",
+                    radius: 0.012,
+                });
+        }
+    }
+
+    /** An edit from the dev server, put in place between two frames. */
+    function swap(changed) {
+        const started = performance.now();
+        try {
+            if (changed.people) live.people = changed.people;
+            if (changed.residents) live.residents = changed.residents;
+            if (changed.world) {
+                const next = changed.world.buildVan(scene);
+                van.dispose();
+                van = next;
+                live.world = changed.world;
+                state.lampDrawn = false;
+            }
+            if (changed.people || changed.residents) makePeople();
+            else if (changed.world) rebindPeople();
+            const what = [
+                changed.world && "the van",
+                changed.people && "the people",
+                changed.residents && "who sits where",
+            ].filter(Boolean);
+            const ms = Math.round(performance.now() - started);
+            console.info(`[van] swapped ${what.join(", ")} in ${ms} ms`);
+            notice(`Updated ${what.join(" and ")} live`);
+        } catch (error) {
+            // A broken edit leaves the game as it was; the next save tries again.
+            console.error("[van] live edit failed", error);
+            notice("That edit didn't apply; the last version keeps running");
+        }
+    }
     const phone = /Mobi|Android/i.test(navigator.userAgent);
     const player = new THREE.Group();
     const visitorHead = new THREE.Object3D();
@@ -590,19 +674,19 @@ export default function createGame(context) {
             mapSize: graphics.pixelRatio < 0.5 ? 1024 : 2048,
             distance: 40,
         });
-        van = buildVan(scene);
+        van = live.world.buildVan(scene);
         progress(0.25, "Lighting the fire…");
 
         // The lobby's own walk, run, jump and emotes, for the visitor, the
         // party and the residents.
         const json = (url) => () =>
             fetch(url, { signal }).then((r) => r.json());
-        const clips = await lobbyMotionSource({
+        const residentClips = await lobbyMotionSource({
             basic: locomotionUrl,
             packs: [coreUrl, airUrl],
             signal,
         })();
-        Object.assign(clips, await json(emotesUrl)());
+        Object.assign(residentClips, await json(emotesUrl)());
         kit = createAvatarKit({
             services,
             motion: json(locomotionUrl),
@@ -618,92 +702,8 @@ export default function createGame(context) {
         sound = createSound(context.audio);
 
         progress(0.45, "Waking the people up…");
-        const s = van.spots;
-        const residents = [
-            {
-                name: "Ines",
-                shirt: PAINT.yellow,
-                lean: 0.32,
-                seed: 3,
-                hair: "bob",
-                hat: "beanie",
-                at: s.seatLeft,
-                heading: 0,
-                pose: "SITTING",
-                seat: s.seatLeft.y,
-                hands: "table",
-                keys: new THREE.Vector3(-0.6, 1.36, 0),
-                chatty: 1,
-                group: "inside",
-            },
-            {
-                name: "Theo",
-                shirt: 0xffffff,
-                lean: 0.3,
-                seed: 8,
-                hair: "short",
-                hat: "headphones",
-                at: s.seatRight,
-                heading: 0,
-                pose: "SITTING",
-                seat: s.seatRight.y,
-                hands: "mug",
-                mug: van.props.mugA,
-                chatty: 0.9,
-                group: "inside",
-            },
-            {
-                name: "Sam",
-                shirt: PAINT.teal,
-                lean: 0.4,
-                seed: 5,
-                hair: "sakurada",
-                hat: null,
-                at: s.stool,
-                heading: Math.PI / 2,
-                pose: "SITTING",
-                seat: s.stool.y,
-                hands: "typing",
-                keys: s.keys,
-                screen: s.screen,
-                chatty: 0.3,
-                group: "inside",
-            },
-            {
-                name: "Ari",
-                shirt: PAINT.orange,
-                lean: 0.12,
-                seed: 12,
-                hair: "short",
-                hat: "cap",
-                at: s.chairA,
-                heading: s.chairAHeading.x,
-                pose: "SITTING",
-                seat: s.chairA.y,
-                hands: null,
-                chatty: 1,
-                group: "camp",
-            },
-            {
-                name: "Noor",
-                shirt: 0xff9fb0,
-                seed: 21,
-                hair: "bob",
-                hat: null,
-                at: s.door,
-                heading: Math.PI / 2 + 0.3,
-                pose: null,
-                hands: "mug",
-                mug: van.props.mugB,
-                chatty: 0.8,
-                group: "camp",
-            },
-        ];
-        for (const spec of residents)
-            people.push(
-                createPerson(scene, { outfit: "stagehand", ...spec }, clips)
-            );
-        talk = conversations(people);
+        clips = residentClips;
+        makePeople();
 
         progress(0.6, "Finding your avatar…");
         setScreen("boot");
@@ -726,6 +726,7 @@ export default function createGame(context) {
         progress(0.9, "Ready");
         await renderer.compileAsync(scene, camera).catch(() => {});
         booted = true;
+        live.swap = swap;
         render();
     }
 
@@ -829,6 +830,7 @@ export default function createGame(context) {
     }
 
     function dispose() {
+        live.swap = null;
         sound?.dispose();
         kit?.dispose();
         for (const person of people) person.avatar.dispose();

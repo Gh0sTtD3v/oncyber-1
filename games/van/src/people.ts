@@ -15,7 +15,7 @@ import {
     wearHair,
 } from "../../../frontend/features/procedural-avatar/figure";
 import { inkGroup } from "@oncyber/kit-look/webgpu";
-import { mat } from "./world.ts";
+import { mat } from "./material.ts";
 import { PAINT } from "./paint.ts";
 
 const HEIGHT = 1.75;
@@ -58,6 +58,8 @@ export interface Person {
     talking: number;
     ready: boolean;
     update(t: number, dt: number, world: PeopleWorld): void;
+    /** Takes the figure out of the scene and frees it. */
+    dispose(): void;
 }
 
 export interface PeopleWorld {
@@ -259,6 +261,12 @@ export function createPerson(
         head,
         talking: 0,
         ready: false,
+        dispose() {
+            head.removeFromParent();
+            look.removeFromParent();
+            avatar.root.removeFromParent();
+            avatar.dispose();
+        },
         update(t, dt, world) {
             avatar.motion = spec.pose
                 ? { emote: spec.pose }
