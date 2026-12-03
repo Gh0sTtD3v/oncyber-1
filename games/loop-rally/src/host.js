@@ -94,7 +94,7 @@ page.on("peers", (players) => {
         players.map((p) => ({
             ...p,
             talking: p.talking === true || voice.isTalking(p.id),
-        })),
+        }))
     );
 });
 link.on("roster", (roster) => {
@@ -285,7 +285,7 @@ async function start() {
     canvas.addEventListener(
         "pointerdown",
         (e) => (drag = { id: e.pointerId, x: e.clientX, y: e.clientY }),
-        { signal: live.signal },
+        { signal: live.signal }
     );
     window.addEventListener(
         "pointermove",
@@ -295,7 +295,7 @@ async function start() {
             drag.x = e.clientX;
             drag.y = e.clientY;
         },
-        { signal: live.signal },
+        { signal: live.signal }
     );
     for (const type of ["pointerup", "pointercancel"])
         window.addEventListener(type, () => (drag = null), {
@@ -331,7 +331,7 @@ async function start() {
             graphics.height = window.innerHeight;
             bridge.redraw?.();
         },
-        window,
+        window
     );
 
     await health.stage("prepare", () => session.prepare());
@@ -371,7 +371,7 @@ async function start() {
             party: [],
             arrival: visit.arrival,
             trip: visit.trip,
-        }),
+        })
     );
     // The trip may have changed while the game was entering.
     if (
@@ -408,7 +408,7 @@ async function start() {
                 },
                 // ?check=phone and ?check=gamepad press the real controls.
                 act: deviceAct(session),
-            }),
+            })
         );
 
     const dispose = () => {

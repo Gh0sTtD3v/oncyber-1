@@ -4,8 +4,8 @@
 //   - sparks: small bright chips that fly and fall (walls)
 //   - confetti: tumbling paper at the finish
 //   - flames: a glowing cone behind each boosting car
-import * as THREE from "three";
-import { toon } from "./materials.js";
+import * as THREE from "three/webgpu";
+import { PAINT, neon, toon } from "./materials.js";
 
 function pool(mesh, count) {
     const items = Array.from({ length: count }, () => ({
@@ -36,29 +36,34 @@ export function createFx(scene) {
     const puffs = pool(
         new THREE.InstancedMesh(
             new THREE.IcosahedronGeometry(1, 1),
-            toon(0xfff8ec),
-            160,
+            toon(0x8f93b8),
+            160
         ),
-        160,
+        160
     );
     const sparks = pool(
         new THREE.InstancedMesh(
             new THREE.BoxGeometry(0.12, 0.12, 0.4),
-            new THREE.MeshBasicMaterial({ color: 0xffe37a }),
-            80,
+            neon(PAINT.amber, 3),
+            80
         ),
-        80,
+        80
     );
     const confetti = pool(
         new THREE.InstancedMesh(
             new THREE.PlaneGeometry(0.35, 0.22),
             toon(0xffffff, { side: THREE.DoubleSide }),
-            300,
+            300
         ),
-        300,
+        300
     );
     const CONFETTI = [
-        0xff3b3b, 0x2f6bff, 0xffd23f, 0x22c55e, 0xff5fa2, 0x35f0ff,
+        PAINT.magenta,
+        PAINT.cyan,
+        PAINT.amber,
+        PAINT.green,
+        PAINT.violet,
+        PAINT.white,
     ].map((c) => new THREE.Color(c));
     for (let i = 0; i < 300; i++)
         confetti.mesh.setColorAt(i, CONFETTI[i % CONFETTI.length]);
@@ -75,17 +80,15 @@ export function createFx(scene) {
     const flameGeo = new THREE.ConeGeometry(0.32, 1.6, 10, 1, true)
         .rotateX(-Math.PI / 2)
         .translate(0, 0, -0.8);
-    const flameMat = new THREE.MeshBasicMaterial({
-        color: 0x8ff6ff,
+    const flameMat = neon(PAINT.cyan, 2.5, {
         transparent: true,
-        opacity: 0.9,
         depthWrite: false,
+        blending: THREE.AdditiveBlending,
     });
-    const flameCore = new THREE.MeshBasicMaterial({
-        color: 0xffffff,
+    const flameCore = neon(PAINT.white, 3, {
         transparent: true,
-        opacity: 0.95,
         depthWrite: false,
+        blending: THREE.AdditiveBlending,
     });
 
     function flame() {
@@ -106,8 +109,8 @@ export function createFx(scene) {
                 new THREE.Vector3(
                     (Math.random() - 0.5) * 2,
                     1 + Math.random(),
-                    (Math.random() - 0.5) * 2,
-                ),
+                    (Math.random() - 0.5) * 2
+                )
         );
         it.size = size * (0.7 + Math.random() * 0.6);
         it.life = it.max = life * (0.8 + Math.random() * 0.4);
@@ -123,8 +126,8 @@ export function createFx(scene) {
                     new THREE.Vector3(
                         (Math.random() - 0.5) * 8,
                         3 + Math.random() * 5,
-                        (Math.random() - 0.5) * 8,
-                    ),
+                        (Math.random() - 0.5) * 8
+                    )
                 );
             it.life = it.max = 0.35 + Math.random() * 0.3;
         }
@@ -138,20 +141,20 @@ export function createFx(scene) {
                     new THREE.Vector3(
                         (Math.random() - 0.5) * 14,
                         2 + Math.random() * 3,
-                        (Math.random() - 0.5) * 14,
-                    ),
+                        (Math.random() - 0.5) * 14
+                    )
                 );
             it.vel
                 .set(
                     (Math.random() - 0.5) * 6,
                     8 + Math.random() * 10,
-                    (Math.random() - 0.5) * 6,
+                    (Math.random() - 0.5) * 6
                 )
                 .addScaledVector(up, 2);
             it.spin.set(
                 Math.random() * 8,
                 Math.random() * 8,
-                Math.random() * 8,
+                Math.random() * 8
             );
             it.life = it.max = 3 + Math.random() * 2;
         }

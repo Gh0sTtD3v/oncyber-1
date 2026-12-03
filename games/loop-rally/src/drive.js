@@ -6,7 +6,7 @@
 // instead the car takes off and flies in world space until it meets the
 // road again (or the ground, and is put back). No three.js scene here, only
 // its maths, so the same code runs the player, the CPU racers and tests.
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 import { FLAG_BOOST, makeFrame } from "./track.js";
 
 export const DRIVE = {
@@ -260,7 +260,7 @@ function stepAir(track, car, steer, dt) {
             : across * 0.6;
     car.vel.addScaledVector(
         F.right,
-        (wantAcross - across) * Math.min(1, dt * 3),
+        (wantAcross - across) * Math.min(1, dt * 3)
     );
     const into = car.vel.dot(F.up);
     if (
@@ -276,11 +276,11 @@ function stepAir(track, car, steer, dt) {
         car.speed = Math.hypot(along, across) * Math.sign(along || 1);
         car.yaw = Math.max(
             -DRIVE.maxYaw,
-            Math.min(DRIVE.maxYaw, Math.atan2(across, Math.abs(along))),
+            Math.min(DRIVE.maxYaw, Math.atan2(across, Math.abs(along)))
         );
         car.x = Math.max(
             -track.width / 2 + 1,
-            Math.min(track.width / 2 - 1, near.lateral),
+            Math.min(track.width / 2 - 1, near.lateral)
         );
         car.lastGround = car.s;
         car.events.push({

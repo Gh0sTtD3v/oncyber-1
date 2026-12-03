@@ -14,7 +14,7 @@
 //      vertical circle and comes out beside where it went in; the course
 //      after it eases back over the next stretch.
 //   5. Resampled evenly, the frames built, the start put on a straight.
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 import { createRandom } from "./rng.js";
 
 export const TRACK_WIDTH = 14;
@@ -71,8 +71,8 @@ export function generateTrack({
             new THREE.Vector3(
                 Math.cos(angle) * radius * aspect,
                 lift,
-                Math.sin(angle) * radius,
-            ),
+                Math.sin(angle) * radius
+            )
         );
     }
     const curve = new THREE.CatmullRomCurve3(control, true, "centripetal");
@@ -84,17 +84,17 @@ export function generateTrack({
     const xs = smoothClosed(
         raw.map((p) => p.x),
         12,
-        3,
+        3
     );
     const zs = smoothClosed(
         raw.map((p) => p.z),
         12,
-        3,
+        3
     );
     let ys = smoothClosed(
         raw.map((p) => p.y),
         22,
-        4,
+        4
     );
     const base = xs.map((x, i) => new THREE.Vector3(x, ys[i], zs[i]));
     const n = base.length;
@@ -142,7 +142,7 @@ export function generateTrack({
                 loopPlaces.some(
                     (p) =>
                         Math.abs(((i - p + n / 2 + n) % n) - n / 2) <
-                        spread * 0.8,
+                        spread * 0.8
                 )
             )
                 continue;
@@ -177,7 +177,7 @@ export function generateTrack({
 
     // 3. Banks, into each curve, by how tight it is; none near a loop.
     let bank = Array.from(planCurve, (k) =>
-        Math.max(-0.62, Math.min(0.62, k * 22)),
+        Math.max(-0.62, Math.min(0.62, k * 22))
     );
     bank = smoothClosed(bank, 14, 3);
     for (let i = 0; i < n; i++)
@@ -417,7 +417,7 @@ export function createTrackView({
         return out.set(
             arr[a] + (arr[b] - arr[a]) * f,
             arr[a + 1] + (arr[b + 1] - arr[a + 1]) * f,
-            arr[a + 2] + (arr[b + 2] - arr[a + 2]) * f,
+            arr[a + 2] + (arr[b + 2] - arr[a + 2]) * f
         );
     };
     /** A frame at distance s: position, tangent, up, right, curvatures. */
@@ -463,7 +463,7 @@ export function createTrackView({
         tmp.set(
             point.x - data.p[i],
             point.y - data.p[i + 1],
-            point.z - data.p[i + 2],
+            point.z - data.p[i + 2]
         );
         const along =
             tmp.x * data.t[i] + tmp.y * data.t[i + 1] + tmp.z * data.t[i + 2];

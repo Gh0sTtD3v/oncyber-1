@@ -117,18 +117,18 @@ export function createSound(audio) {
         engineFilter.frequency.setTargetAtTime(
             400 + throttle * 900 + (boosting ? 900 : 0) + rev * 400,
             t,
-            0.05,
+            0.05
         );
         engineGain.gain.setTargetAtTime(
             on ? 0.16 + throttle * 0.1 : 0,
             t,
-            0.08,
+            0.08
         );
         tyreGain.gain.setTargetAtTime(drifting && !air ? 0.12 : 0, t, 0.05);
         windGain.gain.setTargetAtTime(
             on ? Math.min(0.12, v / 600) + (air ? 0.05 : 0) : 0,
             t,
-            0.1,
+            0.1
         );
         windFilter.frequency.setTargetAtTime(300 + v * 20, t, 0.1);
     }
@@ -141,7 +141,7 @@ export function createSound(audio) {
             level = 0.2,
             slide = 0,
             delay = 0,
-        } = {},
+        } = {}
     ) {
         const t = ctx.currentTime + delay;
         const o = ctx.createOscillator();
@@ -150,7 +150,7 @@ export function createSound(audio) {
         if (slide)
             o.frequency.exponentialRampToValueAtTime(
                 Math.max(20, freq + slide),
-                t + length,
+                t + length
             );
         const g = ctx.createGain();
         g.gain.setValueAtTime(0, t);
@@ -233,7 +233,7 @@ export function createSound(audio) {
                     level: 0.16,
                     type: "triangle",
                     delay: i * 0.14,
-                }),
+                })
             );
         },
         dispose() {

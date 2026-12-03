@@ -1,337 +1,392 @@
 // tokens-ok-file: paint for a 3D scene (track, cars, city colours).
-// Toon materials with procedural surface patterns: the road's dashes and
-// boost chevrons, the buildings' windows, the streets, the cars' stripes.
-// Each is the look kit's two-step toon material with a few lines of GLSL
-// that change the surface colour from a per-vertex `pattern` attribute (or
-// the world position), so nothing needs a texture and every line stays
-// sharp at any distance (edges are antialiased with fwidth).
-import * as THREE from "three";
-import { toonGradient } from "@oncyber/kit-look/three";
+// The game's materials as TSL node materials, for three.js's
+// WebGPURenderer (and its WebGL2 fallback). Every surface is the look
+// kit's toon material with its colour, and where it glows its emission,
+// drawn by a few nodes from a per-vertex `pattern` attribute, the world
+// position or the object's own position: the road's panels, neon lanes and
+// boost chevrons, the barriers' light strips, the cars' neon lines, the
+// streets. Nothing is a texture except what comes from the city's kit, and
+// every edge is antialiased (aaStep: one pixel's blur from fwidth), so
+// lines stay crisp up close and settle to their average far off instead of
+// shimmering.
+//
+// The palette is the kit city's (a cyberpunk night: navy panels, blue and
+// cyan neon, hot magenta and amber accents), so the track reads as the
+// city's own elevated road.
+import * as THREE from "three/webgpu";
+import {
+    Fn,
+    abs,
+    attribute,
+    clamp,
+    color,
+    float,
+    floor,
+    fract,
+    max,
+    min,
+    mix,
+    mod,
+    mx_noise_float,
+    positionLocal,
+    positionWorld,
+    positionWorldDirection,
+    sin,
+    smoothstep,
+    texture,
+    uniform,
+    uv,
+    vec2,
+    vec3,
+} from "three/tsl";
+import { ToonSurfaceMaterial, aaBand, aaStep } from "@oncyber/kit-look/webgpu";
 
 /** The palette: picked as they should be seen (the look has no tone mapping). */
 export const PAINT = {
-    track: 0xff6a14,
-    trackSide: 0xf25a0a,
-    trackUnder: 0xc2440c,
-    trackLane: 0x5a2412,
-    white: 0xfff8ec,
-    cream: 0xf6ead2,
-    boost: 0x35f0ff,
-    support: 0xf1ecf4,
-    supportCap: 0x2f6bff,
-    asphalt: 0x8c93a8,
-    sidewalk: 0xe9dfcb,
-    grass: 0x9bd36a,
-    plaza: 0xe7d6b8,
-    glass: 0x2a3d66,
-    glassLit: 0x9fd3ff,
-    frame: 0xfff4e0,
-    skyTop: 0x2f7fe0,
-    skyHorizon: 0xbfe3ff,
+    // The road and its structure: the kit's navy panels.
+    road: 0x1b1f3d,
+    roadPanel: 0x232850,
+    roadLane: 0x10132a,
+    structure: 0x252a52,
+    structureDark: 0x14172f,
+    trim: 0x3a4290,
+    // Neon.
+    blue: 0x3c5cff,
+    cyan: 0x23e0ff,
+    magenta: 0xff3df0,
+    violet: 0x8a5cff,
+    amber: 0xffb03a,
+    red: 0xff2d55,
+    green: 0x3dff9a,
+    white: 0xe9f0ff,
+    // The ground and the night.
+    asphalt: 0x15172a,
+    sidewalk: 0x24273f,
+    glass: 0x0d1630,
+    skyTop: 0x05061a,
+    skyHorizon: 0x3a1f5c,
+    haze: 0x2a1a48,
 };
 
-const ANTIALIAS = /* glsl */ `
-    float aaStep(float edge, float x) {
-        float w = max(fwidth(x), 1e-4) * 0.75;
-        return smoothstep(edge - w, edge + w, x);
-    }
-    // 1 inside [a, b], antialiased.
-    float aaBand(float a, float b, float x) {
-        return aaStep(a, x) * (1.0 - aaStep(b, x));
-    }
-`;
-
-/**
- * A toon material whose colour a GLSL snippet changes. The snippet runs
- * after the base colour (and vertex colour) is set, can read `vPat` (the
- * vertex's `pattern` attribute, a vec4), `vWorld` (world position) and
- * `vLocal` (object position), its own uniforms, and writes
- * `diffuseColor.rgb`. `emissive` lets it make a part glow:
- * `patternGlow` (vec3) is added after lighting.
- */
-export function patternMaterial({
-    name,
-    color = 0xffffff,
-    uniforms = {},
-    functions = "",
-    fragment = "",
-    vertexColors = false,
-    side = THREE.FrontSide,
-    fog = true,
-} = {}) {
-    const material = new THREE.MeshToonMaterial({
-        color,
-        gradientMap: toonGradient(),
-        vertexColors,
-        side,
-        fog,
-    });
-    material.name = name;
-    material.userData.uniforms = uniforms;
-    material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, uniforms);
-        shader.vertexShader = shader.vertexShader
-            .replace(
-                "#include <common>",
-                `#include <common>
-                attribute vec4 pattern;
-                varying vec4 vPat;
-                varying vec3 vWorld;
-                varying vec3 vLocal;`,
-            )
-            .replace(
-                "#include <begin_vertex>",
-                `#include <begin_vertex>
-                vPat = pattern;
-                vLocal = position;
-                {
-                    vec4 w = vec4(transformed, 1.0);
-                    #ifdef USE_INSTANCING
-                    w = instanceMatrix * w;
-                    #endif
-                    vWorld = (modelMatrix * w).xyz;
-                }`,
-            );
-        const declared = Object.keys(uniforms)
-            .map((key) => {
-                const v = uniforms[key].value;
-                const type =
-                    v instanceof THREE.Color
-                        ? "vec3"
-                        : v instanceof THREE.Vector2
-                          ? "vec2"
-                          : v instanceof THREE.Vector3
-                            ? "vec3"
-                            : v instanceof THREE.Vector4
-                              ? "vec4"
-                              : "float";
-                return `uniform ${type} ${key};`;
-            })
-            .join("\n");
-        shader.fragmentShader = shader.fragmentShader
-            .replace(
-                "#include <common>",
-                `#include <common>
-                varying vec4 vPat;
-                varying vec3 vWorld;
-                varying vec3 vLocal;
-                ${declared}
-                ${ANTIALIAS}
-                ${functions}`,
-            )
-            .replace(
-                "#include <color_fragment>",
-                `#include <color_fragment>
-                vec3 patternGlow = vec3(0.0);
-                ${fragment}`,
-            )
-            .replace(
-                "#include <opaque_fragment>",
-                `outgoingLight += patternGlow;
-                #include <opaque_fragment>`,
-            );
-    };
-    material.customProgramCacheKey = () => `loop-rally:${name}`;
-    return material;
-}
+const c = (hex) => new THREE.Color(hex);
+const col = (hex) => color(c(hex));
 
 /** Plain toon colour, for parts with no pattern. */
-export function toon(color, options = {}) {
-    return new THREE.MeshToonMaterial({
-        color,
-        gradientMap: toonGradient(),
-        ...options,
-    });
+export function toon(hex, { glow = 0, soft, side } = {}) {
+    const m = new ToonSurfaceMaterial({ side: side ?? THREE.FrontSide });
+    m.colorNode = col(hex);
+    if (glow) m.emissiveNode = col(hex).mul(glow);
+    if (soft != null) m.rampSoft = soft;
+    return m;
 }
 
-const c = (hex) => new THREE.Color(hex);
+/**
+ * Light itself: a colour that glows, unlit, bright enough for the bloom.
+ * `strength` above 1 pushes it over the bloom's threshold.
+ */
+export function neon(hex, strength = 2.2, options = {}) {
+    const m = new THREE.MeshBasicNodeMaterial({
+        side: options.side ?? THREE.FrontSide,
+        transparent: options.transparent ?? false,
+        depthWrite: options.depthWrite ?? true,
+        blending: options.blending ?? THREE.NormalBlending,
+        fog: options.fog ?? true,
+    });
+    m.colorNode = col(hex).mul(strength);
+    m.userData.noInk = options.noInk ?? true;
+    return m;
+}
+
+const pattern = () => attribute("pattern", "vec4");
 
 /**
- * The road: orange plastic with a dashed centre line, darker lanes along
- * the walls with their own dashes, a joint every few metres like toy track
- * pieces, and chevrons on boost pads. vPat = (across in m, along in m,
+ * The road: the kit's navy deck panels, a seam every 6 m and across each
+ * lane, a darker gutter along each barrier with a cyan neon line, dashed
+ * centre and lane lines, the start line's checkers, and magenta chevrons on
+ * the boost pads that scroll forward. pattern = (across in m, along in m,
  * boost 0/1, half width).
  */
 export function roadMaterial() {
-    return patternMaterial({
-        name: "road",
-        color: PAINT.track,
-        uniforms: {
-            laneColor: { value: c(PAINT.trackLane) },
-            lineColor: { value: c(PAINT.white) },
-            boostColor: { value: c(PAINT.boost) },
-            time: { value: 0 },
-            trackLength: { value: 1000 },
-        },
-        fragment: /* glsl */ `
-            float x = vPat.x;
-            float s = vPat.y;
-            float half_ = vPat.w;
-            float ax = abs(x);
-            vec3 col = diffuseColor.rgb;
-            // A slight sheen band down the middle of each lane, like moulded plastic.
-            col *= 1.0 + 0.05 * (1.0 - aaStep(0.5, abs(fract(ax / half_ * 1.5) - 0.5) * 2.0));
-            // Joints between pieces, every 12 m.
-            float joint = aaBand(0.0, 0.12, fract(s / 12.0) * 12.0);
-            col *= 1.0 - 0.18 * joint;
-            // Dark lanes along the walls, with white dashes.
-            float lane = aaStep(half_ - 1.9, ax);
-            col = mix(col, laneColor, lane);
-            float laneDash = aaBand(half_ - 1.1, half_ - 0.8, ax) * aaBand(0.0, 0.42, fract(s / 6.0));
-            col = mix(col, lineColor, laneDash);
-            // Centre dashes.
-            float dash = (1.0 - aaStep(0.17, ax)) * aaBand(0.0, 0.45, fract(s / 8.0));
-            col = mix(col, lineColor, dash);
-            // The start line: a checkered band across the road.
-            float fromStart = min(s, trackLength - s);
-            if (fromStart < 1.6) {
-                float cellX = floor(x / 0.8);
-                float cellS = floor((s + 0.8) / 0.8);
-                float checker = mod(cellX + cellS, 2.0);
-                col = mix(laneColor * 0.6, lineColor, checker);
-            }
-            // Boost chevrons, scrolling forward.
-            if (vPat.z > 0.5) {
-                float chev = fract((s - ax * 0.9) / 2.2 - time * 1.6);
-                float m = aaBand(0.0, 0.45, chev) * (1.0 - aaStep(half_ - 2.4, ax));
-                col = mix(col, boostColor, m);
-                patternGlow += boostColor * m * 0.35;
-            }
-            diffuseColor.rgb = col;
-        `,
-    });
+    const time = uniform(0);
+    const trackLength = uniform(1000);
+    const m = new ToonSurfaceMaterial();
+    m.rampSoft = 0.2;
+    const p = pattern();
+    const x = p.x,
+        s = p.y,
+        half = p.w;
+    const ax = abs(x);
+    // Deck panels: 6 m long, three across, with a soft bevel shade.
+    const panelS = fract(s.div(6));
+    const panelX = fract(x.add(half).div(half.mul(2).div(3)));
+    const seam = max(aaBand(0.0, 0.012, panelS), aaBand(0.0, 0.01, panelX));
+    const panelShade = mx_noise_float(vec3(floor(s.div(6)), floor(x.div(4)), 0))
+        .mul(0.06)
+        .add(1);
+    let base = mix(
+        col(PAINT.road),
+        col(PAINT.roadPanel),
+        aaStep(0.5, fract(s.div(12))).mul(0.35)
+    );
+    base = base.mul(panelShade);
+    base = mix(base, col(PAINT.roadLane), seam.mul(0.8));
+    // Gutters along the barriers.
+    const gutter = aaStep(half.sub(1.5), ax);
+    base = mix(base, col(PAINT.roadLane), gutter);
+    // Lines: the neon edge, dashed lanes, the centre dash.
+    const edge = aaBand(half.sub(1.62), half.sub(1.42), ax);
+    const laneDash = aaBand(
+        half.mul(1 / 3).sub(0.1),
+        half.mul(1 / 3).add(0.1),
+        ax
+    ).mul(aaBand(0.0, 0.5, fract(s.div(5))));
+    const centre = float(1)
+        .sub(aaStep(0.12, ax))
+        .mul(aaBand(0.0, 0.42, fract(s.div(8))));
+    const white = col(PAINT.white);
+    base = mix(base, white.mul(0.7), max(laneDash, centre));
+    let glow = col(PAINT.cyan).mul(edge.mul(1.6));
+    glow = glow.add(white.mul(max(laneDash, centre).mul(0.35)));
+    // The start line: a band of checkers.
+    const fromStart = min(s, trackLength.sub(s));
+    const checker = abs(
+        mod(floor(x.div(0.9)).add(floor(s.add(0.9).div(0.9))), 2)
+    );
+    const onLine = float(1).sub(aaStep(1.8, fromStart));
+    base = mix(base, mix(col(PAINT.roadLane), white, checker), onLine);
+    glow = glow.add(white.mul(checker.mul(onLine).mul(0.4)));
+    // Boost chevrons scrolling forward.
+    const chev = fract(s.sub(ax.mul(0.9)).div(2.2).sub(time.mul(1.6)));
+    const boost = p.z
+        .mul(aaBand(0.0, 0.45, chev))
+        .mul(float(1).sub(aaStep(half.sub(2.4), ax)));
+    base = mix(base, col(PAINT.magenta), boost);
+    glow = glow.add(col(PAINT.magenta).mul(boost.mul(1.4)));
+    m.colorNode = base;
+    m.emissiveNode = glow;
+    m.userData.uniforms = { time, trackLength };
+    return m;
 }
 
 /**
- * Building walls: windows from vPat = (bay, floor, style, 0). Style 0 is a
- * plain wall; 1 punched windows, 2 ribbon windows, 3 tall windows with
- * sills, 4 a glass curtain wall. The ground floor gets shop windows.
+ * The barriers and the deck's edge: navy panels with the kit's rail, a
+ * neon strip along the top and amber running lights every 2 m.
+ * pattern = (across, along in m, boost, height across the face 0..1).
  */
-export function facadeMaterial() {
-    return patternMaterial({
-        name: "facade",
-        vertexColors: true,
-        uniforms: {
-            glass: { value: c(PAINT.glass) },
-            glassLit: { value: c(PAINT.glassLit) },
-            frameColor: { value: c(PAINT.frame) },
-        },
-        fragment: /* glsl */ `
-            float style = floor(vPat.z + 0.5);
-            if (style > 0.5) {
-                vec2 cell = fract(vPat.xy);
-                float floorIndex = floor(vPat.y);
-                vec2 size = vec2(0.5, 0.55);
-                if (style > 1.5) size = vec2(0.86, 0.42);
-                if (style > 2.5) size = vec2(0.34, 0.66);
-                if (style > 3.5) size = vec2(0.94, 0.86);
-                if (floorIndex < 0.5) size = vec2(0.82, 0.68);
-                vec2 lo = vec2(0.5 - size.x * 0.5, 0.18);
-                vec2 hi = lo + size;
-                float win = aaBand(lo.x, hi.x, cell.x) * aaBand(lo.y, hi.y, cell.y);
-                float frameW = 0.06;
-                float frame_ = aaBand(lo.x - frameW, hi.x + frameW, cell.x)
-                    * aaBand(lo.y - frameW, hi.y + frameW, cell.y) - win;
-                // The sky in the glass: lighter at the top, with a diagonal glint.
-                float t = (cell.y - lo.y) / size.y;
-                float glint = aaBand(0.0, 0.18, fract((cell.x - cell.y) * 1.4 + floorIndex * 0.37));
-                vec3 g = mix(glass, glassLit, 0.25 + 0.5 * t + 0.25 * glint);
-                // A few lit or curtained windows, so a facade is not a grid.
-                float pick = fract(sin(dot(floor(vPat.xy), vec2(12.9898, 78.233))) * 43758.5453);
-                if (pick > 0.86) g = mix(g, vec3(1.0, 0.93, 0.75), 0.6);
-                vec3 col = diffuseColor.rgb;
-                col = mix(col, frameColor, clamp(frame_, 0.0, 1.0) * (style > 3.5 ? 0.0 : 0.85));
-                col = mix(col, g, win);
-                // Sills under tall windows.
-                if (style > 2.5 && style < 3.5)
-                    col *= 1.0 - 0.25 * aaBand(lo.y - 0.12, lo.y - 0.05, cell.y) * aaBand(lo.x - 0.05, hi.x + 0.05, cell.x);
-                diffuseColor.rgb = col;
-            }
-        `,
-    });
+export function barrierMaterial({ strip = PAINT.blue } = {}) {
+    const m = new ToonSurfaceMaterial();
+    const p = pattern();
+    const s = p.y,
+        v = p.w;
+    const panel = aaBand(0.0, 0.03, fract(s.div(4)));
+    let base = mix(col(PAINT.structure), col(PAINT.structureDark), panel);
+    base = mix(base, col(PAINT.trim), aaBand(0.42, 0.5, v));
+    const top = aaBand(0.78, 0.92, v);
+    const dot = aaBand(0.45, 0.55, fract(s.div(2))).mul(aaBand(0.2, 0.34, v));
+    base = mix(base, col(strip), top);
+    base = mix(base, col(PAINT.amber), dot);
+    m.colorNode = base;
+    m.emissiveNode = col(strip)
+        .mul(top.mul(1.8))
+        .add(col(PAINT.amber).mul(dot.mul(1.5)));
+    return m;
 }
 
 /**
- * The ground: a street grid from world position. `block` is the spacing of
- * the grid, `street` the street's width. Lots between are grass or plaza.
+ * Structure (supports, beams, the deck's underside, the gate): dark metal
+ * panels in world space, a seam grid and a thin trim light every few
+ * metres up a column.
+ */
+export function structureMaterial({ light = PAINT.violet, scale = 1 } = {}) {
+    const m = new ToonSurfaceMaterial();
+    const p = positionWorld.mul(scale);
+    const grid = max(
+        aaBand(0.0, 0.02, fract(p.x.add(p.z).div(2.5))),
+        aaBand(0.0, 0.02, fract(p.y.div(2.5)))
+    );
+    let base = mix(col(PAINT.structure), col(PAINT.structureDark), grid);
+    const band = aaBand(0.0, 0.06, fract(p.y.div(7)));
+    base = mix(base, col(light), band);
+    m.colorNode = base;
+    m.emissiveNode = col(light).mul(band.mul(1.4));
+    return m;
+}
+
+/**
+ * The ground: the kit's dark streets in a grid, sidewalks of tiles, neon
+ * lane lines and crossings, all from the world position. `block` is the
+ * grid's spacing and `street` a street's width.
  */
 export function groundMaterial({ block, street, origin }) {
-    return patternMaterial({
-        name: "ground",
-        color: PAINT.grass,
-        uniforms: {
-            block: { value: block },
-            street: { value: street },
-            gridOrigin: { value: new THREE.Vector2(origin.x, origin.y) },
-            asphalt: { value: c(PAINT.asphalt) },
-            sidewalk: { value: c(PAINT.sidewalk) },
-            plaza: { value: c(PAINT.plaza) },
-            lineColor: { value: c(PAINT.white) },
-        },
-        fragment: /* glsl */ `
-            vec2 p = vWorld.xz - gridOrigin;
-            vec2 cell = mod(p, block);
-            vec2 id = floor(p / block);
-            // Distance into the street, from the lot's edge.
-            vec2 d = min(cell, block - cell);
-            float halfStreet = street * 0.5;
-            float inStreet = max(1.0 - aaStep(halfStreet, d.x), 1.0 - aaStep(halfStreet, d.y));
-            float inWalk = max(1.0 - aaStep(halfStreet + 2.5, d.x), 1.0 - aaStep(halfStreet + 2.5, d.y));
-            float lotPick = fract(sin(dot(id, vec2(41.3, 289.1))) * 15731.743);
-            vec3 col = lotPick > 0.55 ? plaza : diffuseColor.rgb;
-            // Plaza tiles.
-            if (lotPick > 0.55) {
-                vec2 tile = fract(p / 3.0);
-                col *= 1.0 - 0.07 * max(aaBand(0.0, 0.04, tile.x), aaBand(0.0, 0.04, tile.y));
-            } else {
-                // Mown stripes on the grass.
-                col *= 1.0 - 0.06 * aaBand(0.0, 0.5, fract((p.x + p.y) / 6.0));
-            }
-            col = mix(col, sidewalk, inWalk);
-            col = mix(col, asphalt, inStreet);
-            // Lane dashes down the middle of each street, not in crossings.
-            float alongX = 1.0 - aaStep(halfStreet + 2.5, d.y); // a street running along x
-            float alongZ = 1.0 - aaStep(halfStreet + 2.5, d.x);
-            float dashX = (1.0 - aaStep(0.15, abs(cell.y - (cell.y > block * 0.5 ? block : 0.0))))
-                * aaBand(0.0, 0.5, fract(p.x / 6.0)) * (1.0 - alongZ);
-            float dashZ = (1.0 - aaStep(0.15, abs(cell.x - (cell.x > block * 0.5 ? block : 0.0))))
-                * aaBand(0.0, 0.5, fract(p.y / 6.0)) * (1.0 - alongX);
-            // Zebra crossings at each corner.
-            float zebraX = alongZ * alongX * 0.0;
-            float nearCorner = (1.0 - aaStep(halfStreet + 6.0, d.x)) * (1.0 - aaStep(halfStreet + 6.0, d.y));
-            float zebra = nearCorner * (1.0 - max(1.0 - aaStep(halfStreet, d.x), 0.0) * (1.0 - aaStep(halfStreet, d.y)))
-                * aaBand(0.0, 0.5, fract((d.x < halfStreet ? p.x : p.y) / 1.2));
-            zebra *= inStreet * step(halfStreet + 2.6, max(d.x, d.y));
-            col = mix(col, lineColor, max(max(dashX, dashZ), zebra + zebraX) * 0.9);
-            diffuseColor.rgb = col;
-        `,
-    });
+    const m = new ToonSurfaceMaterial();
+    const p = positionWorld.xz.sub(vec2(origin.x, origin.y));
+    const cell = mod(p, block);
+    const d = min(cell, vec2(block).sub(cell));
+    const halfStreet = float(street / 2);
+    const inStreet = max(
+        float(1).sub(aaStep(halfStreet, d.x)),
+        float(1).sub(aaStep(halfStreet, d.y))
+    );
+    const tile = fract(p.div(2.5));
+    const tiles = max(aaBand(0, 0.03, tile.x), aaBand(0, 0.03, tile.y));
+    let base = mix(
+        col(PAINT.sidewalk),
+        col(PAINT.structureDark),
+        tiles.mul(0.6)
+    );
+    base = mix(base, col(PAINT.asphalt), inStreet);
+    // Lane lines down each street, dashed, and a neon kerb.
+    const alongX = float(1).sub(aaStep(halfStreet, d.y));
+    const alongZ = float(1).sub(aaStep(halfStreet, d.x));
+    const dashX = float(1)
+        .sub(aaStep(0.12, abs(d.y)))
+        .mul(aaBand(0, 0.5, fract(p.x.div(6))))
+        .mul(float(1).sub(alongZ));
+    const dashZ = float(1)
+        .sub(aaStep(0.12, abs(d.x)))
+        .mul(aaBand(0, 0.5, fract(p.y.div(6))))
+        .mul(float(1).sub(alongX));
+    const kerb = max(
+        aaBand(halfStreet.sub(0.12), halfStreet.add(0.12), d.x).mul(
+            float(1).sub(alongX)
+        ),
+        aaBand(halfStreet.sub(0.12), halfStreet.add(0.12), d.y).mul(
+            float(1).sub(alongZ)
+        )
+    );
+    const lines = max(dashX, dashZ);
+    base = mix(base, col(PAINT.white).mul(0.5), lines);
+    m.colorNode = base;
+    m.emissiveNode = col(PAINT.cyan)
+        .mul(kerb.mul(0.9))
+        .add(col(PAINT.white).mul(lines.mul(0.12)));
+    return m;
 }
 
 /**
- * The cars' paint: a base colour with up to two racing stripes along the
- * car (object x) and a band round the sides, from uniforms.
+ * The night sky: navy overhead, violet at the horizon, a scatter of stars.
+ * For `scene.backgroundNode`.
+ */
+export function skyNode() {
+    return Fn(() => {
+        const d = positionWorldDirection;
+        const h = clamp(d.y, 0, 1);
+        let sky = mix(
+            col(PAINT.skyHorizon),
+            col(PAINT.skyTop),
+            smoothstep(0, 0.45, h)
+        );
+        const star = smoothstep(0.86, 0.9, mx_noise_float(d.mul(180)))
+            .mul(smoothstep(0.08, 0.3, h))
+            .mul(0.8);
+        sky = sky.add(vec3(star));
+        return sky;
+    })();
+}
+
+/**
+ * A surface drawn from a kit texture, in the look: lit by the toon ramp
+ * and lit by itself, as the kit's baked textures are (its neon glows, its
+ * panels keep their shading in the dark). `glow` is how much it lights
+ * itself.
+ */
+export function kitMaterial(map, { glow = 0.85, side, alphaTest = 0 } = {}) {
+    const m = new ToonSurfaceMaterial({ side: side ?? THREE.FrontSide });
+    m.rampSoft = 0.3;
+    const t = texture(map, uv());
+    m.colorNode = t.rgb;
+    m.emissiveNode = t.rgb.mul(glow);
+    if (alphaTest) {
+        m.opacityNode = t.a;
+        m.alphaTest = alphaTest;
+    }
+    return m;
+}
+
+/**
+ * A facade from a kit texture: one rectangle of its atlas (`rect`: u0, v0,
+ * u1, v1) repeated over a wall every `tile` metres, from the wall's own
+ * coordinates in metres (uv), so procedural buildings wear the kit's
+ * windows and panels. The repeat's edge is antialiased in the sampling
+ * gradient (no seam lines), and each tile gets a slight shade of its own.
+ */
+export function kitFacadeMaterial(
+    map,
+    rect,
+    { tile = [6, 6], glow = 0.95 } = {}
+) {
+    const m = new ToonSurfaceMaterial();
+    m.rampSoft = 0.3;
+    const metres = uv();
+    const cell = metres.div(vec2(tile[0], tile[1]));
+    const f = fract(cell);
+    const at = vec2(rect[0], rect[1]).add(
+        f.mul(vec2(rect[2] - rect[0], rect[3] - rect[1]))
+    );
+    // Gradients from the unwrapped coordinate, so the wrap has no seam.
+    const grad = vec2(rect[2] - rect[0], rect[3] - rect[1]);
+    const t = texture(map, at).grad(
+        cell.dFdx().mul(grad),
+        cell.dFdy().mul(grad)
+    );
+    const shade = mx_noise_float(vec3(floor(cell), 0))
+        .mul(0.25)
+        .add(1);
+    // Dark panels stay dark; only the atlas's lit windows and strips glow.
+    const lit = smoothstep(0.18, 0.55, max(t.r, max(t.g, t.b)));
+    m.colorNode = t.rgb.mul(shade).mul(0.8);
+    m.emissiveNode = t.rgb
+        .mul(shade)
+        .mul(lit)
+        .mul(glow * 1.6);
+    return m;
+}
+
+/**
+ * The cars' paint: a dark body, its hot accent in hard-edged neon lines
+ * along the body (object space), a band round the sides and a lit stripe
+ * over the top. `neonLine` glows.
  */
 export function paintMaterial({ base, stripe, accent, stripeWidth, band }) {
-    return patternMaterial({
-        name: "paint",
-        color: base,
-        uniforms: {
-            stripeColor: { value: c(stripe) },
-            accentColor: { value: c(accent) },
-            stripeWidth: { value: stripeWidth },
-            bandY: { value: band },
-        },
-        fragment: /* glsl */ `
-            vec3 col = diffuseColor.rgb;
-            float ax = abs(vLocal.x);
-            // Twin stripes over the top, a gap between them.
-            float stripes = aaBand(stripeWidth * 0.18, stripeWidth, ax) * aaStep(0.0, vLocal.y - bandY * 0.6);
-            col = mix(col, stripeColor, stripes * step(0.001, stripeWidth));
-            // A band along the sides.
-            float band = aaBand(bandY - 0.05, bandY + 0.05, vLocal.y) * step(0.001, bandY);
-            col = mix(col, accentColor, band);
-            diffuseColor.rgb = col;
-        `,
-    });
+    const m = new ToonSurfaceMaterial();
+    m.rampSoft = 0.08;
+    const p = positionLocal;
+    const ax = abs(p.x);
+    const stripes = aaBand(stripeWidth * 0.2, stripeWidth, ax)
+        .mul(aaStep(band * 0.7, p.y))
+        .mul(stripeWidth > 0.001 ? 1 : 0);
+    const sideLine = aaBand(band - 0.035, band + 0.035, p.y).mul(
+        band > 0 ? 1 : 0
+    );
+    // A hard crease: the lower body a shade darker than the upper.
+    const lower = float(1).sub(aaStep(band, p.y)).mul(0.35);
+    let body = mix(col(base), col(base).mul(0.55), lower);
+    body = mix(body, col(stripe), stripes);
+    body = mix(body, col(accent), sideLine);
+    m.colorNode = body;
+    m.emissiveNode = col(accent)
+        .mul(sideLine.mul(2.2))
+        .add(col(stripe).mul(stripes.mul(0.25)));
+    return m;
 }
+
+/** Tinted glass: dark, with a sweep of light across it. */
+export function glassMaterial() {
+    const m = new ToonSurfaceMaterial();
+    const p = positionLocal;
+    const streak = aaBand(
+        0.0,
+        0.18,
+        fract(p.x.mul(0.6).add(p.y.mul(1.1)).add(0.3))
+    );
+    m.colorNode = mix(
+        col(PAINT.glass),
+        col(PAINT.violet).mul(0.6),
+        streak.mul(0.5)
+    );
+    m.emissiveNode = col(PAINT.cyan).mul(streak.mul(0.12));
+    m.userData.noInk = false;
+    return m;
+}
+
+export { sin };

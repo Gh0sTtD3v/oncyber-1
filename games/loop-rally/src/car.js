@@ -5,14 +5,15 @@
 // the body is a run of rounded cross-sections joined smoothly, the canopy a
 // smaller teardrop loft on top, then wheels, lights, a wing or a fin.
 // Same seed, same car, on every machine.
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 /** Merge parts that may mix indexed and plain geometries. */
 const merge = (list) =>
     mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)));
 import { createRandom } from "./rng.js";
-import { paintMaterial, patternMaterial, toon } from "./materials.js";
+import { float, length, smoothstep, uniform, uv } from "three/tsl";
+import { glassMaterial, neon, paintMaterial, toon } from "./materials.js";
 
 /**
  * Body families. Each section is [along (-1 tail .. 1 nose), half width,
@@ -21,120 +22,129 @@ import { paintMaterial, patternMaterial, toon } from "./materials.js";
  * higher is boxier).
  */
 const FAMILIES = {
-    // A low endurance prototype: humped fenders, a long tail.
-    proto: {
-        round: 3.2,
-        length: [4.3, 4.8],
-        width: [1.95, 2.1],
-        height: [0.85, 1.0],
-        wheel: [0.34, 0.38],
-        canopy: { at: 0.15, length: 0.42, width: 0.42, height: 0.42 },
-        fin: true,
-        sections: [
-            [-1.0, 0.92, 0.18, 0.72],
-            [-0.82, 1.0, 0.16, 0.78],
-            [-0.55, 1.0, 0.14, 0.7],
-            [-0.3, 0.84, 0.14, 0.52],
-            [0.05, 0.8, 0.14, 0.5],
-            [0.38, 0.98, 0.14, 0.66],
-            [0.62, 1.0, 0.14, 0.6],
-            [0.86, 0.86, 0.16, 0.36],
-            [1.0, 0.6, 0.2, 0.26],
-        ],
-    },
-    // A wedge: nose on the road, rising straight to a chopped tail.
-    wedge: {
-        round: 4,
-        length: [4.1, 4.5],
-        width: [1.9, 2.0],
-        height: [0.95, 1.05],
+    // A blade: a low prototype wedge, nose on the road, a long tail fin.
+    blade: {
+        round: 7,
+        around: 14,
+        length: [4.5, 4.9],
+        width: [2.0, 2.15],
+        height: [0.78, 0.88],
         wheel: [0.33, 0.36],
-        canopy: { at: -0.05, length: 0.46, width: 0.6, height: 0.36 },
+        canopy: { at: 0.05, length: 0.46, width: 0.5, height: 0.34 },
+        fin: true,
         wing: true,
         sections: [
             [-1.0, 0.96, 0.2, 0.74],
-            [-0.7, 1.0, 0.16, 0.74],
-            [-0.2, 0.98, 0.15, 0.6],
-            [0.3, 0.94, 0.15, 0.44],
-            [0.7, 0.88, 0.16, 0.3],
-            [1.0, 0.8, 0.2, 0.2],
+            [-0.7, 1.0, 0.16, 0.76],
+            [-0.3, 0.92, 0.14, 0.6],
+            [0.2, 0.9, 0.14, 0.46],
+            [0.65, 0.94, 0.15, 0.32],
+            [1.0, 0.86, 0.18, 0.18],
         ],
     },
-    // A muscle coupe: long bonnet, a scoop, fat rear wheels.
-    muscle: {
-        round: 5,
+    // An interceptor: a slab-sided wedge with a huge rear wing.
+    interceptor: {
+        round: 9,
+        around: 12,
         length: [4.4, 4.7],
-        width: [1.95, 2.05],
-        height: [1.2, 1.3],
-        wheel: [0.37, 0.4],
+        width: [2.0, 2.1],
+        height: [0.95, 1.05],
+        wheel: [0.36, 0.4],
         rearWheel: 1.12,
-        canopy: { at: -0.22, length: 0.5, width: 0.78, height: 0.42 },
-        scoop: true,
+        canopy: { at: -0.12, length: 0.44, width: 0.72, height: 0.32 },
         wing: true,
+        bigWing: true,
+        scoop: true,
         sections: [
-            [-1.0, 0.94, 0.24, 0.6],
-            [-0.75, 1.0, 0.2, 0.62],
-            [-0.3, 0.97, 0.2, 0.6],
-            [0.3, 0.95, 0.2, 0.6],
-            [0.8, 0.94, 0.22, 0.56],
-            [1.0, 0.9, 0.26, 0.5],
+            [-1.0, 0.98, 0.22, 0.78],
+            [-0.6, 1.0, 0.2, 0.78],
+            [-0.1, 0.98, 0.18, 0.66],
+            [0.45, 0.96, 0.18, 0.44],
+            [1.0, 0.9, 0.22, 0.24],
         ],
     },
-    // A round little bubble car: short, tall, cheerful.
-    bubble: {
-        round: 2.4,
-        length: [3.4, 3.7],
-        width: [1.85, 1.95],
-        height: [1.25, 1.4],
-        wheel: [0.35, 0.38],
-        canopy: { at: -0.05, length: 0.6, width: 0.72, height: 0.5 },
+    // A hover: wide and flat, the wheels hidden in pods, neon fins.
+    hover: {
+        round: 6,
+        around: 16,
+        length: [4.2, 4.5],
+        width: [2.1, 2.2],
+        height: [0.7, 0.8],
+        wheel: [0.3, 0.32],
+        clearance: 0.16,
+        canopy: { at: 0.0, length: 0.5, width: 0.46, height: 0.42 },
+        pods: true,
+        fins: true,
         sections: [
-            [-1.0, 0.7, 0.2, 0.62],
-            [-0.75, 0.96, 0.16, 0.7],
-            [-0.2, 1.0, 0.15, 0.66],
-            [0.4, 0.98, 0.16, 0.58],
-            [0.85, 0.84, 0.2, 0.46],
-            [1.0, 0.6, 0.24, 0.38],
+            [-1.0, 0.7, 0.24, 0.6],
+            [-0.75, 1.0, 0.18, 0.7],
+            [-0.2, 1.0, 0.16, 0.66],
+            [0.4, 0.96, 0.16, 0.5],
+            [0.8, 0.8, 0.18, 0.34],
+            [1.0, 0.5, 0.22, 0.24],
         ],
     },
-    // A dune buggy: a slim tub, big exposed wheels, a roll hoop.
-    buggy: {
-        round: 3.5,
-        length: [3.8, 4.1],
-        width: [1.6, 1.7],
-        height: [1.1, 1.2],
-        wheel: [0.45, 0.5],
-        clearance: 0.18,
+    // A runner: a narrow armoured tub on big exposed wheels, a roll cage.
+    runner: {
+        round: 8,
+        around: 12,
+        length: [3.9, 4.2],
+        width: [1.7, 1.8],
+        height: [1.05, 1.15],
+        wheel: [0.46, 0.5],
+        clearance: 0.2,
         canopy: null,
         hoop: true,
+        wing: true,
         sections: [
-            [-1.0, 0.7, 0.34, 0.66],
-            [-0.6, 0.78, 0.3, 0.7],
-            [0.1, 0.76, 0.3, 0.56],
-            [0.7, 0.66, 0.32, 0.48],
-            [1.0, 0.5, 0.36, 0.4],
+            [-1.0, 0.72, 0.34, 0.7],
+            [-0.6, 0.8, 0.3, 0.74],
+            [0.1, 0.78, 0.3, 0.58],
+            [0.7, 0.68, 0.32, 0.46],
+            [1.0, 0.52, 0.36, 0.36],
+        ],
+    },
+    // A pod: a compact cab-forward courier, tall glass, a light bar roof.
+    pod: {
+        round: 6,
+        around: 14,
+        length: [3.6, 3.9],
+        width: [1.9, 2.0],
+        height: [1.2, 1.3],
+        wheel: [0.34, 0.37],
+        canopy: { at: 0.2, length: 0.62, width: 0.78, height: 0.46 },
+        roofBar: true,
+        sections: [
+            [-1.0, 0.92, 0.18, 0.7],
+            [-0.6, 1.0, 0.16, 0.72],
+            [0.0, 1.0, 0.15, 0.66],
+            [0.6, 0.96, 0.16, 0.5],
+            [1.0, 0.8, 0.2, 0.32],
         ],
     },
 };
 
 export const FAMILY_NAMES = Object.keys(FAMILIES);
 
-/** Paint sets: [body, stripe, accent], bright toy colours. */
+/**
+ * Paint sets: [body, stripe, neon accent]. Dark bodies (gunmetal, navy,
+ * matte black, deep plum, a few loud ones) with hot neon.
+ */
 const PAINTS = [
-    [0x2f6bff, 0xffffff, 0xffd23f],
-    [0xff3b3b, 0xffffff, 0x1d1a2e],
-    [0xffd23f, 0x1d1a2e, 0xff3b3b],
-    [0x22c55e, 0xfff8ec, 0x1d1a2e],
-    [0x9b5cff, 0x35f0ff, 0xffffff],
-    [0xfff8ec, 0xff3b3b, 0x2f6bff],
-    [0x10b8c8, 0xffffff, 0xff6a14],
-    [0xff5fa2, 0xfff8ec, 0x2f6bff],
-    [0x1d1a2e, 0xffd23f, 0xff3b3b],
-    [0xff8a1f, 0x1d1a2e, 0xffffff],
-    [0xb7f34a, 0x1d1a2e, 0x2f6bff],
-    [0xc0c7d6, 0x2f6bff, 0xff3b3b],
+    [0x1c2033, 0x3c5cff, 0x23e0ff],
+    [0x14141c, 0xff3df0, 0xff3df0],
+    [0x2a1d3d, 0x8a5cff, 0x23e0ff],
+    [0x1a2a2e, 0x3dff9a, 0x3dff9a],
+    [0x3a3f4f, 0xffb03a, 0xff2d55],
+    [0x0f1730, 0x23e0ff, 0xff3df0],
+    [0x2b0f1e, 0xff2d55, 0xffb03a],
+    [0xd9dce6, 0x14141c, 0xff3df0],
+    [0xffd23f, 0x14141c, 0x23e0ff],
+    [0x101012, 0xffb03a, 0xffb03a],
+    [0x23284a, 0xe9f0ff, 0x8a5cff],
+    [0xff3d6e, 0x14141c, 0x23e0ff],
 ];
-const RIMS = [0xe8ecf4, 0xffd23f, 0x1d1a2e, 0xff3b3b];
+const RIMS = [0x14141c, 0x3a3f4f, 0xc8ccd8];
 
 /** A car's design from a seed: plain numbers, so it can be sent or saved. */
 export function designCar(seed, { family, paint } = {}) {
@@ -156,8 +166,8 @@ export function designCar(seed, { family, paint } = {}) {
         stripes: rng.chance(0.65) ? rng.range(0.28, 0.42) : 0,
         band: rng.chance(0.5) ? rng.range(0.32, 0.42) : 0,
         rim: rng.pick(RIMS),
-        wing: Boolean(f.wing) || rng.chance(0.25),
-        fin: Boolean(f.fin),
+        wing: Boolean(f.wing) || rng.chance(0.4),
+        fin: Boolean(f.fin) || rng.chance(0.3),
         number: rng.int(1, 99),
     };
 }
@@ -186,8 +196,8 @@ function smoothSections(sections, rings) {
         const get = (k) => sections[Math.max(0, Math.min(n - 1, k))];
         out.push(
             [0, 1, 2, 3].map((c) =>
-                cr(get(i - 1)[c], get(i)[c], get(i + 1)[c], get(i + 2)[c], t),
-            ),
+                cr(get(i - 1)[c], get(i)[c], get(i + 1)[c], get(i + 2)[c], t)
+            )
         );
     }
     return out;
@@ -261,21 +271,10 @@ function canopyGeometry(d, spec, roofAt) {
             [0.45, 0.9, 0, 0.82],
             [1.0, 0.25, 0, 0.12],
         ],
-        14,
+        14
     ).map(([z, w, , t]) => [zc + z * len, w * hw, base - 0.05, base + t * h]);
     return loft(rows, { round: 2.6, around: 22, tumble: 0.25 });
 }
-
-const glassMaterial = () =>
-    patternMaterial({
-        name: "glass",
-        color: 0x1f2a44,
-        fragment: /* glsl */ `
-            // A light streak across the glass, the toy's reflection.
-            float streak = aaBand(0.0, 0.16, fract((vLocal.z * 0.9 + vLocal.y * 1.6) * 0.7));
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.8, 1.0), streak * 0.75);
-        `,
-    });
 
 /**
  * Build a car from its design. Returns { group, wheels, spinners, design,
@@ -296,9 +295,16 @@ export function buildCar(design) {
             clearance + b * H * 0.3,
             t * H,
         ]),
-        30,
+        30
     );
-    const body = loft(rows, { round: f.round, around: 30, tumble: 0.16 });
+    // Few sides and a boxy section: hard creases, drawn flat (each facet its
+    // own normal) so the ink finds every fold.
+    const body = loft(rows, {
+        round: f.round,
+        around: f.around ?? 14,
+        tumble: 0.22,
+    }).toNonIndexed();
+    body.computeVertexNormals();
     // Where the top of the body is at a point along it (for the canopy).
     const roofAt = (z) => {
         let best = rows[0];
@@ -345,24 +351,61 @@ export function buildCar(design) {
             bevelEnabled: false,
         });
         fin.translate(0, 0, -0.03);
-        fin.rotateY(Math.PI / 2);
+        // Its long side forward from the tail (shape x -> +z).
+        fin.rotateY(-Math.PI / 2);
         fin.translate(0, roofAt(-0.6 * L) - 0.05, -L * 0.98);
         accent.push(fin);
     }
+    const glowParts = [];
     if (d.wing) {
-        const y = roofAt(-0.85 * L) + 0.32;
-        const blade = new THREE.BoxGeometry(d.width * 0.98, 0.07, 0.48);
-        blade.rotateX(-0.12);
+        const big = f.bigWing ? 1.6 : 1;
+        const y = roofAt(-0.85 * L) + 0.34 * big;
+        const blade = new THREE.BoxGeometry(d.width * 1.04, 0.08, 0.5 * big);
+        blade.rotateX(-0.16);
         blade.translate(0, y, -L * 0.86);
         accent.push(blade);
+        // A neon edge along the blade's trailing edge.
+        const edge = new THREE.BoxGeometry(d.width * 1.02, 0.05, 0.05);
+        edge.translate(0, y + 0.06, -L * 0.86 - 0.25 * big);
+        glowParts.push(edge);
         for (const s of [-1, 1]) {
-            const plate = new THREE.BoxGeometry(0.05, 0.34, 0.56);
-            plate.translate(s * d.width * 0.49, y, -L * 0.86);
+            const plate = new THREE.BoxGeometry(0.06, 0.42 * big, 0.66 * big);
+            plate.translate(s * d.width * 0.52, y, -L * 0.86);
             accent.push(plate);
-            const strut = new THREE.BoxGeometry(0.06, 0.36, 0.14);
-            strut.translate(s * W * 0.45, y - 0.18, -L * 0.82);
+            const strut = new THREE.BoxGeometry(0.07, 0.4 * big, 0.16);
+            strut.translate(s * W * 0.42, y - 0.2 * big, -L * 0.8);
             dark.push(strut);
         }
+    }
+    if (f.fins) {
+        for (const s of [-1, 1]) {
+            const fin = new THREE.BoxGeometry(0.05, 0.36, L * 0.7);
+            fin.rotateX(0.18);
+            fin.translate(s * W * 0.74, roofAt(-0.5 * L) + 0.08, -L * 0.5);
+            accent.push(fin);
+            const line = new THREE.BoxGeometry(0.06, 0.04, L * 0.68);
+            line.rotateX(0.18);
+            line.translate(s * W * 0.74, roofAt(-0.5 * L) + 0.27, -L * 0.52);
+            glowParts.push(line);
+        }
+    }
+    if (f.pods) {
+        // Wheel pods: armoured covers over each wheel.
+        for (const z of [0.64 * L, -0.64 * L])
+            for (const s of [-1, 1]) {
+                const pod = new THREE.BoxGeometry(
+                    0.42,
+                    d.wheel * 1.5,
+                    d.wheel * 2.6
+                );
+                pod.translate(s * (W - 0.1), d.wheel * 1.1, z);
+                dark.push(pod);
+            }
+    }
+    if (f.roofBar) {
+        const bar = new THREE.BoxGeometry(W * 1.2, 0.1, 0.18);
+        bar.translate(0, roofAt(0.1 * L) + f.canopy.height * H + 0.12, 0.1 * L);
+        glowParts.push(bar);
     }
     if (f.scoop) {
         const scoop = new THREE.BoxGeometry(W * 0.5, 0.16, L * 0.35);
@@ -381,29 +424,37 @@ export function buildCar(design) {
         const m = new THREE.Mesh(merge(glass), glassMaterial());
         group.add(m);
     }
-    if (dark.length) group.add(new THREE.Mesh(merge(dark), toon(0x24212f)));
-    if (accent.length) group.add(new THREE.Mesh(merge(accent), toon(d.accent)));
+    if (dark.length) group.add(new THREE.Mesh(merge(dark), toon(0x16161f)));
+    if (accent.length) group.add(new THREE.Mesh(merge(accent), toon(d.stripe)));
+    if (glowParts.length)
+        group.add(new THREE.Mesh(merge(glowParts), neon(d.accent, 2.6)));
 
-    // Lights: they glow (bloom picks them up).
-    const lights = [];
-    const tails = [];
-    for (const s of [-1, 1]) {
-        const head = new THREE.SphereGeometry(0.13, 10, 8);
-        head.scale(1.3, 0.7, 0.6);
-        head.translate(s * W * 0.62, clearance + H * 0.22, L * 0.97);
-        lights.push(head);
-        const tail = new THREE.BoxGeometry(W * 0.42, 0.09, 0.06);
-        tail.translate(s * W * 0.45, rowsTop(rows, -L) * 0.82, -L * 1.0);
-        tails.push(tail);
-    }
-    group.add(
-        new THREE.Mesh(
-            merge(lights),
-            new THREE.MeshBasicMaterial({ color: 0xfffbe6 }),
+    // Light bars, not lamps: one across the nose, one across the tail.
+    const head = new THREE.BoxGeometry(W * 1.5, 0.06, 0.06);
+    head.translate(0, clearance + H * 0.24, L * 0.985);
+    group.add(new THREE.Mesh(head, neon(0xe9f6ff, 3)));
+    const tail = new THREE.BoxGeometry(W * 1.8, 0.08, 0.06);
+    tail.translate(0, rowsTop(rows, -L) * 0.84, -L * 1.0);
+    const tailMaterial = neon(0xff2d55, 2.4);
+    const tailColour = tailMaterial.colorNode;
+    group.add(new THREE.Mesh(tail, tailMaterial));
+    // Underglow: a soft pool of the accent's light on the road under it.
+    const glowMat = neon(d.accent, 1.2, {
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+    });
+    glowMat.opacityNode = underglowFalloff();
+    const under = new THREE.Mesh(
+        new THREE.PlaneGeometry(d.width * 1.5, d.length * 1.2).rotateX(
+            -Math.PI / 2
         ),
+        glowMat
     );
-    const tailMaterial = new THREE.MeshBasicMaterial({ color: 0xff2a3d });
-    group.add(new THREE.Mesh(merge(tails), tailMaterial));
+    under.position.y = 0.04;
+    under.renderOrder = 1;
+    under.userData.noShadow = true;
+    group.add(under);
 
     // Wheels: a tyre and a rim each, spun by the game.
     const wheels = [];
@@ -421,18 +472,18 @@ export function buildCar(design) {
             const spin = new THREE.Group();
             const tyre = new THREE.Mesh(
                 new THREE.CylinderGeometry(r, r, 0.34 * scale, 18).rotateZ(
-                    Math.PI / 2,
+                    Math.PI / 2
                 ),
-                tyreMat,
+                tyreMat
             );
             const rim = new THREE.Mesh(
                 new THREE.CylinderGeometry(
                     r * 0.58,
                     r * 0.58,
                     0.36 * scale,
-                    6,
+                    6
                 ).rotateZ(Math.PI / 2),
-                rimMat,
+                rimMat
             );
             spin.add(tyre, rim);
             pivot.add(spin);
@@ -440,16 +491,14 @@ export function buildCar(design) {
             wheels.push({ pivot, spin, front: z > 0, radius: r });
         }
 
-    for (const m of group.children) {
-        m.castShadow = true;
-        m.receiveShadow = true;
-    }
     group.traverse((o) => {
         if (o.isMesh) {
-            o.castShadow = true;
-            o.receiveShadow = true;
+            o.castShadow = !o.userData.noShadow;
+            o.receiveShadow = !o.userData.noShadow;
         }
     });
+    const brake = uniform(0);
+    tailMaterial.colorNode = tailColour.mul(brake.mul(1.2).add(1));
     return {
         group,
         wheels,
@@ -457,7 +506,7 @@ export function buildCar(design) {
         length: d.length,
         width: d.width,
         setBrake(on) {
-            tailMaterial.color.setHex(on ? 0xff6b78 : 0xff2a3d);
+            brake.value = on ? 1 : 0;
         },
         dispose() {
             group.traverse((o) => {
@@ -468,6 +517,14 @@ export function buildCar(design) {
             });
         },
     };
+}
+
+/** Brightest under the middle of the car, nothing at the plane's edge. */
+function underglowFalloff() {
+    const p = uv().sub(0.5).mul(2);
+    return float(1)
+        .sub(smoothstep(0.2, 1.0, length(p)))
+        .mul(0.55);
 }
 
 function rowsTop(rows, z) {

@@ -2,8 +2,8 @@
     "name": "Loop Rally",
     "avatar": "none",
     "listing": {
-        "tagline": "toy car racing through loops",
-        "description": "Race toy cars round an orange track through a toy city: loops, banked curves and hills. Hit the arrows to boost, drift to charge another. Every track, city and car is built from a seed.",
+        "tagline": "neon car racing through loops",
+        "description": "Race neon cars on a raised track through a night city: loops, banked curves and hills. Hit the arrows to boost, drift to charge another. Every track, city and car is built from a seed.",
         "players": {
             "min": 1,
             "max": 1
@@ -14,7 +14,7 @@
         "socialRoom": "oncyber-loop-rally-social-v1",
         "crowdLabel": "at the track"
     },
-    "network": [],
+    "network": ["cyber.mypinata.cloud"],
     "format": "match",
     "devices": ["desktop", "phone", "gamepad"],
     "avatars": {
