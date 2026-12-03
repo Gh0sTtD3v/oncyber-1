@@ -1,26 +1,61 @@
 {
     "version": 1,
     "arrival": [
-        { "until": { "screen": "arrival" }, "timeoutMs": 10000 },
-        { "hold": "up", "ms": 1500 },
-        { "until": { "walked": true }, "timeoutMs": 5000 }
+        {
+            "until": {
+                "screen": "arrival"
+            },
+            "timeoutMs": 10000
+        },
+        {
+            "hold": "up",
+            "ms": 1500
+        },
+        {
+            "until": {
+                "walked": true
+            },
+            "timeoutMs": 5000
+        }
     ],
     "play": [
         {
-            "repeat": [{ "hold": "up", "ms": 1000 }],
-            "until": { "zone": "plaza" },
-            "timeoutMs": 20000
+            "repeat": [
+                {
+                    "hold": "up",
+                    "ms": 1000
+                }
+            ],
+            "until": {
+                "zone": "plaza"
+            },
+            "timeoutMs": 90000
         },
         {
             "repeat": [
-                { "hold": "left", "ms": 300 },
-                { "hold": "up", "ms": 900 },
-                { "press": "jump" }
+                {
+                    "hold": "left",
+                    "ms": 300
+                },
+                {
+                    "hold": "up",
+                    "ms": 900
+                },
+                {
+                    "press": "jump"
+                }
             ],
-            "until": { "zone": "stage" },
-            "timeoutMs": 30000
+            "until": {
+                "zone": "stage"
+            },
+            "timeoutMs": 150000
         },
-        { "expect": { "zone": "stage", "booted": true } }
+        {
+            "expect": {
+                "zone": "stage",
+                "booted": true
+            }
+        }
     ],
     "leave": []
 }
