@@ -75,6 +75,10 @@ export default function createGame(context) {
         16,
         Math.max(1, Number(params.get("speed")) | 0 || 1)
     );
+    const SHOT = (() => {
+        const v = (params.get("shot") || "").split(",").map(Number);
+        return v.length === 6 && v.every(Number.isFinite) ? v : null;
+    })();
     const config = bridge.config;
     const phone = /Mobi|Android/i.test(navigator.userAgent);
 
@@ -139,6 +143,7 @@ export default function createGame(context) {
 
     function render() {
         if (compiling) return; // warm(): the look's target is borrowed
+        if (live.on) drawLiveScreen();
         if (look) look.render();
         else renderer.render(scene, camera);
     }
@@ -294,6 +299,11 @@ export default function createGame(context) {
                 ),
                 s
             );
+        }
+        // ?shot=x,y,z,tx,ty,tz: a fixed view, for screenshots and reviews.
+        if (SHOT) {
+            p.set(SHOT[0], SHOT[1], SHOT[2]);
+            t.set(SHOT[3], SHOT[4], SHOT[5]);
         }
         camera.position.copy(p);
         camera.lookAt(t);
@@ -765,7 +775,16 @@ export default function createGame(context) {
             // Added to the scene once its shaders are compiled (warmArenas).
             arenas[i] = arena;
         });
-        screens = createScreens(BOOTHS, GAMES);
+        // `?screens=cards` keeps the screens as cards (no live pass).
+        live.size =
+            params.get("screens") === "cards"
+                ? null
+                : phone
+                ? { width: 384, height: 216 }
+                : { width: 640, height: 360 };
+        live.every = phone ? 2 : 1;
+        liveCameras();
+        screens = createScreens(BOOTHS, GAMES, { live: live.size });
         screens.faces.forEach((face, i) => {
             const s = plaza.screens?.[i];
             const b = BOOTHS[i];
@@ -863,15 +882,23 @@ export default function createGame(context) {
     let arenasReady = 0;
 
     /** Compile `root`'s materials, hidden pieces included, without drawing. */
-    async function warm(root, target = scene) {
+    async function warm(root, target = scene, into = null) {
+        // Everything compiles, hidden or out of the camera's view.
         const hidden = [];
+        const culled = [];
         root.traverse((o) => {
             if (!o.visible) {
                 hidden.push(o);
                 o.visible = true;
             }
+            if (o.frustumCulled) {
+                culled.push(o);
+                o.frustumCulled = false;
+            }
         });
-        const pass = look?.scenePass;
+        // `into`: a plain target (the screens' live pass); otherwise the
+        // look's own target and outputs.
+        const pass = into ? null : look?.scenePass;
         const before = renderer.getRenderTarget();
         const beforeMRT = renderer.getMRT();
         // As PassNode.compileAsync does, for one object: compiled against the
@@ -880,18 +907,22 @@ export default function createGame(context) {
         // (the canvas keeps its last frame); the simulation goes on.
         compiling += 1;
         try {
-            if (pass) {
+            if (into) {
+                renderer.setRenderTarget(into);
+                renderer.setMRT(null);
+            } else if (pass) {
                 renderer.setRenderTarget(pass.renderTarget);
                 renderer.setMRT(pass._mrt ?? null);
             }
             await renderer.compileAsync(root, camera, target);
         } finally {
-            if (pass) {
+            if (into || pass) {
                 renderer.setRenderTarget(before);
                 renderer.setMRT(beforeMRT);
             }
             compiling -= 1;
             for (const o of hidden) o.visible = false;
+            for (const o of culled) o.frustumCulled = true;
         }
     }
     let compiling = 0;
@@ -907,6 +938,77 @@ export default function createGame(context) {
             scene.add(arena.group);
             arenasReady += 1;
         }
+        // Then the screens' live pass, and the screens go live.
+        if (!booted || !live.size) return;
+        try {
+            await warm(scene, scene, screens.faces[0].rt);
+            live.on = true;
+            screens.setLive(true);
+        } catch (error) {
+            console.warn("party-plaza: live screens stay cards", error);
+        }
+    }
+
+    // ------------------------------------------------------ live screens
+    // Each screen shows its stage from a broadcast camera above the plaza
+    // side. One screen is drawn a frame, small, without the look's passes:
+    // every other frame the one that matters most (the visitor's round, or
+    // the nearest live one in view), the rest in turn among those in view.
+    const live = {
+        size: null, // { width, height }, or null for cards only
+        on: false,
+        cams: [],
+        frame: 0,
+        turn: 0,
+        every: 1, // draw on every n-th frame (2 on a phone)
+        frustum: new THREE.Frustum(),
+        matrix: new THREE.Matrix4(),
+    };
+
+    function liveCameras() {
+        live.cams = BOOTHS.map((b, i) => {
+            const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.5, 120);
+            const from = arenaToWorld(i, 0, ARENA_RADIUS + 3.6);
+            const to = arenaToWorld(i, 0, -0.9);
+            cam.position.set(from.x, STAGE_HEIGHT + 6.6, from.z);
+            cam.lookAt(to.x, STAGE_HEIGHT + 0.2, to.z);
+            cam.updateMatrixWorld(true);
+            return cam;
+        });
+    }
+
+    function drawLiveScreen() {
+        live.frame += 1;
+        if (live.frame % live.every) return;
+        const faces = screens.faces;
+        live.matrix.multiplyMatrices(
+            camera.projectionMatrix,
+            camera.matrixWorldInverse
+        );
+        live.frustum.setFromProjectionMatrix(live.matrix);
+        const seen = faces.filter((f) => live.frustum.intersectsObject(f.mesh));
+        if (!seen.length) return;
+        let face;
+        if ((live.frame / live.every) % 2 === 0) {
+            const mine = client.playingBooth();
+            const busy = (f) =>
+                ["play", "intro", "results"].includes(
+                    client.directors[f.i].phase
+                );
+            const near = (f) =>
+                f.mesh.position.distanceToSquared(camera.position);
+            face =
+                seen.find((f) => f.i === mine) ??
+                seen.filter(busy).sort((a, b) => near(a) - near(b))[0] ??
+                seen.slice().sort((a, b) => near(a) - near(b))[0];
+        } else face = seen[live.turn++ % seen.length];
+        // No screen is drawn into a screen.
+        for (const f of faces) f.mesh.visible = false;
+        const before = renderer.getRenderTarget();
+        renderer.setRenderTarget(face.rt);
+        renderer.render(scene, live.cams[face.i]);
+        renderer.setRenderTarget(before);
+        for (const f of faces) f.mesh.visible = true;
     }
 
     function enter(continuity) {

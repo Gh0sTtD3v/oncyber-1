@@ -267,13 +267,24 @@ export function skyNode(time) {
  */
 export function balloonMaterial(time) {
     const m = new ToonSurfaceMaterial();
-    m.rampSoft = 0.22;
+    m.rampSoft = 0.4; // rubber lets light through: a soft terminator
     const phase = float(instanceIndex).mul(1.618);
     const bob = sin(time.mul(1.4).add(phase)).mul(0.09);
     const side = sin(time.mul(0.9).add(phase.mul(1.7))).mul(0.05);
     m.positionNode = positionLocal.add(vec3(side, bob, side.mul(0.6)));
     m.colorNode = vec3(1, 1, 1).mul(grain(positionGeometry.mul(3), 0.15));
-    m.emissiveNode = vec3(1, 1, 1).mul(highlight(0.975));
+    // Rubber: a broad sheen and a crisp window highlight toward the light,
+    // and a pale rim where the surface turns away (the sky in it).
+    const toward = normalize(vec3(-0.35, 0.55, 0.76));
+    const d = dot(normalView, toward);
+    const sheen = smoothstep(0.55, 1.0, d).mul(0.22);
+    const spot = aaStep(0.93, d).mul(0.75);
+    const rim = smoothstep(0.55, 0.95, float(1).sub(abs(normalView.z))).mul(
+        0.16
+    );
+    m.emissiveNode = vec3(1, 1, 1)
+        .mul(sheen.add(spot))
+        .add(vec3(0.75, 0.88, 1).mul(rim));
     return m;
 }
 

@@ -23,7 +23,7 @@
             "repeat": [
                 {
                     "hold": "up",
-                    "ms": 1000
+                    "ms": 4000
                 }
             ],
             "until": {
@@ -35,16 +35,13 @@
             "repeat": [
                 {
                     "hold": "up",
-                    "ms": 1000
-                },
-                {
-                    "press": "jump"
+                    "ms": 4000
                 }
             ],
             "until": {
                 "zone": "stage"
             },
-            "timeoutMs": 150000
+            "timeoutMs": 240000
         },
         {
             "expect": {

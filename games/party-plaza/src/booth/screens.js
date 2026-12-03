@@ -1,9 +1,15 @@
-// The faces of the six big screens. Each is one canvas drawn in 2D and
-// shown on a plane inside its frame. A face is made once, in prepare, and
-// redrawn only when what it says changes (a second ticking over, a name
-// arriving, a phase), so a busy plaza uploads a few small textures a second
-// and creates none.
+// The faces of the six big screens. Each shows its stage live, from a
+// broadcast camera (a small render target the game draws into, a few
+// times a second per screen), under a canvas drawn in 2D: the title, the
+// countdown, the standings, the podium, on panels with the live picture
+// between them. Until the live pass is ready (or on a device that skips
+// it) the canvas is an opaque card instead.
+//
+// A face is made once, in prepare, and its canvas redrawn only when what
+// it says changes (a second ticking over, a name arriving, a phase), so a
+// busy plaza uploads a few small textures a second and creates none.
 import * as THREE from "three/webgpu";
+import { mix, texture as sample, uniform, uv, vec3 } from "three/tsl";
 import { ACCENTS, PAINT } from "../palette.js";
 import { SCREEN } from "../layout.js";
 
@@ -12,7 +18,13 @@ const H = 576;
 const FONT = '"SpaceGrotesk", "Oncyber Game Sans", system-ui, sans-serif';
 const css = (hex) => `#${hex.toString(16).padStart(6, "0")}`;
 
-export function createScreens(booths, games) {
+/**
+ * @param booths the layout's booths
+ * @param games the mini games, in booth order
+ * @param options.live `{ width, height }` of each screen's live picture,
+ *   or null for cards only
+ */
+export function createScreens(booths, games, { live = null } = {}) {
     const faces = booths.map((booth, i) => {
         const canvas = document.createElement("canvas");
         canvas.width = W;
@@ -23,10 +35,20 @@ export function createScreens(booths, games) {
         texture.anisotropy = 4;
         texture.generateMipmaps = true;
         texture.minFilter = THREE.LinearMipmapLinearFilter;
-        const material = new THREE.MeshBasicNodeMaterial({
-            map: texture,
-            fog: false,
-        });
+        // The live picture: drawn by the game (see `rt` below).
+        const rt = live
+            ? new THREE.RenderTarget(live.width, live.height, {
+                  depthBuffer: true,
+              })
+            : null;
+        if (rt) rt.texture.name = `screen-${i}-live`;
+        const liveOn = uniform(0);
+        const material = new THREE.MeshBasicNodeMaterial({ fog: false });
+        const ui = sample(texture, uv());
+        const under = rt
+            ? mix(vec3(0.02, 0.02, 0.04), sample(rt.texture, uv()).rgb, liveOn)
+            : vec3(0.02, 0.02, 0.04);
+        material.colorNode = mix(under, ui.rgb, ui.a);
         material.userData.noInk = true;
         const mesh = new THREE.Mesh(
             new THREE.PlaneGeometry(SCREEN.width, SCREEN.height),
@@ -40,6 +62,9 @@ export function createScreens(booths, games) {
             texture,
             material,
             mesh,
+            rt,
+            liveOn,
+            live: false,
             key: "",
             game: games[i],
         };
@@ -47,6 +72,7 @@ export function createScreens(booths, games) {
 
     function draw(face, view) {
         const { ctx, game } = face;
+        if (face.live) return drawLive(face, view);
         const accent = ACCENTS[face.i % ACCENTS.length];
         // Backdrop: the booth's colour with soft diagonal bands.
         ctx.fillStyle = css(accent);
@@ -131,8 +157,140 @@ export function createScreens(booths, games) {
         }
     }
 
+    /** Panels over the live picture; the rest of the canvas is clear. */
+    function drawLive(face, view) {
+        const { ctx, game } = face;
+        const accent = ACCENTS[face.i % ACCENTS.length];
+        const ink = css(PAINT.ink);
+        const cream = css(PAINT.cream);
+        ctx.clearRect(0, 0, W, H);
+        const panel = (x, y, w, h, r, alpha = 0.9, fill = cream) => {
+            round(ctx, x, y, w, h, r);
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = fill;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = ink;
+            ctx.stroke();
+            ctx.fillStyle = ink;
+        };
+        // Title, top left, in the booth's colour; the phase top right.
+        ctx.font = `700 46px ${FONT}`;
+        const tw = ctx.measureText(game.title).width;
+        panel(24, 22, tw + 56, 72, 36, 1, css(accent));
+        ctx.textBaseline = "alphabetic";
+        ctx.textAlign = "left";
+        ctx.fillText(game.title, 52, 74);
+        chip(ctx, W - 28, 34, phaseLabel(view), accent);
+
+        const p = view.phase;
+        const disc = (cx, cy, r, text, size) => {
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fillStyle = css(accent);
+            ctx.fill();
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = ink;
+            ctx.stroke();
+            ctx.fillStyle = ink;
+            ctx.textAlign = "center";
+            ctx.font = `700 ${size}px ${FONT}`;
+            ctx.fillText(text, cx, cy + size * 0.36);
+            ctx.textAlign = "left";
+        };
+        if (p === "idle") {
+            panel(24, H - 142, W - 48, 118, 30);
+            ctx.font = `700 40px ${FONT}`;
+            ctx.fillText("Step on the stage to play", 56, H - 86);
+            ctx.font = `500 28px ${FONT}`;
+            ctx.globalAlpha = 0.75;
+            ctx.fillText(
+                `${clip(game.how, 52)}  ·  up to ${game.maxPlayers}`,
+                56,
+                H - 44
+            );
+            ctx.globalAlpha = 1;
+        } else if (p === "gather") {
+            disc(118, H - 118, 88, String(Math.ceil(view.left)), 96);
+            panel(232, H - 196, W - 256, 172, 30);
+            ctx.font = `700 32px ${FONT}`;
+            ctx.fillText(
+                `On the stage: ${view.gathered.length} / ${game.maxPlayers}`,
+                262,
+                H - 146
+            );
+            ctx.font = `500 28px ${FONT}`;
+            view.gathered
+                .slice(0, 6)
+                .map(view.nameOf)
+                .forEach((name, k) =>
+                    ctx.fillText(
+                        clip(name, 14),
+                        262 + (k % 3) * 236,
+                        H - 98 + Math.floor(k / 3) * 42
+                    )
+                );
+        } else if (p === "intro") {
+            disc(
+                W / 2,
+                H / 2,
+                120,
+                String(Math.max(1, Math.ceil(-view.t))),
+                150
+            );
+            panel(24, H - 100, W - 48, 76, 30);
+            ctx.font = `600 30px ${FONT}`;
+            ctx.textAlign = "center";
+            ctx.fillText(clip(game.how, 60), W / 2, H - 50);
+            ctx.textAlign = "left";
+        } else if (p === "play") {
+            disc(96, H - 96, 70, String(Math.max(0, Math.ceil(view.left))), 70);
+            const list = (view.standings || []).slice(0, 8);
+            const ph = 40 + list.length * 42;
+            panel(W - 330, 110, 306, ph, 26, 0.86);
+            ctx.font = `500 26px ${FONT}`;
+            list.forEach((r, k) => {
+                const y = 150 + k * 42;
+                ctx.globalAlpha = r.out ? 0.45 : 1;
+                ctx.fillText(
+                    `${r.place}. ${clip(view.nameOf(r.id), 12)}`,
+                    W - 306,
+                    y
+                );
+                ctx.textAlign = "right";
+                ctx.fillText(
+                    game.kind === "score"
+                        ? String(r.score)
+                        : r.out
+                        ? "out"
+                        : "in",
+                    W - 48,
+                    y
+                );
+                ctx.textAlign = "left";
+            });
+            ctx.globalAlpha = 1;
+        } else if (p === "results") {
+            panel(24, 110, W - 48, H - 134, 30, 0.94);
+            ctx.font = `700 40px ${FONT}`;
+            ctx.textAlign = "center";
+            ctx.fillText("Results", W / 2, 170);
+            ctx.textAlign = "left";
+            podium(ctx, view.standings, view.nameOf, game.kind);
+        }
+    }
+
     return {
         faces,
+        /** Show (or stop showing) the live pictures; redraws every face. */
+        setLive(on) {
+            for (const f of faces) {
+                f.live = Boolean(on && f.rt);
+                f.liveOn.value = f.live ? 1 : 0;
+                f.key = "";
+            }
+        },
         /**
          * Once a frame per screen, with what it should say. Redraws only
          * when the text changes.
@@ -148,6 +306,7 @@ export function createScreens(booths, games) {
         dispose() {
             for (const f of faces) {
                 f.texture.dispose();
+                f.rt?.dispose();
                 f.material.dispose();
                 f.mesh.geometry.dispose();
             }
