@@ -237,8 +237,15 @@ export function createNativeLobbyMotion(
                     action.time = time;
                     action.setEffectiveWeight(weight);
                 };
-                sample(a, pose.primary.time, 1 - pose.blend);
-                sample(b, pose.secondary.time, pose.blend);
+                // One clip on both sides of a blend is that clip at full
+                // weight: sampled twice, the second call would overwrite
+                // the first's weight, and the rest would be the bind pose
+                // (the arms rising toward a T-pose).
+                if (a === b) sample(a, pose.primary.time, 1);
+                else {
+                    sample(a, pose.primary.time, 1 - pose.blend);
+                    sample(b, pose.secondary.time, pose.blend);
+                }
                 sampled = pose;
             } else {
                 if (
@@ -282,8 +289,7 @@ export function createNativeLobbyMotion(
                 return;
             }
             const bone = (name: string) =>
-                wrapper.vrm?.vrm?.humanoid?.getNormalizedBoneNode(name) ||
-                null;
+                wrapper.vrm?.vrm?.humanoid?.getNormalizedBoneNode(name) || null;
             if (!detail) {
                 // Legs are measured from the pose on the bones: wait for idle.
                 if (!root || !bone("hips") || input.speed > 0.05) return;

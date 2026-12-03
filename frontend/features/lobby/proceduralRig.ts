@@ -134,7 +134,8 @@ export function createProceduralRig(
         nodes.add(leg.ankle);
     }
     const bases = Array.from(nodes, (node) => ({ node, rotation: q() }));
-    const turned = q();
+    const turned = q(),
+        identity = q();
     const facing = v(),
         center = v(),
         spot = v(),
@@ -340,18 +341,26 @@ export function createProceduralRig(
         // Where the feet were placed moves and turns with the body: as
         // the clip takes them back, they come from under the body, never
         // from a spot the body has turned away from.
+        turned.copy(rootRotation).multiply(stance.rotation.invert());
         if (stance.weight > 0 && (!halting || !stance.active)) {
-            turned.copy(rootRotation).multiply(stance.rotation.invert());
             for (const planted of stance.planted)
                 planted.sub(stance.origin).applyQuaternion(turned).add(origin);
         }
         stance.origin.copy(origin);
         stance.rotation.copy(rootRotation);
         if (!halting) {
-            // Walking again: the clip takes the feet back, quickly.
+            // Walking again: the clip takes the feet back, quickly, and at
+            // once when the body turns: its own steps turn the feet, where
+            // placed feet would only be dragged round.
             stance.active = false;
             stance.stepping = -1;
-            stance.weight = Math.max(0, stance.weight - step / 0.15);
+            const turning =
+                Math.abs(motion.turnRate || 0) > 0.25 ||
+                turned.angleTo(identity) > 0.02;
+            stance.weight = Math.max(
+                0,
+                stance.weight - step / (turning ? 0.05 : 0.15)
+            );
         } else if (!stance.active) {
             // The stop begins: each foot stands where it is now, and the
             // one further ahead stays in front.
