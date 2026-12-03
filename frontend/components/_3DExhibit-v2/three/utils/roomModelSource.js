@@ -47,14 +47,21 @@ export function selectRoomModelSource(room = {}, options = {}) {
     // Compressed files (KTX2 textures) are far smaller to download and stay
     // compressed on the GPU: The Zone's 1024 copy is 11 MB against 70 MB for
     // the PNG mid. A desktop direct visit takes the 2048 KTX2 copy when the
-    // room has one (nothing to sharpen afterwards), otherwise the 1024 one,
+    // room has one (4096 first on a high GPU; nothing to sharpen afterwards),
+    // otherwise the 1024 one,
     // sharpening to mid/high once its frame rate allows.
     const compressed =
         compressedSupport && (preferLowResolution || isMobile || midFirst);
     const desktopCompressed =
         compressed && midFirst && !low && !isMobile && !preferLowResolution;
+    // A high GPU takes the 4096 KTX2 copy (free rooms have one) before the
+    // 2048 one; a mid GPU the other way round.
+    const desktopTiers =
+        quality === "high"
+            ? ["high_compressed", "mid_compressed"]
+            : ["mid_compressed", "high_compressed"];
     const tiers = [
-        ...(desktopCompressed ? ["mid_compressed"] : []),
+        ...(desktopCompressed ? desktopTiers : []),
         ...(compressed ? ["low_compressed"] : []),
         ...(low
             ? ["low", "mid", "high"]
@@ -82,7 +89,8 @@ export function selectRoomModelSource(room = {}, options = {}) {
                     cycle: key.startsWith("night_") ? "night" : "day",
                     ...(refine &&
                     quality !== "high" &&
-                    quality !== "mid_compressed"
+                    quality !== "mid_compressed" &&
+                    quality !== "high_compressed"
                         ? { refine: true }
                         : {}),
                 };
@@ -234,6 +242,7 @@ export function selectRoomTextureUpgradeSource(
         low: 0,
         mid_compressed: 1,
         mid: 1,
+        high_compressed: 2,
         high: 2,
     };
     for (const quality of targetTiers) {

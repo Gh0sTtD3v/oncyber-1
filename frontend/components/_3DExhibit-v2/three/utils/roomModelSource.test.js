@@ -496,3 +496,32 @@ test("a desktop visit takes the 2048 compressed room when there is one, with not
             "mid-ktx.glb"
         );
 });
+
+test("a high GPU takes the 4096 compressed room first, a mid GPU the 2048 one", () => {
+    const both = {
+        paths: {
+            ...room.paths,
+            mid_compressed: "mid-ktx.glb",
+            high_compressed: "high-ktx.glb",
+        },
+    };
+    const high = classicRoomModelOptions({
+        gpuTier: "high",
+        compressedSupport: true,
+    });
+    const mid = classicRoomModelOptions({
+        gpuTier: "mid",
+        compressedSupport: true,
+    });
+    const chosen = selectRoomModelSource(both, high);
+    expect(chosen).toMatchObject({
+        url: "high-ktx.glb",
+        quality: "high_compressed",
+    });
+    expect(chosen.refine).toBeUndefined();
+    expect(
+        selectRoomTextureUpgradeSource(both, chosen, { quality: "high" })
+    ).toBeNull();
+    expect(selectRoomModelSource(both, mid).url).toBe("mid-ktx.glb");
+    expect(roomModelFallbacks(both, high, chosen)[0].url).toBe("mid-ktx.glb");
+});
