@@ -82,3 +82,44 @@ test("accepts refreshed multi-owner and supply information", () => {
         })
     ).toMatchObject({ ownerships, supply: 3 });
 });
+
+test("a collection handle never replaces the saved collection name", () => {
+    const ape: FetchedAsset = {
+        blockchain: "ethereum",
+        name: "",
+        token_id: "848",
+        collection: { name: "Bored Ape Yacht Club", image_url: "old.png" },
+    };
+    const result = mergeArtworkMetadata(ape, {
+        blockchain: "ethereum",
+        name: "",
+        token_id: "848",
+        collection: { name: "boredapeyachtclub", image_url: "new.png" },
+    });
+    expect(result.collection).toEqual({
+        name: "Bored Ape Yacht Club",
+        image_url: "new.png",
+    });
+});
+
+test("a readable refreshed collection name wins; an empty one keeps the saved", () => {
+    const art: FetchedAsset = {
+        blockchain: "ethereum",
+        name: "Saved title",
+        collection: { name: "Old Name" },
+    };
+    expect(
+        mergeArtworkMetadata(art, {
+            blockchain: "ethereum",
+            name: "New title",
+            collection: { name: "New Name" },
+        })
+    ).toMatchObject({ name: "New title", collection: { name: "New Name" } });
+    expect(
+        mergeArtworkMetadata(art, {
+            blockchain: "ethereum",
+            name: "",
+            collection: { name: "" },
+        })
+    ).toMatchObject({ name: "Saved title", collection: { name: "Old Name" } });
+});
