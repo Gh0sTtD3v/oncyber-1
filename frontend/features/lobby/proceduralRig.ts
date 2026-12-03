@@ -166,6 +166,8 @@ export function createProceduralRig(
         /** Where each foot stands, and whether it has come down yet. */
         planted: [v(), v()],
         down: [false, false],
+        /** Handed to the walk's own planting as walking began. */
+        handed: [false, false],
         /** Where the body stood and faced last frame. */
         origin: v(),
         rotation: q(),
@@ -349,18 +351,26 @@ export function createProceduralRig(
         stance.origin.copy(origin);
         stance.rotation.copy(rootRotation);
         if (!halting) {
-            // Walking again: the clip takes the feet back, quickly, and at
-            // once when the body turns: its own steps turn the feet, where
-            // placed feet would only be dragged round.
+            if (stance.active) {
+                // Walking again: a foot standing on the ground is planted
+                // where it stands, as the walk plants its own, so it stays
+                // until the clip lifts it (or the body turns off it) and
+                // never slides back to the clip's place.
+                legs.forEach((leg, i) => {
+                    if (!stance.down[i] || stance.stepping === i) return;
+                    leg.locked = true;
+                    leg.releaseTime = 0;
+                    leg.weight = 1;
+                    leg.anchor.copy(stance.planted[i]);
+                    leg.ankle.getWorldQuaternion(leg.orientation);
+                    leg.target.copy(stance.planted[i]);
+                    stance.handed[i] = true;
+                });
+            }
+            // A foot still in the air goes back to the clip quickly.
             stance.active = false;
             stance.stepping = -1;
-            const turning =
-                Math.abs(motion.turnRate || 0) > 0.25 ||
-                turned.angleTo(identity) > 0.02;
-            stance.weight = Math.max(
-                0,
-                stance.weight - step / (turning ? 0.05 : 0.15)
-            );
+            stance.weight = Math.max(0, stance.weight - step / 0.12);
         } else if (!stance.active) {
             // The stop begins: each foot stands where it is now, and the
             // one further ahead stays in front.
@@ -383,12 +393,14 @@ export function createProceduralRig(
             // stop put them when a tap was shorter than the hand-back.
             const shown = smooth(stance.weight);
             legs.forEach((leg, i) => {
+                // A foot handed to the walk shows where the walk has it.
                 stance.planted[i].lerpVectors(
                     leg.target,
                     stance.planted[i],
-                    shown
+                    stance.handed[i] ? 0 : shown
                 );
                 stance.down[i] = false;
+                stance.handed[i] = false;
             });
             stance.weight = 1;
         }
@@ -416,8 +428,10 @@ export function createProceduralRig(
                 // One step at a time: the back foot up into the idle,
                 // and the front one only when it stands far off its place.
                 backSpot(swap, gap, spot);
+                // A single step that ends near an idle stance is the
+                // whole move: the back foot stays where it is.
                 if (
-                    stance.planted[back].distanceTo(spot) > 0.03 * unit ||
+                    stance.planted[back].distanceTo(spot) > 0.1 * unit ||
                     !stance.down[back]
                 )
                     stance.stepping = back;
@@ -465,6 +479,7 @@ export function createProceduralRig(
         const k = smooth(stance.weight);
         stance.moved = false;
         legs.forEach((leg, i) => {
+            if (stance.handed[i]) return;
             leg.target.lerp(stance.planted[i], k);
             leg.bendForward = k;
             if (leg.target.distanceToSquared(leg.animated) > 1e-8)
