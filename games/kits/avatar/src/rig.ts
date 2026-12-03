@@ -158,6 +158,10 @@ function standInBody(height: number, color: number) {
 interface Clip {
     action: THREE.AnimationAction;
     weight: number;
+    /** How fast the weight is changing (an emote's blend eases, never jolts). */
+    rate?: number;
+    /** How fast an emote's playback is slowing to a hold. */
+    slowing?: number;
     /** The data it was made from: the same name with other data replaces it. */
     source?: ClipData;
 }
@@ -269,6 +273,39 @@ const approach = (
     rate: number,
     seconds: number
 ) => current + (target - current) * Math.min(1, rate * seconds);
+/**
+ * A blend that starts and stops gently: critically damped toward `target`
+ * (`omega` per second), from where it is and how fast it is already
+ * going. An exponential step changes most on its first frame: every
+ * joint jolts as an emote begins or hands the body back.
+ */
+export function easeToward(
+    state: { x: number; v: number },
+    target: number,
+    omega: number,
+    seconds: number
+) {
+    const dt = Math.max(
+        0,
+        Math.min(Number.isFinite(seconds) ? seconds : 0, 0.1)
+    );
+    const d = state.x - target;
+    const c = state.v + omega * d;
+    const e = Math.exp(-omega * dt);
+    state.x = target + (d + c * dt) * e;
+    state.v = (state.v - omega * c * dt) * e;
+    if (Math.abs(state.x - target) < 1e-4 && Math.abs(state.v) < 1e-3) {
+        state.x = target;
+        state.v = 0;
+    }
+    return state;
+}
+/** Into an emote: settled in about a third of a second. */
+const EMOTE_IN_EASE = 16;
+/** Out of one: about three quarters of a second, so a low finish rises. */
+const EMOTE_OUT_EASE = 7;
+/** A let-go emote's playback slows to a hold over about a fifth of a second. */
+const EMOTE_HOLD_EASE = 12;
 const q = new THREE.Quaternion();
 const euler = new THREE.Euler();
 const box = new THREE.Box3();
@@ -304,6 +341,8 @@ export function createAvatar(
         bob = 0,
         playing = "",
         lobbyShare = 0;
+    const share = { x: 0, v: 0 },
+        blend = { x: 0, v: 0 };
 
     const addTo = (r: Rig, data: Record<string, ClipData>) => {
         // The first idle says how tall the clips' skeleton is. Clips that
@@ -656,36 +695,65 @@ export function createAvatar(
             const clock = !!lobby && !hasEmote && !motion.wave;
             // Into an emote quickly; out of one slowly enough that a
             // move that ends low (a lunge, a crouch) rises instead of pops.
+            share.x = lobbyShare;
             lobbyShare = lobby
-                ? approach(
-                      lobbyShare,
+                ? easeToward(
+                      share,
                       clock ? 1 : 0,
-                      clock ? EMOTE_OUT : 9,
+                      clock ? EMOTE_OUT_EASE : EMOTE_IN_EASE,
                       seconds
-                  )
+                  ).x
                 : 0;
+            if (!lobby) share.v = 0;
             if (lobbyShare > 0.999) lobbyShare = 1;
+            lobbyShare = Math.max(0, Math.min(1, lobbyShare));
             const want = clock ? {} : clipWeights(motion, hasEmote);
             const speed = motion.speed ?? 0;
             let top = 0;
             for (const [name, clip] of r.clips) {
-                clip.weight = approach(
-                    clip.weight,
-                    want[name] ?? 0,
-                    name === "JUMP"
-                        ? 14
-                        : name === lastEmote && !want[name]
-                        ? EMOTE_OUT
-                        : 9,
-                    seconds
-                );
+                const isEmote = name === lastEmote || name === motion.emote;
+                const out = name === lastEmote && !want[name];
+                if (isEmote) {
+                    // Eased both ways: in and out without a jolt.
+                    blend.x = clip.weight;
+                    blend.v = clip.rate ?? 0;
+                    easeToward(
+                        blend,
+                        want[name] ?? 0,
+                        out ? EMOTE_OUT_EASE : EMOTE_IN_EASE,
+                        seconds
+                    );
+                    clip.weight = Math.max(0, Math.min(1, blend.x));
+                    clip.rate = blend.v;
+                } else {
+                    clip.rate = 0;
+                    clip.weight = approach(
+                        clip.weight,
+                        want[name] ?? 0,
+                        name === "JUMP" ? 14 : out ? EMOTE_OUT : 9,
+                        seconds
+                    );
+                }
                 clip.action.setEffectiveWeight(clip.weight);
-                // An emote that is handing the body back holds its pose:
-                // played on, it would run off its end and start again.
-                clip.action.timeScale =
-                    name === lastEmote && !want[name]
-                        ? 0
-                        : clipRate(name, speed);
+                // An emote that is handing the body back slows to a hold
+                // on its pose: stopped at once, every joint jolts; played
+                // on, it would run off its end and start again.
+                if (out) {
+                    blend.x = clip.action.timeScale;
+                    blend.v = clip.slowing ?? 0;
+                    easeToward(blend, 0, EMOTE_HOLD_EASE, seconds);
+                    clip.slowing = blend.v;
+                    const end = clip.action.getClip().duration;
+                    // Never past its last frame this step.
+                    const left = Math.max(0, end - 0.02 - clip.action.time);
+                    clip.action.timeScale =
+                        seconds > 0
+                            ? Math.max(0, Math.min(blend.x, left / seconds))
+                            : 0;
+                } else {
+                    clip.slowing = 0;
+                    clip.action.timeScale = clipRate(name, speed);
+                }
                 if (clip.weight > top) {
                     top = clip.weight;
                     playing = name;

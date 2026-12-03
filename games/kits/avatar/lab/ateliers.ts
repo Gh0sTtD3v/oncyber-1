@@ -787,6 +787,14 @@ function shotAtelier(config: {
             /** Last frame's racket head and clock, for contact between frames. */
             headBefore: null as null | THREE.Vector3,
             clockBefore: 0,
+            /**
+             * The clip runs this far ahead of the shot's clock: the step of
+             * the frame it started in. The pose seen at the top of a frame
+             * is the clip at clock - step + lead; the one drawn this frame,
+             * clock + lead. Uneven frames made the two disagree.
+             */
+            clipLead: 0,
+            drawnPrev: null as null | number,
             /** After the shot: the strike easing out as the body stands. */
             settling: null as null | { plan: StrikePlan; t: number },
             headSpeed: 0,
@@ -1092,6 +1100,8 @@ function shotAtelier(config: {
                         s.contactError = null;
                         s.headPrev = null;
                         s.headBefore = null;
+                        s.clipLead = seconds;
+                        s.drawnPrev = null;
                         s.contact = null;
                         s.settling = null;
                         s.recording = null;
@@ -1174,8 +1184,12 @@ function shotAtelier(config: {
                     }
                 } else if (s.phase === "shot") {
                     const paced = s.paced!;
+                    // The clip's time in the pose seen now, and in the one
+                    // this frame draws.
+                    const drawn = s.clock - seconds + s.clipLead,
+                        drawing = s.clock + s.clipLead;
                     if (s.strike) {
-                        const f = s.strike.at(s.clock);
+                        const f = s.strike.at(drawing);
                         // Body frame (facing -z) to the world.
                         bot.avatar.nudge(
                             "right",
@@ -1192,7 +1206,7 @@ function shotAtelier(config: {
                         // softer shot to draw in.
                         if (!s.strike && !swings.has(s.source.id))
                             (s.recording ??= []).push({
-                                t: s.clock,
+                                t: drawn,
                                 p: {
                                     x: -(hand.x - s.from.x),
                                     y: hand.y,
@@ -1204,7 +1218,8 @@ function shotAtelier(config: {
                         (s.headBefore ??= new THREE.Vector3()).copy(
                             s.headPrev ?? hand
                         );
-                        s.clockBefore = s.clock - seconds;
+                        s.clockBefore = s.drawnPrev ?? drawn;
+                        s.drawnPrev = drawn;
                         (s.headPrev ??= new THREE.Vector3()).copy(hand);
                     }
                     if (s.racket) {
@@ -1274,7 +1289,7 @@ function shotAtelier(config: {
                             s.ballMesh.position.lerp(hand, Math.min(1, close));
                         }
                     }
-                    if (!s.released && s.clock >= paced.moments.release.time) {
+                    if (!s.released && drawn >= paced.moments.release.time) {
                         s.released = true;
                         if (s.racket) {
                             s.racket.children[2].getWorldPosition(hand);
@@ -1284,7 +1299,7 @@ function shotAtelier(config: {
                             const f = s.headBefore
                                 ? momentWithin(
                                       s.clockBefore,
-                                      s.clock,
+                                      drawn,
                                       paced.moments.release.time
                                   )
                                 : null;
@@ -1299,7 +1314,7 @@ function shotAtelier(config: {
                                 from: { ...s.from },
                                 target: s.target.toArray(),
                                 head: hand.toArray(),
-                                frame: s.strike?.at(s.clock),
+                                frame: s.strike?.at(drawn),
                                 miss: s.strike?.miss,
                                 clock: s.clock,
                                 natural: naturals.get(s.source.id),
@@ -1340,7 +1355,7 @@ function shotAtelier(config: {
                             // Nothing let go at once: the strike eases out
                             // while the body goes back to standing.
                             if (s.strike)
-                                s.settling = { plan: s.strike, t: s.clock };
+                                s.settling = { plan: s.strike, t: drawing };
                             else {
                                 bot.avatar.support("right", null, {
                                     ease: 0.3,

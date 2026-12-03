@@ -215,6 +215,11 @@ plan.at(clipTime)`: `nudge("right", offset in the world, f.weight)`
     unbent play) and the backswing and follow-through draw in toward
     contact; nudge by `f.hand`, which carries every correction already
     weighted.
+-   **Time the strike by the clip, not your own clock.** Ask `plan.at`
+    for the clip time of the pose this frame draws, and judge contact by
+    the clip time of the pose you can see. A game clock that started a
+    frame apart from the clip is off by that frame's length, and uneven
+    frames turn that into 10 cm misses.
 -   **Meet the ball at the contact moment, not the frame after.** At full
     swing a racket head moves 30 cm a frame. Keep last frame's head and
     clock; on the frame that passes contact, `momentWithin(before, now,
@@ -225,7 +230,9 @@ contact)` says how far into it contact fell, and the ball leaves from
     `plan.done(t)`: the reach, the knees and the turn ease out together
     while the body stands. The knees come up slower than they went down.
     A two-handed stroke keeps both hands through the finish; let go with
-    `support("right", null, { ease: 0.3 })`.
+    `support("right", null, { ease: 0.3 })`. An emote handed back eases
+    out on its own (`easeToward`): its playback slows to a hold and its
+    weight starts gently, so nothing jolts a few frames after contact.
 -   **What the arm can't reach, the wrist takes.** A nudge past the arm's
     reach tips a held racket's head toward where it was sent (up to half
     a radian), so a low or wide ball is still met.

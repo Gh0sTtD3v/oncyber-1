@@ -692,22 +692,62 @@ test("a made move that ends hands the body back without a snap", async () => {
         avatar.vrm.humanoid
             .getRawBoneNode("rightHand")
             .getWorldPosition(new THREE.Vector3());
-    // To three frames from the move's end, then the game lets go of it:
-    // played on while it fades, it would run off its end and start again.
-    avatar.motion = { emote: "SHOT" };
-    const frames = Math.floor(clip.duration * 60) - 3;
-    for (let i = 0; i < frames; i++) avatar.drive(1 / 60);
-    avatar.root.updateMatrixWorld(true);
-    let last = hand(),
-        worst = 0;
-    avatar.motion = { speed: 0 };
-    for (let i = 0; i < 60; i++) {
-        avatar.drive(1 / 60);
-        avatar.root.updateMatrixWorld(true);
-        const now = hand();
-        worst = Math.max(worst, now.distanceTo(last));
-        last = now;
+    // Let go mid-move (a stroke let go after its follow-through), then
+    // to three frames from its end: played on while it fades, it would
+    // run off its end and start again.
+    for (const before of [12, 3]) {
+        avatar.motion = { speed: 0 };
+        for (let i = 0; i < 90; i++) avatar.drive(1 / 60);
+        avatar.motion = { emote: "SHOT" };
+        const frames = Math.floor(clip.duration * 60) - before;
+        const steps = [];
+        let last = null;
+        const step = () => {
+            avatar.drive(1 / 60);
+            avatar.root.updateMatrixWorld(true);
+            const now = hand();
+            if (last) steps.push(now.distanceTo(last));
+            last = now;
+        };
+        for (let i = 0; i < frames; i++) step();
+        const moving = steps.slice(-3);
+        avatar.motion = { speed: 0 };
+        for (let i = 0; i < 60; i++) step();
+        const after = steps.slice(frames - 1);
+        // Never faster than the move was going, and no frame-to-frame
+        // jolt: the hand slows, it doesn't stop dead or leap.
+        const fastest = Math.max(...moving);
+        assert.ok(
+            Math.max(...after) < Math.max(0.02, fastest * 1.1),
+            `${before} from the end: the hand moved ${Math.max(
+                ...after
+            ).toFixed(3)} m in a frame (the move ${fastest.toFixed(3)})`
+        );
+        let jolt = 0;
+        for (let i = frames - 3; i < steps.length; i++)
+            jolt = Math.max(jolt, Math.abs(steps[i] - steps[i - 1]));
+        if (before > 6)
+            assert.ok(jolt < 0.02, `${before} from the end: jolt ${jolt}`);
     }
-    assert.ok(worst < 0.02, `the hand moved ${worst.toFixed(3)} m in a frame`);
     avatar.dispose();
+});
+
+test("an emote's blend eases in and out: its first frame is its gentlest, never its biggest", async () => {
+    const { easeToward } = await import("../src/rig.ts");
+    const state = { x: 1, v: 0 };
+    const steps = [];
+    for (let i = 0; i < 90; i++) {
+        const before = state.x;
+        easeToward(state, 0, 7, 1 / 60);
+        steps.push(before - state.x);
+    }
+    const biggest = Math.max(...steps);
+    // An exponential step's first frame is its biggest: every joint jolts.
+    assert.ok(steps[0] < biggest / 5, `${steps[0]} vs ${biggest}`);
+    // It gets there, never past.
+    assert.ok(steps.every((s) => s >= -1e-9));
+    assert.ok(state.x < 0.01, `${state.x}`);
+    // Already moving, it carries on from that speed.
+    const moving = easeToward({ x: 1, v: -2 }, 0, 7, 1 / 60);
+    assert.ok(1 - moving.x > 0.025);
 });

@@ -18,6 +18,7 @@ import {
 } from "./peers.ts";
 import {
     createAvatar,
+    easeToward,
     type Avatar,
     type ClipData,
     type VrmLike,
@@ -41,6 +42,7 @@ export * from "./peers.ts";
 export { drawProbe } from "./probe.js";
 export {
     createAvatar,
+    easeToward,
     retargetClip,
     type Avatar,
     type VrmLike,
