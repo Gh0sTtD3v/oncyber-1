@@ -539,8 +539,9 @@ class Raycast {
 
                 // A big model's box holds a lot of air: only a hit on the
                 // model itself counts as where the pointer is on it.
+                const model = /** @type { any } */ (spaceItem).scene
                 const hit = isBigModel(spaceItem)
-                    ? (spaceItem.scene ? this.raycaster.intersectObject(spaceItem.scene, true)[0] : null)
+                    ? (model ? this.raycaster.intersectObject(model, true)[0] : null)
                     : intersect
                 this.currentSpaceItemPoint = hit ? hit.point.clone() : null
 
