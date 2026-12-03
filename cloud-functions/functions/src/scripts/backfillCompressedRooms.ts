@@ -20,7 +20,10 @@
  *   --slugs void,temple            these destinations too
  *   --only void,temple             only these destinations
  *   --status active                only destinations with this status (default; "all" for any)
- *   --keep-larger                  keep copies bigger than their source (default: skip them)
+ *   --high-tags free               also make a 4096 copy (high_compressed) for these tags
+ *                                  and for the --slugs/--only rooms (default: free)
+ *   --skip-larger                  leave out copies bigger than their source. Off by
+ *                                  default: KTX2 also uploads to the GPU without a stall
  *   --apply                        upload and write (default: encode and report sizes)
  *
  * Credentials: FIREBASE_ADMIN_PROJECT_ID, FIREBASE_ADMIN_CLIENT_EMAIL and
@@ -48,10 +51,12 @@ const TAGS = list(option("tags") ?? "free,curated,featured");
 const SLUGS = list(option("slugs"));
 const ONLY = list(option("only"));
 const STATUSES = list(option("status") ?? "active");
-const KEEP_LARGER = flag("keep-larger");
+const SKIP_LARGER = flag("skip-larger");
+const HIGH_TAGS = list(option("high-tags") ?? "free");
 
 /** Each copy: the key it is saved under, its texture size, the files to make it from. */
 export const COPIES = [
+    { tier: "high", size: 4096, sources: ["high"], onlyHigh: true },
     { tier: "mid", size: 2048, sources: ["mid", "high"] },
     { tier: "low", size: 1024, sources: ["low", "mid", "high"] },
 ];
@@ -69,10 +74,15 @@ const usable = (value: unknown): value is string =>
     typeof value === "string" && value.trim().length > 0;
 
 /** The copies a paths object is missing, and the file to make each from. */
-export function missingCopies(paths: Paths, at: string[] = []): Job[] {
+export function missingCopies(
+    paths: Paths,
+    at: string[] = [],
+    withHigh = false
+): Job[] {
     const jobs: Job[] = [];
     for (const prefix of ["", "night_"]) {
         for (const copy of COPIES) {
+            if (copy.onlyHigh && !withHigh) continue;
             const key = `${prefix}${copy.tier}_compressed`;
             if (usable(paths[key])) continue;
             const source = copy.sources
@@ -85,17 +95,17 @@ export function missingCopies(paths: Paths, at: string[] = []): Job[] {
 }
 
 /** Every copy a destination is missing, for the room and each skin. */
-export function destinationJobs(destination: any): Job[] {
+export function destinationJobs(destination: any, withHigh = false): Job[] {
     const room: Paths = {
         ...destination.paths,
         high: destination.paths?.high || destination.path,
         mid: destination.paths?.mid || destination.path_mid,
         low: destination.paths?.low || destination.path_low,
     };
-    const jobs = missingCopies(room);
+    const jobs = missingCopies(room, [], withHigh);
     for (const [name, skin] of Object.entries<any>(destination.skins || {}))
         if (skin?.paths)
-            jobs.push(...missingCopies(skin.paths, ["skins", name]));
+            jobs.push(...missingCopies(skin.paths, ["skins", name], withHigh));
     return jobs;
 }
 
@@ -127,13 +137,20 @@ async function download(url: string): Promise<ArrayBuffer> {
 }
 
 /** "12 PNG/JPEG up to 4096" or "12 KTX2 up to 2048", to spot a broken copy. */
+function largestTexture(document: any): number {
+    return Math.max(
+        0,
+        ...document
+            .getRoot()
+            .listTextures()
+            .map((t) => Math.max(...(t.getSize() || [0, 0])))
+    );
+}
+
 function describeTextures(document: any) {
     const textures = document.getRoot().listTextures();
     const ktx2 = textures.filter((t) => t.getMimeType() === "image/ktx2");
-    const largest = Math.max(
-        0,
-        ...textures.map((t) => Math.max(...(t.getSize() || [0, 0])))
-    );
+    const largest = largestTexture(document);
     const kind = ktx2.length === textures.length ? "KTX2" : "PNG/JPEG";
     return `${textures.length} ${kind} up to ${largest}`;
 }
@@ -220,6 +237,10 @@ async function main() {
                     const bytes = new Uint8Array(await download(job.source));
                     const document = await io.readBinary(bytes);
                     const textures = describeTextures(document);
+                    if (job.size > 2048 && largestTexture(document) <= 2048)
+                        throw new Error(
+                            "no texture above 2048: the 2048 copy is the same"
+                        );
                     await document.transform(...ktx2Steps(job.size));
                     if (!onlyKtx2(document))
                         throw new Error("some textures did not encode");
@@ -252,7 +273,10 @@ async function main() {
             console.log(`- ${name}: status ${data.status}, left alone`);
             continue;
         }
-        const jobs = destinationJobs(data);
+        const withHigh =
+            [...SLUGS, ...ONLY].includes(data.slug) ||
+            (data.tag || []).some((tag: string) => HIGH_TAGS.includes(tag));
+        const jobs = destinationJobs(data, withHigh);
         if (!jobs.length) {
             console.log(`= ${name}: has every copy`);
             continue;
@@ -262,7 +286,7 @@ async function main() {
             const label = [...job.at, job.key].join(".");
             try {
                 const { source, out } = await encode(job);
-                if (out.byteLength > source && !KEEP_LARGER) {
+                if (out.byteLength > source && SKIP_LARGER) {
                     skipped++;
                     console.log(
                         `    ${label}: skipped, bigger than its source`
@@ -307,7 +331,7 @@ async function main() {
     console.log(
         `\n${made} copies ${
             APPLY ? "made" : "encoded"
-        }, ${skipped} skipped as bigger, ${failed} failed; ` +
+        }, ${skipped} skipped, ${failed} failed; ` +
             `sources ${mb(before)}, copies ${mb(after)}`
     );
 
