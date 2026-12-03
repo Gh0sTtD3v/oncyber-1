@@ -52,7 +52,7 @@ import { buildPlaza } from "./plaza/index.js";
 import { createCrowd, headHeight, lookFromSeed } from "./crowd/index.js";
 import { GAMES } from "./minigames/index.js";
 import { createScreens } from "./booth/screens.js";
-import { describeArrival } from "@oncyber/game-runtime/arrival";
+import { describeArrival, mapArrivalView } from "@oncyber/game-runtime/arrival";
 import { STATE, createClient, stageAt } from "./sim/client.js";
 import { createBots } from "./sim/bots.js";
 import { createSound } from "./sound.js";
@@ -235,6 +235,8 @@ export default function createGame(context) {
 
     // ------------------------------------------------------------- camera
 
+    const arrival = { on: false, weight: 0, camera: null, target: null };
+
     function placeCamera(dt) {
         const body = client.body;
         const b = client.playingBooth();
@@ -269,6 +271,29 @@ export default function createGame(context) {
             const s = view.arena * view.arena * (3 - 2 * view.arena);
             p.lerp(ap, s);
             t.lerp(at, s);
+        }
+        // The lobby's last view while arriving, eased out after standing.
+        if (!arrival.on)
+            arrival.weight = Math.max(0, arrival.weight - dt / 1.2);
+        if (arrival.weight > 0 && arrival.camera) {
+            const s =
+                arrival.weight * arrival.weight * (3 - 2 * arrival.weight);
+            p.lerp(
+                new THREE.Vector3(
+                    body.x + arrival.camera.x,
+                    body.y + arrival.camera.y,
+                    body.z + arrival.camera.z
+                ),
+                s
+            );
+            t.lerp(
+                new THREE.Vector3(
+                    body.x + arrival.target.x,
+                    body.y + arrival.target.y,
+                    body.z + arrival.target.z
+                ),
+                s
+            );
         }
         camera.position.copy(p);
         camera.lookAt(t);
@@ -454,7 +479,11 @@ export default function createGame(context) {
     // ------------------------------------------------------------- update
 
     function update(seconds) {
-        const dt = Math.min(seconds, 1 / 20);
+        // The simulation steps at most 1/20 s at a time; a longer frame
+        // (the runtime passes up to 0.1 s) is split, so a slow device keeps
+        // the plaza's clock with everyone else's.
+        const steps = Math.max(1, Math.ceil(seconds * 20 - 1e-6));
+        const dt = seconds / steps;
         state.clock += seconds;
         resize();
         if (!booted) return render();
@@ -466,8 +495,8 @@ export default function createGame(context) {
         if (input.lookX || input.lookY)
             turnLook(
                 follow,
-                -input.lookX * GAMEPAD.lookYawRate * dt,
-                input.lookY * GAMEPAD.lookPitchRate * dt
+                -input.lookX * GAMEPAD.lookYawRate * seconds,
+                input.lookY * GAMEPAD.lookPitchRate * seconds
             );
 
         const still = state.inputPaused || !state.standing;
@@ -482,14 +511,20 @@ export default function createGame(context) {
             action: input.interact > 0,
             actionPressed: !still && !!pressed.interact,
         };
-        updateCamera(follow, dt, Math.hypot(move.moveX, move.moveZ) > 0.05);
+        updateCamera(
+            follow,
+            seconds,
+            Math.hypot(move.moveX, move.moveZ) > 0.05
+        );
 
         const before = { x: client.body.x, z: client.body.z };
         // `?speed=N` (checks only): N simulation steps a frame, so a slow
         // headless renderer still reaches a live round in reasonable time.
         let pose;
-        for (let k = 0; k < SIM_SPEED; k++) {
-            pose = client.update(dt, move);
+        // A press counts once a frame, on its first step.
+        const held = { ...move, jumpPressed: false, actionPressed: false };
+        for (let k = 0; k < SIM_SPEED * steps; k++) {
+            pose = client.update(dt, k === 0 ? move : held);
             for (const e of client.events) react(e);
             // Send the plaza's packet when there is one.
             const packet = client.packet();
@@ -573,7 +608,7 @@ export default function createGame(context) {
         });
 
         plaza.update(seconds, state.clock);
-        placeCamera(dt * SIM_SPEED);
+        placeCamera(seconds * SIM_SPEED);
         crowd.update(seconds, camera);
         shadow.update(new THREE.Vector3(client.body.x, 0, client.body.z));
         sound.update(seconds);
@@ -675,9 +710,16 @@ export default function createGame(context) {
         const { sun } = addLookLights(scene);
         sun.position.set(-40, 55, 30); // about 45 degrees, from the side
         scene.add(camera);
+        // One shadow map that follows the visitor (64 m across): the split
+        // (cascaded) shadow costs every material its cascade code and the
+        // first frame about a second more to compile; `?shadow=split` for it.
         shadow =
-            params.get("shadow") === "follow" || phone
-                ? followShadow(sun, { size: 48, mapSize: 2048, distance: 90 })
+            params.get("shadow") !== "split" || phone
+                ? followShadow(sun, {
+                      size: phone ? 48 : 64,
+                      mapSize: 2048,
+                      distance: 90,
+                  })
                 : splitShadow(sun, camera, {
                       cascades: 2,
                       far: 140,
@@ -794,23 +836,9 @@ export default function createGame(context) {
         // The plaza's shaders before the first frame (hidden things
         // included), through the look's own pass so they match its targets.
         await warm(scene);
+        // `?timing`: when each loading step starts, for checks.
         if (params.has("timing"))
             console.log(`[timing] ${Math.round(performance.now())} compiled`);
-        if (params.has("timing")) {
-            const mats = new Map();
-            scene.traverse((o) => {
-                if (!o.material) return;
-                for (const m of [].concat(o.material)) {
-                    const k = o.parent?.name || o.name || o.type;
-                    mats.set(m, `${k}:${m.type}`);
-                }
-            });
-            console.log(
-                `[timing] materials ${mats.size} ${[
-                    ...new Set(mats.values()),
-                ].join(" ")}`
-            );
-        }
         booted = true;
         // A real frame: post passes and shadow casters compile too.
         update(1 / 60);
@@ -875,10 +903,28 @@ export default function createGame(context) {
     }
 
     function enter(continuity) {
-        // Arrive from the lobby with its view: face the arch either way.
-        void continuity;
         setScreen("plaza");
-        if (!config.embedded) state.standing = true;
+        // From the lobby: its last frame is our first. The visitor crouches
+        // on the path facing back toward the camera, the arch behind them;
+        // on `entered` they stand, turn to the arch and the camera eases
+        // into the follow view on the same side.
+        const trip = continuity?.arrival;
+        if (trip?.from === "lobby" && trip.view?.cameraOffset) {
+            const body = client.body;
+            body.h = 0; // facing +z: the camera's side
+            const mapped = mapArrivalView(trip.view, {
+                cameraYaw: 0,
+                avatarHeight: ownHeight(),
+            });
+            arrival.camera = mapped.cameraOffset;
+            arrival.target = mapped.cameraTargetOffset;
+            arrival.weight = 1;
+            arrival.on = true;
+            camera.fov = mapped.fov;
+            camera.updateProjectionMatrix();
+            client.crouch(true);
+        }
+        if (!config.embedded) stand();
         resize();
         placeCamera(1);
         render();
@@ -906,8 +952,26 @@ export default function createGame(context) {
         for (const [pid, p] of old.peers) client.seePeer(pid, p);
         crowd.remove(old.id);
         crowd.add(id, lookFromSeed(id));
+        if (!state.standing) client.crouch(true);
     };
-    bridge.entered = () => (state.standing = true);
+    bridge.entered = () => stand();
+
+    /** The visitor stands up (and, after a lobby trip, turns to the arch). */
+    function stand() {
+        state.standing = true;
+        if (!client) return;
+        if (arrival.on) {
+            client.body.h = SPAWN.heading;
+            arrival.on = false;
+        }
+        client.crouch(false);
+    }
+
+    function ownHeight() {
+        return headHeight(
+            crowd?.lookOf?.(client.id) ?? lookFromSeed(client.id)
+        );
+    }
     bridge.redraw = () => {
         if (!booted) return;
         resize();
@@ -967,7 +1031,7 @@ export default function createGame(context) {
             place: state.screen, // the plaza's own screen (boot, plaza, leaving)
             // While arriving (until the visitor first walks): what is drawn.
             arrival:
-                body && !state.walked
+                body && arrival.weight > 0
                     ? describeArrival({
                           camera: camera.position,
                           fov: camera.fov,
@@ -976,11 +1040,8 @@ export default function createGame(context) {
                               x: Math.sin(body.h),
                               z: Math.cos(body.h),
                           },
-                          avatarHeight: headHeight(
-                              crowd?.lookOf?.(client.id) ??
-                                  lookFromSeed(client.id)
-                          ),
-                          crouched: false,
+                          avatarHeight: ownHeight(),
+                          crouched: !state.standing,
                           handsEmpty: true,
                       })
                     : null,

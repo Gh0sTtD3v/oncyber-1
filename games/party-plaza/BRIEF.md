@@ -120,7 +120,7 @@ Nothing.
 ## Inspect
 
 `screen` ("arrival" on the plaza, "match" in a round), `position`,
-`arrival` (`describeArrival` until the visitor first walks), `place`
+`arrival` (the runtime's arrival facts while the lobby's view is on), `place`
 (the plaza's own screen), `booted`, `walked`, `standing`, `people`, `arenas`
 (how many are warmed and on their stage), `booths` (each booth's phase),
 `playing` (the booth the visitor is in, or -1), `crowd` and `plaza`

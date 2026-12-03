@@ -31,6 +31,7 @@ export const STATE = {
     action: 6,
     wave: 7,
     sad: 8,
+    crouch: 9,
 };
 
 /** Which booth's stage (x, z) is on, or -1. */
@@ -390,8 +391,14 @@ export function createClient({
             return this.pose();
         },
 
+        /** Crouch (the end of a trip from the lobby) until called with false. */
+        crouch(on) {
+            me.crouching = Boolean(on);
+        },
+
         /** The avatar state for drawing and for the pose's `a`. */
         state() {
+            if (me.crouching) return STATE.crouch;
             if (me.emote && clock < me.emoteUntil) return STATE[me.emote];
             if (body.stun > 0) return STATE.knocked;
             if (!body.grounded) return STATE.jump;

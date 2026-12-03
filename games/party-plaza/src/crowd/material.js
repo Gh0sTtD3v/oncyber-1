@@ -235,6 +235,21 @@ function statePoses(ph, T, st) {
             bob: -0.015,
             sad: 1,
         },
+        // 9 crouch: the end of a trip from the lobby, low on bent knees,
+        // leaning in, hands on the knees; standing up blends out of it.
+        {
+            bob: -0.13,
+            tuck: 1,
+            legL: 0.42,
+            legR: 0.42,
+            lean: 0.32,
+            armPL: 0.55,
+            armPR: 0.55,
+            armRL: 0.1,
+            armRR: 0.1,
+            headP: -0.22,
+            squash: -0.06,
+        },
     ];
 }
 

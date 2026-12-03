@@ -233,6 +233,7 @@ export const STATES = {
     action: 6,
     wave: 7,
     sad: 8,
+    crouch: 9,
 };
 export const STATE_NAMES = Object.keys(STATES);
 
