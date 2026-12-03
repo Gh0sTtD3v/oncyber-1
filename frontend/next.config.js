@@ -111,6 +111,10 @@ if (worldOrigin && looksSameSite(siteOrigin(), worldOrigin))
             "Worlds are framed to keep them apart from the account: give the world host a domain of its own."
     );
 
+// This branch is a disposable native playtest deployment using the games-dev arena.
+const isGamesPlaytest = process.env.VERCEL_ENV === "preview" &&
+    ["games-dev", "preview/windward-fair"].includes(process.env.VERCEL_GIT_COMMIT_REF);
+
 const nextConfig = {
     // Lets a dev server run beside a production build (NEXT_DIST_DIR=.next-dev).
     distDir: process.env.NEXT_DIST_DIR || ".next",
@@ -137,14 +141,12 @@ const nextConfig = {
         // production arena: Fly app oncyber-arena-games.
         NEXT_PUBLIC_ARENA_URL:
             process.env.NEXT_PUBLIC_ARENA_URL ||
-            (process.env.VERCEL_ENV === "preview" &&
-            process.env.VERCEL_GIT_COMMIT_REF === "games-dev"
+            (isGamesPlaytest
                 ? "https://oncyber-arena-games.fly.dev"
                 : ""),
         NEXT_PUBLIC_GAMES_PREVIEW:
             process.env.GAMES_PREVIEW === "1" ||
-            (process.env.VERCEL_ENV === "preview" &&
-                process.env.VERCEL_GIT_COMMIT_REF === "games-dev")
+            isGamesPlaytest
                 ? "1"
                 : "",
         NEXT_PUBLIC_AWE_PLAYER_ORIGIN:
