@@ -5,7 +5,7 @@
  * stuck. A gateway that is still fetching a big file from IPFS sends nothing
  * at all, sometimes for minutes; a slow but live connection keeps sending.
  */
-export const ROOM_STALL_MS = 20000;
+export const ROOM_STALL_MS = 12000;
 
 export class DownloadStalledError extends Error {
     /** @param {number} stallMs */
