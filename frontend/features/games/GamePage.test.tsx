@@ -33,9 +33,16 @@ jest.mock("@utils/lobbyGroupContext", () => ({
 }));
 // Layers with tests of their own; this file is about the contract.
 jest.mock("./social/useGameSocial", () => ({ useGameSocial: () => ({}) }));
-jest.mock("./social/GameChat", () => ({
+// The space's shell and loading stars (features/content-host,
+// features/worlds) are drawn over the game; their tests are their own.
+jest.mock("@features/content-host/ExperienceShell", () => ({
     __esModule: true,
     default: () => null,
+}));
+jest.mock("@features/worlds/WorldStars", () => ({
+    WorldStars: ({ phase }: { phase: string }) => (
+        <div data-machine="world-stars" data-state={phase} />
+    ),
 }));
 // Field health only listens; its release lookup and analytics stay out.
 jest.mock("./health/gameHealth", () => ({ useGameHealth: () => {} }));
@@ -539,9 +546,10 @@ test("an older build's result is answered in its own prefix", async () => {
 test("loading is read in the form the game speaks and a page menu's pause goes out through the page's sender", async () => {
     const { holdGamePause } = jest.requireActual("./contract/gamePause");
     await mount();
+    // A space's stars cover the game until it has drawn.
     const cover = () =>
-        host.querySelector<HTMLElement>('[data-machine="game-loading"]');
-    expect(cover()?.getAttribute("data-game-overlay")).toBe("loading");
+        host.querySelector<HTMLElement>('[data-machine="world-stars"]');
+    expect(cover()?.dataset.state).toBe("loading");
     await fromGame({ type: "oncyber:game:hello", contract: 3 });
     await wait();
     await fromGame({
@@ -550,14 +558,13 @@ test("loading is read in the form the game speaks and a page menu's pause goes o
         label: "Painting the lines…",
     });
     expect(cover()?.dataset.state).toBe("loading");
-    expect(cover()?.textContent).toContain("Painting the lines…");
     await fromGame({
         type: "oncyber:game:first-frame",
         ms: 900,
         width: 1280,
         height: 720,
     });
-    expect(cover()?.dataset.state).toBe("drawn");
+    expect(cover()?.dataset.state).toBe("ready");
     // The first frame alone does not enter the game: `ready` does.
     expect(types()).not.toContain("oncyber:game:entered");
     await fromGame({ type: "oncyber:game:ready" });
