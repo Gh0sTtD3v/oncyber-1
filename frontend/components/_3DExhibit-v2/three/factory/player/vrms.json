@@ -1100,5 +1100,21 @@
         "image": "https://cyber.mypinata.cloud/ipfs/QmeWyVz83b2hcC2wekuNnGDsSBpDw8ezpmSPRtLGgt96Sa?filename=1697560481-u1697560480.684.jpg",
         "description": "Paladin Punks",
         "urlCompressed": "https://cyber.mypinata.cloud/ipfs/QmTLWvpa22qk8mrgExcXfKUY7HTeWC33qYUyDVKcKe4BiD?filename=1697560483659.vrm"
+    },
+    "clay-pup": {
+        "id": "clay-pup",
+        "name": "Clay Pup",
+        "url": "/models/clayground/clay-pup.vrm",
+        "image": "/models/clayground/clay-pup.jpg",
+        "description": "A clay pup, sculpted and rigged in Clayground.",
+        "urlCompressed": "/models/clayground/clay-pup.vrm"
+    },
+    "clay-unicorn": {
+        "id": "clay-unicorn",
+        "name": "Clay Unicorn",
+        "url": "/models/clayground/clay-unicorn.vrm",
+        "image": "/models/clayground/clay-unicorn.jpg",
+        "description": "A clay unicorn, sculpted and rigged in Clayground.",
+        "urlCompressed": "/models/clayground/clay-unicorn.vrm"
     }
 }

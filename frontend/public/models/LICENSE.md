@@ -58,6 +58,8 @@ licensed. Nobody else may redistribute or reuse these files:
 | `chimp2.vrm` | Chimpers avatar 00001 | ArtUnchained | Redistribution_Prohibited; commercial use: Disallow |
 | `chimp3.vrm` | Chimpers avatar 00001 | ArtUnchained | Redistribution_Prohibited; commercial use: Disallow |
 | `chimptest.vrm` | Chimpers Avatar | — | VRM Public License 1.0; redistribution not allowed; commercial use: personalNonProfit |
+| `clayground/clay-pup.vrm` | Clay Pup | Clayground | VRM Public License 1.0; redistribution not allowed; commercial use: personalNonProfit |
+| `clayground/clay-unicorn.vrm` | Clay Unicorn | Clayground | VRM Public License 1.0; redistribution not allowed; commercial use: personalNonProfit |
 | `clonex.vrm` | Yobs | RTFKT | Redistribution_Prohibited; commercial use: Disallow |
 | `cyber_pepe.vrm` | pepe_vrm_1 | — | VRM Public License 1.0; redistribution not allowed; commercial use: personalNonProfit |
 | `cybercityold.glb` | — | — | No embedded license |
