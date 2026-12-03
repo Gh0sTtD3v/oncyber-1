@@ -17,7 +17,7 @@ import { amplitude_logAnalyticsEvent } from "@utils/analytics";
 import Helper from "@components/_3DExhibit-v2/ui/ControlPanel/Modes/shared/Helper";
 import TooltipNotification from "../../Notification/Tooltip";
 import SummonNotification from "../../Notification/SummonNotification";
-import { AnimatePresence } from "framer-motion";
+import { useLeavingArtwork } from "../../ArtworkInfoBulle/bulleMotion";
 import dynamic from "next/dynamic";
 
 const ArtworkInfoD = dynamic(() => import("@components/modals/ArtworkInfo/D"), {
@@ -142,6 +142,20 @@ export default function MobileControlPanel({
 
     const shouldShowArtwork = assetType !== "Unknown" && assetType !== "Text";
 
+    // The label of the artwork being looked at, kept a moment after the look
+    // leaves so it can fade out (as the desktop bubble does).
+    const label = useLeavingArtwork(
+        isPlaying &&
+            artwork &&
+            shouldShowArtwork &&
+            !showArtworkInfo &&
+            !isMobileArtworkInfoOpened &&
+            !isModeMenuOpen &&
+            !joystickMovingRef.current
+            ? artwork
+            : null
+    );
+
     return (
         <>
             {isAuthShowing && (
@@ -175,21 +189,14 @@ export default function MobileControlPanel({
                 <SummonNotification />
             )}
 
-            <AnimatePresence>
-                {isPlaying &&
-                    artwork &&
-                    shouldShowArtwork &&
-                    !showArtworkInfo &&
-                    !isMobileArtworkInfoOpened &&
-                    !isModeMenuOpen &&
-                    !joystickMovingRef.current && (
-                        <SeeArtwork
-                            artwork={artwork}
-                            exhibit={exhibit}
-                            toggleArtworkInfo={toggleArtworkInfo}
-                        />
-                    )}
-            </AnimatePresence>
+            {label.artwork && (
+                <SeeArtwork
+                    artwork={label.artwork}
+                    leaving={label.leaving}
+                    exhibit={exhibit}
+                    toggleArtworkInfo={toggleArtworkInfo}
+                />
+            )}
 
             {currentTab !== "" && <Modals />}
 
