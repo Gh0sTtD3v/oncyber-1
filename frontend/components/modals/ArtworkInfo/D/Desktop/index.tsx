@@ -180,6 +180,8 @@ const arrive = (order: number) => css`
  */
 const HISTORY_ROW_MS = 55;
 const HISTORY_ROWS_STAGGERED = 8;
+/** The row count from which the history fades out at the top. */
+const HISTORY_FADE_FROM_ROW = 6;
 const historyRows = () => css`
     & > * {
         ${arrive(2)}
@@ -291,11 +293,11 @@ const Details = styled.div`
         max-height: min(460px, 52dvh);
         overflow-y: auto;
         scrollbar-width: thin;
-        mask-image: linear-gradient(to bottom, transparent, #000 16%);
         ${historyRows()}
     }
-    .history-fade:hover {
-        mask-image: none;
+    /* Only a long history fades out at the top; a few rows show in full. */
+    .history-fade:has(> :nth-child(${HISTORY_FADE_FROM_ROW})):not(:hover) {
+        mask-image: linear-gradient(to bottom, transparent, #000 16%);
     }
 
     @media (max-width: 1100px) {
