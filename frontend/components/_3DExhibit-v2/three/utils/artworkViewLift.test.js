@@ -14,6 +14,7 @@ import { artworkLift, liftArtworkView, PHONE_LIFT } from "./artworkViewLift";
 
 function camera() {
     return {
+        aspect: 0.46,
         setViewOffset: jest.fn(),
         clearViewOffset: jest.fn(),
     };
@@ -33,12 +34,13 @@ test("every camera of the flight rises, and all come back after", () => {
     liftArtworkView([walk, flight], PHONE_LIFT);
     liftArtworkView([held], PHONE_LIFT);
     for (const cam of [walk, flight, held]) {
+        // The full view keeps the camera's aspect, so nothing is squashed.
         expect(cam.setViewOffset).toHaveBeenLastCalledWith(
-            1,
+            0.46,
             1,
             0,
             PHONE_LIFT,
-            1,
+            0.46,
             1
         );
     }
