@@ -34,11 +34,11 @@ export const gameTokens = {
         rule: "#ffffff29",
     },
     glass: {
-        tint: "rgba(40, 36, 32, 0.36)",
+        tint: "rgba(38, 36, 34, 0.36)",
         blur: "blur(16px) saturate(1.5)",
         // Without the blur (phones, or a world that has lowered its
         // resolution to keep up), a denser tint keeps the text legible.
-        solidTint: "rgba(40, 36, 32, 0.66)",
+        solidTint: "rgba(38, 36, 34, 0.66)",
         edge: "inset 0 0 0 1px #ffffff29, inset 0 1px 0 #ffffff38",
         shadow: "0 4px 14px #00000024",
         textShadow: "0 1px 2px #0000002e",

@@ -1,4 +1,5 @@
-import styled, { createGlobalStyle } from "styled-components";
+import styled, { createGlobalStyle, css } from "styled-components";
+import { baseTokens as base } from "@styles/tokens";
 import React, { useEffect, useRef } from "react";
 import IconImg from "@ui/components/IconImg";
 import { brandFoundation } from "@styles/brand";
@@ -48,6 +49,7 @@ export function ArtworkInfoDesktop({
             }}
         >
             <HideWorldControls />
+            <ArriveKeyframes />
             <TopBar>
                 <ShareButton />
                 <Control
@@ -157,6 +159,38 @@ const HideWorldControls = createGlobalStyle`
     }
 `;
 
+/**
+ * How the screen's parts arrive once the camera has reached the work: the
+ * dock panels' rise and fade (lobby/lobbyPanelStyles.ts), one column after
+ * another.
+ */
+const STAGGER_MS = 50;
+const arrive = (order: number) => css`
+    animation: artwork-details-arrive ${base.motion.enter + 80}ms
+        ${base.motion.ease} ${order * STAGGER_MS}ms both;
+    @media (prefers-reduced-motion: reduce) {
+        animation-name: artwork-details-fade;
+    }
+`;
+
+const ArriveKeyframes = createGlobalStyle`
+    @keyframes artwork-details-arrive {
+        from {
+            opacity: 0;
+            translate: 0 10px;
+        }
+        to {
+            opacity: 1;
+            translate: 0 0;
+        }
+    }
+    @keyframes artwork-details-fade {
+        from {
+            opacity: 0;
+        }
+    }
+`;
+
 const Details = styled.div`
     min-height: 0;
     flex: 1;
@@ -172,6 +206,7 @@ const Details = styled.div`
     overscroll-behavior: contain;
 
     & > .left {
+        ${arrive(0)}
         min-width: 0;
         display: flex;
         flex-direction: column;
@@ -199,6 +234,7 @@ const Details = styled.div`
     }
 
     & > .center {
+        ${arrive(1)}
         min-width: 0;
         width: 100%;
         max-width: 420px;
@@ -219,6 +255,7 @@ const Details = styled.div`
     }
 
     & > .right {
+        ${arrive(2)}
         min-width: 0;
         width: 100%;
         max-width: 320px;
@@ -279,6 +316,7 @@ const Details = styled.div`
 `;
 
 const TopBar = styled.div`
+    ${arrive(1)}
     position: relative;
     z-index: 1;
     flex-shrink: 0;
