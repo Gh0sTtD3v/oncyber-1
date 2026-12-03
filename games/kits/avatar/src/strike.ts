@@ -26,6 +26,12 @@ export interface StrikeInput {
     most?: number;
     /** The avatar's height (metres). Default 1.75. */
     height?: number;
+    /**
+     * How far to the side or ahead the hand alone takes a ball (metres);
+     * past it, `stance` says where to step first. Default 0.15. A player
+     * moves their feet to a wide or a jamming ball; the arm only finishes.
+     */
+    comfort?: number;
 }
 
 export interface StrikeFrame {
@@ -45,8 +51,10 @@ export interface StrikePlan {
     /** Metres the ball is out of reach (0 when the swing gets there). */
     miss: number;
     /**
-     * Where to stand, from where the body is now (body frame, metres), for
-     * the swing as played to meet the ball: the footwork before the swing.
+     * Where to step before the swing, from where the body is now (body
+     * frame, metres), so the ball is within `comfort` of the swing's own
+     * contact (turned by the aim): {0, 0, 0} when no step is needed. Step
+     * there, then plan again from the new place.
      */
     stance: BodyPoint;
 }
@@ -59,7 +67,7 @@ const smooth = (x: number) => {
 /** How far the hips drop in a full crouch, for a 1.75 m body (metres). */
 const CROUCH_DROP = 0.35;
 /** The deepest a stroke crouches for a low ball. */
-const CROUCH_MOST = 0.7;
+const CROUCH_MOST = 0.85;
 /** The most a shot turns the trunk (radians). */
 const TURN_MOST = 0.6;
 
@@ -72,9 +80,7 @@ const TURN_MOST = 0.6;
 export function planStrike(input: StrikeInput): StrikePlan {
     const k = (input.height ?? 1.75) / 1.75;
     const most = (input.most ?? 0.4) * k;
-    const dx = input.ball.x - input.natural.x,
-        dy = input.ball.y - input.natural.y,
-        dz = input.ball.z - input.natural.z;
+    const dy = input.ball.y - input.natural.y;
     const aim = Math.max(-TURN_MOST, Math.min(TURN_MOST, input.aim ?? 0));
     // The trunk's turn carries the stroke's contact round with it (about
     // the vertical through the feet): the hand makes up the rest.
@@ -90,6 +96,12 @@ export function planStrike(input: StrikeInput): StrikePlan {
         y: dy + crouch * CROUCH_DROP * k,
         z: input.ball.z - turnedZ,
     };
+    // Footwork: what is left past `comfort` on the ground is a step.
+    const comfort = (input.comfort ?? 0.15) * k;
+    const flat = Math.hypot(arm.x, arm.z);
+    const step = flat > comfort ? 1 - comfort / flat : 0;
+    const zero = (x: number) => (x === 0 ? 0 : x);
+    const stance = { x: zero(arm.x * step), y: 0, z: zero(arm.z * step) };
     const length = Math.hypot(arm.x, arm.y, arm.z);
     const miss = Math.max(0, length - most);
     if (miss > 0) {
@@ -114,7 +126,7 @@ export function planStrike(input: StrikeInput): StrikePlan {
             : 1 - smooth((t - contact - 0.15) / 0.5);
     return {
         miss,
-        stance: { x: dx, y: 0, z: dz },
+        stance,
         at(t) {
             const w = weight(t);
             return {

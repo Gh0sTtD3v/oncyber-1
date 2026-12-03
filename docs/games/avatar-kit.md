@@ -204,8 +204,13 @@ plan.at(clipTime)`: `nudge("right", offset in the world, f.weight)`
     with the knees, `turnBody(f.turn)` turns the trunk toward the aim.
     The correction is nothing at the swing's start, whole at contact and
     gone after the follow-through. How hard is `paceMove`; send the ball
-    off turned by `f.turn`. A ball out of reach comes back as `miss`
-    metres: walk the player by `stance` before the swing.
+    off turned by the aim, at about 1.2 times the racket head's speed.
+-   **Footwork before the swing.** An arm straight at contact can't reach
+    further, and a ball too close jams the racket into the trunk. Plan
+    once when the ball is known: `stance` is the step (body frame) that
+    puts the ball within `comfort` (15 cm) of the swing's own contact.
+    Walk there, stop within a few centimetres, and plan again from where
+    the feet are; the arm only finishes.
 -   **A held handle keeps out of the head** by itself: when a clip swings
     a racket through the face (a finish, a trophy pose), the wrist turns
     it away by as much as it would be in.

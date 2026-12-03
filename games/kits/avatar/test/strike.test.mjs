@@ -49,7 +49,16 @@ test("a ball out of reach is missed by how far, and says where to stand", () => 
         contact: 0.6,
     });
     assert.ok(Math.abs(plan.miss - 0.4) < 1e-9, `miss ${plan.miss}`);
-    assert.ok(Math.abs(plan.stance.x + 0.8) < 1e-9);
+    // A step of all but the hand's own 15 cm, toward the ball.
+    assert.ok(Math.abs(plan.stance.x + 0.65) < 1e-9, `${plan.stance.x}`);
+    assert.equal(plan.stance.z, 0);
+    // Close to the swing's own contact, no step.
+    const near = planStrike({
+        natural,
+        ball: { ...natural, x: -0.8 },
+        contact: 0.6,
+    });
+    assert.deepEqual(near.stance, { x: 0, y: 0, z: 0 });
     const f = plan.at(0.6);
     assert.ok(
         Math.abs(Math.hypot(f.offset.x, f.offset.y, f.offset.z) - 0.4) < 1e-9
