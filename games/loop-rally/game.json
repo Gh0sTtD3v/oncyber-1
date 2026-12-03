@@ -3,10 +3,10 @@
     "avatar": "none",
     "listing": {
         "tagline": "toy car racing through loops",
-        "description": "Race toy cars round an orange track through a toy city: loop-the-loops, banked curves and hills. Hit the arrows for a boost and drift the corners to charge another. Every track, city and car is built from a seed.",
+        "description": "Race toy cars round an orange track through a toy city: loops, banked curves and hills. Hit the arrows to boost, drift to charge another. Every track, city and car is built from a seed.",
         "players": {
             "min": 1,
-            "max": 8
+            "max": 1
         },
         "tags": ["racing", "arcade", "cars"]
     },
