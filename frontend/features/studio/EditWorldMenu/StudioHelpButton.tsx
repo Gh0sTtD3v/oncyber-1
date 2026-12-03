@@ -32,12 +32,6 @@ const Help = styled.a`
     bottom: 16px;
     z-index: 1000;
 
-    @media (min-width: 601px) {
-        body:has(.has-details) & {
-            right: calc(16px + min(340px, 100vw - 12px) + 12px);
-        }
-    }
-
     box-sizing: border-box;
     display: grid;
     place-items: center;

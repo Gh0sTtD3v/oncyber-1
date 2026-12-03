@@ -1335,7 +1335,9 @@ const CtxMenu = styled.div`
         }
     }
     ${Container}:not(.collapsed) & > [data-studio-surface] {
-        max-height: calc(100dvh - 146px - min(252px, 30dvh)) !important;
+        /* Ends at least 12px above the help and map buttons in the
+           bottom-right corner, so they never have to move aside. */
+        max-height: calc(100dvh - 156px - min(252px, 30dvh)) !important;
     }
     > .mobile-footer {
         display: none;
