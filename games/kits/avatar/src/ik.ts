@@ -666,7 +666,7 @@ export function createUpperBody(options: {
      * softer, shorter swing draws the racket in across the body; this
      * keeps it outside. Returns true when it moved.
      */
-    const keepOff = (arm: (typeof arms)[Side], side: Side) => {
+    const pushOff = (arm: (typeof arms)[Side], side: Side) => {
         const held = arm.held!;
         if (!arm.hand || !arm.upper || !arm.lower || !hips || !head)
             return false;
@@ -745,6 +745,51 @@ export function createUpperBody(options: {
             moved = true;
         }
         return moved;
+    };
+    /** Fastest a held handle's push off the body grows or lets go (m/s, 1.75 m body). */
+    const KEEP_OFF_SPEED = 3;
+    const offBy = { left: v(), right: v() },
+        offStart = v(),
+        offWant = v();
+    /**
+     * `pushOff`, eased over frames: a racket swept into the body in one
+     * frame (a finish handed back to standing) moved the hand 25 cm at
+     * once. The push follows what is wanted at up to `KEEP_OFF_SPEED`,
+     * and lets go the same way.
+     */
+    const keepOff = (arm: (typeof arms)[Side], side: Side, seconds: number) => {
+        if (!arm.hand || !arm.upper || !arm.lower) return false;
+        const had = offBy[side];
+        arm.hand.getWorldPosition(offStart);
+        pushOff(arm, side);
+        arm.hand.getWorldPosition(offWant).sub(offStart);
+        const k =
+            hips && head
+                ? hips
+                      .getWorldPosition(offFrom)
+                      .distanceTo(head.getWorldPosition(offTo)) / HIPS_TO_HEAD
+                : 1;
+        const most = KEEP_OFF_SPEED * k * Math.max(seconds, 1 / 240);
+        local.subVectors(offWant, had);
+        if (local.length() > most) local.setLength(most);
+        had.add(local);
+        if (had.distanceToSquared(offWant) > 1e-8) {
+            arm.upper.getWorldPosition(partA);
+            arm.hand.getWorldPosition(offTo);
+            arm.lower.getWorldPosition(hint);
+            hint.sub(partA.add(offTo).multiplyScalar(0.5));
+            if (hint.lengthSq() < 1e-8)
+                hint.set(
+                    side === "left" ? 0.45 : -0.45,
+                    -1,
+                    -0.35
+                ).applyQuaternion(rootRotation);
+            hint.normalize();
+            offTo.copy(offStart).add(had);
+            solveTwoBone(arm.upper, arm.lower, arm.hand, offTo, hint, 1);
+            arm.hand.updateWorldMatrix(false, true);
+        }
+        return had.lengthSq() > 1e-10;
     };
 
     const gripFrame = (side: Side, kind: "handle" | "palm" | "ball") => {
@@ -1269,9 +1314,9 @@ export function createUpperBody(options: {
                 // Clips taken from a person without the racket swing it
                 // through the face on the finish.
                 if (arm.held && arm.hand && !arm.supporting) {
-                    keepOff(arm, side);
+                    keepOff(arm, side, step);
                     if (keepOut(arm)) arm.hand.updateWorldMatrix(false, true);
-                }
+                } else offBy[side].set(0, 0, 0);
                 // A held ball stays out of the body: the hand moves out
                 // by as much as the ball would be inside.
                 if (

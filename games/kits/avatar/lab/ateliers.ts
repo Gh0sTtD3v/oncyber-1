@@ -1096,7 +1096,9 @@ function shotAtelier(config: {
                         bot.carried = { x: p.x, z: p.z, heading: Math.PI };
                         bot.emote = NAME;
                         // The move has the arm from here.
-                        bot.avatar.reach("right", null, { ease: 0.2 });
+                        // Over most of the take-back: let go in a fifth
+                        // of a second, the racket surged back and stopped.
+                        bot.avatar.reach("right", null, { ease: 0.45 });
                         // A two-handed stroke: the left hand takes the
                         // handle above the right.
                         if (config.racket && /2h|two/i.test(s.source.id))

@@ -253,6 +253,51 @@ test("a held racket drawn in across the body goes by in front of the trunk, not 
     assert.ok(Math.abs(b.z - a.z) < 0.05, `${a.z} ${b.z}`);
 });
 
+test("a racket swept into the trunk in one frame is eased out of it, not snapped", () => {
+    const { bones, upper, root } = body();
+    const scene = new THREE.Scene();
+    scene.add(root);
+    const racket = new THREE.Group();
+    const stick = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.02, 0.6),
+        new THREE.MeshBasicMaterial()
+    );
+    stick.position.y = 0.3;
+    racket.add(stick);
+    scene.add(racket);
+    upper.reach("right", new THREE.Vector3(0.05, 1.2, 0.15));
+    upper.hold("right", racket, { radius: 0.017 });
+    const frame = (across) => {
+        upper.restore();
+        // Pointing ahead, clear; then across the belly, into it.
+        bones.rightHand.quaternion.setFromAxisAngle(
+            new THREE.Vector3(0, 1, 0),
+            across ? -Math.PI / 2 : 0
+        );
+        upper.update(1 / 60);
+        root.updateMatrixWorld(true);
+        return at(bones.rightHand);
+    };
+    for (let i = 0; i < 60; i++) frame(false);
+    let last = frame(false),
+        worst = 0;
+    for (let i = 0; i < 40; i++) {
+        const now = frame(true);
+        worst = Math.max(worst, now.distanceTo(last));
+        last = now;
+    }
+    assert.ok(
+        worst < 0.075,
+        `the hand jumped ${worst.toFixed(3)} m in a frame`
+    );
+    const c = clearance(
+        ...heldSegment(racket),
+        0.03,
+        bodyCapsules((n) => bones[n] ?? null, { skip: ["right"] })
+    );
+    assert.ok(c.gap > -0.005, `still ${c.gap} m into the ${c.part}`);
+});
+
 test("a nudge carries the hand off its clip's path; the trunk turns on top of the clip; both let go", () => {
     const { bones, upper, frame, root } = body();
     const before = at(bones.rightHand);
