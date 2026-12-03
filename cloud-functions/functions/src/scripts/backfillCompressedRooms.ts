@@ -238,8 +238,11 @@ async function main() {
                     const document = await io.readBinary(bytes);
                     const textures = describeTextures(document);
                     if (job.size > 2048 && largestTexture(document) <= 2048)
-                        throw new Error(
-                            "no texture above 2048: the 2048 copy is the same"
+                        throw Object.assign(
+                            new Error(
+                                "no texture above 2048, the 2048 copy covers it"
+                            ),
+                            { skip: true }
                         );
                     await document.transform(...ktx2Steps(job.size));
                     if (!onlyKtx2(document))
@@ -323,6 +326,11 @@ async function main() {
                 updated.set(doc.id, changes);
                 console.log(`    ${label}: ${url}`);
             } catch (error) {
+                if (error?.skip) {
+                    skipped++;
+                    console.log(`    ${label}: skipped, ${error.message}`);
+                    continue;
+                }
                 failed++;
                 console.log(`    ${label}: FAILED ${error?.message || error}`);
             }
