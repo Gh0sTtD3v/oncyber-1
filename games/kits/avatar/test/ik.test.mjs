@@ -215,6 +215,33 @@ test("a held racket is turned out of the head, wherever the clip swings it", () 
     assert.ok(gap() > 0, `racket ${gap()} m from the head`);
 });
 
+test("a nudge carries the hand off its clip's path; the trunk turns on top of the clip; both let go", () => {
+    const { bones, upper, frame, root } = body();
+    const before = at(bones.rightHand);
+    const offset = new THREE.Vector3(0.15, -0.15, 0.2);
+    upper.nudge("right", offset, 1);
+    frame(1);
+    assert.ok(
+        at(bones.rightHand).distanceTo(before.clone().add(offset)) < 0.01,
+        `hand off by ${at(bones.rightHand).distanceTo(
+            before.clone().add(offset)
+        )}`
+    );
+    upper.nudge("right", null);
+    frame(1);
+    assert.ok(at(bones.rightHand).distanceTo(before) < 1e-6);
+    const shoulder = at(bones.leftUpperArm);
+    upper.turnBody(0.5);
+    frame(1);
+    const turned = at(bones.leftUpperArm);
+    // Turned to the left about the vertical: the left shoulder goes back.
+    assert.ok(turned.z < shoulder.z - 0.05, `${turned.z} ${shoulder.z}`);
+    upper.turnBody(0);
+    frame(1);
+    assert.ok(at(bones.leftUpperArm).distanceTo(shoulder) < 1e-6);
+    assert.ok(upper.idle);
+});
+
 test("the other hand takes the handle too, lined up with the holding hand, and lets go", () => {
     const { bones, upper, frame, root } = body();
     const scene = new THREE.Scene();

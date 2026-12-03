@@ -108,6 +108,13 @@ export {
     type TrackJoint,
 } from "./compare.ts";
 export {
+    planStrike,
+    type BodyPoint,
+    type StrikeFrame,
+    type StrikeInput,
+    type StrikePlan,
+} from "./strike.ts";
+export {
     bodyCapsules,
     clearance,
     heldSegment,

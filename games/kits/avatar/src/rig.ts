@@ -223,6 +223,11 @@ export interface Avatar {
     reachFoot(side: Side, aim: Aim, options?: ReachOptions): void;
     /** Tuck the body: 0 standing .. 1 crouched. Added to the arrival's crouch. */
     crouch: number;
+    /**
+     * Bend the knees and lower the hips, the upper body as its clip has
+     * it: 0 standing .. 1 a deep knee bend (a low ball). Set each frame.
+     */
+    kneel: number;
     /** A hand reaches for a point or object; null lets go. */
     reach(side: Side, aim: Aim, options?: ReachOptions): void;
     /** Put an object in a hand, the fingers closed on it; null lets go. */
@@ -238,6 +243,14 @@ export interface Avatar {
      * (a two-handed backhand, a bat); null lets go.
      */
     support(side: Side, at: number | null): void;
+    /**
+     * Carry a hand off its clip's path by `offset` (world metres),
+     * `weight` of the way; set each frame (a stroke bent to the ball,
+     * `planStrike`). null lets go.
+     */
+    nudge(side: Side, offset: THREE.Vector3 | null, weight?: number): void;
+    /** Turn the trunk on top of the clip (radians, + to the left); set each frame. */
+    turnBody(radians: number): void;
     held(side: Side): THREE.Object3D | null;
     /** The upper body layer itself, once an avatar is attached. */
     readonly upper: UpperBody | null;
@@ -359,7 +372,7 @@ export function createAvatar(
     };
 
     // The crouch sits on top of whatever the clips did this frame.
-    const applyCrouch = (r: Rig, amount: number) => {
+    const applyCrouch = (r: Rig, amount: number, upperBody = true) => {
         const pose = crouchPose(amount, r.upperLeg, r.lowerLeg);
         const flip = r.vrm0 ? -1 : 1;
         const blend = (
@@ -382,13 +395,6 @@ export function createAvatar(
             blend(r.bones[`${side}LowerLeg`], pose.lowerLeg, 0, 0, legs);
             blend(r.bones[`${side}Foot`], pose.foot, 0, 0, legs);
         }
-        const full = crouchPose(1, r.upperLeg, r.lowerLeg);
-        blend(r.bones.spine, full.spine, 0, 0, amount);
-        blend(r.bones.head, full.head, 0, 0, amount);
-        blend(r.bones.leftUpperArm, 0, -full.armForward, full.armDown, amount);
-        blend(r.bones.rightUpperArm, 0, full.armForward, -full.armDown, amount);
-        blend(r.bones.leftLowerArm, 0, -full.elbow, 0, amount);
-        blend(r.bones.rightLowerArm, 0, full.elbow, 0, amount);
         if (r.bones.hips) {
             r.bones.hips.position.x +=
                 (r.hipsRest.x - r.bones.hips.position.x) * legs;
@@ -396,6 +402,14 @@ export function createAvatar(
                 (r.hipsRest.z - r.bones.hips.position.z) * legs;
             r.bones.hips.position.y -= pose.drop;
         }
+        if (!upperBody) return;
+        const full = crouchPose(1, r.upperLeg, r.lowerLeg);
+        blend(r.bones.spine, full.spine, 0, 0, amount);
+        blend(r.bones.head, full.head, 0, 0, amount);
+        blend(r.bones.leftUpperArm, 0, -full.armForward, full.armDown, amount);
+        blend(r.bones.rightUpperArm, 0, full.armForward, -full.armDown, amount);
+        blend(r.bones.leftLowerArm, 0, -full.elbow, 0, amount);
+        blend(r.bones.rightLowerArm, 0, full.elbow, 0, amount);
     };
 
     // Takes the worn avatar off: out of the scene, its clips stopped, its
@@ -674,6 +688,8 @@ export function createAvatar(
             lobby?.finish(seconds);
             if (!r.clips.size) r.bones.hips?.position.copy(r.hipsRest);
             if (crouch > 0) applyCrouch(r, crouch);
+            const kneel = Math.min(1, Math.max(0, avatar.kneel || 0));
+            if (kneel > 0) applyCrouch(r, kneel, false);
             // Head, hands and grip over everything the clips did.
             r.upper?.update(seconds);
             r.vrm.update(seconds);
@@ -703,6 +719,7 @@ export function createAvatar(
             rig?.upper?.lookAt(aim, opts);
         },
         crouch: 0,
+        kneel: 0,
         get looking() {
             return wish.look?.[0] ?? null;
         },
@@ -746,6 +763,12 @@ export function createAvatar(
         grip(side, amount) {
             wish.grip[side] = amount;
             rig?.upper?.grip(side, amount);
+        },
+        nudge(side, offset, weight) {
+            rig?.upper?.nudge(side, offset, weight);
+        },
+        turnBody(radians) {
+            rig?.upper?.turnBody(radians);
         },
         support(side, at) {
             wish.support = at === null ? null : [side, at];

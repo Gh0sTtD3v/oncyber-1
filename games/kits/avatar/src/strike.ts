@@ -1,0 +1,128 @@
+// A stroke bent to the ball.
+//
+// A racket stroke is a real swing (a clip) played as it is, plus a small
+// correction that grows over the swing, is whole at contact and fades in
+// the follow-through: the hand carried to where this ball is, the knees
+// taking a low ball, the trunk turned toward where the shot goes. How hard
+// is the clip's pace (`paceMove`); when is the clip's contact moment.
+
+/** A point in the body's frame: x to its left, y up, z ahead, from its feet. */
+export interface BodyPoint {
+    x: number;
+    y: number;
+    z: number;
+}
+
+export interface StrikeInput {
+    /** Where the stroke as played meets the ball (the racket's head at contact). */
+    natural: BodyPoint;
+    /** Where this ball is to be met. */
+    ball: BodyPoint;
+    /** The clip's contact moment (seconds into the clip as played). */
+    contact: number;
+    /** How far to turn the shot to the body's left (radians); right is negative. */
+    aim?: number;
+    /** Most the hand is carried from the swing's own path (metres). Default 0.4. */
+    most?: number;
+    /** The avatar's height (metres). Default 1.75. */
+    height?: number;
+}
+
+export interface StrikeFrame {
+    /** Carry the hand by this much, in the body's frame (metres). */
+    offset: BodyPoint;
+    /** 0 the swing as played .. 1 the whole correction. */
+    weight: number;
+    /** Tuck: 0 standing .. 1 crouched (the avatar's `crouch`). */
+    crouch: number;
+    /** Turn the trunk toward the left by this much (radians). */
+    turn: number;
+}
+
+export interface StrikePlan {
+    /** The correction at a moment of the clip (seconds). */
+    at(t: number): StrikeFrame;
+    /** Metres the ball is out of reach (0 when the swing gets there). */
+    miss: number;
+    /**
+     * Where to stand, from where the body is now (body frame, metres), for
+     * the swing as played to meet the ball: the footwork before the swing.
+     */
+    stance: BodyPoint;
+}
+
+const smooth = (x: number) => {
+    const t = Math.max(0, Math.min(1, x));
+    return t * t * (3 - 2 * t);
+};
+
+/** How far the hips drop in a full crouch, for a 1.75 m body (metres). */
+const CROUCH_DROP = 0.35;
+/** The deepest a stroke crouches for a low ball. */
+const CROUCH_MOST = 0.7;
+/** The most a shot turns the trunk (radians). */
+const TURN_MOST = 0.6;
+
+/**
+ * Bend a stroke to one ball. Below where the stroke meets it, the knees
+ * take most of the drop; the rest, and any reach to the side or ahead, is
+ * the hand's, up to `most`. Beyond that the ball is missed by `miss`
+ * metres: walk to `stance` first.
+ */
+export function planStrike(input: StrikeInput): StrikePlan {
+    const k = (input.height ?? 1.75) / 1.75;
+    const most = (input.most ?? 0.4) * k;
+    const dx = input.ball.x - input.natural.x,
+        dy = input.ball.y - input.natural.y,
+        dz = input.ball.z - input.natural.z;
+    const aim = Math.max(-TURN_MOST, Math.min(TURN_MOST, input.aim ?? 0));
+    // The trunk's turn carries the stroke's contact round with it (about
+    // the vertical through the feet): the hand makes up the rest.
+    const c = Math.cos(aim),
+        sn = Math.sin(aim);
+    const turnedX = input.natural.x * c + input.natural.z * sn,
+        turnedZ = -input.natural.x * sn + input.natural.z * c;
+    // A low ball is taken with the legs: the hips go down, and the hand
+    // with them.
+    const crouch = dy < 0 ? Math.min(CROUCH_MOST, -dy / (CROUCH_DROP * k)) : 0;
+    const arm = {
+        x: input.ball.x - turnedX,
+        y: dy + crouch * CROUCH_DROP * k,
+        z: input.ball.z - turnedZ,
+    };
+    const length = Math.hypot(arm.x, arm.y, arm.z);
+    const miss = Math.max(0, length - most);
+    if (miss > 0) {
+        const s = most / length;
+        arm.x *= s;
+        arm.y *= s;
+        arm.z *= s;
+    }
+    const contact = Math.max(0, input.contact);
+    // In over the forward swing, whole at contact, out over the
+    // follow-through: never a jump, and the swing's start is its own.
+    const lead = Math.max(0.08, Math.min(0.55, contact));
+    const weight = (t: number) =>
+        t < contact
+            ? smooth((t - (contact - lead)) / (lead - 0.03))
+            : 1 - smooth((t - contact - 0.04) / 0.4);
+    // The trunk turns earlier and stays turned longer: the shot goes
+    // where the body faces through it.
+    const turnWeight = (t: number) =>
+        t < contact
+            ? smooth((t - (contact - lead * 1.4)) / (lead * 1.2))
+            : 1 - smooth((t - contact - 0.15) / 0.5);
+    return {
+        miss,
+        stance: { x: dx, y: 0, z: dz },
+        at(t) {
+            const w = weight(t);
+            return {
+                offset: { x: arm.x, y: arm.y, z: arm.z },
+                weight: w,
+                crouch: crouch * w,
+                turn: aim * turnWeight(t),
+            };
+        },
+    };
+}

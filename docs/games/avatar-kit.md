@@ -194,6 +194,18 @@ kit.self.grip("left", 1); // a fist, holding nothing
     to the head, neck, trunk and legs, in metres, negative when inside.
     A side view hides a racket through the head; this number doesn't.
     The racket atelier reports it for every shot.
+-   **A stroke bent to the ball.** Play the real swing and steer it with
+    `planStrike({ natural, ball, contact, aim })`: `natural` is where the
+    swing as played meets the ball (its racket head at contact, from the
+    feet, x left, y up, z ahead), `ball` where this ball is met, `contact`
+    the clip's contact moment as paced. Each frame, with `f =
+plan.at(clipTime)`: `nudge("right", offset in the world, f.weight)`
+    carries the hand to the ball, `kneel = f.crouch` takes a low ball
+    with the knees, `turnBody(f.turn)` turns the trunk toward the aim.
+    The correction is nothing at the swing's start, whole at contact and
+    gone after the follow-through. How hard is `paceMove`; send the ball
+    off turned by `f.turn`. A ball out of reach comes back as `miss`
+    metres: walk the player by `stance` before the swing.
 -   **A held handle keeps out of the head** by itself: when a clip swings
     a racket through the face (a finish, a trophy pose), the wrist turns
     it away by as much as it would be in.

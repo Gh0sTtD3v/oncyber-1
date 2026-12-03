@@ -236,7 +236,8 @@ export function createUpperBody(options: {
     const flip = options.vrm0 ? -1 : 1;
     const head = bone("head"),
         neck = bone("neck"),
-        chest = bone("upperChest") || bone("chest");
+        chest = bone("upperChest") || bone("chest"),
+        spine = bone("spine");
     const arms = {} as Record<
         Side,
         {
@@ -307,6 +308,13 @@ export function createUpperBody(options: {
             foot: bone(`${side}Foot`),
             reach: effector(),
         };
+    /** A hand carried off the clip's path (world metres), and how much. */
+    const nudges = {
+        left: { offset: new THREE.Vector3(), weight: 0 },
+        right: { offset: new THREE.Vector3(), weight: 0 },
+    } as Record<Side, { offset: THREE.Vector3; weight: number }>;
+    /** The trunk turned about the vertical on top of the clip (radians). */
+    let bodyTurn = 0;
     const look = effector();
     look.ease = 0.3;
     let lookYaw = 0,
@@ -317,7 +325,7 @@ export function createUpperBody(options: {
 
     // Every bone this layer turns, with its pose before the layer.
     const touched = new Set<THREE.Object3D>();
-    for (const node of [head, neck, chest]) if (node) touched.add(node);
+    for (const node of [head, neck, chest, spine]) if (node) touched.add(node);
     for (const leg of Object.values(legs))
         for (const node of [leg.upper, leg.lower, leg.foot])
             if (node) touched.add(node);
@@ -879,8 +887,32 @@ export function createUpperBody(options: {
                 ) &&
                 Object.values(legs).every(
                     (leg) => leg.reach.weight + leg.reach.goal < 1e-4
-                )
+                ) &&
+                nudges.left.weight < 1e-4 &&
+                nudges.right.weight < 1e-4 &&
+                Math.abs(bodyTurn) < 1e-4
             );
+        },
+        /**
+         * Carry a hand off the path its clip gives it, by `offset` (world
+         * metres), `weight` of the way (0..1). Set each frame: a stroke
+         * bent to a ball (`planStrike`). What the hand holds goes with it.
+         */
+        nudge(side: Side, offset: THREE.Vector3 | null, weight = 1) {
+            const n = nudges[side];
+            if (!offset || !(weight > 0)) n.weight = 0;
+            else {
+                n.offset.copy(offset);
+                n.weight = clamp(weight, 0, 1);
+            }
+        },
+        /**
+         * Turn the trunk about the vertical on top of the clip, shared
+         * between the spine and the chest (radians, + to the left). Set
+         * each frame; 0 lets go.
+         */
+        turnBody(radians: number) {
+            bodyTurn = Number.isFinite(radians) ? radians : 0;
         },
         /** Before the clips are sampled: undo last frame's layer. */
         restore() {
@@ -971,6 +1003,18 @@ export function createUpperBody(options: {
                     options.eyes.target = null;
             }
 
+            // The trunk turned toward where a shot goes: arms and head
+            // turn with it.
+            if (Math.abs(bodyTurn) > 1e-4) {
+                axis.set(0, 1, 0).applyQuaternion(rootRotation);
+                const parts = [spine, chest].filter(Boolean);
+                for (const node of parts)
+                    worldRotate(
+                        node!,
+                        turn.setFromAxisAngle(axis, bodyTurn / parts.length)
+                    );
+            }
+
             // Feet go where they are sent; knees bend forward.
             for (const side of ["left", "right"] as Side[]) {
                 const leg = legs[side];
@@ -1009,6 +1053,35 @@ export function createUpperBody(options: {
                 )
                     support(arm, side, smooth(r.weight));
                 else if (
+                    nudges[side].weight > 1e-4 &&
+                    r.weight < 1e-4 &&
+                    arm.upper &&
+                    arm.lower &&
+                    arm.hand
+                ) {
+                    // Off the clip's own path by the nudge, the elbow bent
+                    // the way the clip bends it (up on a take-back).
+                    arm.upper.getWorldPosition(partA);
+                    arm.hand.getWorldPosition(local);
+                    arm.lower.getWorldPosition(hint);
+                    hint.sub(partA.add(local).multiplyScalar(0.5));
+                    if (hint.lengthSq() < 1e-8)
+                        hint.set(
+                            side === "left" ? 0.45 : -0.45,
+                            -1,
+                            -0.35
+                        ).applyQuaternion(rootRotation);
+                    hint.normalize();
+                    local.add(nudges[side].offset);
+                    solveTwoBone(
+                        arm.upper,
+                        arm.lower,
+                        arm.hand,
+                        local,
+                        hint,
+                        nudges[side].weight
+                    );
+                } else if (
                     r.weight > 1e-4 &&
                     arm.upper &&
                     arm.lower &&

@@ -25,6 +25,8 @@ import {
     kimodoMoments,
     lobbyMotionSource,
     paceMove,
+    planStrike,
+    type StrikePlan,
     readNpz,
     smoothKimodo,
     walkTraversal,
@@ -756,12 +758,19 @@ function shotAtelier(config: {
             toss: null as null | {
                 at: number;
                 from: THREE.Vector3 | null;
+                /** Fed from here (a groundstroke), not tossed from the hand. */
+                feed?: THREE.Vector3;
                 velocity: THREE.Vector3;
             },
             /** Where the racket met the ball last time, from the feet. */
             met: new THREE.Vector3(0.1, 2.3, -0.35),
             /** Nearest the racket came to the body this shot. */
             nearest: null as null | { gap: number; part: string; t: number },
+            /** This shot bent to its ball, and where the ball is met (world). */
+            strike: null as null | StrikePlan,
+            target: new THREE.Vector3(),
+            /** How far the racket's head was from the ball at contact (m). */
+            contactError: null as number | null,
         };
     });
     type Station = (typeof stations)[number];
@@ -793,9 +802,36 @@ function shotAtelier(config: {
             palm: config.racket ? undefined : "up",
         });
     };
+    /** Where each stroke as played meets the ball (body frame, from the feet). */
+    const naturals = new Map<string, { x: number; y: number; z: number }>();
+    /** This lane's ball: how far off the stroke's own contact, and the aim. */
+    const ballFor = (lane: number) => {
+        if (!config.racket) return { side: 0, height: 0, aim: 0 };
+        if (value(atelier, "random")) {
+            // The same lane gets a different ball each time.
+            const r = (k: number) =>
+                (Math.sin((shots * 7.31 + lane * 3.17 + k) * 12.9898) *
+                    43758.5453) %
+                1;
+            const u = (k: number) => Math.abs(r(k));
+            return {
+                side: -0.35 + 0.7 * u(1),
+                height: -0.45 + 0.75 * u(2),
+                aim: -0.4 + 0.8 * u(3),
+            };
+        }
+        return {
+            side: value(atelier, "side"),
+            height: value(atelier, "height"),
+            aim: (value(atelier, "aim") * Math.PI) / 180,
+        };
+    };
+    let shots = 0;
     const letGo = (s: Station) => {
+        shots++;
         const m = s.paced!.moments.release;
-        const heading = Math.PI; // down the lane, toward -z
+        // Down the lane (toward -z), turned by the shot's aim.
+        const heading = Math.PI + (s.strike ? s.strike.at(m.time).turn : 0);
         const v = turned(m.velocity[0], m.velocity[2], heading);
         if (config.racket) {
             // The ball is met at the racket's head, and leaves faster
@@ -850,6 +886,40 @@ function shotAtelier(config: {
                 toggle: true,
                 value: true,
             },
+            ...(config.racket
+                ? [
+                      {
+                          key: "height",
+                          label: "Ball higher or lower (m)",
+                          min: -0.45,
+                          max: 0.3,
+                          step: 0.05,
+                          value: 0,
+                      },
+                      {
+                          key: "side",
+                          label: "Ball further out or in (m)",
+                          min: -0.35,
+                          max: 0.35,
+                          step: 0.05,
+                          value: 0,
+                      },
+                      {
+                          key: "aim",
+                          label: "Aim (degrees, + cross-court)",
+                          min: -25,
+                          max: 25,
+                          step: 5,
+                          value: 0,
+                      },
+                      {
+                          key: "random",
+                          label: "Ball machine: a different ball each shot",
+                          toggle: true,
+                          value: false,
+                      },
+                  ]
+                : []),
         ],
         status() {
             const s = stations[0];
@@ -862,6 +932,11 @@ function shotAtelier(config: {
                     ? `Lane 1: release at ${s.paced.moments.release.time.toFixed(
                           2
                       )} s, ball ${s.speed.toFixed(1)} m/s`
+                    : "") +
+                (s.contactError !== null
+                    ? `. Racket head ${(s.contactError * 100).toFixed(
+                          0
+                      )} cm from the ball at contact`
                     : "") +
                 (s.nearest
                     ? s.nearest.gap < 0
@@ -920,9 +995,57 @@ function shotAtelier(config: {
                         s.released = false;
                         s.phase = "shot";
                         s.clock = 0;
+                        s.strike = null;
+                        s.contactError = null;
+                        if (config.racket) {
+                            // Where the stroke as played meets the ball,
+                            // learnt from its first shot (played unbent).
+                            const natural = naturals.get(s.source.id);
+                            const shot = ballFor(i);
+                            const release = s.paced.moments.release.time;
+                            if (natural && !/serve|smash/i.test(s.source.id)) {
+                                const ball = {
+                                    x: natural.x + shot.side,
+                                    y: natural.y + shot.height,
+                                    z: natural.z,
+                                };
+                                s.strike = planStrike({
+                                    natural,
+                                    ball,
+                                    contact: release,
+                                    aim: shot.aim,
+                                    height: bot.avatar.height,
+                                });
+                                // Body frame (facing -z) to the world.
+                                s.target.set(
+                                    s.from.x - ball.x,
+                                    ball.y,
+                                    s.from.z - ball.z
+                                );
+                                // Fed from across the court, arriving at
+                                // contact.
+                                s.toss = {
+                                    at: Math.max(0, release - 0.9),
+                                    from: null,
+                                    feed: new THREE.Vector3(
+                                        s.target.x + 0.8 * shot.side,
+                                        1.1,
+                                        s.target.z - 9
+                                    ),
+                                    velocity: new THREE.Vector3(),
+                                };
+                                scene.add(s.ballMesh);
+                                s.ballMesh.visible = true;
+                            }
+                        }
                         // A serve starts with the ball in the other hand.
                         if (config.racket && /serve/i.test(s.source.id)) {
                             const release = s.paced.moments.release.time;
+                            s.target.set(
+                                s.from.x + s.met.x,
+                                s.met.y,
+                                s.from.z + s.met.z
+                            );
                             const up = s.paced.moments.toss?.time ?? 0;
                             s.toss = {
                                 // No sooner than the hand is up, and in
@@ -944,6 +1067,17 @@ function shotAtelier(config: {
                     }
                 } else if (s.phase === "shot") {
                     const paced = s.paced!;
+                    if (s.strike) {
+                        const f = s.strike.at(s.clock);
+                        // Body frame (facing -z) to the world.
+                        bot.avatar.nudge(
+                            "right",
+                            hand.set(-f.offset.x, f.offset.y, -f.offset.z),
+                            f.weight
+                        );
+                        bot.avatar.turnBody(f.turn);
+                        bot.avatar.kneel = f.crouch;
+                    }
                     if (s.racket) {
                         // Seen from one side a racket can pass through the
                         // head unnoticed; measured, it can't.
@@ -983,19 +1117,18 @@ function shotAtelier(config: {
                     if (toss && s.clock >= toss.at) {
                         const release = paced.moments.release.time;
                         if (!toss.from) {
-                            // Out of the hand, to be where the racket
-                            // meets it when the racket gets there.
-                            toss.from = s.ballMesh.getWorldPosition(
-                                new THREE.Vector3()
-                            );
-                            bot.avatar.hold("left", null);
+                            // Out of the hand (or fed from across), to be
+                            // where the racket meets it when the racket
+                            // gets there.
+                            toss.from =
+                                toss.feed?.clone() ??
+                                s.ballMesh.getWorldPosition(
+                                    new THREE.Vector3()
+                                );
+                            if (!toss.feed) bot.avatar.hold("left", null);
                             const flight = Math.max(0.1, release - toss.at);
                             toss.velocity
-                                .set(
-                                    s.from.x + s.met.x,
-                                    s.met.y,
-                                    s.from.z + s.met.z
-                                )
+                                .copy(s.target)
                                 .sub(toss.from)
                                 .divideScalar(flight);
                             toss.velocity.y += (TOSS_FALL * flight) / 2;
@@ -1014,6 +1147,29 @@ function shotAtelier(config: {
                     }
                     if (!s.released && s.clock >= paced.moments.release.time) {
                         s.released = true;
+                        if (s.racket) {
+                            s.racket.children[2].getWorldPosition(hand);
+                            if (s.strike || s.toss)
+                                s.contactError = hand.distanceTo(s.target);
+                            ((globalThis as any).strikeLog ??= []).push({
+                                id: s.source.id,
+                                from: { ...s.from },
+                                target: s.target.toArray(),
+                                head: hand.toArray(),
+                                frame: s.strike?.at(s.clock),
+                                miss: s.strike?.miss,
+                                clock: s.clock,
+                                natural: naturals.get(s.source.id),
+                            });
+                            // The stroke as played, unbent: where it
+                            // meets the ball, from the feet, facing -z.
+                            if (!s.strike && !naturals.has(s.source.id))
+                                naturals.set(s.source.id, {
+                                    x: -(hand.x - s.from.x),
+                                    y: hand.y,
+                                    z: -(hand.z - s.from.z),
+                                });
+                        }
                         letGo(s);
                     }
                     // What a generated clip does after its follow-through
@@ -1025,6 +1181,9 @@ function shotAtelier(config: {
                     if (s.clock >= over) {
                         if (s.racket) {
                             bot.avatar.support("right", null);
+                            bot.avatar.nudge("right", null);
+                            bot.avatar.turnBody(0);
+                            bot.avatar.kneel = 0;
                             const log = ((globalThis as any).racketClearance ??=
                                 []);
                             log.push({ id: s.source.id, ...s.nearest });
