@@ -1052,6 +1052,13 @@ function Exhibit3DDisplay_Child(props) {
         world.current.openBackPortal();
     };
 
+    // The camera flies to the work for its details on a big enough screen,
+    // and on every phone, where the details are opened from the label.
+    const fliesToArtwork = () =>
+        IS_MOBILE ||
+        (VIEW.w >= E_INFO_BREAKPOINT.width &&
+            VIEW.h >= E_INFO_BREAKPOINT.height);
+
     const toggleArtworkInfo = async (b?: boolean) => {
         //
         if (!isPlaying && !isArtworkInfoShown) return;
@@ -1069,10 +1076,7 @@ function Exhibit3DDisplay_Child(props) {
 
             enterPointerLock();
 
-            if (
-                VIEW.w >= E_INFO_BREAKPOINT.width &&
-                VIEW.h > E_INFO_BREAKPOINT.height
-            ) {
+            if (fliesToArtwork()) {
                 await world.current.setState(APP_STATES.SPACE, {});
             }
 
@@ -1084,10 +1088,7 @@ function Exhibit3DDisplay_Child(props) {
         } else if (currentArtwork) {
             //
 
-            if (
-                VIEW.w >= E_INFO_BREAKPOINT.width &&
-                VIEW.h >= E_INFO_BREAKPOINT.height
-            ) {
+            if (fliesToArtwork()) {
                 //
 
                 const opts = {

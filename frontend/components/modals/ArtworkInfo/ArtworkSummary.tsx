@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import styled from "styled-components";
+import { artworkTitle } from "./artworkTitle";
 
 interface SummaryAsset {
     id?: string;
@@ -12,14 +13,7 @@ interface SummaryAsset {
 
 /** The same compact metadata header in the in-world desktop and mobile views. */
 export function ArtworkSummary({ asset }: { asset: SummaryAsset }) {
-    const title =
-        asset?.name ||
-        (asset?.collection?.name &&
-            `${asset.collection.name}${
-                asset.token_id != null ? ` #${asset.token_id}` : ""
-            }`) ||
-        asset?.contract_address ||
-        "Untitled artwork";
+    const title = artworkTitle(asset);
     const description =
         typeof asset?.description === "string" ? asset.description.trim() : "";
     const [expanded, setExpanded] = useState(false);
@@ -188,9 +182,11 @@ const Description = styled.div`
 
     @media (pointer: coarse) {
         button {
-            min-height: 32px;
-            margin-block: -7px;
-            padding-block: 7px;
+            min-height: 40px;
+            margin-block: -11px;
+            padding-block: 11px;
+            padding-inline: 4px;
+            margin-inline: -4px;
         }
     }
 `;
