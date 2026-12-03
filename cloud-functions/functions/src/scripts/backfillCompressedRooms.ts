@@ -309,7 +309,7 @@ async function main() {
                         id,
                         uploadModel3D(
                             out.slice().buffer,
-                            `${name}-${job.key.replace(/_/g, "-")}.glb`
+                            `${name}-${job.key.replace(/_/g, "-")}`
                         )
                     );
                 const url = await uploaded.get(id);
