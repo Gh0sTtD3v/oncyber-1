@@ -8,18 +8,6 @@ const mockSetOpened = jest.fn();
 let mockBulle: any;
 let mockArtworks: any[] = [];
 
-jest.mock("framer-motion", () => {
-    const React = require("react");
-    const strip = ({ initial, animate, exit, transition, ...rest }: any) =>
-        rest;
-    return {
-        motion: {
-            button: React.forwardRef((props: any, ref) => (
-                <button ref={ref} {...strip(props)} />
-            )),
-        },
-    };
-});
 jest.mock("@components/context/I18nContext", () => ({
     useCyberTranslation: () => ({ t: ([key]) => key }),
 }));
@@ -108,4 +96,20 @@ test("a mintable work opens its mint sheet", () => {
     act(() => label.click());
     expect(mockSetOpened).toHaveBeenCalledWith(true);
     expect(mockMoreDetails).not.toHaveBeenCalled();
+});
+
+test("leaving plays the bubble's exit", () => {
+    act(() =>
+        root.render(
+            <SeeArtwork
+                artwork={{ id: "a", name: "Sunrise" }}
+                exhibit={{}}
+                toggleArtworkInfo={jest.fn()}
+                leaving
+            />
+        )
+    );
+    expect(node.querySelector("button").hasAttribute("data-leaving")).toBe(
+        true
+    );
 });

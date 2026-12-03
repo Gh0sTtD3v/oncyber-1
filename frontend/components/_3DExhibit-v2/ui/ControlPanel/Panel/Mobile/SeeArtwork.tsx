@@ -1,6 +1,5 @@
 import React from "react";
 import styled from "styled-components";
-import { motion } from "framer-motion";
 import { useCyberTranslation } from "@components/context/I18nContext";
 import { useWorld } from "@components/_3DExhibit-v2/hooks/useWorld";
 import { artworkTitle } from "@components/modals/ArtworkInfo/artworkTitle";
@@ -10,22 +9,23 @@ import { gameGlass } from "@styles/brand/game";
 import { baseTokens as base, gameTokens } from "@styles/tokens";
 import { usePanel } from "../../context/PanelProvider";
 import useArtworkInfoBulle from "../../ArtworkInfoBulle/useArtworkInfoBulle";
+import { bulleMotion } from "../../ArtworkInfoBulle/bulleMotion";
 
 const game = gameTokens;
 const info = game.info;
-
-/** The label's rise, the dock panels' own (lobby/lobbyPanelStyles.ts). */
-const ARRIVE = {
-    duration: base.motion.enter / 1000,
-    ease: [0.2, 0.8, 0.2, 1],
-};
 
 /**
  * The artwork you look at, on a phone: the desktop bubble's glass, just
  * under the header. A tap opens its details the way E does on desktop
  * (the camera flies to the work); a mintable work opens its mint sheet.
+ * It comes and goes with the desktop bubble's motion (bulleMotion).
  */
-export default function SeeArtwork({ artwork, exhibit, toggleArtworkInfo }) {
+export default function SeeArtwork({
+    artwork,
+    exhibit,
+    toggleArtworkInfo,
+    leaving = false,
+}) {
     const { t } = useCyberTranslation();
     const { setIsMobileArtworkInfoOpened } = usePanel();
     const world = useWorld();
@@ -63,37 +63,36 @@ export default function SeeArtwork({ artwork, exhibit, toggleArtworkInfo }) {
     return (
         <Row>
             <Label
-                key="see-artwork"
                 type="button"
                 className="see-artwork"
                 data-opens={opens || undefined}
+                data-leaving={leaving || undefined}
                 aria-label={opens ? `${name}, ${t`FOR_DETAILS`}` : name}
-                initial={{ opacity: 0, y: -8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={ARRIVE}
                 onClick={open}
             >
-                <img src={assetIcon} className="icon" alt="" />
-                <span className="text">
-                    <span className="name">{name}</span>
-                    {maker && <span className="maker">{maker}</span>}
+                {/* Keyed by artwork, so a new one replays its parts in place. */}
+                <span className="bulle-content" key={artwork?.id}>
+                    <img src={assetIcon} className="icon" alt="" />
+                    <span className="text">
+                        <span className="name">{name}</span>
+                        {maker && <span className="maker">{maker}</span>}
+                    </span>
+                    {opens && (
+                        <IconImg
+                            className="more"
+                            mode="light"
+                            name="chevron-right"
+                            size={16}
+                        />
+                    )}
                 </span>
-                {opens && (
-                    <IconImg
-                        className="more"
-                        mode="light"
-                        name="chevron-right"
-                        size={16}
-                    />
-                )}
             </Label>
         </Row>
     );
 }
 
-/* A full-width row centres the label: framer-motion writes its own
-   transform, so the label itself can't be centred with one. */
+/* A full-width row centres the label, whose motion animates its own
+   translate and scale. */
 const Row = styled.div`
     position: fixed;
     /* Under the header's controls row (22px from the top, 44px tall). */
@@ -107,9 +106,12 @@ const Row = styled.div`
     pointer-events: none;
 `;
 
-const Label = styled(motion.button)`
+const Label = styled.button`
     ${brandFoundation}
     ${gameGlass}
+    ${bulleMotion}
+    /* Under the header, it grows from its top edge. */
+    transform-origin: 50% 0;
     pointer-events: auto;
     box-sizing: border-box;
     display: flex;
@@ -136,6 +138,12 @@ const Label = styled(motion.button)`
         outline-offset: ${base.focus.offset}px;
     }
 
+    .bulle-content {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+    }
     .icon {
         flex-shrink: 0;
         /* Height only, as in the desktop bubble: the badges aren't square. */
