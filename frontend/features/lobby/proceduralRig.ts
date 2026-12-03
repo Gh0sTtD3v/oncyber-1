@@ -374,14 +374,15 @@ export function createProceduralRig(
             Math.abs(a.dot(side) - i0.dot(side)),
             Math.abs(b.dot(side) - i1.dot(side))
         );
-        const apart = Math.abs(a.dot(fwd) - b.dot(fwd)) - stride();
+        // Wider than a stride reads as a lunge: it counts double.
+        const apart = 2 * (Math.abs(a.dot(fwd) - b.dot(fwd)) - stride());
         return Math.max(middle, sides, apart);
     }
     /** How far apart, front to back, the idle's feet stand. */
     const gap = () =>
         Math.abs(stance.idle[0].dot(fwd) - stance.idle[1].dot(fwd));
     /** The furthest apart, front to back, the feet stand: a stride. */
-    const stride = () => Math.max(gap() + 0.15, 0.45);
+    const stride = () => Math.max(gap() + 0.12, 0.4);
     /**
      * Where foot `i` steps (root space) beside the other, at `other`: on
      * its own side, with the feet's middle where the idle's is, no
@@ -412,6 +413,7 @@ export function createProceduralRig(
         facing.copy(fwd).applyQuaternion(rootRotation).setY(0).normalize();
         const speed = motion.speed || 0;
         const turning = Math.abs(motion.turnRate || 0) > 0.25;
+        const spinning = Math.abs(motion.turnRate || 0) > 3.5;
         const idle = speed <= 0.04 && !turning;
         // The body's velocity, smoothed, to place a step where it will be.
         if (stance.tracked && step > 0) {
@@ -454,10 +456,12 @@ export function createProceduralRig(
         stance.origin.copy(origin);
         stance.rotation.copy(rootRotation);
         if (!standing) {
-            if (stance.active) {
+            if (stance.active && !spinning) {
                 // Walking (or turning): a foot standing on the ground is
                 // planted where it stands, as the walk plants its own, so
                 // it stays until the clip lifts it and never slides back.
+                // Spinning round, the walk would let go of it at once: the
+                // feet turn with the body instead, as the clip has them.
                 legs.forEach((leg, i) => {
                     if (!stance.down[i] || stance.stepping === i) return;
                     leg.locked = true;
