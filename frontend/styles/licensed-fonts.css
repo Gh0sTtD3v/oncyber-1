@@ -6,55 +6,6 @@
  */
 
 @font-face {
-    font-family: "Aeonik";
-    font-weight: 100;
-    src: local("Aeonik"), url("/fonts/licensed/Aeonik-Air.otf");
-    font-display: swap;
-}
-
-@font-face {
-    font-family: "Aeonik";
-    font-weight: 200;
-    src: local("Aeonik"), url("/fonts/licensed/Aeonik-AirItalic.otf");
-    font-display: swap;
-}
-
-@font-face {
-    font-family: "Aeonik";
-    font-weight: 300;
-    src: local("Aeonik"), url("/fonts/licensed/Aeonik-Thin.otf");
-    font-display: swap;
-}
-
-@font-face {
-    font-family: "Aeonik";
-    font-weight: 400;
-    src: local("Aeonik"), url("/fonts/licensed/Aeonik-Regular.otf");
-    font-display: swap;
-}
-
-@font-face {
-    font-family: "Aeonik";
-    font-weight: 500;
-    src: local("Aeonik"), url("/fonts/licensed/Aeonik-Medium.otf");
-    font-display: swap;
-}
-
-@font-face {
-    font-family: "Aeonik";
-    font-weight: 600;
-    src: local("Aeonik"), url("/fonts/licensed/Aeonik-Bold.otf");
-    font-display: swap;
-}
-
-@font-face {
-    font-family: "Aeonik";
-    font-weight: 700;
-    src: local("Aeonik"), url("/fonts/licensed/Aeonik-Black.otf");
-    font-display: swap;
-}
-
-@font-face {
     font-family: "PPNeueBit";
     font-weight: 300;
     src: local("PPNeueBit-Regular"),

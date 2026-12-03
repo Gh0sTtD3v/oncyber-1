@@ -132,7 +132,7 @@ export class SpeechBubbles {
             top: "0",
             width: "0",
             height: "0",
-            font: `700 ${BASE_PX}px/1.25 'SpaceGrotesk', Arial, sans-serif`,
+            font: `700 ${BASE_PX}px/1.25 'Oncyber Sans', Arial, sans-serif`,
             color: lobbyTokens.speech.ink,
             textShadow: lobbyTokens.speech.textShadow,
             pointerEvents: "none",

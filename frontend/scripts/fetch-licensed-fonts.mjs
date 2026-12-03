@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Licensed fonts (Aeonik, PP Editorial New, PP Neue Bit) are not in the
+ * Licensed fonts (PP Editorial New, PP Neue Bit) are not in the
  * repository. When LICENSED_FONTS_URL points at a .tar.gz of the font files,
  * this downloads it into public/fonts/licensed before dev/build. Without it the
  * site falls back to the open fonts in public/fonts. See docs/fonts.md.

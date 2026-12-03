@@ -149,7 +149,7 @@ const Container = styled.div`
         & > span.title {
             color: #000;
             text-align: center;
-            font-family: Aeonik;
+            font-family: "Oncyber Sans";
             font-size: 22px;
             font-style: normal;
             font-weight: 500;
@@ -160,7 +160,7 @@ const Container = styled.div`
         & > span.sub-title {
             color: #7a7a7a;
             text-align: center;
-            font-family: Aeonik;
+            font-family: "Oncyber Sans";
             font-size: 13px;
             font-style: normal;
             font-weight: 400;

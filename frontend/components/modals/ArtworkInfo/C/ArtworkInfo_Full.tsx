@@ -17,7 +17,7 @@ export const ArtworkInfo_Full: React.FC<ArtworkInfoProps> = ({
     isShowing,
     handleTeleport,
 }) => {
-    const { asset} = useArtworkInfo();
+    const { asset } = useArtworkInfo();
 
     const title =
         asset == null
@@ -108,7 +108,7 @@ const Content = styled.div`
     display: flex;
     flex-direction: column;
     justify-content: flex-start;
-    font-family: "Aeonik";
+    font-family: "Oncyber Sans";
 
     @media (min-width: 1024px) {
         display: grid;

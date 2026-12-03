@@ -1,30 +1,22 @@
 /**
- * Whether this build has the licensed brand fonts (docs/fonts.md). Without
- * them the font faces that point at their files are not declared, so a
- * visitor's browser does not ask for files that are not there.
- */
-export const hasLicensedFonts = process.env.NEXT_PUBLIC_LICENSED_FONTS === "1";
-
-/**
  * Shared base for every Oncyber surface. Landing, lobby and studio each build
  * their own set on top of these values. See docs/brand/tokens.md.
  */
 export const baseTokens = {
     font: {
-        sans: '"Oncyber Sans", "SpaceGrotesk", "SpaceGrotesk Fallback", "Helvetica Neue", Arial, sans-serif',
+        sans: '"Oncyber Sans", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif',
         mono: '"Oncyber Mono", "SpaceMono Fallback", "SFMono-Regular", monospace',
         /**
-         * Same files, served under each surface's own family name. Aeonik is
-         * licensed and not in the repo (see docs/fonts.md); without it the
-         * stacks fall back to Space Grotesk.
+         * Oncyber Sans is Allo (SIL OFL, in the repo, docs/fonts.md): one
+         * variable file for every upright weight (100-900, optical size
+         * follows the font size), and true obliques for the italic weights
+         * we use. globals.css declares the faces once for the whole app.
          */
         files: {
-            regular: "/fonts/licensed/Aeonik-Regular.otf",
-            medium: "/fonts/licensed/Aeonik-Medium.otf",
-            bold: "/fonts/licensed/Aeonik-Bold.otf",
-            regularItalic: "/fonts/licensed/Aeonik-RegularItalic.otf",
-            mediumItalic: "/fonts/licensed/Aeonik-MediumItalic.otf",
-            boldItalic: "/fonts/licensed/Aeonik-BoldItalic.otf",
+            sans: "/fonts/Allo/Allo-Variable.woff2",
+            italic: "/fonts/Allo/Allo-Oblique.woff2",
+            mediumItalic: "/fonts/Allo/Allo-MediumOblique.woff2",
+            boldItalic: "/fonts/Allo/Allo-BoldOblique.woff2",
             mono: "/fonts/SpaceMono/SpaceMono-Regular.woff2",
         },
         size: { micro: 10, xs: 11, sm: 12, md: 13, body: 14 },

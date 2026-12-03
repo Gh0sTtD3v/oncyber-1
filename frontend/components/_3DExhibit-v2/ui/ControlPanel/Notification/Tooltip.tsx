@@ -225,7 +225,7 @@ const Container = styled.div`
     background: rgba(7, 7, 7, 0.5);
 
     & > span {
-        font-family: "Aeonik";
+        font-family: "Oncyber Sans";
         font-style: normal;
         font-weight: 400;
         font-size: 12px;

@@ -81,7 +81,7 @@ const Container = styled.div`
     & > span.count {
         width: 100%;
         color: #5c5c5c;
-        font-family: Aeonik;
+        font-family: "Oncyber Sans";
         font-size: 12px;
         font-style: normal;
         font-weight: 500;

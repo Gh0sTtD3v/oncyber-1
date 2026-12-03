@@ -20,13 +20,14 @@ Packages installed from npm keep the licenses in their own `package.json`.
 
 ## Fonts in `frontend/public/fonts/`
 
-| Font          | License                                                                                 |
-| ------------- | --------------------------------------------------------------------------------------- |
-| IBM Plex Sans | SIL Open Font License 1.1, © IBM Corp. (`body/OFL.txt`)                                 |
-| Space Grotesk | SIL Open Font License 1.1, © The Space Grotesk Project Authors (`SpaceGrotesk/OFL.txt`) |
-| Space Mono    | SIL Open Font License 1.1, © The Space Mono Project Authors (`SpaceMono/OFL.txt`)       |
+| Font          | License                                                                                  |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| Allo          | SIL Open Font License 1.1, © Josh Puckett and The Inter Project Authors (`Allo/OFL.txt`) |
+| IBM Plex Sans | SIL Open Font License 1.1, © IBM Corp. (`body/OFL.txt`)                                  |
+| Space Grotesk | SIL Open Font License 1.1, © The Space Grotesk Project Authors (`SpaceGrotesk/OFL.txt`)  |
+| Space Mono    | SIL Open Font License 1.1, © The Space Mono Project Authors (`SpaceMono/OFL.txt`)        |
 
-Oncyber's commercial fonts (Aeonik, PP Editorial New, PP Neue Bit) are not
+Oncyber's commercial fonts (PP Editorial New, PP Neue Bit) are not
 in the repository. See [`docs/fonts.md`](docs/fonts.md).
 
 ## 3D assets and animation

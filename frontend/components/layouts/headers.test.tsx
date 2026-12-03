@@ -50,18 +50,12 @@ test("world pages, including the lobby's hidden world frame, preload no font", (
     expect(preloads("/gl/[id]", { id: "abc" })).toEqual([]);
 });
 
-test("the landing and lobby preload the two Oncyber Sans files they show", () => {
+test("the landing and lobby preload the one Oncyber Sans file they show", () => {
     const landing = [
         {
-            href: "/fonts/licensed/Aeonik-Regular.otf",
+            href: "/fonts/Allo/Allo-Variable.woff2",
             as: "font",
-            type: "font/otf",
-            crossOrigin: "",
-        },
-        {
-            href: "/fonts/licensed/Aeonik-Medium.otf",
-            as: "font",
-            type: "font/otf",
+            type: "font/woff2",
             crossOrigin: "",
         },
     ];
@@ -70,54 +64,45 @@ test("the landing and lobby preload the two Oncyber Sans files they show", () =>
     expect(preloads("/landing-carousel")).toEqual(landing);
 });
 
-test("other pages, and profile pages under /[slug], keep the previous 15", () => {
+test("other pages, and profile pages under /[slug], keep the previous set", () => {
     for (const links of [
         preloads("/studio"),
         preloads("/[slug]", { slug: "@artist" }),
     ]) {
-        expect(links).toHaveLength(15);
-        expect(new Set(links.map((link) => link.href)).size).toBe(15);
+        expect(links).toHaveLength(4);
+        expect(new Set(links.map((link) => link.href)).size).toBe(4);
         expect(links[0]).toEqual({
-            href: "/fonts/licensed/Aeonik-Air.otf",
+            href: "/fonts/Allo/Allo-Variable.woff2",
             as: "font",
-            type: "font/otf",
+            type: "font/woff2",
             crossOrigin: "",
         });
-        expect(links[14].type).toBe("font/ttf");
+        expect(links[3].type).toBe("font/ttf");
     }
 });
 
 test("without a router it falls back to the previous set", () => {
-    expect(fontPreloadsFor(undefined)).toHaveLength(15);
+    expect(fontPreloadsFor(undefined)).toHaveLength(4);
 });
 
 test("a build without the licensed fonts preloads only the open ones", () => {
     delete process.env.NEXT_PUBLIC_LICENSED_FONTS;
-    expect(preloads("/")).toEqual([]);
+    expect(preloads("/").map((link) => link.href)).toEqual([
+        "/fonts/Allo/Allo-Variable.woff2",
+    ]);
     const other = preloads("/studio").map((link) => link.href);
-    expect(other).toHaveLength(5);
-    expect(other.every((href) => href.startsWith("/fonts/SpaceGrotesk/"))).toBe(
-        true
-    );
+    expect(other).toEqual(["/fonts/Allo/Allo-Variable.woff2"]);
 });
 
-test("Space Grotesk preloads the WOFF2 files that globals.css uses", () => {
+test("the Oncyber Sans preload is the file globals.css uses", () => {
     delete process.env.NEXT_PUBLIC_LICENSED_FONTS;
-    const links = preloads("/studio");
-    expect(links.map((link) => link.href)).toEqual([
-        "/fonts/SpaceGrotesk/SpaceGrotesk-Light.woff2",
-        "/fonts/SpaceGrotesk/SpaceGrotesk-Regular.woff2",
-        "/fonts/SpaceGrotesk/SpaceGrotesk-Medium.woff2",
-        "/fonts/SpaceGrotesk/SpaceGrotesk-SemiBold.woff2",
-        "/fonts/SpaceGrotesk/SpaceGrotesk-Bold.woff2",
-    ]);
-    expect(links.every((link) => link.type === "font/woff2")).toBe(true);
+    const [link] = preloads("/studio");
+    expect(link.type).toBe("font/woff2");
     const css = require("fs").readFileSync(
         require("path").join(__dirname, "../../styles/globals.css"),
         "utf8"
     );
-    for (const { href } of links)
-        expect(css).toContain(`url("${href}") format("woff2")`);
+    expect(css).toContain(`url("${link.href}") format("woff2")`);
 });
 
 function renderedHead(pathname = "/") {

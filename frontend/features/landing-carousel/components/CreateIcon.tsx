@@ -6,8 +6,8 @@ import styled from "styled-components";
  * Drawn with two bars instead of typed as a "+" / "×" glyph: glyph heights
  * differ from font to font, and in Space Grotesk the glyph sat above the
  * label. Sitting inline after the label (not as a separate flex item), the
- * bars are centered on the lowercase letters, which Aeonik and Space Grotesk
- * both draw about 0.5em tall.
+ * bars are centered on the lowercase letters, which the sans draws about
+ * 0.5em tall.
  */
 export function CreateIcon({ open }: { open?: boolean }) {
     return <Bars aria-hidden="true" data-open={open ? "true" : undefined} />;

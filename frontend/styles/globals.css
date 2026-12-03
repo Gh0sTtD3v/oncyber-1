@@ -53,6 +53,43 @@
     --panel-accent: #1f70f0;
 }
 
+/*
+ * Oncyber Sans: Allo by Josh Puckett (SIL OFL 1.1, fonts/Allo/OFL.txt).
+ * One variable file covers every upright weight; optical size follows the
+ * font size. Italics are Allo's true obliques. See docs/fonts.md.
+ */
+@font-face {
+    font-family: "Oncyber Sans";
+    src: url("/fonts/Allo/Allo-Variable.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Oncyber Sans";
+    src: url("/fonts/Allo/Allo-Oblique.woff2") format("woff2");
+    font-weight: 100 449;
+    font-style: italic;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Oncyber Sans";
+    src: url("/fonts/Allo/Allo-MediumOblique.woff2") format("woff2");
+    font-weight: 450 599;
+    font-style: italic;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Oncyber Sans";
+    src: url("/fonts/Allo/Allo-BoldOblique.woff2") format("woff2");
+    font-weight: 600 900;
+    font-style: italic;
+    font-display: swap;
+}
+
 /*Space Grotesk*/
 @font-face {
     font-family: "SpaceGrotesk";
@@ -136,9 +173,8 @@ html,
 body {
     padding: 0;
     margin: 0;
-    font-family: "Aeonik", "SpaceGrotesk", "SpaceGrotesk Fallback",
-        -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Oxygen, Ubuntu,
-        Cantarell, Fira Sans, Droid Sans, Helvetica Neue, sans-serif;
+    font-family: "Oncyber Sans", system-ui, -apple-system, BlinkMacSystemFont,
+        Segoe UI, Roboto, Helvetica Neue, sans-serif;
 }
 
 html {
@@ -190,7 +226,7 @@ a {
 }
 
 .pixelated {
-    font-family: "PPNeueBit", "Aeonik", "SpaceGrotesk", monospace;
+    font-family: "PPNeueBit", "Oncyber Sans", monospace;
     font-size: 1.45em;
     font-weight: 400;
 }

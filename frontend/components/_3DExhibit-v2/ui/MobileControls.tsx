@@ -607,7 +607,7 @@ const TutorialTitle = styled.div`
     color: #ffffff;
 
     .pixelated {
-        font-family: "PPNeueBit", "Aeonik", "sans-serif";
+        font-family: "PPNeueBit", "Oncyber Sans", sans-serif;
         font-size: 1.45em;
         font-weight: 400;
     }

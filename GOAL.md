@@ -72,7 +72,7 @@ every value and the real components.
     solid panels (`#191919`) and paper cards. The lobby floats glass panels over
     the 3D world. Studio is dense, with flat neutral greys and no glass. Keep
     each surface's material on that surface.
--   **Type.** Aeonik (registered as "Oncyber Sans") for language, Space Mono for
+-   **Type.** Allo (registered as "Oncyber Sans") for language, Space Mono for
     small numbers and labels. Body 14 px / 1.5, panel titles 16 px medium,
     buttons 13 px medium. Sentence case. Never tilt, squash or re-track text to
     make it fit; truncate it instead.

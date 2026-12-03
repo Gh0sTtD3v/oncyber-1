@@ -46,7 +46,7 @@ import {
  * and name in a small glass chip, drawn in the 3D scene.
  *
  * The text is a signed distance field, built at runtime from the site's own
- * font (Aeonik where the licensed files are deployed), so it stays sharp at
+ * font (Oncyber Sans, Allo), so it stays sharp at
  * every distance and size instead of blurring like a bitmap. The chip and
  * the round picture are shaped in the shader. Everything is one instanced
  * draw, depth tested, so walls still hide tags and VR shows them in both

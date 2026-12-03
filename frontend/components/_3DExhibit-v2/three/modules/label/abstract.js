@@ -133,7 +133,7 @@ export class LabelAbstract extends SpaceItem {
 
         this.ctx.font = `bold ${
             fontSize * 0.5
-        }px/${fontSize}px 'SpaceGrotesk', Arial, sans-serif`
+        }px/${fontSize}px 'Oncyber Sans', Arial, sans-serif`
         this.ctx.textAlign = "left"
         this.ctx.textBaseline = "middle"
 

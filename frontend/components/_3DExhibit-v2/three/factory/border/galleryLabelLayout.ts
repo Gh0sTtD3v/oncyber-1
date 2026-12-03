@@ -20,8 +20,7 @@ export type LabelLayout = {
 
 /**
  * The label's typeface. The batch registers this family from the brand's
- * Aeonik when the build has it, else from the open Open Sans; until it has
- * loaded, the system sans stands in.
+ * Oncyber Sans files (Allo); until it has loaded, the system sans stands in.
  */
 export const LABEL_FAMILY = "Oncyber Label";
 const FAMILY = `'${LABEL_FAMILY}', 'Helvetica Neue', Arial, sans-serif`;

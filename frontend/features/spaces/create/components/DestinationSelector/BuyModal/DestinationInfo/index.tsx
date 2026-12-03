@@ -60,7 +60,7 @@ const Container = styled.div`
     }
 
     & .author {
-        font-family: "Aeonik";
+        font-family: "Oncyber Sans";
         font-style: normal;
         font-weight: 400;
         font-size: 13px;

@@ -24,7 +24,7 @@ The supplied February 2023 gallery reference and the landing-page iterations
 established the black exhibition canvas, centered Oncyber identity, generous
 spacing, image-led cards with light captions, and a very small selection
 line. The selected-card edge retains the original cyan-to-lime accent.
-The current Studio also uses locally hosted Aeonik and Space Mono; the landing
+The current Studio also uses locally hosted Allo and Space Mono; the landing
 now shares those typeface roles through its own scoped theme.
 
 ### The September 2026 UI recording
@@ -83,24 +83,25 @@ product data are not product requirements.
 
 ## Typography
 
-Use **Aeonik** for language and **Space Mono** for compact utilities. The app's
+Use **Allo** (Oncyber Sans) for language and **Space Mono** for compact
+utilities. The app's
 local fonts are the source; no remote font service is needed.
 
 | Role                                    | Family / weight      | Landing specification                                                           |
 | --------------------------------------- | -------------------- | ------------------------------------------------------------------------------- |
-| Navigation and ordinary UI              | Aeonik 400           | 14 px, 1.5 line height; 12 px on small screens                                  |
-| Panel title                             | Aeonik 500           | 16 px, 1.5 line height                                                          |
-| 2×2 card title                          | Aeonik 500           | 14 px / 1.4, tracking −0.01em; 12 px on small screens                           |
-| 1×1 card title                          | Aeonik 500           | `clamp(16px, 1.2vw, 20px)`; 16 px on small screens                              |
-| Card supporting copy                    | Aeonik 400           | 12 px / 1.5; 11 px for compact 2×2                                              |
-| Large-card supporting copy              | Aeonik 400           | 12–14 px / 1.5                                                                  |
+| Navigation and ordinary UI              | Allo 400             | 14 px, 1.5 line height; 12 px on small screens                                  |
+| Panel title                             | Allo 500             | 16 px, 1.5 line height                                                          |
+| 2×2 card title                          | Allo 500             | 14 px / 1.4, tracking −0.01em; 12 px on small screens                           |
+| 1×1 card title                          | Allo 500             | `clamp(16px, 1.2vw, 20px)`; 16 px on small screens                              |
+| Card supporting copy                    | Allo 400             | 12 px / 1.5; 11 px for compact 2×2                                              |
+| Large-card supporting copy              | Allo 400             | 12–14 px / 1.5                                                                  |
 | Visit counts, grid sizes, range counter | Space Mono 400       | 10–11 px, tabular numbers                                                       |
 | Small section labels                    | Space Mono 400       | 10 px, tracking 0.02em, muted color                                             |
 | Editorial statement, when needed        | PP Editorial New 400 | Reserved for a short editorial moment; not used in the landing grid or controls |
 
 Typeface registration uses `Oncyber Sans` and `Oncyber Mono` to avoid legacy
-global font aliases. Load real Aeonik Regular and Medium weights. Disable
-synthetic bold and italic. Use sentence case for normal interface copy.
+global font aliases. Allo is one variable file, so every weight is real;
+italics use its true obliques. Disable synthetic bold and italic. Use sentence case for normal interface copy.
 
 Keep titles, descriptions, and controls level in screen space. A curved preview
 does not require distorted typography: the DOM text sits above the canvas and
@@ -110,24 +111,24 @@ names. Mono is a useful utility voice, not the default for every paragraph.
 
 ## Color and material
 
-| Token              | Value                         | Use                                           |
-| ------------------ | ----------------------------- | --------------------------------------------- |
-| Canvas             | `#101010`                     | Landing background and inset fields           |
-| Panel              | `#191919`                     | Menus and control groups                      |
-| Surface            | `#242424`                     | Selected controls and raised rows             |
-| Hover              | `#2c2c2c`                     | Small, local interaction feedback             |
-| Primary ink        | `#f3f3f1`                     | Main text on dark backgrounds                 |
-| Secondary ink      | `#c2c2bd`                     | Ordinary supporting controls                  |
-| Muted ink          | `#93938e`                     | Secondary labels on dark surfaces             |
-| Fine border        | `#ffffff12`                   | Quiet surface edges                           |
-| Strong border      | `#ffffff24`                   | Inputs and separators needing definition      |
-| Paper              | `#fafaf8`                     | Light card captions                           |
-| Paper ink          | `#20201e`                     | Card titles                                   |
-| Paper secondary    | `#6b6b65`                     | Card descriptions and counts                  |
-| Action blue        | `#3975ff → #2567ff → #1854e8` | Important actions only: sign in and publish   |
-| Action white       | `#fafaf8` on ink `#20201e`    | An ordinary main action on a dark surface     |
-| Action outline     | `#ffffff99` edge, `#f3f3f1`   | Every other action on a dark surface          |
-| Accent             | `#2567ff`                     | Focus, active choice, small action marks      |
+| Token              | Value                         | Use                                                 |
+| ------------------ | ----------------------------- | --------------------------------------------------- |
+| Canvas             | `#101010`                     | Landing background and inset fields                 |
+| Panel              | `#191919`                     | Menus and control groups                            |
+| Surface            | `#242424`                     | Selected controls and raised rows                   |
+| Hover              | `#2c2c2c`                     | Small, local interaction feedback                   |
+| Primary ink        | `#f3f3f1`                     | Main text on dark backgrounds                       |
+| Secondary ink      | `#c2c2bd`                     | Ordinary supporting controls                        |
+| Muted ink          | `#93938e`                     | Secondary labels on dark surfaces                   |
+| Fine border        | `#ffffff12`                   | Quiet surface edges                                 |
+| Strong border      | `#ffffff24`                   | Inputs and separators needing definition            |
+| Paper              | `#fafaf8`                     | Light card captions                                 |
+| Paper ink          | `#20201e`                     | Card titles                                         |
+| Paper secondary    | `#6b6b65`                     | Card descriptions and counts                        |
+| Action blue        | `#3975ff → #2567ff → #1854e8` | Important actions only: sign in and publish         |
+| Action white       | `#fafaf8` on ink `#20201e`    | An ordinary main action on a dark surface           |
+| Action outline     | `#ffffff99` edge, `#f3f3f1`   | Every other action on a dark surface                |
+| Accent             | `#2567ff`                     | Focus, active choice, small action marks            |
 | Selected card edge | `#38efce → #ceef00`           | Full-width 2 px bottom edge with 1 px rounded sides |
 
 The September 5 login update uses the light `#f6f6f6` dialog as the
@@ -148,8 +149,7 @@ Mail-app controls inherit the dialog’s Oncyber Sans font.
 
 Color comes primarily from the worlds. Controls use the Sign in blue `#2567ff`
 for focus and active choices. Selected cards retain the earlier cyan-to-lime
-accent (`#38efce` → `#ceef00`), restored by explicit user direction on October 12,
-2026. Integrate it into the caption's full lower perimeter: a 2 px bottom edge
+accent (`#38efce` → `#ceef00`), restored by explicit user direction on October 12, 2026. Integrate it into the caption's full lower perimeter: a 2 px bottom edge
 and fine 1 px sides following the card's rounded corners. Avoid an inset floating
 line or an expanding underline. Keep other ordinary controls neutral.
 Use a check, position, text, or accessible state alongside color to communicate
@@ -173,7 +173,7 @@ overlays or heavy top/bottom blur. A small badge directly over imagery can use
     Compact mobile captions: 12 px. Search panel padding: 24 px desktop,
     20 px mobile. Keep icons and text on the same optical center.
 -   Sign in and Jump In share `compactActionSizing`: a 40 px minimum height,
-    10 px vertical / 16 px horizontal padding, 12 px corners, and Aeonik 500 at
+    10 px vertical / 16 px horizontal padding, 12 px corners, and Allo 500 at
     13 px / 1.35. Their label/icon gap is 10 px on desktop and 7 px on small
     screens. Keep the Jump In icon within a 20 px-high box so it preserves the
     same button height; its pale surface remains distinct from Sign in blue.
@@ -199,7 +199,7 @@ and rectangles)".
 
 | Part     | Value                                                    |
 | -------- | -------------------------------------------------------- |
-| Type     | Aeonik ("Oncyber Sans") 500, 13 px / 1.35                |
+| Type     | Allo ("Oncyber Sans") 500, 13 px / 1.35                  |
 | Height   | 40 px minimum                                            |
 | Padding  | 10 px vertical, 16 px horizontal                         |
 | Border   | 1 px (transparent on the solid variants)                 |
@@ -266,8 +266,8 @@ described under Color and material.
 | Surface | Panel `#191919`, 1 px `#ffffff12` edge                        |
 | Corners | 24 px, 16 px on small screens                                 |
 | Shadow  | `0 12px 32px #00000026, 0 2px 6px #00000014`                  |
-| Title   | Aeonik 500, 16 px / 1.5, primary ink `#f3f3f1`                |
-| Copy    | Aeonik 400, 14 px / 1.5, secondary ink `#c2c2bd`              |
+| Title   | Allo 500, 16 px / 1.5, primary ink `#f3f3f1`                  |
+| Copy    | Allo 400, 14 px / 1.5, secondary ink `#c2c2bd`                |
 | Field   | Canvas `#101010` inset, 1 px `#ffffff66` edge, 12 px corners  |
 | Error   | `#ff8f80` text                                                |
 | Buttons | Action spec, 12 px corners: white confirms, outline otherwise |
@@ -709,7 +709,6 @@ presentation and social UI identical across the modern WebGL2 compatibility
 path. The gallery engine retains its existing renderer. GPU backend details
 belong in development diagnostics, not the lobby UI.
 
-
 ### Lobby travel · 8 October 2026
 
 Initial isolation settles the avatar into ready idle, followed by the supplied
@@ -750,7 +749,6 @@ assets and restore their visibility when travel finishes or is cancelled. The de
 before the host releases input and audio. Opaque embedded worlds without that
 callback switch immediately; do not imitate missing renderer support with a
 fade or screen-cover effect. The shared controls remain outside the renderer.
-
 
 ### Player-origin world transition · 10 October 2026
 
@@ -809,7 +807,6 @@ handoff and smoothly settle into the rear camera during the 1.1-second assembly.
 Keep the same idle animation clock when movement resumes. Reduced motion skips
 animated durations. The lights-out change applies to the outgoing lobby only.
 
-
 ### Native gallery consistency · 9 October follow-up
 
 Align the chat composer and action dock on one optical centre and bottom inset.
@@ -865,7 +862,6 @@ padding, gaps and corners. Keep mobile input text at 16 px. Limit the centered
 search width so it stays clear of the paging arrows on narrow desktops.
 Asset and refinement notes are recorded beside it in `generated-v3/README.md`.
 
-
 ### Animation picker · 14 October 2026
 
 Lobby and native galleries share the Animations picker: a centered, horizontal
@@ -899,7 +895,6 @@ until that image loads, and retain it if loading fails. Do not create extra 3D
 renderers or load avatar models for these thumbnails.
 Keep the label and 1–9 shortcut stationary. Include Stop animation, Escape,
 visible keyboard focus and focus return to the opener.
-
 
 ### Shared dock panels and arrival · 21 October 2026
 

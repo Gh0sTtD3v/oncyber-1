@@ -303,7 +303,7 @@ const Container = styled.div`
             }
 
             & .space-owner {
-                font-family: "Aeonik";
+                font-family: "Oncyber Sans";
                 font-weight: 400;
                 font-size: 12px;
                 color: var(--content-color);
