@@ -19,6 +19,8 @@
  *   --tags free,curated,featured   destinations carrying any of these tags (default)
  *   --slugs void,temple            these destinations too
  *   --only void,temple             only these destinations
+ *   --status active                only destinations with this status (default; "all" for any)
+ *   --keep-larger                  keep copies bigger than their source (default: skip them)
  *   --apply                        upload and write (default: encode and report sizes)
  *
  * Credentials: FIREBASE_ADMIN_PROJECT_ID, FIREBASE_ADMIN_CLIENT_EMAIL and
@@ -45,6 +47,8 @@ const APPLY = flag("apply");
 const TAGS = list(option("tags") ?? "free,curated,featured");
 const SLUGS = list(option("slugs"));
 const ONLY = list(option("only"));
+const STATUSES = list(option("status") ?? "active");
+const KEEP_LARGER = flag("keep-larger");
 
 /** Each copy: the key it is saved under, its texture size, the files to make it from. */
 export const COPIES = [
@@ -120,6 +124,18 @@ async function download(url: string): Promise<ArrayBuffer> {
             await new Promise((resolve) => setTimeout(resolve, 5000 * attempt));
         }
     }
+}
+
+/** "12 PNG/JPEG up to 4096" or "12 KTX2 up to 2048", to spot a broken copy. */
+function describeTextures(document: any) {
+    const textures = document.getRoot().listTextures();
+    const ktx2 = textures.filter((t) => t.getMimeType() === "image/ktx2");
+    const largest = Math.max(
+        0,
+        ...textures.map((t) => Math.max(...(t.getSize() || [0, 0])))
+    );
+    const kind = ktx2.length === textures.length ? "KTX2" : "PNG/JPEG";
+    return `${textures.length} ${kind} up to ${largest}`;
 }
 
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
@@ -203,6 +219,7 @@ async function main() {
                 (async () => {
                     const bytes = new Uint8Array(await download(job.source));
                     const document = await io.readBinary(bytes);
+                    const textures = describeTextures(document);
                     await document.transform(...ktx2Steps(job.size));
                     if (!onlyKtx2(document))
                         throw new Error("some textures did not encode");
@@ -210,7 +227,11 @@ async function main() {
                     console.log(
                         `    ${mb(bytes.byteLength)} -> ${mb(
                             out.byteLength
-                        )}  (${job.size}) ${job.source.slice(0, 90)}`
+                        )}  (${
+                            job.size
+                        }) textures ${textures} -> ${describeTextures(
+                            document
+                        )}  ${job.source.slice(0, 90)}`
                     );
                     return { source: bytes.byteLength, out };
                 })()
@@ -221,11 +242,16 @@ async function main() {
     const updated = new Map<string, Record<string, string>>();
     let made = 0;
     let failed = 0;
+    let skipped = 0;
     let before = 0;
     let after = 0;
     for (const doc of found.values()) {
         const data = doc.data() as any;
         const name = data.slug || doc.id;
+        if (!STATUSES.includes("all") && !STATUSES.includes(data.status)) {
+            console.log(`- ${name}: status ${data.status}, left alone`);
+            continue;
+        }
         const jobs = destinationJobs(data);
         if (!jobs.length) {
             console.log(`= ${name}: has every copy`);
@@ -236,6 +262,13 @@ async function main() {
             const label = [...job.at, job.key].join(".");
             try {
                 const { source, out } = await encode(job);
+                if (out.byteLength > source && !KEEP_LARGER) {
+                    skipped++;
+                    console.log(
+                        `    ${label}: skipped, bigger than its source`
+                    );
+                    continue;
+                }
                 made++;
                 before += source;
                 after += out.byteLength;
@@ -272,7 +305,9 @@ async function main() {
         }
     }
     console.log(
-        `\n${made} copies ${APPLY ? "made" : "encoded"}, ${failed} failed; ` +
+        `\n${made} copies ${
+            APPLY ? "made" : "encoded"
+        }, ${skipped} skipped as bigger, ${failed} failed; ` +
             `sources ${mb(before)}, copies ${mb(after)}`
     );
 
