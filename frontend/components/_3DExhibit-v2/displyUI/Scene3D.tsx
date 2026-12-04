@@ -55,6 +55,7 @@ import {
 import {
     classicRoomModelOptions,
     selectRoomModelSource,
+    streamedRoomUrl,
 } from "@3utils/roomModelSource";
 import { startLoadTimeline } from "@utils/loadTimings";
 import { readDocumentServerTimings } from "@utils/serverside/documentServerTimings";
@@ -360,6 +361,8 @@ export function Scene3D_Child({
         // the uploader choose or rewrite their file differently: they wait.
         const prefetchRoomModel = (destination: RoomParameters & any) => {
             if (editMode || isUploader || destination?.isFuture) return false;
+            // A streamed room (?texstream prototype) loads its own files.
+            if (streamedRoomUrl()) return false;
             const source = selectRoomModelSource(
                 destination,
                 classicRoomModelOptions({

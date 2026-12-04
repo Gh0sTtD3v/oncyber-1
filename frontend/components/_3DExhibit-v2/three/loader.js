@@ -341,7 +341,7 @@ class Loader {
      * @param { boolean } [initTextures]
      * @param { boolean } [noCache]
      * @param { boolean } [optimiseLegacy]
-     * @param {{ signal?: AbortSignal, keepSourceBytes?: boolean }} [options]
+     * @param {{ signal?: AbortSignal, keepSourceBytes?: boolean, gltfLoader?: any }} [options]
      *   keepSourceBytes: put the downloaded file on the result as
      *   `sourceBytes` (the parser keeps no reference to it), for a caller
      *   that hands it on, such as the avatar bake worker.
@@ -353,6 +353,7 @@ class Loader {
             signal: linked.signal,
             abortableFetch: !!options.signal,
             keepSourceBytes: !!options.keepSourceBytes,
+            gltfLoader: options.gltfLoader,
         }).finally(linked.dispose);
         this.pendingLoads.add(pending);
         void pending.finally(() => this.pendingLoads.delete(pending)).catch(() => {});
@@ -413,7 +414,9 @@ class Loader {
             }
         } else {
 
-            gltf =  await this.gltfLoader.loadAsync(url)
+            // A streamed room (?texstream) brings its own loader, whose KTX2
+            // stand-in reads textures smallest mip first.
+            gltf =  await (options.gltfLoader || this.gltfLoader).loadAsync(url)
 
         }
 

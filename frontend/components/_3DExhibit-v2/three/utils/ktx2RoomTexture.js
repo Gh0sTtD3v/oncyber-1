@@ -54,17 +54,25 @@ export async function transcodeRoomTexture(texture, options = {}) {
         compressed.dispose();
         throw aborted();
     }
-    for (const key of KEPT) if (key in texture) compressed[key] = texture[key];
+    copyTextureBinding(texture, compressed);
+    compressed.userData = { ...texture.userData };
+    return compressed;
+}
+
+/**
+ * Gives a transcoded KTX2 texture the sampler and placement of the texture
+ * it replaces in a room binding.
+ */
+export function copyTextureBinding(from, to) {
+    for (const key of KEPT) if (key in from) to[key] = from[key];
     for (const key of ["offset", "repeat", "center", "matrix"])
-        compressed[key]?.copy?.(texture[key]);
+        to[key]?.copy?.(from[key]);
     // A file with its full mip chain filters like the room's own maps; a
     // single level cannot use a mipmap filter.
-    if ((compressed.mipmaps?.length || 0) > 1)
-        compressed.minFilter = texture.minFilter;
-    compressed.flipY = false;
-    compressed.userData = { ...texture.userData };
-    compressed.needsUpdate = true;
-    return compressed;
+    if ((to.mipmaps?.length || 0) > 1) to.minFilter = from.minFilter;
+    to.flipY = false;
+    to.needsUpdate = true;
+    return to;
 }
 
 /** GPU bytes of a compressed texture with its mipmaps (1 byte a pixel or less). */
