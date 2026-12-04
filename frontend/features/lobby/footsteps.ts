@@ -84,10 +84,11 @@ export const FOOTSTEP_TUNING = {
     legRef: 0.9,
     /** How far the hips may sink to keep both feet down, in leg lengths. */
     maxDrop: 0.15,
-    /** A planted foot this far from under its hip (leg lengths) must step. */
-    maxReach: 0.55,
-    /** ...and this much more at running speed (a push-off reaches back). */
-    runReach: 0.3,
+    /**
+     * A planted foot past this share of what the leg can reach from the hip
+     * (with the hips maxDrop lower) steps at once.
+     */
+    maxReach: 0.9,
     /** Seconds to hand the body over between the mixer and this layer. */
     fade: 0.25,
 };
@@ -698,6 +699,7 @@ export function createFootsteps(
         simTime = 0,
         lastStepFoot: Side | null = null,
         lastMoveTime = -10,
+        hipH = 1,
         gph = 0,
         phase = 0,
         gaitW = 0,
@@ -1034,11 +1036,11 @@ export function createFootsteps(
     function overReach(s: Side) {
         const hip = ctl.pos.clone().add(fromBody(REST[s].side, 0, ctl.yaw));
         const d = Math.hypot(feet[s].F.x - hip.x, feet[s].F.z - hip.z);
-        // a running push-off leaves the foot further back on purpose: there
-        // the gait lifts it on time, and this only catches a body that
-        // ran away from it (a hard start or a reversal)
-        const reach = P.maxReach + P.runReach * runWOf(ctl.vel.length());
-        return Math.max(0, d - reach * legLen);
+        // with the hips at most maxDrop lower than the pose holds them
+        const v = hipH - P.maxDrop * legLen + LEG[s].F.y;
+        const L = legLen * P.reach;
+        const reach = v < L ? Math.sqrt(L * L - v * v) : 0;
+        return Math.max(0, d - P.maxReach * reach);
     }
     function plan(dt: number) {
         const speed = ctl.vel.length();
@@ -1124,7 +1126,8 @@ export function createFootsteps(
                 if (
                     (sw.u * W.dur >= lead && speed > 0.6) ||
                     (sw.u > 0.45 && behind > P.maxBehind) ||
-                    (sw.u > 0.2 && overReach(o) > 0)
+                    (sw.u > 0.2 && overReach(o) > 0) ||
+                    overReach(o) > 0.06 * legLen
                 )
                     startSwing(o, true, speedRatio);
             }
@@ -1284,6 +1287,21 @@ export function createFootsteps(
                 f.lastLand = simTime;
                 f.pivoted = 0;
                 feet[other(s)].pivoted = 0;
+            }
+        }
+        // Both feet in the air (running, or a quick cut): each stays on its
+        // own side of the body's line, or a fast turn swings one across.
+        if (feet.left.swing && feet.right.swing) {
+            const sg = Math.sign(REST.left.side - REST.right.side);
+            const rel = toBody(feet.left.F.clone().sub(feet.right.F), ctl.yaw);
+            const gap =
+                P.pathGap +
+                0.04 * clamp((ctl.vel.length() - GAIT_SPEED.WALK) / 1.6, 0, 1);
+            const short = gap - rel.side * sg;
+            if (short > 0) {
+                const push = sideOf(ctl.yaw).multiplyScalar((sg * short) / 2);
+                feet.left.F.add(push);
+                feet.right.F.sub(push);
             }
         }
     }
@@ -1547,6 +1565,7 @@ export function createFootsteps(
             const vert = dh < Lmax ? Math.sqrt(Lmax * Lmax - dh * dh) : 0;
             need = Math.max(need, hip.y - targets[s].y - vert);
         }
+        hipH = wp("leftUpperLeg").y - ground;
         const lift =
             need < 0
                 ? need * P.standLift * (1 - clamp(gaitW * 1.5, 0, 1))
@@ -1561,6 +1580,24 @@ export function createFootsteps(
         const hq = hipsNode.getWorldQuaternion(new THREE.Quaternion());
         const pf = restFwd.clone().applyQuaternion(hq).setY(0).normalize();
         const pelvisYaw = yawOfDir(pf.x, pf.z);
+        // A foot in the air never passes to the other side of the pelvis
+        // (a fast cut turns the pelvis under a lifted leg).
+        {
+            const sg = Math.sign(REST.left.side - REST.right.side);
+            const side = sideOf(pelvisYaw);
+            const apart =
+                targets.left.clone().sub(targets.right).dot(side) * sg;
+            const gap =
+                P.pathGap + 0.04 * clamp((speed - GAIT_SPEED.WALK) / 1.6, 0, 1);
+            const airL = !!feet.left.swing,
+                airR = !!feet.right.swing;
+            if (apart < gap && (airL || airR)) {
+                const short = gap - apart;
+                const kL = airL ? (airR ? 0.5 : 1) : 0;
+                targets.left.addScaledVector(side, sg * short * kL);
+                targets.right.addScaledVector(side, -sg * short * (1 - kL));
+            }
+        }
         const kpw = 0.5 * clamp((speed - 1.2) / 1.0, 0, 1);
         for (const s of SIDES) {
             const fy = feet[s].yaw,

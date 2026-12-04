@@ -187,7 +187,14 @@ test("walks, runs and stops with planted feet that never slide or cross", () => 
 // planted foot's frame (it arcs round, never through the leg), and no foot
 // turns far from the pelvis (the knee points where the foot points).
 function legWatch(a: ReturnType<typeof avatar>, k = 1) {
-    const out = { crossed: 0, twist: 0, longest: 0, skim: 0 };
+    const out = {
+        crossed: 0,
+        twist: 0,
+        longest: 0,
+        skim: 0,
+        apart: 1,
+        reach: 0,
+    };
     const prevAnkle: Record<string, THREE.Vector3 | null> = {
         left: null,
         right: null,
@@ -238,11 +245,27 @@ function legWatch(a: ReturnType<typeof avatar>, k = 1) {
             if (beside && rel.dot(leftOf) * sign < 0.02) out.crossed++;
         }
         last = prints;
+        // and the feet stay on their own sides of the pelvis, in the air too
+        // (left minus right along the hip axis)
+        const hipAxis = new THREE.Vector3(1, 0, 0).applyQuaternion(
+            a.bones.hips.getWorldQuaternion(new THREE.Quaternion())
+        );
+        out.apart = Math.min(
+            out.apart,
+            at("leftFoot").sub(at("rightFoot")).dot(hipAxis)
+        );
         // a swinging foot rushing along the ground (it should lift)
         for (const sd of ["left", "right"] as const) {
             const p = at(`${sd}Foot`);
             const q = prevAnkle[sd];
             prevAnkle[sd] = p;
+            if (prints[sd].planted) {
+                const h = at(`${sd}UpperLeg`);
+                out.reach = Math.max(
+                    out.reach,
+                    Math.hypot(p.x - h.x, p.z - h.z) / (0.82 * k)
+                );
+            }
             if (prints[sd].planted || !q) continue;
             const v = Math.hypot(p.x - q.x, p.z - q.z) * 60;
             if (v > 6 && p.y < 0.08 * k + 0.02) out.skim++;
@@ -292,6 +315,7 @@ test.each([
     ["slow taps", 1.2, 0.3],
     ["quick taps", 0.25, 0.15],
     ["a chain", 0, 0.35],
+    ["a slower chain", 0, 0.5],
     ["holds", 0.5, 1.0],
 ])("W and A in turn (%s) step cleanly, without lunges", (_, gap, len) => {
     const a = avatar();
@@ -308,6 +332,8 @@ test.each([
     expect(out.twist).toBeLessThan(0.8);
     // a step from standing lands near the other foot, never a lunge
     expect(out.longest).toBeLessThan(0.75);
+    // and no foot in the air passes to the other side of the pelvis
+    expect(out.apart).toBeGreaterThan(0);
     for (const b of Object.values(a.bones))
         expect(Number.isFinite(b.quaternion.w)).toBe(true);
 });
@@ -375,4 +401,6 @@ test("a short avatar sprinting lifts its feet", () => {
     const { out, check } = legWatch(a, k);
     drive(a, 4, { x: 0, z: 5.4 }, check);
     expect(out.skim).toBeLessThan(10);
+    // planted feet stay within reach (the clip's own sprint: under 0.46 leg)
+    expect(out.reach).toBeLessThan(0.5);
 });
