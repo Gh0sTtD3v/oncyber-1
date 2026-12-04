@@ -16,7 +16,8 @@ function loadTypeScript(relative, mocks = {}) {
     mod.filename = filename;
     mod.paths = Module._nodeModulePaths(path.dirname(filename));
     const originalRequire = mod.require.bind(mod);
-    mod.require = (name) => Object.hasOwn(mocks, name) ? mocks[name] : originalRequire(name);
+    // "node:https" and "https" are the same module.
+    mod.require = (name) => { const bare = name.replace(/^node:/, ""); return Object.hasOwn(mocks, bare) ? mocks[bare] : originalRequire(name); };
     mod._compile(compiled, filename);
     return mod.exports;
 }
