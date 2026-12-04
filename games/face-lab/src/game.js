@@ -27,6 +27,8 @@ import {
     conjugate,
     createFaceState,
     headTurn,
+    multiply,
+    torsoTurn,
     pivotOf,
     idleMotion,
     partOf,
@@ -217,8 +219,12 @@ export default function createGame(context) {
             rest: conjugate(quatOfMatrix(latest.matrix)),
             baseline: { ...latest.shapes },
         };
-        // Where the visitor sits now is where the figure stands.
+        // Where the visitor sits now is where the figure stands, and how
+        // their shoulders sit is square.
         face.placeRest = pivotOf(latest.matrix);
+        face.torsoRest = latest.body?.shoulders
+            ? conjugate(torsoTurn(latest.body.shoulders, { mirror: false }))
+            : null;
     }
 
     /** The figure's head turn in its own frame (it may face -z). */
@@ -258,14 +264,32 @@ export default function createGame(context) {
         }
         // The head's turn, shared from the chest up, over a breath and a
         // slow sway.
-        const turn = facing(face.head);
+        // With the shoulders seen, the chest turns as they do and the neck
+        // and head take the rest of the head's turn; without, the head's
+        // turn is shared from the chest up.
+        const turns = face.hasBody
+            ? (() => {
+                  const torso = facing(face.torso);
+                  const rest = multiply(conjugate(torso), facing(face.head));
+                  return {
+                      chest: torso,
+                      neck: partOf(rest, 0.4),
+                      head: partOf(rest, 0.6),
+                  };
+              })()
+            : Object.fromEntries(
+                  Object.entries(TUNING.neck).map(([name, share]) => [
+                      name,
+                      partOf(facing(face.head), share),
+                  ])
+              );
         const idle = idleMotion(elapsed);
-        for (const [name, share] of Object.entries(TUNING.neck)) {
+        for (const name of Object.keys(TUNING.neck)) {
             const bone = loaded.bones[name];
             if (!bone) continue;
             bone.node.quaternion
                 .copy(bone.rest)
-                .premultiply(new THREE.Quaternion(...partOf(turn, share)));
+                .premultiply(new THREE.Quaternion(...turns[name]));
             if (idle[name])
                 bone.node.quaternion.premultiply(
                     new THREE.Quaternion(...idle[name])
@@ -361,7 +385,7 @@ export default function createGame(context) {
         },
         enter() {
             on($("use-camera"), "click", () =>
-                media.ask({ face: { fps: 30 } })
+                media.ask({ face: { fps: 30, body: true } })
             );
             stops = [
                 media.onState((next) => {

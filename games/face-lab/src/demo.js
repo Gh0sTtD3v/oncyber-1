@@ -9,6 +9,7 @@ import { axisAngle, multiply } from "./face.js";
 export const DEMO_MOODS = [
     { id: "talk", seconds: 4 },
     { id: "smile", seconds: 3 },
+    { id: "lips", seconds: 6 },
     { id: "look", seconds: 4 },
     { id: "surprise", seconds: 2.5 },
     { id: "frown", seconds: 2.5 },
@@ -77,6 +78,27 @@ export function demoFace(t, only = "") {
         s.cheekSquintLeft = s.cheekSquintRight = 0.5 * k;
         s.jawOpen = 0.12 * k;
         roll = 0.06 * k;
+    } else if (mood.id === "lips") {
+        // One side at a time: a smirk each way, the mouth slid, a sneer,
+        // pressed lips.
+        const phase = only ? 0.1 : mood.at;
+        const step = Math.min(4, Math.floor(phase * 5));
+        const amount = only ? 1 : swell((phase * 5) % 1);
+        if (step === 0) s.mouthSmileLeft = 0.8 * amount;
+        if (step === 1) s.mouthSmileRight = 0.8 * amount;
+        if (step === 2) {
+            s.mouthLeft = 0.3 * amount;
+            s.mouthPressLeft = s.mouthPressRight = 0.2 * amount;
+        }
+        if (step === 3) {
+            s.mouthUpperUpLeft = 0.6 * amount;
+            s.mouthLowerDownRight = 0.4 * amount;
+            s.jawOpen = 0.12 * amount;
+        }
+        if (step === 4) {
+            s.mouthPressLeft = s.mouthPressRight = 0.6 * amount;
+            s.mouthRollLower = 0.4 * amount;
+        }
     } else if (mood.id === "look") {
         // Left, then right, then up.
         const phase = only ? 0.2 : mood.at;

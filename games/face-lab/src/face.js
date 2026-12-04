@@ -445,6 +445,30 @@ export function pivotOf(matrix) {
     ];
 }
 
+/**
+ * The turn of the visitor's shoulders, as the figure's chest takes it:
+ * turning to one side (from how far one shoulder is nearer the camera)
+ * and tipping (one shoulder higher). `shoulders` are the page's: the
+ * visitor's own left and right, in the camera's axes. `rest` (a turn)
+ * is taken off first, as calibrating sets it.
+ */
+export function torsoTurn(shoulders, { mirror = true, rest = null } = {}) {
+    const [lx, ly, lz] = shoulders.left;
+    const [rx, ry, rz] = shoulders.right;
+    // From the left shoulder to the right: toward the picture's left when
+    // the visitor faces the camera.
+    const dx = rx - lx;
+    const dy = ry - ly;
+    const dz = rz - lz;
+    // Turned to their left: the right shoulder comes nearer the camera.
+    const yaw = Math.atan2(dz, -dx);
+    // Their right shoulder higher.
+    const roll = Math.atan2(dy, Math.hypot(dx, dz));
+    let q = multiply(axisAngle([0, 1, 0], yaw), axisAngle([0, 0, 1], -roll));
+    if (rest) q = multiply(rest, q);
+    return mirror ? mirrored(q) : q;
+}
+
 export function createFaceState() {
     const morphs = Object.fromEntries(MORPHS.map((name) => [name, 0]));
     const targets = { ...morphs };
@@ -455,6 +479,11 @@ export function createFaceState() {
         gazeTarget: { yaw: 0, pitch: 0 },
         head: [0, 0, 0, 1],
         headTarget: [0, 0, 0, 1],
+        torso: [0, 0, 0, 1],
+        torsoTarget: [0, 0, 0, 1],
+        /** Whether readings carry the shoulders (the page's body). */
+        hasBody: false,
+        torsoRest: null,
         lips: {},
         lipTargets: {},
         place: [0, 0, 0],
@@ -474,6 +503,12 @@ export function readInto(state, face, options) {
     state.gazeTarget = gazeOf(face.shapes, options);
     state.headTarget = headTurn(face.matrix, options);
     state.lipTargets = lipDrive(face.shapes, options);
+    state.hasBody = !!face.body?.shoulders;
+    if (state.hasBody)
+        state.torsoTarget = torsoTurn(face.body.shoulders, {
+            ...options,
+            rest: state.torsoRest,
+        });
     if (face.matrix?.length === 16) {
         state.placeRest ??= pivotOf(face.matrix);
         state.placeTarget = placeOf(face.matrix, state.placeRest, options);
@@ -490,6 +525,7 @@ export function stepFace(state, seconds) {
         state.headTarget = [0, 0, 0, 1];
         state.lipTargets = {};
         state.placeTarget = [0, 0, 0];
+        state.torsoTarget = [0, 0, 0, 1];
     }
     const rate = TUNING.follow;
     for (const name of MORPHS) {
@@ -504,6 +540,11 @@ export function stepFace(state, seconds) {
         const now = state.lips[name] ?? 0;
         state.lips[name] = now + ((state.lipTargets[name] ?? 0) - now) * m;
     }
+    state.torso = slerp(
+        state.torso,
+        state.torsoTarget,
+        follow(rate.head, seconds)
+    );
     const p = follow(rate.head, seconds);
     for (let i = 0; i < 3; i++)
         state.place[i] += (state.placeTarget[i] - state.place[i]) * p;

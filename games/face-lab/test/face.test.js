@@ -4,6 +4,7 @@ import {
     MORPHS,
     REST,
     axisAngle,
+    conjugate,
     createFaceState,
     faceMorphs,
     gazeOf,
@@ -15,6 +16,7 @@ import {
     quatOfMatrix,
     readInto,
     stepFace,
+    torsoTurn,
     withRest,
 } from "../src/face.js";
 import { MOUTH, applyLips, buildLipShapes } from "../src/lips.js";
@@ -101,6 +103,9 @@ test("the demo plays every mood, each moving the face", () => {
         const morphs = faceMorphs(reading.shapes);
         const moved =
             Object.values(morphs).some((v) => v > 0.2) ||
+            Object.values(lipDrive(reading.shapes)).some(
+                (v) => Math.abs(v) > 0.2
+            ) ||
             Math.abs(headTurn(reading.matrix)[1]) > 0.05 ||
             Math.abs(gazeOf(reading.shapes).yaw) > 0.1;
         assert.ok(moved, `${id} moves nothing`);
@@ -206,4 +211,20 @@ test("nodding and turning do not move the figure about", () => {
         const place = placeOf(m, rest);
         assert.ok(Math.hypot(...place) < 1e-9, `${place}`);
     }
+});
+
+test("the chest turns and tips as the shoulders do", () => {
+    // Facing the camera: the right shoulder at the picture's left.
+    const square = { left: [0.18, 0.45, 0], right: [-0.18, 0.45, 0] };
+    sameTurn(torsoTurn(square), [0, 0, 0, 1]);
+    // Turned to their left: the right shoulder nearer the camera.
+    const turned = { left: [0.15, 0.45, -0.1], right: [-0.15, 0.45, 0.1] };
+    assert.ok(torsoTurn(turned, { mirror: false })[1] > 0.2);
+    assert.ok(torsoTurn(turned)[1] < -0.2);
+    // Their right shoulder higher: the figure's right (-x) rises.
+    const tipped = { left: [0.18, 0.4, 0], right: [-0.18, 0.5, 0] };
+    assert.ok(torsoTurn(tipped, { mirror: false })[2] < -0.1);
+    // Calibrated where they sit, that is square.
+    const rest = conjugate(torsoTurn(turned, { mirror: false }));
+    sameTurn(torsoTurn(turned, { rest }), [0, 0, 0, 1]);
 });
