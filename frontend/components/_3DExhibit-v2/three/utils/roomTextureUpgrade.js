@@ -104,6 +104,23 @@ function nodeMaterials(node) {
     return result.filter(Boolean);
 }
 
+/**
+ * Calls visit(holder, key, texture) for every texture slot of every material
+ * under the roots (pipeline pass materials and uniforms included), so a
+ * caller can swap textures by identity after the room's materials changed.
+ */
+export function forEachRoomTextureBinding(roots, visit) {
+    const seen = new Set();
+    visitRoots(roots, (node) => {
+        for (const material of nodeMaterials(node))
+            materialBindings(
+                material,
+                (holder, key) => visit(holder, key, holder[key]),
+                seen
+            );
+    });
+}
+
 /** Order-independent vertex/UV signature: reordered buffers remain compatible. */
 function uvGeometry(geometry, channel) {
     const position = geometry?.attributes?.position;

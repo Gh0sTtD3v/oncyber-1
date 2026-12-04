@@ -4,8 +4,9 @@ import { AnimationMixer, Box3, Object3D } from 'three'
 
 import Loader from '@3loader'
 import { prepareRoomTextureUpgrade } from '@3utils/roomTextureUpgradeController'
-import { selectRoomModelSource, publishRoomModelSource, classicRoomModelOptions, roomModelFallbacks } from '@3utils/roomModelSource'
 import { loadRoomModel } from '@3utils/loadRoomModel'
+import { streamedRoomUrl, selectRoomModelSource, publishRoomModelSource, classicRoomModelOptions, roomModelFallbacks } from '@3utils/roomModelSource'
+import { createStreamedRoom } from '@3utils/streamedRoom'
 
 import { EDIT_MODE, ERROR_CODES, GPU_TIER } from '@3constants'
 
@@ -125,14 +126,34 @@ class ClassicSpaceFactory extends SpaceFactoryAbstract {
 
 
             let textureUpgrade = null
+            // Prototype: ?texstream loads a room whose textures stream in,
+            // smallest mip first (utils/streamedRoom.js).
+            const streamUrl = EDIT_MODE || UPLOADER_MODE ? null : streamedRoomUrl()
+            let streamed = null
+            if (streamUrl) {
+                if (!Loader.ktxLoader) await Loader.addKTX()
+                streamed = createStreamedRoom({
+                    ktx2Loader: Loader.ktxLoader,
+                    dracoLoader: Loader.dracoLoader,
+                    renderer: await Loader.getRenderer(),
+                    gpuTier: GPU_TIER.path,
+                    isMobile: IS_MOBILE,
+                })
+                modelSource = { url: streamUrl, quality: 'stream', source: 'room', cycle: 'day' }
+                url = streamUrl
+                publishRoomModelSource(modelSource)
+            }
             // An uploaded (or re-optimised) file has no alternatives to fall back to.
-            const fallbacks = url === modelSource.url ? roomModelFallbacks(opts.roomParameters, modelOptions, modelSource) : []
-            loadRoomModel(fileUrl => Loader.loadGLTF( fileUrl, true ), { ...modelSource, url }, fallbacks).then(async ({ result: res, source })=>{
+            const fallbacks = streamed ? [] : url === modelSource.url ? roomModelFallbacks(opts.roomParameters, modelOptions, modelSource) : []
+            const loadModel = streamed
+                ? fileUrl => Loader.loadGLTF( fileUrl, true, false, false, { gltfLoader: streamed.gltfLoader } )
+                : fileUrl => Loader.loadGLTF( fileUrl, true )
+            loadRoomModel(loadModel, { ...modelSource, url }, fallbacks).then(async ({ result: res, source })=>{
                 if (source.url !== url) {
                     modelSource = source
                     publishRoomModelSource(modelSource)
                 }
-                textureUpgrade = prepareRoomTextureUpgrade(opts, modelSource, res.scene)
+                textureUpgrade = streamed ? streamed.controller : prepareRoomTextureUpgrade(opts, modelSource, res.scene)
 
                  // add debug if there is
                 this.addDebug( res )
@@ -391,6 +412,7 @@ class ClassicSpaceFactory extends SpaceFactoryAbstract {
                 })
             }).catch(error => {
                 textureUpgrade?.dispose()
+                streamed?.controller.dispose()
                 reject(error)
             })
         })

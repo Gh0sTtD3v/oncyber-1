@@ -1,4 +1,20 @@
 /**
+ * Streamed rooms (prototype, utils/streamedRoom.js): ?texstream=void loads
+ * /ktx-stream/void/room.gltf; ?texstream=/path/room.gltf any same-site path.
+ */
+const SAFE_PATH = /^\/[\w\-][\w\-./]*\.gltf$/;
+
+export function streamedRoomUrl(
+    search = typeof location !== "undefined" ? location.search : ""
+) {
+    const value = new URLSearchParams(search).get("texstream");
+    if (!value) return null;
+    if (SAFE_PATH.test(value) && !value.includes("..")) return value;
+    if (/^[a-z0-9_-]+$/i.test(value)) return `/ktx-stream/${value}/room.gltf`;
+    return null;
+}
+
+/**
  * The options the classic room kit picks its model with. Scene3D starts the
  * room download early with the same options, so both choose the same file.
  *
