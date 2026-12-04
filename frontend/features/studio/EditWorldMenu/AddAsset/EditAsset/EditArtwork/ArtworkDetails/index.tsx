@@ -156,7 +156,7 @@ function ArtworkDetailsSwitch({ mesh }: { mesh: any }) {
                     // Uploads have their own Title section.
                     hide={isUpload(data) ? ["title"] : []}
                     current={() => artworkCredit(mesh.userData)}
-                    onPreview={(next) => mesh.setCredit?.(next)}
+                    onPreview={(next) => mesh.previewCredit?.(next)}
                     onSave={(next) => {
                         kept.current = next;
                         save(next);
@@ -186,7 +186,7 @@ export function LabelCreditFields() {
                     (key === "title" && isUpload(data))
             )}
             current={() => artworkCredit(mesh.userData)}
-            onPreview={(next) => mesh.setCredit?.(next)}
+            onPreview={(next) => mesh.previewCredit?.(next)}
             onSave={save}
         />
     );
@@ -224,7 +224,8 @@ export function CreditFields({
     hide?: (keyof GalleryCredit)[];
     /** The artwork's credit as it is now; defaults to `credit`. */
     current?: () => GalleryCredit | null;
-    onPreview: (credit: GalleryCredit | null) => void;
+    /** Shows typed values on the label; `undefined` ends the preview. */
+    onPreview: (credit: GalleryCredit | null | undefined) => void;
     onSave: (credit: GalleryCredit | null) => void;
 }) {
     const inputs = CREDIT_INPUTS.filter(({ key }) => !hide.includes(key));
@@ -251,11 +252,28 @@ export function CreditFields({
         return normalizeCredit(out);
     };
 
+    // The preview never writes the artwork's data, so `current` is what
+    // was saved and the comparison below sees every typed change.
+    // Typed since the last save.
+    const dirty = useRef(false);
     const save = () => {
+        dirty.current = false;
         const next = merged(values);
         const before = normalizeCredit((current ?? (() => credit))() || {});
         if (JSON.stringify(next) !== JSON.stringify(before)) onSave(next);
+        else onPreview(undefined);
     };
+
+    // Closing the panel (or picking another artwork) while a field still
+    // has focus doesn't blur it: save what was typed on the way out.
+    const saveRef = useRef(save);
+    saveRef.current = save;
+    useEffect(
+        () => () => {
+            if (dirty.current) saveRef.current();
+        },
+        []
+    );
 
     const website = values.website?.trim();
     const badLink =
@@ -294,6 +312,7 @@ export function CreditFields({
                                 [key]: event.target.value,
                             };
                             setValues(next);
+                            dirty.current = true;
                             onPreview(merged(next));
                         }}
                         onBlur={save}

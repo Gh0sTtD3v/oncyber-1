@@ -9,6 +9,8 @@ import {
     normalizeFrame,
     storedFrame,
     artworkCredit,
+    artworkTitle,
+    artworkDescription,
     creditWebsiteUrl,
     creditSocialUrl,
     FRAME_STYLES,
@@ -688,5 +690,33 @@ describe("bare frame (no frame, wall label kept)", () => {
     it("casts no frame shadow but still hangs a label", () => {
         expect(layout.label).not.toBeNull();
         expect(layout.shadows.every((it) => it.label)).toBe(true);
+    });
+});
+
+describe("artwork title and description for artwork info", () => {
+    it("reads a file name like the wall label", () => {
+        expect(artworkTitle({ name: "ANZA_5.png" })).toBe("ANZA 5");
+        expect(artworkTitle({ name: "Sunrise" })).toBe("Sunrise");
+    });
+
+    it("lets the credited title win", () => {
+        expect(
+            artworkTitle({ name: "ANZA_5.png", credit: { title: "Anza" } })
+        ).toBe("Anza");
+    });
+
+    it("hides an upload's description placeholder", () => {
+        expect(
+            artworkDescription({ description: "No description provided" })
+        ).toBe("");
+        expect(artworkDescription({ description: "Oil study" })).toBe(
+            "Oil study"
+        );
+        expect(
+            artworkDescription({
+                description: "No description provided",
+                credit: { description: "Painted in Lisbon" },
+            })
+        ).toBe("Painted in Lisbon");
     });
 });

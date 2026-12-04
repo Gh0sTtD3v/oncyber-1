@@ -6,7 +6,10 @@ import { amplitude_logAnalyticsEvent } from "@utils/analytics";
 import { logEvent } from "@utils/saveToDb";
 import { useContext, useEffect } from "react";
 import { getMime } from "@utils/formatAssets";
-import { artworkCredit } from "@components/_3DExhibit-v2/three/factory/border/galleryFrame";
+import {
+    artworkCredit,
+    artworkTitle,
+} from "@components/_3DExhibit-v2/three/factory/border/galleryFrame";
 
 import { useProfile } from "@components/hooks/useProfile";
 import { shortName } from "./shortName";
@@ -62,7 +65,9 @@ export default function useArtworkInfoBulle({
     // Artwork details switched off in Studio: the label may still print
     // its fields, but visitors can't open them.
     const hasDetails = credit != null && artwork?.detailsHidden !== true;
-    const title = credit?.title || null;
+    // The same title as the wall label ("ANZA 5", not "ANZA_5.png").
+    const title =
+        assetType !== "Nft" ? artworkTitle(artwork, credit) || null : null;
 
     const assetMimeType = getMime(artwork);
 

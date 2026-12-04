@@ -766,6 +766,26 @@ function fileTitle(name: string) {
         .trim();
 }
 
+/**
+ * The artwork's title as visitors read it, the same as its wall label:
+ * the credited title, else its own name with a file name tidied
+ * ("ANZA_5.png" → "ANZA 5"). Empty when it has neither.
+ */
+export function artworkTitle(data: any, credit?: GalleryCredit | null) {
+    const c = credit === undefined ? artworkCredit(data) : credit;
+    if (c?.title) return c.title;
+    const raw = text(data?.name, 80);
+    return FILE_NAME.test(raw) ? fileTitle(raw) : raw;
+}
+
+/** The artwork's own description, or "" for an upload's placeholder. */
+export function artworkDescription(data: any, credit?: GalleryCredit | null) {
+    const c = credit === undefined ? artworkCredit(data) : credit;
+    if (c?.description) return c.description;
+    const raw = typeof data?.description === "string" ? data.description : "";
+    return PLACEHOLDER.test(raw.trim()) ? "" : raw;
+}
+
 export interface GalleryLabelText {
     /** The artwork's title, set in italic. */
     title: string;
@@ -849,7 +869,10 @@ function yearOf(data: any): string {
     ]) {
         const match =
             // A plain number from 1000 to 9999 is already a year.
-            typeof value === "number" && Number.isInteger(value) && value >= 1000 && value <= 9999
+            typeof value === "number" &&
+            Number.isInteger(value) &&
+            value >= 1000 &&
+            value <= 9999
                 ? String(value).match(YEAR)
                 : typeof value === "number"
                 ? String(
