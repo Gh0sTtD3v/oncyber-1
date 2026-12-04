@@ -319,7 +319,13 @@ export default function createGame(context) {
                           latest ? "Tracking" : "Looking for your face"
                       } · C calibrate · M ${
                           settings.mirror ? "mirror on" : "mirror off"
-                      } · V ${settings.split ? "side by side" : "figure only"}`
+                      } · V ${
+                          !settings.split
+                              ? "figure only"
+                              : state.camera === "on"
+                              ? "side by side"
+                              : "side by side (no picture: reload the page)"
+                      }`
                     : camera === "denied"
                     ? "The camera is off · showing a demo face"
                     : camera === "unavailable"
@@ -510,15 +516,26 @@ export default function createGame(context) {
             loading.progress(1);
         },
         enter() {
-            on($("use-camera"), "click", () =>
+            const ask = () =>
                 media.ask({
                     camera: { width: 640, fps: 30 },
                     face: { fps: 60, body: true, lips: true },
-                })
-            );
+                });
+            on($("use-camera"), "click", ask);
+            // Sharing the face already (asked by an earlier version, or
+            // before the picture was asked for): ask again for all of it,
+            // once. The visitor said yes already, so the page asks no more.
+            let askedAgain = false;
+            const askAgain = (next) => {
+                if (askedAgain || !settings.split || next.face !== "on") return;
+                if (next.camera !== "off") return;
+                askedAgain = true;
+                ask();
+            };
             stops = [
                 media.onState((next) => {
                     state = next;
+                    askAgain(next);
                     if (next.face !== "on") latest = null;
                     show();
                 }),
@@ -535,6 +552,12 @@ export default function createGame(context) {
             on(window, "keydown", (event) => {
                 if (event.code !== "KeyV" || event.repeat) return;
                 settings.split = !settings.split;
+                if (
+                    settings.split &&
+                    state.face === "on" &&
+                    state.camera !== "on"
+                )
+                    ask();
                 show();
             });
             show();
