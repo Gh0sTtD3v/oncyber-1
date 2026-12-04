@@ -175,6 +175,76 @@ test("walks, runs and stops with planted feet that never slide or cross", () => 
         expect(Number.isFinite(b.quaternion.w)).toBe(true);
 });
 
+// A swinging foot passing the planted one stays on its own side, in the
+// planted foot's frame (it arcs round, never through the leg), and no foot
+// turns far from the pelvis (the knee points where the foot points).
+function legWatch(a: ReturnType<typeof avatar>) {
+    const out = { crossed: 0, twist: 0, longest: 0 };
+    let last = a.steps.feet();
+    const lifted: Record<string, { x: number; z: number } | null> = {
+        left: null,
+        right: null,
+    };
+    const at = (n: string) => a.bones[n].getWorldPosition(new THREE.Vector3());
+    const yawOf = (q: THREE.Quaternion) => {
+        const v = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+        return Math.atan2(v.x, v.z);
+    };
+    const check = () => {
+        const prints = a.steps.feet();
+        for (const [swing, stand, sign] of [
+            ["left", "right", 1],
+            ["right", "left", -1],
+        ] as const) {
+            // how far each step travels, lift to landing
+            // (only steps begun near standing: a running stride is long)
+            if (last[swing].planted && !prints[swing].planted)
+                lifted[swing] = a.vel.length() < 1 ? { ...last[swing] } : null;
+            if (
+                !last[swing].planted &&
+                prints[swing].planted &&
+                lifted[swing]
+            ) {
+                const l = lifted[swing];
+                out.longest = Math.max(
+                    out.longest,
+                    Math.hypot(prints[swing].x - l.x, prints[swing].z - l.z)
+                );
+            }
+            if (prints[swing].planted || !prints[stand].planted) continue;
+            const yaw = yawOf(
+                a.bones[`${stand}Foot`].getWorldQuaternion(
+                    new THREE.Quaternion()
+                )
+            );
+            const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+            const leftOf = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+            const rel = at(`${swing}Foot`)
+                .sub(at(`${stand}Foot`))
+                .setY(0);
+            const beside = Math.abs(rel.dot(f)) < 0.25;
+            if (beside && rel.dot(leftOf) * sign < 0.02) out.crossed++;
+        }
+        last = prints;
+        const hips = yawOf(
+            a.bones.hips.getWorldQuaternion(new THREE.Quaternion())
+        );
+        for (const s of ["left", "right"]) {
+            const d =
+                yawOf(
+                    a.bones[`${s}Foot`].getWorldQuaternion(
+                        new THREE.Quaternion()
+                    )
+                ) - hips;
+            out.twist = Math.max(
+                out.twist,
+                Math.abs(Math.atan2(Math.sin(d), Math.cos(d)))
+            );
+        }
+    };
+    return { out, check };
+}
+
 test.each([
     ["walking", 1.6],
     ["running", 3.2],
@@ -183,64 +253,40 @@ test.each([
     (_, speed) => {
         const a = avatar();
         drive(a, 0.5, { x: 0, z: 0 });
-        let crossed = 0;
-        let twist = 0;
-        const check = () => {
-            // a swinging foot passing the planted one stays on its own side, in
-            // the planted foot's frame (it arcs round, never through the leg)
-            const prints = a.steps.feet();
-            const at = (n: string) =>
-                a.bones[n].getWorldPosition(new THREE.Vector3());
-            for (const [swing, stand, sign] of [
-                ["left", "right", 1],
-                ["right", "left", -1],
-            ] as const) {
-                if (prints[swing].planted || !prints[stand].planted) continue;
-                const q = a.bones[`${stand}Foot`].getWorldQuaternion(
-                    new THREE.Quaternion()
-                );
-                const f = new THREE.Vector3(0, 0, 1).applyQuaternion(q).setY(0);
-                const yaw = Math.atan2(f.x, f.z);
-                const leftOf = new THREE.Vector3(
-                    Math.cos(yaw),
-                    0,
-                    -Math.sin(yaw)
-                );
-                const rel = at(`${swing}Foot`)
-                    .sub(at(`${stand}Foot`))
-                    .setY(0);
-                const beside = Math.abs(rel.dot(f.normalize())) < 0.25;
-                if (beside && rel.dot(leftOf) * sign < 0.02) crossed++;
-            }
-            // and no leg turns far from the pelvis (the knee points where the
-            // foot points)
-            const hips = a.bones.hips.getWorldQuaternion(
-                new THREE.Quaternion()
-            );
-            for (const s of ["left", "right"]) {
-                const thigh = a.bones[`${s}Foot`].getWorldQuaternion(
-                    new THREE.Quaternion()
-                );
-                const fwd = (q: THREE.Quaternion) => {
-                    const v = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
-                    return Math.atan2(v.x, v.z);
-                };
-                const t = Math.abs(
-                    Math.atan2(
-                        Math.sin(fwd(thigh) - fwd(hips)),
-                        Math.cos(fwd(thigh) - fwd(hips))
-                    )
-                );
-                twist = Math.max(twist, t);
-            }
-        };
+        const { out, check } = legWatch(a);
         drive(a, 1.5, { x: 0, z: speed }, check);
         drive(a, 2.5, { x: 0, z: -speed }, check);
         drive(a, 1.5, { x: 0, z: 0 }, check);
-        expect(crossed).toBe(0);
-        expect(twist).toBeLessThan(1.05);
+        expect(out.crossed).toBe(0);
+        expect(out.twist).toBeLessThan(1.05);
         const [l, r] = feetOf(a.bones);
         // ends facing the new way (-z): the left foot on -x
         expect(l.x).toBeLessThan(r.x);
     }
 );
+
+// W and A in turn at the lobby's run speed (forward is +z, left is +x):
+// taps with gaps, taps with none, and holds.
+test.each([
+    ["slow taps", 1.2, 0.3],
+    ["quick taps", 0.25, 0.15],
+    ["a chain", 0, 0.35],
+    ["holds", 0.5, 1.0],
+])("W and A in turn (%s) step cleanly, without lunges", (_, gap, len) => {
+    const a = avatar();
+    drive(a, 0.5, { x: 0, z: 0 });
+    const { out, check } = legWatch(a);
+    for (let i = 0; i < 8; i++) {
+        drive(a, len, i % 2 ? { x: 3.2, z: 0 } : { x: 0, z: 3.2 }, check);
+        if (gap) drive(a, gap, { x: 0, z: 0 }, check);
+    }
+    drive(a, 1.6, { x: 0, z: 0 }, check);
+
+    expect(out.crossed).toBe(0);
+    // the body leads the feet by a bounded amount: no thigh wound round
+    expect(out.twist).toBeLessThan(0.8);
+    // a tap from standing is a short step, never a metre-long lunge
+    expect(out.longest).toBeLessThan(1.3);
+    for (const b of Object.values(a.bones))
+        expect(Number.isFinite(b.quaternion.w)).toBe(true);
+});

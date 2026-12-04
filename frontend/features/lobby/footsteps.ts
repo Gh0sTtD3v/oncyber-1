@@ -61,9 +61,21 @@ export const FOOTSTEP_TUNING = {
     turnSplit: 1.75,
     pathGap: 0.05,
     turnWiden: 0.08,
-    curveFrom: 1.0,
     pelvisLead: 0.75,
     pelvisLeadRun: 0.7,
+    /** Running behaviour (curving turns, side early lift) fades in here. */
+    runFrom: 1.0,
+    runRamp: 0.6,
+    /** Reach ahead of the planted foot grows with the speed the body has. */
+    strideAt0: 0.42,
+    strideGain: 0.3,
+    /** Speeding up hard: short quick drive steps (a sprinter's first steps). */
+    driveT: 0.62,
+    driveGain: 0.9,
+    driveUntil: 1.2,
+    /** Moving turns: the body leads the feet by at most this, turning at most moveYawRate. */
+    moveLead: 0.6,
+    moveYawRate: 3.5,
     /** Seconds to hand the body over between the mixer and this layer. */
     fade: 0.25,
 };
@@ -654,7 +666,12 @@ export function createFootsteps(
         rootYaw: 0,
         moving: false,
         stopDistance: undefined as number | undefined,
+        /** Smoothed change of speed, m/s^2 (the lobby eases speed up). */
+        accel: 0,
     };
+    // How much of the running behaviour is on: none at walking speed.
+    const runWOf = (v: number) =>
+        smooth(clamp((v - P.runFrom) / P.runRamp, 0, 1));
     let footFace = 0,
         aroundAt = -10,
         yawRate = 0,
@@ -724,9 +741,15 @@ export function createFootsteps(
             .multiplyScalar(1 / dt);
         prevPos.copy(p);
         ctl.pos.set(p.x, ground, p.z);
+        const before = ctl.vel.length();
         ctl.vel.lerp(raw, damp(0.04, dt));
         if (ctl.vel.length() < 0.03 && raw.length() < 0.03)
             ctl.vel.set(0, 0, 0);
+        ctl.accel = lerp(
+            ctl.accel,
+            (ctl.vel.length() - before) / dt,
+            damp(0.06, dt)
+        );
         ctl.rootYaw = yaw;
         ctl.moving =
             motion.stopping === undefined
@@ -762,10 +785,14 @@ export function createFootsteps(
         ctl.yawTarget = around
             ? footFace + Math.sign(left) * (braking ? 0.3 : Math.PI / 2)
             : ctl.goal;
+        // Running turns face along the curve (a little into it); faded in
+        // by speed, so walking turns face the goal.
         const spd = ctl.vel.length();
-        if (!around && spd > P.curveFrom) {
+        const fw = around ? 0 : runWOf(spd);
+        if (fw > 0) {
             const vh = yawOfDir(ctl.vel.x, ctl.vel.z);
-            ctl.yawTarget = vh + clamp(wrapAngle(ctl.goal - vh), -0.35, 0.35);
+            const curve = vh + clamp(wrapAngle(ctl.goal - vh), -0.35, 0.35);
+            ctl.yawTarget += wrapAngle(curve - ctl.yawTarget) * fw;
         }
         // The body never faces more than 90 degrees past its feet: a fast
         // turn of the root is caught up step by step.
@@ -776,8 +803,20 @@ export function createFootsteps(
                 -Math.PI / 2,
                 Math.PI / 2
             );
+        // Moving turns: the body leads the feet by at most moveLead and turns
+        // at a bounded rate, so each step turns a bounded amount and the
+        // legs never wind past each other (a 90 degree cut takes two or three
+        // steps, W then A included).
+        const lead = !around && spd > 0.3;
+        if (lead) {
+            const d = wrapAngle(ctl.yawTarget - footFace);
+            if (Math.abs(d) > P.moveLead)
+                ctl.yawTarget = footFace + Math.sign(d) * P.moveLead;
+        }
         // The body's facing: the root's, eased the way the feet can follow.
-        ctl.yaw += wrapAngle(ctl.yawTarget - ctl.yaw) * damp(P.yawHalf, dt);
+        let dy = wrapAngle(ctl.yawTarget - ctl.yaw) * damp(P.yawHalf, dt);
+        if (lead) dy = clamp(dy, -P.moveYawRate * dt, P.moveYawRate * dt);
+        ctl.yaw += dy;
     }
     function predict(tau: number) {
         const speed = ctl.vel.length();
@@ -870,9 +909,12 @@ export function createFootsteps(
         const rel = toBody(target.F.clone().sub(o.F), frame);
         const sign = Math.sign(REST[s].side - REST[other(s)].side);
         if (rel.side * sign < P.minWidth) rel.side = sign * P.minWidth;
+        // How far ahead a landing may go grows with the speed the body has
+        // now, so a short tap from standing is a short step, not a lunge.
+        const v = ctl.vel.length();
         const maxStride =
-            P.maxStride +
-            Math.max(0, ctl.vel.length() - GAIT_SPEED.WALK) * 0.55;
+            clamp(P.strideAt0 + P.strideGain * v, P.strideAt0, P.maxStride) +
+            Math.max(0, v - GAIT_SPEED.WALK) * 0.55;
         rel.fwd = clamp(rel.fwd, -maxStride, maxStride);
         target.F = o.F.clone().add(fromBody(rel.side, rel.fwd, frame));
         // also on its own side in the planted foot's own frame, wider in a
@@ -903,6 +945,17 @@ export function createFootsteps(
         const spd = ctl.vel.length(),
             G = gaitAt(spd);
         if (moving && spd > 0.2) T = Math.min(T, G.fs[s] / G.rate(spd));
+        // Speeding up hard (the lobby reaches run speed in half a second):
+        // quick short drive steps while going straight. Turning steps keep
+        // their pace (the turn rules need it).
+        if (
+            moving &&
+            spd < P.driveUntil &&
+            Math.abs(wrapAngle(ctl.goal - footFace)) < 0.5
+        ) {
+            const gain = Math.max(0, ctl.accel) * T * 0.5;
+            T *= lerp(1, P.driveT, clamp(gain / P.driveGain, 0, 1));
+        }
         if (!moving) {
             // small adjustments are quick
             const d0 = desired(s, predict(0.35), false, 0);
@@ -1017,10 +1070,13 @@ export function createFootsteps(
                             sw.fs) *
                         W.dur;
                 const ob = toBody(feet[o].F.clone().sub(ctl.pos), ctl.yaw);
-                const behind = Math.max(
-                    -ob.fwd,
-                    Math.hypot(ob.fwd, ob.side) - 0.3
-                );
+                // left behind, or (running round a curve) out to the side:
+                // lift early before the leg runs out. Walking keeps a foot
+                // down beside.
+                const behind =
+                    runWOf(speed) === 0
+                        ? -ob.fwd
+                        : Math.max(-ob.fwd, Math.hypot(ob.fwd, ob.side) - 0.3);
                 if (
                     (sw.u * W.dur >= lead && speed > 0.6) ||
                     (sw.u > 0.45 && behind > P.maxBehind)
@@ -1128,7 +1184,11 @@ export function createFootsteps(
         }
     }
     function advanceSwings(dt: number) {
-        for (const s of SIDES) {
+        // the foot that lands first goes first: the other one then arcs
+        // round it as planted this frame, not as still in the air
+        const left = (k: Side) =>
+            feet[k].swing ? (1 - feet[k].swing.u) * feet[k].swing.T : 0;
+        for (const s of [...SIDES].sort((a, b) => left(a) - left(b))) {
             const f = feet[s],
                 sw = f.swing;
             if (!sw) continue;
@@ -1473,6 +1533,7 @@ export function createFootsteps(
         prevPos.copy(p);
         ctl.pos.set(p.x, ground, p.z);
         ctl.vel.set(0, 0, 0);
+        ctl.accel = 0;
         ctl.rootYaw = ctl.yaw = ctl.yawTarget = ctl.goal = yaw;
         ctl.turnSign = 0;
         footFace = yaw;
