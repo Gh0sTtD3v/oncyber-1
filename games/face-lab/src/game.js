@@ -12,9 +12,11 @@ import {
     FIGURE_URLS,
     STAGEHAND_STYLE,
     STANCES,
+    DEFAULT_HAIR,
     blinkAt,
     loadFigure,
     standFigure,
+    wearHair,
 } from "@oncyber/figure";
 import { kept } from "@oncyber/game-runtime/live";
 import { connectMedia } from "@oncyber/game-runtime/media";
@@ -249,12 +251,24 @@ export default function createGame(context) {
             await ready;
             loading.progress(0.3, "Shaping the figure");
             loaded = await keptFigure();
-            // One hair: the figure's own. A cut worn on top of it (wearHair,
-            // the only hair in the "FigureHair" material), as an earlier
-            // version put one on, is taken off; the figure's own is shown.
+            // One hair: the worn cut (wearHair, the only hair in the
+            // "FigureHair" material); the figure's own is hidden under it.
+            // Worn once for the frame and kept across versions.
+            const isWorn = (part) => part.material?.name === "FigureHair";
+            let wearing = false;
             loaded.vrm.scene.traverse((part) => {
-                if (part.name?.startsWith("Hair_"))
-                    part.visible = part.material?.name !== "FigureHair";
+                wearing ||= isWorn(part);
+            });
+            if (!wearing)
+                await kept("face-lab:worn-hair", () =>
+                    wearHair(
+                        loaded.figure,
+                        DEFAULT_HAIR,
+                        STYLE.brows.colour
+                    ).catch(() => null)
+                );
+            loaded.vrm.scene.traverse((part) => {
+                if (part.name?.startsWith("Hair_")) part.visible = isWorn(part);
             });
             loading.progress(0.9, "Lighting the face");
             // Which way it faces in the world: the eyes are in front of
