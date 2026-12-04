@@ -111,6 +111,8 @@ const GAMES_BRANCHES = [
     "claude/vibrant-wozniak-dlm3hj",
     // Face Lab and live drafts; remove when the branch merges.
     "claude/loving-wozniak-rpwrgv",
+    // The games-dev catch-up with main; remove when it merges.
+    "claude/project-thread-e57q1r",
 ];
 
 /** @type {import('next').NextConfig} */
