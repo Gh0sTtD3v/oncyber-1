@@ -15,6 +15,21 @@ export const nativePhoneLandscapeQuery =
 export const nativeChatBottom =
     "max(20px, calc(env(safe-area-inset-bottom) + 8px))";
 
+/**
+ * A dock button on a phone held upright: six share the width between the
+ * gutters, each up to the phone size.
+ */
+export const phoneDockButtonSize = `min(
+    ${lobby.control.dockPhoneMax}px,
+    calc(
+        (
+                100vw - max(16px, env(safe-area-inset-left)) -
+                    max(16px, env(safe-area-inset-right)) - 5 *
+                    ${lobby.control.dockPhoneGap}px
+            ) / 6
+    )
+)`;
+
 /** Align the phone composer and toolbar with the same safe-area gutters. */
 export const nativePhoneRow = css`
     left: max(16px, env(safe-area-inset-left));

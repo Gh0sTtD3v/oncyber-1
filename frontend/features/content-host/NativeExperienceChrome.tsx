@@ -29,19 +29,14 @@ import {
 } from "./experienceChrome";
 import EmotePanel from "@features/lobby/EmotePanel";
 import {
-    mobileDockPanelLayout,
-    mobileDockPanelMotion,
-    lobbyPanelIconButton,
-} from "@features/lobby/lobbyPanelStyles";
+    DockMoreAction as MoreAction,
+    DockMorePanel as MorePanel,
+} from "./DockMorePanel";
 import LobbyExplorePanel from "@features/lobby/LobbyExplorePanel";
 import type { LobbyDestination } from "@features/lobby/sceneTypes";
-import NativeVisitorPanel, {
-    nativePanelTitles,
-    nativeUtilitySurface,
-} from "./NativeVisitorPanel";
+import NativeVisitorPanel, { nativePanelTitles } from "./NativeVisitorPanel";
 import ExperienceShell, {
     ExperienceIcon,
-    ExperiencePanel,
     ExperienceShellAction,
     ExperienceShellProps,
 } from "./ExperienceShell";
@@ -991,117 +986,5 @@ const EmotePanelPosition = styled.div`
     }
     @media (max-width: 680px) {
         bottom: max(82px, calc(env(safe-area-inset-bottom) + 70px));
-    }
-`;
-
-function MoreAction({
-    icon,
-    label,
-    onClick,
-    disabled = false,
-}: {
-    icon: string;
-    label: string;
-    onClick(): void;
-    disabled?: boolean;
-}) {
-    return (
-        <button
-            type="button"
-            aria-label={label}
-            disabled={disabled}
-            onClick={onClick}
-        >
-            <ExperienceIcon name={icon} size={20} />
-            <span>{label}</span>
-        </button>
-    );
-}
-
-const MorePanel = styled(ExperiencePanel)`
-    ${nativeUtilitySurface}
-    position: absolute;
-    width: 296px;
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    .more-panel-body {
-        min-height: 0;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        scrollbar-width: thin;
-    }
-    .experience-panel-heading > button {
-        ${lobbyPanelIconButton}
-    }
-    @media (max-width: 680px) {
-        ${mobileDockPanelLayout}
-        ${mobileDockPanelMotion}
-        .experience-panel-heading {
-            min-height: 44px;
-        }
-        .experience-panel-heading > button {
-            width: 40px;
-            height: 40px;
-        }
-        .more-actions > button {
-            min-height: 44px;
-        }
-    }
-    .experience-panel-heading {
-        flex-shrink: 0;
-        margin: 0 0 6px;
-        padding-left: 10px;
-    }
-    .experience-panel-heading h2 {
-        font-size: 14px;
-        color: #a8a9ae;
-    }
-    .more-actions {
-        display: grid;
-        gap: 2px;
-    }
-    .more-actions + .more-actions {
-        margin-top: 6px;
-        padding-top: 6px;
-        border-top: 1px solid #ffffff0e;
-    }
-    .more-actions > button {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        width: 100%;
-        min-height: 42px;
-        padding: 10px;
-        border: 0;
-        border-radius: 12px;
-        background: transparent;
-        color: #e8e9ec;
-        font: inherit;
-        font-size: 13px;
-        text-align: left;
-        cursor: pointer;
-        transition: background 140ms ease;
-        &:hover:not(:disabled),
-        &:focus-visible {
-            background: #ffffff0b;
-        }
-        &:focus-visible {
-            outline: 1px solid #ffffff38;
-            outline-offset: -1px;
-        }
-        &:disabled {
-            opacity: 0.4;
-            cursor: default;
-        }
-    }
-    .more-actions img.experience-icon {
-        opacity: 0.8;
-    }
-    @media (prefers-reduced-motion: reduce) {
-        .more-actions > button {
-            transition: none;
-        }
     }
 `;
