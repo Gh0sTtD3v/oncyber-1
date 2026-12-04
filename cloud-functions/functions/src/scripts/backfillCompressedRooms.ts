@@ -20,6 +20,9 @@
  *   --slugs void,temple            these destinations too
  *   --only void,temple             only these destinations
  *   --status active                only destinations with this status (default; "all" for any)
+ *   --used 5                       also every room at least 5 spaces use, whatever its
+ *                                  status or tags (rooms replaced by a newer version
+ *                                  still serve the spaces built on them)
  *   --high-tags free               also make a 4096 copy (high_compressed) for these tags
  *                                  and for the --slugs/--only rooms (default: free)
  *   --skip-larger                  leave out copies bigger than their source. Off by
@@ -55,6 +58,7 @@ const STATUSES = list(option("status") ?? "active");
 const SKIP_LARGER = flag("skip-larger");
 const REDO = flag("redo");
 const HIGH_TAGS = list(option("high-tags") ?? "free");
+const USED_MIN = Number(option("used") || 0);
 
 /** Each copy: the key it is saved under, its texture size, the files to make it from. */
 export const COPIES = [
@@ -220,6 +224,27 @@ async function main() {
         if (snap.empty) console.log(`! no destination with slug "${slug}"`);
         snap.docs.forEach((doc) => found.set(doc.id, doc));
     }
+    // Rooms spaces are built on, by how many spaces use each.
+    const used = new Map<string, number>();
+    if (USED_MIN > 0 && !ONLY.length) {
+        const spaces = await db
+            .collection("exhibits")
+            .select("info.room")
+            .get();
+        for (const space of spaces.docs) {
+            const room = space.get("info.room");
+            if (typeof room === "string" && room && !room.startsWith("@@"))
+                used.set(room, (used.get(room) || 0) + 1);
+        }
+        const wanted = [...used].filter(([, count]) => count >= USED_MIN);
+        console.log(
+            `${spaces.size} spaces use ${used.size} rooms; ${wanted.length} by ${USED_MIN}+ spaces`
+        );
+        for (const [slug] of wanted) {
+            const snap = await collection.where("slug", "==", slug).get();
+            snap.docs.forEach((doc) => found.set(doc.id, doc));
+        }
+    }
     console.log(
         `${found.size} destinations (${APPLY ? "APPLY" : "dry run"})\n`
     );
@@ -274,7 +299,12 @@ async function main() {
     for (const doc of found.values()) {
         const data = doc.data() as any;
         const name = data.slug || doc.id;
-        if (!STATUSES.includes("all") && !STATUSES.includes(data.status)) {
+        const inUse = (used.get(data.slug) || 0) >= USED_MIN && USED_MIN > 0;
+        if (
+            !inUse &&
+            !STATUSES.includes("all") &&
+            !STATUSES.includes(data.status)
+        ) {
             console.log(`- ${name}: status ${data.status}, left alone`);
             continue;
         }
@@ -286,7 +316,11 @@ async function main() {
             console.log(`= ${name}: has every copy`);
             continue;
         }
-        console.log(`> ${name} (${data.status}): ${jobs.length} to make`);
+        console.log(
+            `> ${name} (${data.status}${
+                used.get(data.slug) ? `, ${used.get(data.slug)} spaces` : ""
+            }): ${jobs.length} to make`
+        );
         for (const job of jobs) {
             const label = [...job.at, job.key].join(".");
             try {
