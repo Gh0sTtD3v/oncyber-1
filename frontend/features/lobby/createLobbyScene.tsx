@@ -46,6 +46,7 @@ import type { LobbyTravelView } from "./lobbyJourneyProtocol";
 import { createTravelPreviewWorld } from "./testing/createTravelPreviewWorld";
 import type { LobbyMotionInput } from "./locomotion";
 import { SpeechBubbles } from "./speechBubbles";
+import { followCameraDistance } from "@components/_3DExhibit-v2/three/camera/followCameraDistance";
 import {
     WORLD_TRAVEL_HANDOFF_MS,
     easeWorldTravelHandoff,
@@ -306,7 +307,9 @@ export function createLobbyScene(backend: LobbySceneBackend) {
                 const travelCameraTarget = new THREE.Vector3();
                 const travelFocus = new THREE.Vector3();
                 let travelCameraYaw = 0;
-                let travelCameraRadius = 5;
+                // Follow camera distance behind the avatar, metres.
+                const followDistance = 5 * followCameraDistance();
+                let travelCameraRadius = followDistance;
                 let travelStartedAt: number | undefined;
                 let travelPhase: string | undefined;
                 let travelPhaseStartedAt = 0;
@@ -327,8 +330,8 @@ export function createLobbyScene(backend: LobbySceneBackend) {
                 camera.rotation.set(pitch, yaw, 0, "YXZ");
                 camera.position.set(
                     position.x,
-                    LOOK_HEIGHT - Math.sin(pitch) * 5,
-                    position.z + Math.cos(pitch) * 5
+                    LOOK_HEIGHT - Math.sin(pitch) * followDistance,
+                    position.z + Math.cos(pitch) * followDistance
                 );
                 // MSAA alone resolves in linear HDR and still reads jagged on
                 // avatar outlines, so supersample on top of it: 2x on 1x
@@ -2566,7 +2569,7 @@ export function createLobbyScene(backend: LobbySceneBackend) {
                         (portalCameraTarget - portalCameraMix) *
                         (reducedMotion.matches ? 1 : 1 - Math.exp(-7 * delta));
                     const distance =
-                        (5 + entrance * 1.5 - flashMix * 1.6) *
+                        (followDistance + entrance * 1.5 - flashMix * 1.6) *
                         (1 - 0.3 * portalCameraMix);
                     const horizontalDistance = Math.cos(pitch) * distance;
                     camera.position.set(

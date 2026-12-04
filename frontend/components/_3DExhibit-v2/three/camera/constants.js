@@ -7,6 +7,8 @@ import Smoothstep from '@3utils/math/smoothstep'
 
 import { Vector3 } from "three"
 
+import { followCameraDistance } from "./followCameraDistance"
+
 import {
 
 	VIEW
@@ -77,7 +79,8 @@ export const GET_CAMERA_HEIGHT = function(){
 	return  VRM_CAMERA_HEIGHT
 }
 
-export const MAX_ZOOM_OUT = 1.8 * CAMERA_HEIGHT;
+// 20% closer than before by default (followCameraDistance.ts).
+export const MAX_ZOOM_OUT = 1.8 * CAMERA_HEIGHT * followCameraDistance();
 
 export const MIN_ZOOM_OUT = CAMERA_HEIGHT;
 
