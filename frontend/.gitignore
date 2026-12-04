@@ -65,3 +65,6 @@ Dockerfile
 
 # Override this directory's .env* rule for sanitized contributor templates
 !.env.example
+
+# Streamed room files made locally by prepareStreamedRoom.mjs
+/public/ktx-stream/
