@@ -69,7 +69,11 @@ export async function loadGameRoute(
         "./publish/publishedGamesServer"
     );
     const registered = await loadRegisteredGame(id);
-    return registered ? route(registered.game, registered.frame) : null;
+    if (!registered) return null;
+    // Its development server, where this site allows one and the visit
+    // asked, as for a catalogued game (docs/games/live-dev.md).
+    const fromDev = devFramesAllowed() ? devFrame(ask.dev, ask.origin) : null;
+    return route(registered.game, fromDev ?? registered.frame);
 }
 
 /**

@@ -36,8 +36,21 @@ test("the package can be made: every file the check tool loads comes along", (t)
         "catalog.generated.ts",
     ])
         assert.ok(existsSync(join(page, file)), file);
-    // Nothing else of the site is in the package.
-    assert.deepEqual(readdirSync(join(out, "frontend/features")), ["games"]);
+    // Besides the figure (@oncyber/figure) and the one lobby file it reads,
+    // nothing else of the site is in the package.
+    assert.deepEqual(readdirSync(join(out, "frontend/features")).sort(), [
+        "games",
+        "lobby",
+        "procedural-avatar",
+    ]);
+    assert.deepEqual(readdirSync(join(out, "frontend/features/lobby/webgpu")), [
+        "crowdMaterial.ts",
+    ]);
+    assert.ok(
+        existsSync(
+            join(out, "frontend/features/procedural-avatar/figure/index.ts")
+        )
+    );
     for (const part of ["games/runtime", "scripts/games", "docs/games"])
         assert.ok(existsSync(join(out, part)), part);
 });

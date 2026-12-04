@@ -5,7 +5,8 @@
 //   export default oncyberGame();
 //
 // It maps the SDK's names (@oncyber/game-runtime/*, @oncyber/avatar-kit,
-// @oncyber/kit-locomotion, @oncyber/kit-physics, @oncyber/game-ui) to the source this package
+// @oncyber/kit-locomotion, @oncyber/kit-physics, @oncyber/game-ui,
+// @oncyber/figure) to the source this package
 // carries, which the game bundles, and builds to ./dist with relative URLs
 // so the build runs from any release address. Pass your own Vite settings
 // to add to these: oncyberGame({ plugins: [...] }).
@@ -13,6 +14,8 @@ import { SDK } from "./lib/paths.mjs";
 
 const runtime = `${SDK}/games/runtime/src`;
 const kits = `${SDK}/games/kits`;
+// The procedural figure the site's avatars are made with.
+const figure = `${SDK}/frontend/features/procedural-avatar/figure`;
 
 /** The SDK's import names, as Vite aliases. */
 export const sdkAliases = () => [
@@ -60,6 +63,7 @@ export const sdkAliases = () => [
         find: /^@oncyber\/avatar-kit$/,
         replacement: `${kits}/avatar/src/index.ts`,
     },
+    { find: /^@oncyber\/figure$/, replacement: `${figure}/index.ts` },
 ];
 
 const plain = (value) =>

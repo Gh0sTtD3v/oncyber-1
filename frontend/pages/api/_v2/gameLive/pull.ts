@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { proc, NoApi } from "@utils/rpc/server";
-import { findGame, gamesPreviewEnabled } from "@features/games/catalog";
+import { gamesPreviewEnabled } from "@features/games/catalog";
+import { mayLiveEdit } from "@features/games/live/liveGames";
 import { liveEditingAllowed } from "@features/games/live/gameLive";
 import {
     LIVE_TOKEN_MS,
@@ -27,7 +28,8 @@ export const pull = proc({
         if (!this.userId) throw new Error("Unauthorized");
         if (!liveEditingAllowed() || !gamesPreviewEnabled())
             throw new Error("Live editing is not on for this site");
-        if (!findGame(game)) throw new Error("Unknown game");
+        if (!(await mayLiveEdit(game, this.userId)))
+            throw new Error("Unknown game");
         const draft = await pullLiveDraft(game, this.userId, after);
         if (!draft) return null;
         const { version, at } = draft;

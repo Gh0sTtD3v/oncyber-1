@@ -9,6 +9,9 @@
 //   sdk/games/lantern-tag/     the starter game's template
 //   sdk/games/llms.txt, BRIEF.md, licenses.json
 //   sdk/scripts/games/         the check tool
+//   sdk/frontend/features/procedural-avatar/figure/   the procedural figure
+//                                  (@oncyber/figure), with the one lobby
+//                                  file it reads
 //   sdk/frontend/features/games/   the page's rules the check tool loads,
 //                                  in their folders (contract/, publish/, ...)
 //   sdk/docs/games/, sdk/docs/games.md
@@ -85,6 +88,10 @@ copy("games/kits", {
         /^games\/kits\/avatar\/motion\/.+/.test(path),
 });
 copy("games/lantern-tag");
+// The procedural figure (@oncyber/figure) and the crowd material it reads,
+// where its relative import expects it.
+copy("frontend/features/procedural-avatar/figure", { skip: isTest });
+copy("frontend/features/lobby/webgpu/crowdMaterial.ts");
 copy("scripts/games", {
     skip: (path) => isTest(path) || path.startsWith("scripts/games/fixtures"),
 });

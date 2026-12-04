@@ -54,6 +54,10 @@ test("the names whose file is spelled differently, and the kits", () => {
         ["@oncyber/kit-locomotion", "games/kits/locomotion/src/index.ts"],
         ["@oncyber/game-ui", "games/kits/ui/src/index.ts"],
         ["@oncyber/game-ui/oncyber-ui.css", "games/kits/ui/oncyber-ui.css"],
+        [
+            "@oncyber/figure",
+            "frontend/features/procedural-avatar/figure/index.ts",
+        ],
     ])
         assert.equal(mapped(name), join(repo, file), name);
     assert.equal(mapped("three"), null);

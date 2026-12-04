@@ -25,6 +25,8 @@ A pill in the corner says which draft runs, or why the last one did not.
 `--once` sends one draft and exits (for an agent that pushes after each
 change). Drafts are per account: nobody else sees yours, and the game's
 release is unchanged until you publish it ([publishing.md](publishing.md)).
+This works for a game in the repository's catalog and for a game published
+from outside it with `oncyber publish`, for the account that published it.
 
 ### What a game needs
 

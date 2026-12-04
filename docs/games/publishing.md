@@ -431,6 +431,11 @@ Not yet, for a registered game:
     arriving from the lobby loads the game when the page opens.
 -   **The working build**: `?draft` does nothing for a registered game.
 
+What it does get, like a catalogued game, on a preview or development
+site: live drafts for the account that owns it (`?live`,
+[live.md](live.md)), and its development server in the real page
+(`?dev=<port>`).
+
 ## Trust
 
 -   The frame is sandboxed and reaches only the hosts the release declares.

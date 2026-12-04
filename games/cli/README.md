@@ -89,8 +89,8 @@ my-game/
 ```
 
 `vite.config.js` is a few lines: `oncyberGame()` from `oncyber/vite` maps
-`@oncyber/game-runtime/*`, `@oncyber/avatar-kit`, `@oncyber/kit-locomotion`
-and `@oncyber/game-ui` to the source this package carries, and builds to
+`@oncyber/game-runtime/*`, `@oncyber/avatar-kit`, `@oncyber/kit-locomotion`,
+`@oncyber/game-ui` and `@oncyber/figure` (the procedural figure) to the source this package carries, and builds to
 `./dist` with relative URLs. Pass your own Vite settings as its argument.
 
 A new game's `package.json` names this package by where it is installed
