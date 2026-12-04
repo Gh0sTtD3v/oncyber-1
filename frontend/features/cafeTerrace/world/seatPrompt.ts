@@ -1,3 +1,4 @@
+// tokens-ok-file: ink for a texture drawn into the 3D world, not interface colours
 // The "E Sit down" sign: a small card floating over the chair in the scene,
 // turned to face you, drawn over everything so a table never hides it.
 // Clicking (or tapping) it does what E does.

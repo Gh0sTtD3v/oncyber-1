@@ -1,3 +1,4 @@
+// tokens-ok-file: paint for a 3D scene (bark, leaves), not interface colours
 // Trees with branches and leaves, like the one at the right of the painting:
 // a brown trunk, limbs reaching up and out, and a crown made of drooping
 // sprays of leaves, each spray a few long brush strokes of dark and light
