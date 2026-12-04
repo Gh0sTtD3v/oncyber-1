@@ -33,6 +33,9 @@ export const lobbyTokens = {
     chat: {
         /** Desktop width of the chat column, in the lobby and in spaces. */
         width: 280,
+        /** A phone on its side: narrower, so the joystick fits above it
+         * (Rayan, 2026-12-04). */
+        phoneLandscapeWidth: 200,
         /** Soft lift for lines over the world; not an outline. */
         textShadow: "0 1px 2px #00000073",
         /** Faint dark wash behind the lines above the input. */
