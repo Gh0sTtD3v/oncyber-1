@@ -75,6 +75,17 @@ test("standalone, there is no camera to ask for", () => {
 
 test("readers keep to the shapes they promise", () => {
     assert.equal(readFace({ shapes: {}, matrix: [1, 2] }), null);
+    const matrix = Array.from({ length: 16 }, (_, i) => (i % 5 ? 0 : 1));
+    const shoulders = { left: [0.2, 0.4, 0], right: [-0.2, 0.4, 0.1] };
+    assert.deepEqual(readFace({ shapes: {}, matrix, body: { shoulders } }), {
+        shapes: {},
+        matrix,
+        body: { shoulders },
+    });
+    assert.deepEqual(
+        readFace({ shapes: {}, matrix, body: { shoulders: { left: [1] } } }),
+        { shapes: {}, matrix }
+    );
     assert.deepEqual(readMediaStates({ camera: "on", face: "weird" }), {
         camera: "on",
         microphone: "off",

@@ -40,7 +40,7 @@ export const TUNING = {
     /** How the head's turn is shared from the chest up. */
     neck: { chest: 0.15, neck: 0.35, head: 0.5 },
     /** How fast each part follows, per second (higher: closer). */
-    follow: { eyes: 30, mouth: 22, brows: 14, gaze: 18, head: 12 },
+    follow: { eyes: 30, mouth: 34, brows: 14, gaze: 18, head: 12 },
 };
 
 /** Every morph the face lab drives, by its name after `Fcl_`. */
@@ -182,11 +182,6 @@ export function faceMorphs(shapes, { mirror = true, baseline = null } = {}) {
     // wide one E, the rest A.
     const round = Math.max(funnel, pucker * 0.6);
     const open = jaw * (1 - round * 0.75);
-    const lowered = ramp(
-        avg(s("mouthLowerDownLeft"), s("mouthLowerDownRight")),
-        0.1,
-        0.6
-    );
     return {
         EYE_Close_L: Math.max(0, blinkL - joyL * 0.6),
         EYE_Close_R: Math.max(0, blinkR - joyR * 0.6),
@@ -201,9 +196,7 @@ export function faceMorphs(shapes, { mirror = true, baseline = null } = {}) {
             Math.max(0, innerUp - outerUp * 0.8) * frown * 1.5 +
             Math.max(0, innerUp - outerUp) * 0.6,
         BRW_Joy: smile * 0.35 * (1 - browDown),
-        MTH_A:
-            shut *
-            Math.min(1, open * (1 - stretch * 0.5) + lowered * 0.25 * jaw),
+        MTH_A: shut * open * (1 - stretch * 0.5),
         MTH_I: shut * stretch * (1 - jaw * 0.6) * (1 - smile * 0.6),
         MTH_U: pucker * (1 - funnel * 0.5) * (0.6 + 0.4 * shut),
         MTH_E: shut * Math.min(jaw, stretch) * 0.85,
@@ -211,7 +204,7 @@ export function faceMorphs(shapes, { mirror = true, baseline = null } = {}) {
         MTH_Fun: smile * (1 - jaw * 0.8),
         MTH_Joy: shut * smile * jaw,
         MTH_Sorrow: frown * (1 - smile),
-        MTH_Angry: press * 0.7 * (1 - jaw),
+        MTH_Angry: press * 0.35 * (1 - jaw),
         MTH_Surprised: shut * wide * jaw * 0.6,
         MTH_Up: 0,
         MTH_Down: 0,
@@ -368,6 +361,90 @@ export const follow = (rate, seconds) => 1 - Math.exp(-rate * seconds);
  * and every frame moves toward them at each part's own pace. With no face
  * in view it eases back to rest.
  */
+/**
+ * The lips, one side at a time (lips.js): weights for the shapes the face
+ * lab models on top of the figure's own. Smiles and frowns are what one
+ * side has beyond both (the figure's own shape carries what both share).
+ */
+export function lipDrive(shapes, { mirror = true, baseline = null } = {}) {
+    const s = (name) =>
+        Math.max(0, (shapes[name] ?? 0) - (baseline?.[name] ?? 0));
+    // MediaPipe's sides are the visitor's; a mirror swaps them.
+    const L = mirror ? "Right" : "Left";
+    const R = mirror ? "Left" : "Right";
+    const r = (name, from, to) => ramp(s(name), from, to);
+    const gap = Math.max(0, s("jawOpen") - (shapes.mouthClose ?? 0));
+    const jaw = ramp(gap, ...TUNING.lips);
+    const smileL = r(`mouthSmile${L}`, ...TUNING.smile);
+    const smileR = r(`mouthSmile${R}`, ...TUNING.smile);
+    const smile = ramp(
+        avg(s("mouthSmileLeft"), s("mouthSmileRight")),
+        ...TUNING.smile
+    );
+    const frownL = r(`mouthFrown${L}`, ...TUNING.frown);
+    const frownR = r(`mouthFrown${R}`, ...TUNING.frown);
+    const frown = ramp(
+        avg(s("mouthFrownLeft"), s("mouthFrownRight")),
+        ...TUNING.frown
+    );
+    const closed = 1 - jaw;
+    return {
+        smileL: (smileL - smile) * (1 - jaw * 0.8),
+        smileR: (smileR - smile) * (1 - jaw * 0.8),
+        frownL: (frownL - frown) * (1 - smile),
+        frownR: (frownR - frown) * (1 - smile),
+        stretchL: r(`mouthStretch${L}`, 0.05, 0.4) * 0.8,
+        stretchR: r(`mouthStretch${R}`, 0.05, 0.4) * 0.8,
+        upperUpL: r(`mouthUpperUp${L}`, 0.08, 0.55),
+        upperUpR: r(`mouthUpperUp${R}`, 0.08, 0.55),
+        lowerDownL: r(`mouthLowerDown${L}`, 0.08, 0.55),
+        lowerDownR: r(`mouthLowerDown${R}`, 0.08, 0.55),
+        // + toward the figure's right.
+        shift: r(`mouth${R}`, 0.02, 0.3) - r(`mouth${L}`, 0.02, 0.3),
+        press:
+            ramp(avg(s("mouthPressLeft"), s("mouthPressRight")), 0.08, 0.5) *
+            closed,
+        rollUpper: r("mouthRollUpper", 0.08, 0.5) * closed,
+        rollLower: r("mouthRollLower", 0.08, 0.5) * closed,
+        shrugUpper: r("mouthShrugUpper", 0.1, 0.55),
+        shrugLower: r("mouthShrugLower", 0.1, 0.55),
+    };
+}
+
+/**
+ * Where the visitor's head is, in metres from where it was when the face
+ * lab took its rest: x to the screen's right (a mirror's, unless `mirror`
+ * is false), y up, z toward the camera.
+ * MediaPipe's matrix carries it in centimetres from the camera.
+ */
+export function placeOf(matrix, rest, { mirror = true } = {}) {
+    const [x, y, z] = pivotOf(matrix);
+    const dx = (x - rest[0]) / 100;
+    const dy = (y - rest[1]) / 100;
+    const dz = (z - rest[2]) / 100;
+    return [mirror ? -dx : dx, dy, dz];
+}
+
+/**
+ * Where the head turns from, in the face's own centimetres: below and
+ * behind the face's origin, at the top of the neck.
+ */
+export const NECK = [0, -9, -6];
+
+/**
+ * The top of the neck, in MediaPipe's camera centimetres: the face's
+ * origin moves when the head only nods or turns, the neck does not, so
+ * where the visitor sits is read from here.
+ */
+export function pivotOf(matrix) {
+    const [a, b, c] = NECK;
+    return [
+        matrix[12] + matrix[0] * a + matrix[4] * b + matrix[8] * c,
+        matrix[13] + matrix[1] * a + matrix[5] * b + matrix[9] * c,
+        matrix[14] + matrix[2] * a + matrix[6] * b + matrix[10] * c,
+    ];
+}
+
 export function createFaceState() {
     const morphs = Object.fromEntries(MORPHS.map((name) => [name, 0]));
     const targets = { ...morphs };
@@ -378,6 +455,12 @@ export function createFaceState() {
         gazeTarget: { yaw: 0, pitch: 0 },
         head: [0, 0, 0, 1],
         headTarget: [0, 0, 0, 1],
+        lips: {},
+        lipTargets: {},
+        place: [0, 0, 0],
+        placeTarget: [0, 0, 0],
+        /** Where the visitor's head was at rest (the matrix's, in cm). */
+        placeRest: null,
         /** Seconds since the last face was seen. */
         lost: Infinity,
     };
@@ -390,6 +473,11 @@ export function readInto(state, face, options) {
     Object.assign(state.targets, faceMorphs(face.shapes, options));
     state.gazeTarget = gazeOf(face.shapes, options);
     state.headTarget = headTurn(face.matrix, options);
+    state.lipTargets = lipDrive(face.shapes, options);
+    if (face.matrix?.length === 16) {
+        state.placeRest ??= pivotOf(face.matrix);
+        state.placeTarget = placeOf(face.matrix, state.placeRest, options);
+    }
 }
 
 /** Move the face toward its targets over `seconds`. */
@@ -400,12 +488,25 @@ export function stepFace(state, seconds) {
         for (const name of MORPHS) state.targets[name] = 0;
         state.gazeTarget = { yaw: 0, pitch: 0 };
         state.headTarget = [0, 0, 0, 1];
+        state.lipTargets = {};
+        state.placeTarget = [0, 0, 0];
     }
     const rate = TUNING.follow;
     for (const name of MORPHS) {
         const k = follow(rate[PART(name)], seconds);
         state.morphs[name] += (state.targets[name] - state.morphs[name]) * k;
     }
+    const m = follow(rate.mouth, seconds);
+    for (const name of new Set([
+        ...Object.keys(state.lips),
+        ...Object.keys(state.lipTargets),
+    ])) {
+        const now = state.lips[name] ?? 0;
+        state.lips[name] = now + ((state.lipTargets[name] ?? 0) - now) * m;
+    }
+    const p = follow(rate.head, seconds);
+    for (let i = 0; i < 3; i++)
+        state.place[i] += (state.placeTarget[i] - state.place[i]) * p;
     const g = follow(rate.gaze, seconds);
     state.gaze.yaw += (state.gazeTarget.yaw - state.gaze.yaw) * g;
     state.gaze.pitch += (state.gazeTarget.pitch - state.gaze.pitch) * g;

@@ -60,6 +60,13 @@ export interface FaceReading {
      * the camera's, in centimetres, the camera looking down -z.
      */
     matrix: number[];
+    /**
+     * Asked for with `face: { body: true }`: where the shoulders are, in
+     * metres from the middle of the hips, in the camera's axes (x to the
+     * picture's right, y up, z toward the camera). Left and right are the
+     * visitor's. Missing while the shoulders are out of view.
+     */
+    body?: { shoulders: { left: number[]; right: number[] } };
 }
 export interface CameraAsk {
     /** Width of the frames handed over, in pixels; height keeps the shape. */
@@ -70,8 +77,11 @@ export interface CameraAsk {
 export interface MediaAsk {
     camera?: boolean | CameraAsk;
     microphone?: boolean;
-    /** Track the face on the page; `fps` at most 60, 30 unless given. */
-    face?: boolean | { fps?: number };
+    /**
+     * Track the face on the page; `fps` at most 60, 30 unless given.
+     * `body` adds where the shoulders are to each reading.
+     */
+    face?: boolean | { fps?: number; body?: boolean };
 }
 
 /** Limits on what a game may ask for, as the page applies them. */
@@ -127,7 +137,17 @@ export function readFace(value: any): FaceReading | null {
     ))
         if (typeof weight === "number" && isFinite(weight))
             shapes[name.slice(0, 40)] = Math.min(1, Math.max(0, weight));
-    return { shapes, matrix };
+    const point = (v: unknown) =>
+        Array.isArray(v) &&
+        v.length === 3 &&
+        v.every((n) => typeof n === "number" && isFinite(n))
+            ? (v as number[])
+            : null;
+    const left = point(value.body?.shoulders?.left);
+    const right = point(value.body?.shoulders?.right);
+    return left && right
+        ? { shapes, matrix, body: { shoulders: { left, right } } }
+        : { shapes, matrix };
 }
 
 type FrameHandler = (frame: ImageBitmap, at: number) => void;

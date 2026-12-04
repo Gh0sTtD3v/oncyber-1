@@ -37,11 +37,15 @@ describe("a game's ask for the camera, the microphone and the face", () => {
         ).toEqual({ width: 640, fps: 1 });
         expect(readMediaAsk({ face: true }, ["face"])?.ask.face).toEqual({
             fps: 30,
+            body: false,
         });
+        expect(
+            readMediaAsk({ face: { body: true } }, ["face"])?.ask.face
+        ).toEqual({ fps: 30, body: true });
     });
 
     it("answers for each part that was asked", () => {
-        const ask = { ...none, face: { fps: 30 } };
+        const ask = { ...none, face: { fps: 30, body: false } };
         expect(answeredStates(ask, "on")).toEqual({
             ...MEDIA_OFF,
             face: "on",
@@ -71,10 +75,12 @@ describe("a game's ask for the camera, the microphone and the face", () => {
         expect(mediaWords({ ...none, microphone: true })).toBe(
             "your microphone"
         );
-        expect(mediaWords({ ...none, face: { fps: 30 } })).toBe("your camera");
-        expect(mediaPromise({ ...none, face: { fps: 30 } })).toMatch(
-            /picture itself stays on this page/
+        expect(mediaWords({ ...none, face: { fps: 30, body: false } })).toBe(
+            "your camera"
         );
+        expect(
+            mediaPromise({ ...none, face: { fps: 30, body: false } })
+        ).toMatch(/picture itself stays on this page/);
     });
 
     it("shows tracking as the camera being on", () => {

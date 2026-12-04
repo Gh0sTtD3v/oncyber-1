@@ -9,11 +9,15 @@ import {
     gazeOf,
     headTurn,
     idleMotion,
+    lipDrive,
+    pivotOf,
+    placeOf,
     quatOfMatrix,
     readInto,
     stepFace,
     withRest,
 } from "../src/face.js";
+import { MOUTH, applyLips, buildLipShapes } from "../src/lips.js";
 import { DEMO_MOODS, demoFace, matrixOf, moodAt } from "../src/demo.js";
 
 const near = (a, b, within = 1e-6) =>
@@ -140,4 +144,66 @@ test("closed lips close the mouth, whatever the jaw and funnel read", () => {
 
 test("small openings of speech show", () => {
     assert.ok(faceMorphs({ jawOpen: 0.15 }).MTH_A > 0.2);
+});
+
+test("each side of the lips follows its own side of the visitor's", () => {
+    // The visitor's left corner smiles; in a mirror, the figure's right.
+    const drive = lipDrive({ mouthSmileLeft: 0.6, mouthUpperUpLeft: 0.5 });
+    assert.ok(drive.smileR > 0.3 && drive.smileL < 0);
+    assert.ok(drive.upperUpR > 0.7 && drive.upperUpL === 0);
+    const plain = lipDrive({ mouthSmileLeft: 0.6 }, { mirror: false });
+    assert.ok(plain.smileL > 0.3);
+    // The mouth slid to the visitor's left goes to the figure's right.
+    assert.ok(lipDrive({ mouthLeft: 0.3 }).shift > 0.9);
+    // Pressed lips only while the mouth is shut.
+    const pressed = { mouthPressLeft: 0.5, mouthPressRight: 0.5 };
+    assert.ok(lipDrive(pressed).press > 0.9);
+    assert.equal(lipDrive({ ...pressed, jawOpen: 0.6 }).press, 0);
+});
+
+test("moving back in the chair moves the figure back", () => {
+    const at = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+    const [x, , z] = placeOf(at(10, 0, -60), pivotOf(at(0, 0, -45)));
+    assert.ok(Math.abs(z + 0.15) < 1e-9);
+    assert.ok(Math.abs(x + 0.1) < 1e-9);
+});
+
+test("the lip rig adds its shapes to the mouth's resting place", () => {
+    // One vertex on the upper lip, one far from the mouth.
+    const rest = Float32Array.from([
+        MOUTH.x,
+        MOUTH.y + 0.002,
+        MOUTH.z,
+        0.2,
+        1.0,
+        -0.09,
+    ]);
+    const open = Float32Array.from([0, MOUTH.upperOpen, 0, 0, 0, 0]);
+    const shapes = buildLipShapes(rest, (name) =>
+        name === "MTH_A" ? open : null
+    );
+    assert.deepEqual([...shapes.verts], [0]);
+    const positions = Float32Array.from(rest);
+    applyLips(positions, rest, shapes, { upperUpL: 1, upperUpR: 1 });
+    assert.ok(positions[1] > rest[1] + 0.003);
+    assert.equal(positions[3], rest[3]);
+});
+
+test("nodding and turning do not move the figure about", () => {
+    const rest = pivotOf(matrixOf([0, 0, 0, 1]));
+    for (const turn of [
+        axisAngle([1, 0, 0], 0.35),
+        axisAngle([0, 1, 0], 0.5),
+        axisAngle([0, 0, 1], 0.3),
+    ]) {
+        // The same neck, the head turned on it.
+        const m = matrixOf(turn);
+        const neck = pivotOf(m);
+        const shift = [0, 1, 2].map((i) => rest[i] - neck[i]);
+        m[12] += shift[0];
+        m[13] += shift[1];
+        m[14] += shift[2];
+        const place = placeOf(m, rest);
+        assert.ok(Math.hypot(...place) < 1e-9, `${place}`);
+    }
 });

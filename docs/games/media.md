@@ -48,6 +48,12 @@ button.onclick = () => media.ask({ face: { fps: 30 } });
     `eyeLookOutLeft`, ...); Left and Right are the visitor's own, so a
     mirrored avatar takes Left on its right. `matrix` is 4 by 4, column by
     column, from the face's space to the camera's, in centimetres.
+-   `face: { body: true }` adds `body.shoulders` to each reading while both
+    shoulders are in view: `left` and `right` (the visitor's), each
+    `[x, y, z]` in metres from the middle of the hips, in the camera's axes
+    (x to the picture's right, y up, z toward the camera). The page runs
+    MediaPipe's pose tracker for it, at most 15 times a second; still no
+    picture reaches the game.
 -   A frame is yours during the call only: it is closed after the handlers
     run. Draw it or copy it there.
 -   `width` is at most 1280 and `fps` at most 60; the page keeps to both,

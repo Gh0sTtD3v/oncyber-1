@@ -26,14 +26,22 @@ import {
     TUNING,
     conjugate,
     createFaceState,
+    headTurn,
+    pivotOf,
     idleMotion,
-    multiply,
     partOf,
     quatOfMatrix,
     readInto,
     stepFace,
 } from "./face.js";
 import { demoFace } from "./demo.js";
+import { applyLips, buildLipShapes } from "./lips.js";
+
+/**
+ * How far the figure moves for each metre the visitor's head does: across
+ * and up as much, toward and away more, so leaning back reads on screen.
+ */
+const PLACE = { across: 1, up: 1, depth: 2.5, nearest: 0.8, farthest: 1.4 };
 
 /** The figure as it is worn here: the lobby's stagehand, in its bodysuit. */
 const STYLE = { ...STAGEHAND_STYLE, suit: BODYSUIT };
@@ -64,6 +72,35 @@ function keptFigure() {
             }
         )
     );
+}
+
+/**
+ * The lips modelled on the face mesh: its untouched positions (kept for
+ * the frame, so no version takes a moved mouth for its rest), the shapes
+ * built from them and the figure's own morphs, and the live positions.
+ */
+function lipRig(root) {
+    let face = null;
+    root.traverse((mesh) => {
+        const names = Object.keys(mesh.morphTargetDictionary ?? {});
+        if (!face && names.some((name) => name.endsWith("Fcl_MTH_A")))
+            face = mesh;
+    });
+    const positions = face?.geometry.attributes.position;
+    if (!positions || positions.isInterleavedBufferAttribute) return null;
+    const rest = kept(`face-lab:lip-rest:${face.uuid}`, () =>
+        Float32Array.from(positions.array)
+    );
+    const dictionary = face.morphTargetDictionary;
+    const morph = (name) => {
+        const key = Object.keys(dictionary).find((k) =>
+            k.endsWith(`Fcl_${name}`)
+        );
+        return key == null
+            ? null
+            : face.geometry.morphAttributes.position[dictionary[key]].array;
+    };
+    return { positions, rest, shapes: buildLipShapes(rest, morph) };
 }
 
 /** The figure's face morphs: for each mesh, the index of each name. */
@@ -114,6 +151,10 @@ export default function createGame(context) {
     let readingAt = 0;
     let loaded = null;
     let slots = [];
+    /** The face mesh's lip rig (lips.js), or null. */
+    let lips = null;
+    /** Where the camera looks: the head at rest, so the figure can move. */
+    const aim = new THREE.Vector3();
     let forward = 1;
     let elapsed = 0;
     let state = media.state;
@@ -134,8 +175,7 @@ export default function createGame(context) {
     function frame() {
         // The face in the middle, the shoulders' tops at the bottom edge.
         const head = loaded.bones.head.node;
-        const at = new THREE.Vector3();
-        head.getWorldPosition(at);
+        const at = aim.clone();
         at.y += FRAMING.raise;
         camera.position.set(at.x, at.y, at.z + forward * FRAMING.distance);
         camera.lookAt(at);
@@ -177,6 +217,8 @@ export default function createGame(context) {
             rest: conjugate(quatOfMatrix(latest.matrix)),
             baseline: { ...latest.shapes },
         };
+        // Where the visitor sits now is where the figure stands.
+        face.placeRest = pivotOf(latest.matrix);
     }
 
     /** The figure's head turn in its own frame (it may face -z). */
@@ -195,10 +237,17 @@ export default function createGame(context) {
             baseline: reading === latest ? calibration?.baseline : null,
             rest: null,
         });
+        // Only a real face moves the figure about; the demo stays put.
+        if (reading !== latest) {
+            face.placeRest = null;
+            face.placeTarget = [0, 0, 0];
+        }
         if (reading && reading === latest && calibration) {
             // From the calibrated rest, not the camera's straight ahead.
-            const q = multiply(calibration.rest, quatOfMatrix(latest.matrix));
-            face.headTarget = settings.mirror ? [q[0], -q[1], -q[2], q[3]] : q;
+            face.headTarget = headTurn(latest.matrix, {
+                mirror: settings.mirror,
+                rest: calibration.rest,
+            });
         }
         stepFace(face, seconds);
         // With no face to follow, it still blinks.
@@ -243,6 +292,22 @@ export default function createGame(context) {
             for (const name of WRITTEN)
                 if (name in index)
                     mesh.morphTargetInfluences[index[name]] = shown[name];
+        // The lips, one side at a time, under the figure's own shapes.
+        if (lips) {
+            applyLips(lips.positions.array, lips.rest, lips.shapes, face.lips);
+            lips.positions.needsUpdate = true;
+        }
+        // Where the visitor sits: the figure moves as they do.
+        const [x, y, z] = face.place;
+        loaded.vrm.scene.position.set(
+            forward * x * PLACE.across,
+            y * PLACE.up,
+            forward *
+                Math.min(
+                    PLACE.nearest,
+                    Math.max(-PLACE.farthest, z * PLACE.depth)
+                )
+        );
     }
 
     return {
@@ -282,8 +347,12 @@ export default function createGame(context) {
                 ?.getWorldPosition(eye);
             loaded.bones.head.node.getWorldPosition(head);
             forward = eye.z >= head.z ? 1 : -1;
+            loaded.vrm.scene.position.set(0, 0, 0);
+            loaded.vrm.scene.updateMatrixWorld(true);
+            loaded.bones.head.node.getWorldPosition(aim);
             scene.add(loaded.vrm.scene);
             slots = morphSlots(loaded.vrm.scene);
+            lips = lipRig(loaded.vrm.scene);
             fit();
             frame();
             pose(0);
@@ -335,8 +404,16 @@ export default function createGame(context) {
         dispose() {
             listeners.abort();
             for (const stop of stops) stop();
-            // The figure and the renderer are the frame's: only let go.
-            if (loaded) scene.remove(loaded.vrm.scene);
+            // The figure and the renderer are the frame's: only let go,
+            // its lips and place as they were.
+            if (lips) {
+                lips.positions.array.set(lips.rest);
+                lips.positions.needsUpdate = true;
+            }
+            if (loaded) {
+                loaded.vrm.scene.position.set(0, 0, 0);
+                scene.remove(loaded.vrm.scene);
+            }
         },
         inspect() {
             return {
