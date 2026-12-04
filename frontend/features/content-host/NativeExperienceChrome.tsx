@@ -891,6 +891,7 @@ const NativeChromeFrame = styled.div`
                     env(safe-area-inset-right)
             );
             max-width: none;
+            gap: ${lobby.control.dockPhoneGap}px;
         }
         &:not([data-phone-chat-open]) .experience-dock-item {
             flex: 1 1 0;
@@ -916,6 +917,9 @@ const NativeChromeFrame = styled.div`
     @media (max-width: 360px) {
         .experience-dock {
             gap: 4px;
+        }
+        &:not([data-phone-chat-open]) .experience-dock {
+            gap: 8px;
         }
         &[data-phone-chat-open] .experience-dock {
             gap: 8px;

@@ -83,12 +83,14 @@ export const lobbyTokens = {
         dockTouchSize: 44,
         /**
          * A phone held upright: the dock fills the width (Rayan,
-         * 2026-12-04), each button up to this size, its icon this size.
+         * 2026-12-04), each button up to this size, its icon this size,
+         * this far apart (then 10% smaller with more room between).
          */
-        dockPhoneMax: 56,
-        dockPhoneIcon: 24,
-        /** The phone's jump button, a dock circle sized for a thumb. */
-        jumpSize: 56,
+        dockPhoneMax: 50,
+        dockPhoneIcon: 22,
+        dockPhoneGap: 12,
+        /** The phone's jump button, the same circle as the dock's. */
+        jumpSize: 50,
         radius: base.radius.control,
         /** The dock's buttons are circles (Rayan, 2026-12-02). */
         dockRadius: "50%",

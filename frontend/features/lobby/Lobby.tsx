@@ -21,6 +21,7 @@ import {
 } from "../../../multiplayer/protocol/lobby-flash.js";
 const FlashPicker = dynamic(() => import("./FlashPicker"), { ssr: false });
 import { brandTokens } from "@styles/brand/tokens";
+import { lobbyTokens as lobby } from "@styles/tokens";
 import { UPDATE_USER_DATA, UserContext } from "@components/context/UserContext";
 import InAppLink from "@components/InAppLink";
 import InlineError from "@ui/components/InlineError";
@@ -2348,6 +2349,46 @@ const LobbySurface = styled.div`
     @media (max-width: 360px) {
         .dock-bar {
             gap: 4px;
+        }
+    }
+    /* A phone held upright: the same dock as in spaces. All six buttons
+       share the width, each up to the phone size, with room between. */
+    @media (max-width: 680px) and (orientation: portrait) {
+        .lobby-dock {
+            --lobby-dock-width: calc(
+                100vw - max(16px, env(safe-area-inset-left)) -
+                    max(16px, env(safe-area-inset-right))
+            );
+            --phone-dock-button: min(
+                ${lobby.control.dockPhoneMax}px,
+                calc(
+                    (
+                            var(--lobby-dock-width) - 5 *
+                                ${lobby.control.dockPhoneGap}px
+                        ) / 6
+                )
+            );
+            left: 50%;
+            right: auto;
+            transform: translateX(-50%);
+        }
+        .lobby-dock:not([data-explore]) {
+            height: var(--phone-dock-button);
+        }
+        .dock-secondary {
+            display: flex;
+        }
+        .dock-bar {
+            gap: ${lobby.control.dockPhoneGap}px;
+        }
+        .dock-button {
+            width: var(--phone-dock-button);
+            height: var(--phone-dock-button);
+        }
+        .dock-button .lobby-dock-icon,
+        .dock-button > svg {
+            width: ${lobby.control.dockPhoneIcon}px;
+            height: ${lobby.control.dockPhoneIcon}px;
         }
     }
     @media (prefers-reduced-motion: reduce) {
