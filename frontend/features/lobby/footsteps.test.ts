@@ -5,6 +5,7 @@ import mixamoRigMap from "@components/_3DExhibit-v2/three/factory/player/instanc
 import { decodeCC0LocomotionPack } from "./cc0LocomotionPack";
 import { createFootsteps } from "./footsteps";
 import type { LobbyMotionInput } from "./locomotion";
+import { advanceVelocity } from "../../../multiplayer/protocol/movement";
 
 // A normalized humanoid (identity rest, facing +z like a VRM 1 model) with
 // the lobby's own clips on it, as the avatar adapter retargets them.
@@ -98,14 +99,12 @@ function drive(
 ) {
     const dt = 1 / 60;
     for (let i = 0; i < seconds * 60; i++) {
-        // the lobby's velocity: eased at 12/s, at most 6.4 m/s^2 faster;
-        // released, it eases out at 28/s
+        // the lobby's own velocity model (stick deflection sets the speed)
         const goal = new THREE.Vector2(velocity.x, velocity.z);
-        const before = a.vel.length();
-        a.vel.lerp(goal, 1 - Math.exp(-(goal.length() ? 12 : 28) * dt));
-        if (a.vel.length() > before + 6.4 * dt)
-            a.vel.setLength(before + 6.4 * dt);
-        if (!goal.length() && a.vel.length() < 0.004) a.vel.set(0, 0);
+        const top = goal.length() > 3.21 ? 5.4 : 3.2;
+        const v = { vx: a.vel.x, vz: a.vel.y };
+        advanceVelocity(v, goal.x / top, goal.y / top, top > 3.2, dt);
+        a.vel.set(v.vx, v.vz);
         a.world.position.x += a.vel.x * dt;
         a.world.position.z += a.vel.y * dt;
         // the lobby turns the body towards the velocity at 12/s, and says
@@ -412,4 +411,56 @@ test("a short avatar sprinting lifts its feet", () => {
     expect(out.skim).toBeLessThan(10);
     // planted feet stay within reach (the clip's own sprint: under 0.46 leg)
     expect(out.reach).toBeLessThan(0.5);
+});
+
+// Sprinting while the camera turns: the feet stay near one line with full
+// strides, as in a straight sprint, not side by side and short (ski legs).
+test("sprinting round a curve keeps a running stance", () => {
+    const k = 0.91;
+    const stance = (rate: number) => {
+        const a = avatar(k);
+        drive(a, 0.5, { x: 0, z: 0 });
+        const side: number[] = [],
+            fwd: number[] = [];
+        let h = 0;
+        for (let f = 0; f < 240; f++) {
+            h += rate / 60;
+            drive(
+                a,
+                1 / 60,
+                { x: Math.sin(h) * 5.4, z: Math.cos(h) * 5.4 },
+                () => {
+                    if (f < 90) return;
+                    const hq = a.bones.hips.getWorldQuaternion(
+                        new THREE.Quaternion()
+                    );
+                    const across = new THREE.Vector3(1, 0, 0)
+                        .applyQuaternion(hq)
+                        .setY(0)
+                        .normalize();
+                    const ahead = new THREE.Vector3(0, 0, 1)
+                        .applyQuaternion(hq)
+                        .setY(0)
+                        .normalize();
+                    const d = a.bones.leftFoot
+                        .getWorldPosition(new THREE.Vector3())
+                        .sub(
+                            a.bones.rightFoot.getWorldPosition(
+                                new THREE.Vector3()
+                            )
+                        );
+                    side.push(Math.abs(d.dot(across)));
+                    fwd.push(Math.abs(d.dot(ahead)));
+                }
+            );
+        }
+        const med = (x: number[]) => x.sort((p, q) => p - q)[x.length >> 1];
+        return { side: med(side), fwd: med(fwd) };
+    };
+    const straight = stance(0);
+    for (const rate of [1.8, -1.8]) {
+        const turn = stance(rate);
+        expect(turn.side).toBeLessThan(straight.side * 1.4);
+        expect(turn.fwd).toBeGreaterThan(straight.fwd * 0.8);
+    }
 });

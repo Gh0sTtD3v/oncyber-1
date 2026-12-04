@@ -63,6 +63,8 @@ export const FOOTSTEP_TUNING = {
     turnWiden: 0.08,
     pelvisLead: 0.75,
     pelvisLeadRun: 0.7,
+    /** Running feet land this share of the standing width out. */
+    runWidth: 0.45,
     /** Running behaviour (curving turns, side early lift) fades in here. */
     runFrom: 1.0,
     runRamp: 0.6,
@@ -702,6 +704,8 @@ export function createFootsteps(
         stopDistance: undefined as number | undefined,
         /** Smoothed change of speed, m/s^2 (the lobby eases speed up). */
         accel: 0,
+        /** Smoothed turn rate of the velocity's heading, rad/s. */
+        turn: 0,
     };
     // How much of the running behaviour is on: none at walking speed.
     const runWOf = (v: number) =>
@@ -777,7 +781,13 @@ export function createFootsteps(
         prevPos.copy(p);
         ctl.pos.set(p.x, ground, p.z);
         const before = ctl.vel.length();
+        const h0 = Math.atan2(ctl.vel.x, ctl.vel.z);
         ctl.vel.lerp(raw, damp(0.04, dt));
+        const turnNow =
+            before > 0.5 && ctl.vel.length() > 0.5
+                ? wrapAngle(Math.atan2(ctl.vel.x, ctl.vel.z) - h0) / dt
+                : 0;
+        ctl.turn = lerp(ctl.turn, clamp(turnNow, -6, 6), damp(0.06, dt));
         if (ctl.vel.length() < 0.03 && raw.length() < 0.03)
             ctl.vel.set(0, 0, 0);
         ctl.accel = lerp(
@@ -860,10 +870,22 @@ export function createFootsteps(
             const brake = ctl.stopDistance ?? speed / 28;
             travel = Math.min(travel, brake * (1 - Math.exp(-28 * tau)) * 1.2);
         }
+        // along the curve the body is running, not its tangent (a sprint
+        // turn otherwise lands the outside foot far out: v w t^2 / 2)
         const pos = ctl.pos.clone();
-        if (speed > 1e-4) pos.addScaledVector(ctl.vel, travel / speed);
+        const turning = ctl.moving && !ctl.turnSign ? ctl.turn : 0;
+        if (speed > 1e-4) {
+            const v = ctl.vel.clone().multiplyScalar(travel / speed / 8);
+            const a = (turning * travel) / speed / 8;
+            for (let i = 0; i < 8; i++) {
+                v.applyAxisAngle(UP, a);
+                pos.add(v);
+            }
+        }
         const yaw =
-            ctl.yaw + wrapAngle(ctl.yawTarget - ctl.yaw) * damp(P.yawHalf, tau);
+            ctl.yaw +
+            wrapAngle(ctl.yawTarget + turning * tau - ctl.yaw) *
+                damp(P.yawHalf, tau);
         return { pos, yaw };
     }
 
@@ -907,7 +929,13 @@ export function createFootsteps(
         if (moving && ctl.turnSign)
             pc = { pos: pc.pos, yaw: feet[other(s)].yaw - REST[other(s)].yaw };
         const w = clamp(speedRatio, 0, 1);
-        const side = lerp(r.side, land.side, w * 0.6);
+        // Running feet land near one line, under the body (as the clips run
+        // straight ahead); walking feet keep part of the standing width.
+        const side = lerp(
+            lerp(r.side, land.side, w * 0.6),
+            r.side * P.runWidth,
+            moving ? runWOf(ctl.vel.length()) : 0
+        );
         const fwd = moving ? land.fwd * clamp(speedRatio, 0, 1.2) : r.fwd;
         const F = pc.pos.clone().add(fromBody(side, fwd, pc.yaw));
         if (!moving) {
@@ -921,6 +949,16 @@ export function createFootsteps(
         }
         F.y = ground;
         return { F, yaw: pc.yaw + r.yaw * (1 - w) };
+    }
+    // A walking turn steps a little wider; running feet stay near one line.
+    function turnWidening() {
+        const v = ctl.vel.length();
+        return (
+            P.turnWiden *
+            clamp(Math.abs(yawRate) / 2, 0, 1) *
+            clamp(v / GAIT_SPEED.WALK, 0, 1) *
+            (1 - runWOf(v))
+        );
     }
     function constrain(s: Side, target: any) {
         // Never cross, never over-stride: relative to the other foot as it
@@ -943,7 +981,9 @@ export function createFootsteps(
             facingO + wrapAngle(target.yaw - REST[s].yaw - facingO) / 2;
         const rel = toBody(target.F.clone().sub(o.F), frame);
         const sign = Math.sign(REST[s].side - REST[other(s)].side);
-        if (rel.side * sign < P.minWidth) rel.side = sign * P.minWidth;
+        // running feet pass close (near one line); walking feet keep apart
+        const minWidth = P.minWidth * lerp(1, 0.35, runWOf(ctl.vel.length()));
+        if (rel.side * sign < minWidth) rel.side = sign * minWidth;
         // How far ahead a landing may go grows with the speed the body has
         // now, so a short tap from standing is a short step, not a lunge.
         // A step in the air re-aims as the body speeds up, but a step that
@@ -958,11 +998,7 @@ export function createFootsteps(
         target.F = o.F.clone().add(fromBody(rel.side, rel.fwd, frame));
         // also on its own side in the planted foot's own frame, wider in a
         // fast turn
-        const w =
-            P.minWidth +
-            P.turnWiden *
-                clamp(Math.abs(yawRate) / 2, 0, 1) *
-                clamp(ctl.vel.length() / GAIT_SPEED.RUN, 0, 1);
+        const w = minWidth + turnWidening();
         const r2 = toBody(target.F.clone().sub(o.F), facingO);
         const beside = smooth(clamp((0.55 - Math.abs(r2.fwd)) / 0.25, 0, 1));
         if (r2.side * sign < w && beside > 0)
@@ -1277,13 +1313,8 @@ export function createFootsteps(
                 const beside = smooth(
                     clamp((0.6 - Math.abs(rel.fwd)) / 0.3, 0, 1)
                 );
-                const gap =
-                    P.pathGap +
-                    P.turnWiden *
-                        clamp(Math.abs(yawRate) / 2, 0, 1) *
-                        clamp(ctl.vel.length() / GAIT_SPEED.RUN, 0, 1) +
-                    0.04 *
-                        clamp((ctl.vel.length() - GAIT_SPEED.WALK) / 1.6, 0, 1);
+                // a running leg passes close by (the lean carries the turn)
+                const gap = P.pathGap + turnWidening();
                 const short = gap - rel.side * sg;
                 if (short > 0 && beside > 0)
                     f.F.add(sideOf(fo).multiplyScalar(sg * short * beside));
@@ -1308,9 +1339,7 @@ export function createFootsteps(
         if (feet.left.swing && feet.right.swing) {
             const sg = Math.sign(REST.left.side - REST.right.side);
             const rel = toBody(feet.left.F.clone().sub(feet.right.F), ctl.yaw);
-            const gap =
-                P.pathGap +
-                0.04 * clamp((ctl.vel.length() - GAIT_SPEED.WALK) / 1.6, 0, 1);
+            const gap = P.pathGap;
             const short = gap - rel.side * sg;
             if (short > 0) {
                 const push = sideOf(ctl.yaw).multiplyScalar((sg * short) / 2);
@@ -1601,8 +1630,7 @@ export function createFootsteps(
             const side = sideOf(pelvisYaw);
             const apart =
                 targets.left.clone().sub(targets.right).dot(side) * sg;
-            const gap =
-                P.pathGap + 0.04 * clamp((speed - GAIT_SPEED.WALK) / 1.6, 0, 1);
+            const gap = P.pathGap;
             const airL = !!feet.left.swing,
                 airR = !!feet.right.swing;
             if (apart < gap && (airL || airR)) {
@@ -1633,6 +1661,7 @@ export function createFootsteps(
         ctl.pos.set(p.x, ground, p.z);
         ctl.vel.set(0, 0, 0);
         ctl.accel = 0;
+        ctl.turn = 0;
         ctl.rootYaw = ctl.yaw = ctl.yawTarget = ctl.goal = yaw;
         ctl.turnSign = 0;
         footFace = yaw;
