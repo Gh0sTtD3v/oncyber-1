@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta
+            name="viewport"
+            content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+        />
+        <meta name="theme-color" content="#2f7fe0" />
+        <title>Loop Rally — Oncyber</title>
+    </head>
+    <body class="oui">
+        <canvas
+            id="stage"
+            tabindex="0"
+            aria-label="Loop Rally. W or the up arrow to drive, S to brake, A and D to steer, Shift to drift. Race neon cars on an elevated track through a night city."
+        ></canvas>
+
+        <div id="boot" class="screen show">
+            <div class="oui-panel card oui-stack">
+                <h1 class="oui-title">Loop Rally</h1>
+                <p class="oui-text" id="boot-text">Laying the track…</p>
+            </div>
+        </div>
+
+        <div id="title" class="screen">
+            <div class="oui-panel card oui-stack" data-hud="title-card">
+                <span class="oui-label">Neon car racing</span>
+                <h1 class="oui-title">Loop Rally</h1>
+                <p class="oui-text">
+                    Race neon cars on an elevated track through a night city:
+                    loops, hills and banked curves. Hit the arrows for a boost,
+                    drift the corners to charge another.
+                </p>
+                <div class="oui-actions">
+                    <button class="oui-button" id="title-lobby" hidden>
+                        Lobby
+                    </button>
+                    <button class="oui-button oui-button--white" id="title-go">
+                        To the garage
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div id="hud" class="layer">
+            <!-- The garage: your car on the grid. -->
+            <div class="oui-panel" id="garage" data-hud="garage">
+                <div class="garage-head">
+                    <span class="oui-label" id="garage-track">Track</span>
+                    <b class="garage-name" id="garage-car">Your car</b>
+                </div>
+                <div class="garage-pick">
+                    <button
+                        class="oui-button"
+                        id="car-prev"
+                        aria-label="Previous car"
+                    >
+                        ‹
+                    </button>
+                    <button class="oui-button" id="car-new">New car</button>
+                    <button
+                        class="oui-button"
+                        id="car-next"
+                        aria-label="Next car"
+                    >
+                        ›
+                    </button>
+                </div>
+                <div class="garage-pick">
+                    <button class="oui-button" id="lobby">Lobby</button>
+                    <button class="oui-button" id="track-new">New track</button>
+                    <button class="oui-button oui-button--white" id="start">
+                        Race
+                    </button>
+                </div>
+            </div>
+
+            <!-- The race. -->
+            <div class="oui-panel" id="place-box" data-hud="place">
+                <b id="place">1st</b><span id="place-of">/ 6</span>
+            </div>
+            <div class="oui-panel" id="lap-box" data-hud="lap">
+                <span class="oui-label">Lap</span>
+                <b id="lap">1/3</b>
+                <span class="oui-label">Time</span>
+                <b id="time">0:00.0</b>
+            </div>
+            <div class="oui-panel" id="map-box" data-hud="map">
+                <svg id="map" viewBox="0 0 160 120" aria-hidden="true"></svg>
+            </div>
+            <div class="oui-panel" id="speed-box" data-hud="speed">
+                <b id="speed">0</b><span class="oui-label">km/h</span>
+                <div class="meter" aria-hidden="true">
+                    <div id="charge"></div>
+                </div>
+            </div>
+            <div class="row" id="match-row" data-hud="match-row">
+                <button class="oui-button" id="leave-round">Leave race</button>
+            </div>
+            <div id="countdown" aria-live="assertive"></div>
+            <p
+                class="oui-panel chip oui-text--small"
+                id="notice"
+                data-hud="notice"
+                role="status"
+            ></p>
+            <p class="oui-panel chip oui-text--small" id="hint" data-hud="hint">
+                W drive · S brake · A D steer · Shift drift · R back on track
+            </p>
+        </div>
+
+        <div id="results" class="screen">
+            <div class="oui-panel card oui-stack" data-hud="results-card">
+                <span class="oui-label">Race over</span>
+                <h2 class="oui-title" id="results-title"></h2>
+                <div class="oui-stack--tight" id="results-board"></div>
+                <div class="oui-actions">
+                    <button class="oui-button" id="results-lobby">Lobby</button>
+                    <button class="oui-button" id="results-garage">
+                        Garage
+                    </button>
+                    <button
+                        class="oui-button oui-button--white"
+                        id="results-again"
+                    >
+                        Race again
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <script type="module" src="./src/host.js"></script>
+    </body>
+</html>

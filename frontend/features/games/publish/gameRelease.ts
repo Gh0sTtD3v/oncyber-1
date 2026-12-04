@@ -19,8 +19,12 @@ export interface GameFrame {
     src: string;
     /** The release id, when the frame is a hosted release. */
     release: string | null;
-    /** hosted: from a pointer. committed: public/game-builds/<id>. draft: the working build. */
-    source: "hosted" | "committed" | "draft";
+    /**
+     * hosted: from a pointer. committed: public/game-builds/<id>. draft:
+     * the working build. dev: the game's own development server on the
+     * visitor's machine (`devFrame`).
+     */
+    source: "hosted" | "committed" | "draft" | "dev";
 }
 
 export interface HostedRelease {
@@ -99,6 +103,79 @@ export const GAME_BUILDS_PATH = "/game-builds";
 
 /** The folder a committed build's files load from, ending in "/". */
 export const committedBuildBase = (id: string) => `${GAME_BUILDS_PATH}/${id}/`;
+
+/**
+ * Whether this site frames a game from a development server
+ * (`devFrame`): on a development server and on preview deployments, never
+ * on production. Each variable by name, as gamesPreview.ts reads them.
+ */
+export function devFramesAllowed(
+    env: Record<string, string | undefined> = {
+        NODE_ENV: process.env.NODE_ENV,
+        NEXT_PUBLIC_VERCEL_ENV: process.env.NEXT_PUBLIC_VERCEL_ENV,
+    }
+): boolean {
+    return (
+        env.NODE_ENV === "development" ||
+        env.NEXT_PUBLIC_VERCEL_ENV === "preview"
+    );
+}
+
+const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/**
+ * The frame for `/games/<id>?dev=<where>`: the game served by its own
+ * development server (`npm run dev` in games/<id>), so edits show in the
+ * real page, with its identity, party, voice and media, as the server
+ * reloads them (docs/games/live-dev.md). `where` is a port (`14750`, on
+ * 127.0.0.1) or an http(s) address on this machine's loopback ending in
+ * "/". Anything else, a host elsewhere above all, is null: only the
+ * visitor's own machine can serve a dev frame.
+ *
+ * The frame's address is not on the page's origin, so it names the page's
+ * (`page`, an http(s) origin) in its fragment: the runtime addresses the
+ * page by it (games/runtime/src/pageOrigin.ts).
+ */
+export function devFrame(where: unknown, page?: string): GameFrame | null {
+    const named = (src: string): GameFrame => ({
+        src: pageOriginOk(page)
+            ? `${src}#oncyber-page=${encodeURIComponent(page)}`
+            : src,
+        release: null,
+        source: "dev",
+    });
+    if (typeof where !== "string" || where.length > 256) return null;
+    if (/^\d{2,5}$/.test(where)) {
+        const port = Number(where);
+        if (port < 1024 || port > 65535) return null;
+        return named(`http://127.0.0.1:${port}/`);
+    }
+    let url: URL;
+    try {
+        url = new URL(where);
+    } catch {
+        return null;
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (!LOOPBACK.has(url.hostname)) return null;
+    if (url.username || url.password || url.search || url.hash) return null;
+    if (!url.pathname.endsWith("/")) return null;
+    return named(url.href);
+}
+
+/** Whether `origin` is an http(s) origin and nothing more. */
+function pageOriginOk(origin: unknown): origin is string {
+    if (typeof origin !== "string") return false;
+    try {
+        const url = new URL(origin);
+        return (
+            (url.protocol === "http:" || url.protocol === "https:") &&
+            url.origin === origin
+        );
+    } catch {
+        return false;
+    }
+}
 
 /** The build in public/game-builds/<id>: the fallback, and the draft in development. */
 export function committedFrame(id: string): GameFrame {

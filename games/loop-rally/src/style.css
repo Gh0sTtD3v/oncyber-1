@@ -1,0 +1,301 @@
+/* Loop Rally's own layout, on top of Oncyber's UI kit (its classes and
+   --oui-* variables). Everything a visitor reads or presses sits inside the
+   page's safe areas (--oncyber-safe-*, docs/games/safe-area.md). */
+html,
+body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #000;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+#stage {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    outline: none;
+}
+:root {
+    --lt-top: calc(var(--oncyber-safe-top, 0px) + var(--oui-space-3));
+    --lt-right: calc(var(--oncyber-safe-right, 0px) + var(--oui-space-3));
+    --lt-bottom: calc(var(--oncyber-safe-bottom, 0px) + var(--oui-space-3));
+    --lt-left: calc(var(--oncyber-safe-left, 0px) + var(--oui-space-3));
+}
+
+/* Full-screen screens: the padding keeps the card inside the safe areas. */
+.screen {
+    position: fixed;
+    inset: 0;
+    display: none;
+    box-sizing: border-box;
+    padding: var(--lt-top) var(--lt-right) var(--lt-bottom) var(--lt-left);
+    align-items: flex-start;
+    justify-content: center;
+    pointer-events: none;
+}
+.screen.show,
+body.hud-measure .screen {
+    display: flex;
+}
+body.hud-measure .screen:not(.show),
+body.hud-measure .layer:not(.show),
+body.hud-measure .layer > * {
+    visibility: hidden;
+}
+.card {
+    pointer-events: auto;
+    width: min(360px, 100%);
+    max-height: 100%;
+    overflow-y: auto;
+    margin-top: 6vh;
+}
+#boot {
+    background: #05070f;
+    align-items: center;
+}
+#boot .card {
+    margin-top: 0;
+}
+
+/* The HUD: a layer of small pieces pinned to the safe edges. */
+.layer {
+    position: fixed;
+    inset: 0;
+    display: none;
+    pointer-events: none;
+}
+.layer.show,
+body.hud-measure .layer {
+    display: block;
+}
+.layer > * {
+    position: absolute;
+    pointer-events: auto;
+    margin: 0;
+    display: none;
+}
+body.hud-measure .layer > * {
+    display: flex;
+}
+.chip {
+    flex-direction: row;
+    padding: var(--oui-space-2) var(--oui-space-3);
+    align-items: center;
+    gap: var(--oui-space-2);
+}
+.row {
+    gap: var(--oui-space-2);
+}
+
+/* The garage card: bottom centre, over the car. */
+#garage {
+    bottom: var(--lt-bottom);
+    left: 50%;
+    transform: translateX(-50%);
+    flex-direction: column;
+    gap: var(--oui-space-2);
+    padding: var(--oui-space-3);
+    width: min(360px, calc(100vw - 32px));
+    box-sizing: border-box;
+}
+.garage-head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+.garage-name {
+    font-size: var(--oui-text-title);
+    font-weight: var(--oui-weight-medium);
+}
+.garage-pick {
+    display: flex;
+    gap: var(--oui-space-2);
+    justify-content: center;
+}
+.garage-pick .oui-button {
+    flex: 1;
+}
+#car-prev,
+#car-next {
+    flex: 0 0 auto;
+    min-width: var(--oui-touch-target);
+}
+
+/* The race HUD. */
+#place-box {
+    top: var(--lt-top);
+    left: var(--lt-left);
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--oui-space-1);
+    padding: var(--oui-space-2) var(--oui-space-3);
+}
+#place {
+    font-size: 40px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+#place-of {
+    color: var(--oui-muted);
+}
+#lap-box {
+    top: var(--lt-top);
+    right: var(--lt-right);
+    flex-direction: row;
+    align-items: center;
+    gap: var(--oui-space-2);
+    padding: var(--oui-space-2) var(--oui-space-3);
+}
+#lap-box b {
+    font-variant-numeric: tabular-nums;
+    min-width: 3ch;
+}
+#map-box {
+    top: calc(var(--lt-top) + 64px);
+    left: var(--lt-left);
+    padding: var(--oui-space-1);
+}
+#map {
+    width: 160px;
+    height: 120px;
+    display: block;
+}
+#speed-box {
+    bottom: var(--lt-bottom);
+    right: var(--lt-right);
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    padding: var(--oui-space-2) var(--oui-space-3);
+    min-width: 120px;
+}
+#speed {
+    font-size: 34px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+.meter {
+    width: 100%;
+    height: 6px;
+    border-radius: var(--oui-radius-pill);
+    background: var(--oui-line-soft);
+    overflow: hidden;
+}
+#charge {
+    height: 100%;
+    width: 0%;
+    background: var(--oui-accent);
+    border-radius: inherit;
+    transition: width var(--oui-fast) linear;
+}
+#charge.hot {
+    background: var(--oui-white-fill);
+}
+#match-row {
+    top: calc(var(--lt-top) + 56px);
+    right: var(--lt-right);
+}
+#countdown {
+    top: 34%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-family: var(--oui-font);
+    font-size: min(22vw, 160px);
+    font-weight: var(--oui-weight-medium);
+    color: var(--oui-white-fill);
+    text-shadow: 0 6px 0 rgba(29, 26, 46, 0.55);
+    pointer-events: none;
+    background: none;
+}
+#countdown.pop {
+    animation: pop 0.9s var(--oui-ease) both;
+}
+@keyframes pop {
+    0% {
+        transform: translate(-50%, -50%) scale(1.6);
+        opacity: 0;
+    }
+    15% {
+        transform: translate(-50%, -50%) scale(1);
+        opacity: 1;
+    }
+    80% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+    }
+}
+#notice {
+    top: calc(var(--lt-top) + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(60vw, 420px);
+    text-align: center;
+}
+#hint {
+    bottom: var(--lt-bottom);
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+body[data-screen="arrival"] #garage,
+body[data-screen="match"] #place-box,
+body[data-screen="match"] #lap-box,
+body[data-screen="match"] #map-box,
+body[data-screen="match"] #speed-box,
+body[data-screen="match"] #match-row,
+body[data-screen="match"].first-race #hint,
+#countdown.show,
+#notice.show {
+    display: flex;
+}
+body.hud-measure #countdown {
+    display: none;
+}
+/* On a touch screen the stick and buttons take the bottom edge. */
+@media (pointer: coarse), (max-width: 600px) {
+    #hint {
+        display: none !important;
+    }
+    #speed-box {
+        bottom: auto;
+        top: calc(var(--lt-top) + 56px);
+        right: var(--lt-right);
+        min-width: 90px;
+    }
+    #speed {
+        font-size: 24px;
+    }
+    #match-row {
+        top: calc(var(--lt-top) + 124px);
+    }
+    #map-box {
+        transform: scale(0.75);
+        transform-origin: top left;
+    }
+    #place {
+        font-size: 30px;
+    }
+    .card {
+        margin-top: 0;
+    }
+}
+/* Leaving: the interface goes (docs/games/departure.md). */
+body.leaving .screen,
+body.leaving .layer,
+body.leaving .oncyber-controls {
+    display: none !important;
+}
+/* The touch controls show only while racing. */
+body:not([data-screen="match"]) .oncyber-controls {
+    display: none;
+}
+[hidden] {
+    display: none !important;
+}

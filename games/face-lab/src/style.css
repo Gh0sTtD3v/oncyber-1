@@ -1,0 +1,38 @@
+/* Face Lab's layout, on top of Oncyber's UI kit (its classes and --oui-*
+   variables). Everything a visitor reads or presses sits inside the page's
+   safe areas (--oncyber-safe-*, docs/games/safe-area.md). */
+html,
+body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+#stage {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    outline: none;
+}
+.corner {
+    position: fixed;
+    left: calc(var(--oncyber-safe-left, 0px) + var(--oui-space-3));
+    bottom: calc(var(--oncyber-safe-bottom, 0px) + var(--oui-space-3));
+    width: min(320px, calc(100% - 2 * var(--oui-space-3)));
+}
+.corner[hidden] {
+    display: none;
+}
+#status {
+    position: fixed;
+    right: calc(var(--oncyber-safe-right, 0px) + var(--oui-space-3));
+    bottom: calc(var(--oncyber-safe-bottom, 0px) + var(--oui-space-3));
+    margin: 0;
+}
+#status:empty {
+    display: none;
+}

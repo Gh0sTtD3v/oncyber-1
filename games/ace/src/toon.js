@@ -1,9 +1,19 @@
 import * as THREE from "three";
+import { toonGradient } from "@oncyber/kit-look/three";
+
+// With Oncyber's look (games/kits/look) the ramp is the kit's two steps, lit
+// or in the sky's shade, and the screen's ink pass draws every outline, so
+// the inverted-hull shells below are left out. Set before the scene is built.
+let look = false;
+export function useLook(on) {
+    look = !!on;
+}
 
 // Shared toon look: a three-band ramp, and an inverted-hull outline shell.
 
 let ramp = null;
 export function toonRamp() {
+    if (look) return toonGradient();
     if (ramp) return ramp;
     const data = new Uint8Array([
         90, 90, 90, 255, 175, 175, 175, 255, 255, 255, 255, 255,
@@ -63,6 +73,7 @@ export function outlineMaterial(width = 0.018, color = 0x1d1a2e) {
 
 /** Add an outline shell sharing the mesh's geometry. */
 export function outline(mesh, width, color) {
+    if (look) return null;
     const shell = new THREE.Mesh(mesh.geometry, outlineMaterial(width, color));
     shell.name = "outline";
     shell.castShadow = false;

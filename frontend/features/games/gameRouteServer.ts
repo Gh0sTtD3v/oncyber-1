@@ -6,7 +6,11 @@
 import { searchUrl } from "@utils/siteUrl";
 import { findGame, type GameEntry } from "./catalog";
 import { gameKillSwitch, killSwitchForRelease } from "./health/gameDisabled";
-import type { GameFrame } from "./publish/gameRelease";
+import {
+    devFrame,
+    devFramesAllowed,
+    type GameFrame,
+} from "./publish/gameRelease";
 import { loadGameFrame } from "./publish/gameReleaseServer";
 import type { GameRouteProps } from "./gameRoute";
 import { GAME_SLUG, catalogGameBySlug, gamePath } from "./gameSlug";
@@ -21,11 +25,31 @@ const route = (game: GameEntry, frame: GameFrame): GameRouteProps => ({
     canonical: searchUrl(gamePath(game)),
 });
 
-/** The page of a catalogued game, from its release (docs/games/releases.md). */
-const catalogued = async (game: GameEntry, draft: boolean) =>
+/** How a visit asked for its game's frame. */
+export interface FrameAsk {
+    /** `?draft`: the working build. */
+    draft?: boolean;
+    /** `?dev=<port or loopback address>`: the game's development server. */
+    dev?: unknown;
+    /** This page's origin, which a dev frame is told (`devFrame`). */
+    origin?: string;
+}
+
+/**
+ * The page of a catalogued game, from its release (docs/games/releases.md),
+ * or from its development server where this site allows one and the visit
+ * asked (docs/games/live-dev.md).
+ */
+const catalogued = async (
+    game: GameEntry,
+    { draft = false, dev, origin }: FrameAsk
+) => {
+    const fromDev = devFramesAllowed() ? devFrame(dev, origin) : null;
+    if (fromDev) return route(game, fromDev);
     // A hosted release when a person pointed the game at one, else the
     // committed build.
-    route(game, await loadGameFrame(game.id, { draft }));
+    return route(game, await loadGameFrame(game.id, { draft }));
+};
 
 /**
  * The page at /games/<id>: a catalogued game, or one published from
@@ -34,11 +58,11 @@ const catalogued = async (game: GameEntry, draft: boolean) =>
  */
 export async function loadGameRoute(
     id: unknown,
-    { draft = false }: { draft?: boolean } = {}
+    ask: FrameAsk = {}
 ): Promise<GameRouteProps | null> {
     if (!gamesPreviewEnabled()) return null;
     const game = findGame(id);
-    if (game) return catalogued(game, draft);
+    if (game) return catalogued(game, ask);
     // Not in the catalog: a game the registry holds. It runs in the same
     // page, behind the same gates.
     const { loadRegisteredGame } = await import(
@@ -56,14 +80,14 @@ export async function loadGameRoute(
  */
 export async function loadGameRouteBySlug(
     name: unknown,
-    { draft = false }: { draft?: boolean } = {}
+    ask: FrameAsk = {}
 ): Promise<{ props: GameRouteProps } | { redirect: string } | null> {
     if (!gamesPreviewEnabled() || typeof name !== "string") return null;
     const slug = name.toLowerCase();
     if (!GAME_SLUG.test(slug)) return null;
     let found: GameRouteProps | null = null;
     const game = catalogGameBySlug(slug);
-    if (game) found = await catalogued(game, draft);
+    if (game) found = await catalogued(game, ask);
     else {
         const { loadRegisteredGameBySlug } = await import(
             "./publish/publishedGamesServer"

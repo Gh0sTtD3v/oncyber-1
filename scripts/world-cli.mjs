@@ -276,18 +276,15 @@ async function cmdLogin() {
             const receivedCode = url.searchParams.get("code");
 
             if (receivedState !== state || !receivedCode) {
-                res.writeHead(400, { "Content-Type": "text/html" }).end(
-                    "<h1>Invalid callback</h1><p>State mismatch or missing code — you can close this window.</p>"
-                );
+                // The site says how it ended (pages/cli-auth.tsx, ?result=).
+                res.writeHead(303, { Location: `${BASE_URL}/cli-auth?result=failed` }).end();
                 clearTimeout(timeout);
                 server.close();
                 reject(new Error("Login callback failed state verification."));
                 return;
             }
 
-            res.writeHead(200, { "Content-Type": "text/html" }).end(
-                "<h1>world-cli connected</h1><p>You can close this window.</p>"
-            );
+            res.writeHead(303, { Location: `${BASE_URL}/cli-auth?result=signed-in` }).end();
             clearTimeout(timeout);
             server.close();
             resolve({ code: receivedCode });

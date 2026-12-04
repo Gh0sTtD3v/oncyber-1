@@ -47,6 +47,27 @@ export type GameRoomState = {
     voiceError: string;
 };
 
+/**
+ * At most `limit` peers, the nearest first when there are more; the room's
+ * order otherwise. `limit` is clamped to 1..MAX_PAGE_PEERS.
+ */
+export function nearest<T extends { id: string }>(
+    peers: T[],
+    limit: number,
+    distances: Map<string, number>
+): T[] {
+    const n = Math.max(
+        1,
+        Math.min(MAX_PAGE_PEERS, Math.floor(limit) || PAGE_PEERS)
+    );
+    if (peers.length <= n) return peers;
+    const far = (p: T) => distances.get(p.id) ?? Infinity;
+    return peers
+        .slice()
+        .sort((a, b) => far(a) - far(b))
+        .slice(0, n);
+}
+
 const finite = (value: unknown) =>
     typeof value === "number" && Number.isFinite(value) ? value : 0;
 const decode = (value: unknown) => {
@@ -62,6 +83,10 @@ const decode = (value: unknown) => {
 export type GameRelayHandler = (from: string, data: unknown) => void;
 // The room drops chat-channel messages past 15 per 3 s per sender.
 const RELAY_INTERVAL = 220;
+/** Others a game hears about unless its game.json asks for more (`page.peers`). */
+export const PAGE_PEERS = 32;
+/** The most a game may ask for. */
+export const MAX_PAGE_PEERS = 200;
 // A dropped connection is retried at these delays, then every 8 s.
 const RECONNECT_DELAYS = [500, 1000, 2000, 4000, 8000];
 // The room closed this session because the same page joined again.
@@ -99,7 +124,9 @@ export class GameRoom implements SocialRoom {
     constructor(
         private identity: RoomIdentity,
         private onChange: (state: GameRoomState) => void,
-        private label: string
+        private label: string,
+        /** Others sent to the game at most, nearest first. */
+        private peerLimit = PAGE_PEERS
     ) {}
 
     private update(next: Partial<GameRoomState>) {
@@ -268,7 +295,7 @@ export class GameRoom implements SocialRoom {
         const peers: GamePeer[] = [];
         const seen = new Set<string>();
         players.forEach((player: any, id: string) => {
-            if (id === room.sessionId || peers.length >= 32) return;
+            if (id === room.sessionId) return;
             const pose = {
                 x: finite(player.positionX),
                 y: finite(player.positionY),
@@ -309,7 +336,7 @@ export class GameRoom implements SocialRoom {
         if (peers.length + 1 !== this.state.players)
             this.update({ players: peers.length + 1 });
         this.voice?.updateVolumes();
-        return peers;
+        return nearest(peers, this.peerLimit, this.distances);
     }
 
     // What the page's chat and voice layer needs (SocialRoom).

@@ -314,6 +314,54 @@
             "page": null,
             "doc": "docs/games/party.md",
             "check": true
+        },
+        "live-code": {
+            "from": "page",
+            "sdk": "live.ts",
+            "page": "live/useGameLive.tsx",
+            "doc": "docs/games/live.md"
+        },
+        "live-status": {
+            "from": "game",
+            "sdk": "live.ts",
+            "page": "live/useGameLive.tsx",
+            "doc": "docs/games/live.md"
+        },
+        "media-ask": {
+            "from": "game",
+            "sdk": "media.ts",
+            "page": "media/useGameMedia.tsx",
+            "doc": "docs/games/media.md"
+        },
+        "media-stop": {
+            "from": "game",
+            "sdk": "media.ts",
+            "page": "media/useGameMedia.tsx",
+            "doc": "docs/games/media.md"
+        },
+        "media": {
+            "from": "page",
+            "sdk": "media.ts",
+            "page": "media/useGameMedia.tsx",
+            "doc": "docs/games/media.md"
+        },
+        "camera-frame": {
+            "from": "page",
+            "sdk": "media.ts",
+            "page": "media/useGameMedia.tsx",
+            "doc": "docs/games/media.md"
+        },
+        "microphone-audio": {
+            "from": "page",
+            "sdk": "media.ts",
+            "page": "media/useGameMedia.tsx",
+            "doc": "docs/games/media.md"
+        },
+        "face": {
+            "from": "page",
+            "sdk": "media.ts",
+            "page": "media/useGameMedia.tsx",
+            "doc": "docs/games/media.md"
         }
     }
 }

@@ -1,0 +1,354 @@
+// Face Lab: the visitor's face, worn by a figure. The page tracks the face
+// (docs/games/media.md, `face`: expression weights and the head's pose,
+// never the picture); this draws the figure's head and shoulders and moves
+// its face, eyes and neck to match. With no camera on, a demo face plays.
+//
+// This module is the game's live entry (docs/games/live.md): a new version
+// of it swaps in without reloading. What every version reuses, the
+// renderer, the loaded figure and the page's media link, is `kept`.
+import * as THREE from "three/webgpu";
+import {
+    BODYSUIT,
+    FIGURE_URLS,
+    STAGEHAND_STYLE,
+    STANCES,
+    DEFAULT_HAIR,
+    blinkAt,
+    loadFigure,
+    standFigure,
+    wearHair,
+} from "@oncyber/figure";
+import { kept } from "@oncyber/game-runtime/live";
+import { connectMedia } from "@oncyber/game-runtime/media";
+import {
+    WRITTEN,
+    withRest,
+    TUNING,
+    conjugate,
+    createFaceState,
+    idleMotion,
+    multiply,
+    partOf,
+    quatOfMatrix,
+    readInto,
+    stepFace,
+} from "./face.js";
+import { demoFace } from "./demo.js";
+
+/** The figure as it is worn here: the lobby's stagehand, in its bodysuit. */
+const STYLE = { ...STAGEHAND_STYLE, suit: BODYSUIT };
+/** Head and shoulders: how far the camera stands, and its lens. */
+/**
+ * The face fills the view: at least `tall` metres of it top to bottom and
+ * `wide` across (a phone held upright is the narrow case), seen from
+ * `distance`, centred `raise` above the head bone (between eyes and mouth).
+ */
+const FRAMING = { distance: 2.0, tall: 0.46, wide: 0.38, raise: 0.035 };
+
+/** The figure, loaded once for the frame, with its rest pose noted. */
+function keptFigure() {
+    return kept("face-lab:figure", () =>
+        loadFigure(FIGURE_URLS.male, STYLE, { form: "full" }).then(
+            async (loaded) => {
+                const { vrm, figure } = loaded;
+                standFigure(vrm, STANCES.stand, figure.frames.forwardZ);
+                // Where each bone the face lab turns rests: every version
+                // turns from here, never from what the last one left.
+                const bones = {};
+                for (const name of ["chest", "neck", "head"]) {
+                    const node = vrm.humanoid.getNormalizedBoneNode(name);
+                    if (node)
+                        bones[name] = { node, rest: node.quaternion.clone() };
+                }
+                return { ...loaded, bones };
+            }
+        )
+    );
+}
+
+/** The figure's face morphs: for each mesh, the index of each name. */
+function morphSlots(root) {
+    const slots = [];
+    root.traverse((mesh) => {
+        const dictionary = mesh.morphTargetDictionary;
+        if (!dictionary || !mesh.morphTargetInfluences) return;
+        const index = {};
+        for (const [key, at] of Object.entries(dictionary)) {
+            const found = /Fcl_(.+)$/.exec(key);
+            if (found) index[found[1]] = at;
+        }
+        if (Object.keys(index).length) slots.push({ mesh, index });
+    });
+    return slots;
+}
+
+export default function createGame(context) {
+    const { graphics, loading } = context;
+    const listeners = new AbortController();
+    const on = (target, type, handler) =>
+        target?.addEventListener(type, handler, { signal: listeners.signal });
+    const $ = (id) => document.getElementById(id);
+
+    const { renderer, ready } = kept("face-lab:renderer", () => {
+        const renderer = new THREE.WebGPURenderer({
+            canvas: graphics.canvas,
+            antialias: true,
+        });
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.NoToneMapping;
+        return { renderer, ready: renderer.init() };
+    });
+    const media = kept("face-lab:media", () => connectMedia());
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#f2e3cf"); // tokens-ok: the world's own backdrop
+    const key = new THREE.DirectionalLight("#ffffff", 1.6);
+    key.position.set(0.8, 1.6, 2.4);
+    scene.add(new THREE.HemisphereLight("#ffffff", "#8a7f86", 1.4), key); // tokens-ok: scene light
+    const camera = new THREE.PerspectiveCamera(12, 1, 0.05, 50);
+
+    const face = createFaceState();
+    const settings = { mirror: true, demo: true };
+    let calibration = null; // { rest: quat, baseline: shapes }
+    let latest = null; // the page's last reading
+    let readingAt = 0;
+    let loaded = null;
+    let slots = [];
+    let forward = 1;
+    let elapsed = 0;
+    let state = media.state;
+    let stops = [];
+
+    function fit() {
+        const { width, height } = graphics;
+        renderer.setPixelRatio(graphics.pixelRatio);
+        renderer.setSize(width, height, false);
+        camera.aspect = width / Math.max(1, height);
+        const span = Math.max(FRAMING.tall, FRAMING.wide / camera.aspect);
+        camera.fov = THREE.MathUtils.radToDeg(
+            2 * Math.atan(span / 2 / FRAMING.distance)
+        );
+        camera.updateProjectionMatrix();
+    }
+
+    function frame() {
+        // The face in the middle, the shoulders' tops at the bottom edge.
+        const head = loaded.bones.head.node;
+        const at = new THREE.Vector3();
+        head.getWorldPosition(at);
+        at.y += FRAMING.raise;
+        camera.position.set(at.x, at.y, at.z + forward * FRAMING.distance);
+        camera.lookAt(at);
+    }
+
+    function show() {
+        const camera = state.face;
+        const intro = $("intro");
+        const button = $("use-camera");
+        const status = $("status");
+        if (intro) intro.hidden = camera === "on";
+        if (button) {
+            button.disabled = camera === "asking";
+            button.textContent =
+                camera === "asking"
+                    ? "Waiting for the camera…"
+                    : camera === "denied" || camera === "unavailable"
+                    ? "Try the camera again"
+                    : "Use my camera";
+        }
+        if (status)
+            status.textContent =
+                camera === "on"
+                    ? `${
+                          latest ? "Tracking" : "Looking for your face"
+                      } · C calibrate · M ${
+                          settings.mirror ? "mirror on" : "mirror off"
+                      }`
+                    : camera === "denied"
+                    ? "The camera is off · showing a demo face"
+                    : camera === "unavailable"
+                    ? "No camera here · showing a demo face"
+                    : "Demo face · turn your camera on to wear it";
+    }
+
+    function calibrate() {
+        if (!latest) return;
+        calibration = {
+            rest: conjugate(quatOfMatrix(latest.matrix)),
+            baseline: { ...latest.shapes },
+        };
+    }
+
+    /** The figure's head turn in its own frame (it may face -z). */
+    const facing = (q) => (forward > 0 ? q : [-q[0], q[1], -q[2], q[3]]);
+
+    function pose(seconds) {
+        const tracking = state.face === "on";
+        const reading =
+            tracking && latest && elapsed - readingAt < 0.5
+                ? latest
+                : !tracking && settings.demo
+                ? demoFace(elapsed)
+                : null;
+        readInto(face, reading, {
+            mirror: settings.mirror,
+            baseline: reading === latest ? calibration?.baseline : null,
+            rest: null,
+        });
+        if (reading && reading === latest && calibration) {
+            // From the calibrated rest, not the camera's straight ahead.
+            const q = multiply(calibration.rest, quatOfMatrix(latest.matrix));
+            face.headTarget = settings.mirror ? [q[0], -q[1], -q[2], q[3]] : q;
+        }
+        stepFace(face, seconds);
+        // With no face to follow, it still blinks.
+        if (!reading) {
+            const blink = blinkAt(elapsed);
+            face.morphs.EYE_Close_L = Math.max(face.morphs.EYE_Close_L, blink);
+            face.morphs.EYE_Close_R = Math.max(face.morphs.EYE_Close_R, blink);
+        }
+        // The head's turn, shared from the chest up, over a breath and a
+        // slow sway.
+        const turn = facing(face.head);
+        const idle = idleMotion(elapsed);
+        for (const [name, share] of Object.entries(TUNING.neck)) {
+            const bone = loaded.bones[name];
+            if (!bone) continue;
+            bone.node.quaternion
+                .copy(bone.rest)
+                .premultiply(new THREE.Quaternion(...partOf(turn, share)));
+            if (idle[name])
+                bone.node.quaternion.premultiply(
+                    new THREE.Quaternion(...idle[name])
+                );
+        }
+        const { vrm } = loaded;
+        if (vrm.lookAt) {
+            vrm.lookAt.autoUpdate = true;
+            vrm.lookAt.target = null;
+            // The gaze is a share of the eyes' reach; the figure takes
+            // degrees up to its look-at's input range (90), its yaw to its
+            // own left as ours and its pitch the other way (+ looks down).
+            const reach =
+                vrm.lookAt.applier?.rangeMapHorizontalOuter?.inputMaxValue ??
+                90;
+            vrm.lookAt.yaw = face.gaze.yaw * reach;
+            vrm.lookAt.pitch = -face.gaze.pitch * reach;
+        }
+        // The figure's own update first: it sets its expressions' morphs,
+        // which the face lab's then replace.
+        vrm.update(seconds);
+        const shown = withRest(face.morphs);
+        for (const { mesh, index } of slots)
+            for (const name of WRITTEN)
+                if (name in index)
+                    mesh.morphTargetInfluences[index[name]] = shown[name];
+    }
+
+    return {
+        async prepare() {
+            loading.progress(0.1, "Waking the renderer");
+            await ready;
+            loading.progress(0.3, "Shaping the figure");
+            loaded = await keptFigure();
+            // One hair: the worn cut (wearHair, the only hair in the
+            // "FigureHair" material); the figure's own is hidden under it.
+            // Worn once for the frame and kept across versions.
+            const isWorn = (part) => part.material?.name === "FigureHair";
+            let wearing = false;
+            loaded.vrm.scene.traverse((part) => {
+                wearing ||= isWorn(part);
+            });
+            if (!wearing)
+                await kept("face-lab:worn-hair", () =>
+                    wearHair(
+                        loaded.figure,
+                        DEFAULT_HAIR,
+                        STYLE.brows.colour
+                    ).catch(() => null)
+                );
+            loaded.vrm.scene.traverse((part) => {
+                if (part.name?.startsWith("Hair_")) part.visible = isWorn(part);
+            });
+            loading.progress(0.9, "Lighting the face");
+            // Which way it faces in the world: the eyes are in front of
+            // the head bone. (The figure's own forwardZ is in its mesh's
+            // space, before the loader turns a VRM 0 model round.)
+            loaded.vrm.scene.updateMatrixWorld(true);
+            const eye = new THREE.Vector3();
+            const head = new THREE.Vector3();
+            loaded.vrm.humanoid
+                .getRawBoneNode("leftEye")
+                ?.getWorldPosition(eye);
+            loaded.bones.head.node.getWorldPosition(head);
+            forward = eye.z >= head.z ? 1 : -1;
+            scene.add(loaded.vrm.scene);
+            slots = morphSlots(loaded.vrm.scene);
+            fit();
+            frame();
+            pose(0);
+            renderer.render(scene, camera);
+            loading.progress(1);
+        },
+        enter() {
+            on($("use-camera"), "click", () =>
+                media.ask({ face: { fps: 30 } })
+            );
+            stops = [
+                media.onState((next) => {
+                    state = next;
+                    if (next.face !== "on") latest = null;
+                    show();
+                }),
+                media.onFace((reading) => {
+                    const had = !!latest;
+                    latest = reading;
+                    readingAt = elapsed;
+                    if (had !== !!reading) show();
+                }),
+            ];
+            show();
+        },
+        update(seconds) {
+            elapsed += seconds;
+            const { pressed } = context;
+            if (pressed.calibrate) calibrate();
+            if (pressed.mirror) {
+                settings.mirror = !settings.mirror;
+                show();
+            }
+            if (pressed.demo) settings.demo = !settings.demo;
+            fit();
+            frame();
+            pose(seconds);
+            renderer.render(scene, camera);
+        },
+        suspend() {
+            return { settings: { ...settings }, calibration };
+        },
+        restore(snapshot) {
+            if (snapshot?.settings) Object.assign(settings, snapshot.settings);
+            if (snapshot && "calibration" in snapshot)
+                calibration = snapshot.calibration;
+            show();
+        },
+        dispose() {
+            listeners.abort();
+            for (const stop of stops) stop();
+            // The figure and the renderer are the frame's: only let go.
+            if (loaded) scene.remove(loaded.vrm.scene);
+        },
+        inspect() {
+            return {
+                camera: state.face,
+                tracking: !!latest,
+                mirror: settings.mirror,
+                calibrated: !!calibration,
+                morphs: slots.length,
+                facing: forward,
+                jaw: Math.round(face.morphs.MTH_A * 100) / 100,
+                blink: Math.round(face.morphs.EYE_Close_L * 100) / 100,
+            };
+        },
+    };
+}

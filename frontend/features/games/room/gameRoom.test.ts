@@ -1,4 +1,4 @@
-import { GameRoom } from "./gameRoom";
+import { GameRoom, MAX_PAGE_PEERS, nearest } from "./gameRoom";
 
 function fakeRoom(players: Record<string, object>) {
     return {
@@ -125,5 +125,32 @@ describe("the page's chat and voice", () => {
         expect(audio.volume).toBe(0.25);
         game.setVoiceGain(null);
         expect(audio.volume).toBeCloseTo(0.5);
+    });
+});
+
+describe("nearest", () => {
+    const peers = ["a", "b", "c", "d"].map((id) => ({ id }));
+    const distances = new Map([
+        ["a", 30],
+        ["b", 2],
+        ["c", 12],
+    ]);
+    it("keeps the room's order when under the limit", () => {
+        expect(nearest(peers, 32, distances).map((p) => p.id)).toEqual([
+            "a",
+            "b",
+            "c",
+            "d",
+        ]);
+    });
+    it("keeps the nearest when over it; unknown distances last", () => {
+        expect(nearest(peers, 2, distances).map((p) => p.id)).toEqual([
+            "b",
+            "c",
+        ]);
+    });
+    it("never goes past the page's most", () => {
+        const many = Array.from({ length: 260 }, (_, i) => ({ id: `p${i}` }));
+        expect(nearest(many, 1000, new Map())).toHaveLength(MAX_PAGE_PEERS);
     });
 });

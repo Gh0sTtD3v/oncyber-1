@@ -1,6 +1,6 @@
 {
     "name": "oncyber",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Build a game for Oncyber on your own machine: a starter game, the game SDK and kits, the checks, and publishing.",
     "license": "MIT",
     "type": "module",

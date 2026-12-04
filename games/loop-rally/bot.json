@@ -1,0 +1,30 @@
+{
+    "version": 1,
+    "arrival": [
+        {
+            "press": "confirm"
+        },
+        {
+            "until": {
+                "screen": "arrival"
+            },
+            "timeoutMs": 10000
+        }
+    ],
+    "play": [
+        {
+            "press": "confirm"
+        },
+        {
+            "until": {
+                "phase": "racing"
+            },
+            "timeoutMs": 20000
+        },
+        {
+            "hold": "gas",
+            "ms": 6000
+        }
+    ],
+    "leave": []
+}

@@ -101,6 +101,18 @@ const STATIC_REVALIDATED_SOURCES = [
     "/textures/:path*",
 ];
 
+// Branches whose previews show games before launch: games-dev, and game
+// branches cut from it that need a playable preview before they merge
+// there (gamesPreview.ts).
+const GAMES_BRANCHES = [
+    "games-dev",
+    "claude/project-thread-3tvgr1",
+    // Party Plaza; remove when the branch merges.
+    "claude/vibrant-wozniak-dlm3hj",
+    // Face Lab and live drafts; remove when the branch merges.
+    "claude/loving-wozniak-rpwrgv",
+];
+
 /** @type {import('next').NextConfig} */
 // The world host must be another site, not another name under this one.
 const worldOrigin =
@@ -118,6 +130,11 @@ const nextConfig = {
     env: {
         NEXT_PUBLIC_LICENSED_FONTS: hasLicensedFonts ? "1" : "",
         NEXT_PUBLIC_SITE_ORIGIN: siteOrigin(),
+        // Which Vercel deployment this is, for the code that reads it
+        // (dev frames and live drafts run on previews only), whether or not
+        // the project exposes Vercel's own variables to the build.
+        NEXT_PUBLIC_VERCEL_ENV:
+            process.env.NEXT_PUBLIC_VERCEL_ENV || process.env.VERCEL_ENV || "",
         // Set in the environment, these are as set. A preview of the trial
         // branch turns both on by itself (utils/siteOrigin.js).
         NEXT_PUBLIC_WORLD_ORIGIN: worldOrigin,
@@ -138,13 +155,13 @@ const nextConfig = {
         NEXT_PUBLIC_ARENA_URL:
             process.env.NEXT_PUBLIC_ARENA_URL ||
             (process.env.VERCEL_ENV === "preview" &&
-            process.env.VERCEL_GIT_COMMIT_REF === "games-dev"
+            GAMES_BRANCHES.includes(process.env.VERCEL_GIT_COMMIT_REF)
                 ? "https://oncyber-arena-games.fly.dev"
                 : ""),
         NEXT_PUBLIC_GAMES_PREVIEW:
             process.env.GAMES_PREVIEW === "1" ||
             (process.env.VERCEL_ENV === "preview" &&
-                process.env.VERCEL_GIT_COMMIT_REF === "games-dev")
+                GAMES_BRANCHES.includes(process.env.VERCEL_GIT_COMMIT_REF))
                 ? "1"
                 : "",
         NEXT_PUBLIC_AWE_PLAYER_ORIGIN:

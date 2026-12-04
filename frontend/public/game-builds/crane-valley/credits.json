@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "game": "crane-valley",
+  "name": "Crane Valley",
+  "own": 0,
+  "credits": [
+    {
+      "title": "Space Grotesk",
+      "kind": "font",
+      "author": "The Space Grotesk Project Authors",
+      "source": "https://github.com/floriankarsten/space-grotesk",
+      "license": "OFL-1.1",
+      "licenseName": "SIL Open Font License 1.1",
+      "licenseUrl": "https://openfontlicense.org/open-font-license-official-text/",
+      "licenseFile": "licenses/SpaceGrotesk-OFL-1.1.txt",
+      "files": [
+        "assets/SpaceGrotesk-Medium-Du45cukc.woff2",
+        "assets/SpaceGrotesk-Regular-CLcxnAOH.woff2"
+      ],
+      "note": "Regular and Medium, bundled from Oncyber's UI kit (games/kits/ui/fonts).",
+      "confirmed": true
+    },
+    {
+      "title": "Space Mono",
+      "kind": "font",
+      "author": "The Space Mono Project Authors",
+      "source": "https://github.com/googlefonts/spacemono",
+      "license": "OFL-1.1",
+      "licenseName": "SIL Open Font License 1.1",
+      "licenseUrl": "https://openfontlicense.org/open-font-license-official-text/",
+      "licenseFile": "licenses/SpaceMono-OFL-1.1.txt",
+      "files": [
+        "assets/SpaceMono-Regular-B6K0B1Cw.woff2"
+      ],
+      "note": "Regular, bundled from Oncyber's UI kit (games/kits/ui/fonts).",
+      "confirmed": true
+    },
+    {
+      "title": "three-vrm",
+      "kind": "library",
+      "author": "pixiv Inc.",
+      "source": "https://github.com/pixiv/three-vrm",
+      "license": "MIT",
+      "licenseName": "MIT License",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "licenseFile": "licenses/three-vrm-MIT.txt",
+      "files": [],
+      "note": null,
+      "confirmed": true
+    },
+    {
+      "title": "three.js",
+      "kind": "library",
+      "author": "three.js authors",
+      "source": "https://github.com/mrdoob/three.js",
+      "license": "MIT",
+      "licenseName": "MIT License",
+      "licenseUrl": "https://opensource.org/license/mit",
+      "licenseFile": "licenses/three-MIT.txt",
+      "files": [],
+      "note": null,
+      "confirmed": true
+    }
+  ]
+}

@@ -101,7 +101,14 @@ export function oncyberGame(extra = {}) {
                 // The kits import three from the game's own node_modules.
                 dedupe: ["three", "@pixiv/three-vrm"],
             },
-            server: { fs: { allow: [process.cwd(), SDK] } },
+            server: {
+                fs: { allow: [process.cwd(), SDK] },
+                // A game's page frames its dev server sandboxed, with an
+                // opaque origin (`/games/<id>?dev=<port>`,
+                // docs/games/live-dev.md): its module requests say
+                // `Origin: null`. Only that may read across origins.
+                cors: { origin: "null" },
+            },
             // The SDK is source the game bundles, not a dependency to
             // pre-bundle: an installed package sits under node_modules,
             // where the dev server would otherwise take it for one.
