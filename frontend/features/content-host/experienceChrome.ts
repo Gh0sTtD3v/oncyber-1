@@ -7,6 +7,14 @@ export const nativeCompactControlsQuery =
 
 export const nativePhoneControlsQuery = "(max-width: 680px)";
 
+/** A phone held sideways: wider than the phone layout, but short. */
+export const nativePhoneLandscapeQuery =
+    "(orientation: landscape) and (max-height: 500px)";
+
+/** Where the chat composer sits above the bottom edge (its bottom). */
+export const nativeChatBottom =
+    "max(20px, calc(env(safe-area-inset-bottom) + 8px))";
+
 /** Align the phone composer and toolbar with the same safe-area gutters. */
 export const nativePhoneRow = css`
     left: max(16px, env(safe-area-inset-left));
@@ -32,6 +40,11 @@ export const nativeChatPlacement = css`
     @media (max-width: 680px) {
         ${nativePhoneRow}
         bottom: max(20px, calc(env(safe-area-inset-bottom) + 8px));
+    }
+    /* Sideways, the joystick sits right above the composer (Joystick.tsx). */
+    @media ${nativePhoneLandscapeQuery} {
+        width: ${lobby.chat.phoneLandscapeWidth}px;
+        max-width: none;
     }
 `;
 

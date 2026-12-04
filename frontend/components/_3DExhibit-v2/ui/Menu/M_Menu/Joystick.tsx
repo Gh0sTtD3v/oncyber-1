@@ -1,6 +1,11 @@
 import React from "react";
 import styled, { css } from "styled-components";
 import { useCyberTranslation } from "@components/context/I18nContext";
+import {
+    nativeChatBottom,
+    nativePhoneLandscapeQuery,
+} from "@features/content-host/experienceChrome";
+import { lobbyTokens as lobby } from "@styles/tokens";
 
 export default function Joystick({
     isPlaying,
@@ -124,12 +129,19 @@ const JoyStickContainer = styled.div<{
             }
         `}
 
-    .nipple {
-        // opacity: initial !important;
+    /* A phone on its side: right above the chat composer, clear of the
+       notch (Rayan, 2026-12-04: it was behind the input). */
+    @media ${nativePhoneLandscapeQuery} {
+        left: env(safe-area-inset-left, 0px);
+        bottom: calc(${nativeChatBottom} + ${lobby.control.size}px + 8px);
+    }
 
+    .nipple {
+        /* The dock's material, so the controls read as one set. */
         .back {
-            // backdrop-filter: blur(20px) !important;
-            background: rgba(7, 7, 7, 0.88) !important;
+            background: ${lobby.control.background} !important;
+            box-sizing: border-box;
+            border: 1px solid ${lobby.control.border};
         }
 
         .front {
