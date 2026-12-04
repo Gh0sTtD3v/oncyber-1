@@ -318,3 +318,76 @@ describe("Draco exports (every uploaded world)", () => {
         expect(DRACOLoader).not.toHaveBeenCalled();
     });
 });
+
+describe("KTX2 copies of a room", () => {
+    const KTX2_ID = [
+        0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a,
+    ];
+    const ktx2 = (width = 2048, height = 2048) => {
+        const bytes = new Uint8Array(80),
+            view = new DataView(bytes.buffer);
+        bytes.set(KTX2_ID);
+        view.setUint32(20, width, true);
+        view.setUint32(24, height, true);
+        return new Blob([bytes], { type: "image/ktx2" });
+    };
+    const basisu = (j) => {
+        j.extensionsUsed.push("KHR_texture_basisu");
+        j.extensionsRequired = ["KHR_texture_basisu"];
+        j.images[0].mimeType = "image/ktx2";
+        j.textures[0] = { extensions: { KHR_texture_basisu: { source: 0 } } };
+    };
+
+    test("validate, with their size read from the KTX2 header", async () => {
+        expect(() => validateRoomTextureDonor(glb(basisu))).not.toThrow();
+        await expect(
+            readEncodedImageDimensions(ktx2(4096, 2048))
+        ).resolves.toEqual({ width: 4096, height: 2048 });
+    });
+
+    test("keep each encoded file for the page to transcode", async () => {
+        const originalFetch = global.fetch;
+        global.fetch = jest.fn(async () => ({
+            ok: true,
+            blob: async () => ktx2(),
+        }));
+        let ktx2Loader;
+        const geometry = new BufferGeometry();
+        geometry.setAttribute(
+            "position",
+            new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3)
+        );
+        geometry.setAttribute(
+            "uv",
+            new Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2)
+        );
+        GLTFLoader.mockImplementation(() => ({
+            register() {},
+            setKTX2Loader(loader) {
+                ktx2Loader = loader;
+            },
+            async parseAsync() {
+                const map = await new Promise((resolve, reject) =>
+                    ktx2Loader.load("blob:embedded", resolve, null, reject)
+                );
+                const mesh = new Mesh(geometry, new MeshBasicMaterial({ map }));
+                mesh.name = "floor";
+                const scene = new Group();
+                scene.add(mesh);
+                return { scene, scenes: [scene] };
+            },
+        }));
+        try {
+            const result = await parseRoomTextureDonor(glb(basisu));
+            expect(result.textures[0].image).toMatchObject({
+                width: 2048,
+                height: 2048,
+                ktx2: true,
+            });
+            expect(result.textures[0].state.format).toBeUndefined();
+            expect(result.records[0]).toMatchObject({ slot: "map" });
+        } finally {
+            global.fetch = originalFetch;
+        }
+    });
+});

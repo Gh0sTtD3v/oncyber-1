@@ -46,31 +46,30 @@ export function selectRoomModelSource(room = {}, options = {}) {
     const low = preferLowResolution || quality === "low";
     // Compressed files (KTX2 textures) are far smaller to download and stay
     // compressed on the GPU: The Zone's 1024 copy is 11 MB against 70 MB for
-    // the PNG mid. A desktop direct visit takes the 2048 KTX2 copy when the
-    // room has one (4096 first on a high GPU; nothing to sharpen afterwards),
-    // otherwise the 1024 one,
-    // sharpening to mid/high once its frame rate allows.
+    // the PNG mid. A desktop direct visit arrives on the 1024 KTX2 copy, then
+    // swaps in the 2048 or 4096 KTX2 textures once its frame rate allows
+    // (selectRoomTextureUpgradeSource); KTX2 textures upload without a stall.
+    // A room without a 1024 copy takes its bigger KTX2 copy directly.
     const compressed =
         compressedSupport && (preferLowResolution || isMobile || midFirst);
     const desktopCompressed =
         compressed && midFirst && !low && !isMobile && !preferLowResolution;
-    // A high GPU takes the 4096 KTX2 copy (free rooms have one) before the
-    // 2048 one; a mid GPU the other way round.
+    // A high GPU falls back to the 4096 KTX2 copy before the 2048 one; a mid
+    // GPU the other way round.
     const desktopTiers =
         quality === "high"
             ? ["high_compressed", "mid_compressed"]
             : ["mid_compressed", "high_compressed"];
     const tiers = [
-        ...(desktopCompressed ? desktopTiers : []),
         ...(compressed ? ["low_compressed"] : []),
+        ...(desktopCompressed ? desktopTiers : []),
         ...(low
             ? ["low", "mid", "high"]
             : midFirst
             ? ["mid", "high", "low"]
             : ["high", "mid", "low"]),
     ];
-    // Starting below high means the room may sharpen after arrival; the 2048
-    // KTX2 copy is already the size a desktop visit sharpens to.
+    // Starting below high means the room may sharpen after arrival.
     const refine = !low && midFirst;
     const night = room.type === "cycle" && !(hour > 6 && hour < 20);
     const select = (paths, source) => {
@@ -233,10 +232,25 @@ export function selectRoomTextureUpgradeSource(
                   mid: room.paths?.mid || room.path_mid,
               };
     if (!paths) return null;
-    const targetTiers =
+    const plain =
         options.isMobile || options.quality === "low"
             ? ["mid"]
             : ["high", "mid"];
+    // From a KTX2 room, sharpen with KTX2 copies when the room has them: a
+    // direct visit on a high GPU to 4096, others to 2048 (lobby refinement
+    // stops at 2048). PNG/JPEG files stay the fallback.
+    const fromCompressed =
+        options.compressedSupport && /_compressed$/.test(initial.quality);
+    const targetTiers = fromCompressed
+        ? [
+              ...(plain.length === 1
+                  ? ["mid_compressed"]
+                  : options.quality === "high" && options.sharpening
+                  ? ["high_compressed", "mid_compressed"]
+                  : ["mid_compressed"]),
+              ...plain,
+          ]
+        : plain;
     const rank = {
         low_compressed: 0,
         low: 0,
