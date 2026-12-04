@@ -881,6 +881,37 @@ const NativeChromeFrame = styled.div`
             transform: translateX(-50%);
         }
     }
+    /* A phone held upright: the dock spans the screen between its gutters
+       and its buttons grow to share it. With the chat open the dock steps
+       aside at its own size, as before. */
+    @media (max-width: 680px) and (orientation: portrait) {
+        &:not([data-phone-chat-open]) .experience-dock {
+            width: calc(
+                100vw - 32px - env(safe-area-inset-left) -
+                    env(safe-area-inset-right)
+            );
+            max-width: none;
+        }
+        &:not([data-phone-chat-open]) .experience-dock-item {
+            flex: 1 1 0;
+            min-width: 0;
+            display: flex;
+            justify-content: center;
+        }
+        &:not([data-phone-chat-open]) .experience-dock-item > button {
+            width: 100%;
+            height: auto;
+            max-width: ${lobby.control.dockPhoneMax}px;
+            aspect-ratio: 1;
+        }
+        &:not([data-phone-chat-open])
+            .experience-dock-item
+            > button
+            .experience-icon {
+            width: ${lobby.control.dockPhoneIcon}px;
+            height: ${lobby.control.dockPhoneIcon}px;
+        }
+    }
     @media (max-width: 360px) {
         .experience-dock {
             gap: 4px;
