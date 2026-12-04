@@ -1507,3 +1507,35 @@ test("a visitor with no party leaves the hosted world to travel on its own", () 
     render(true);
     expect(hosted.documentElement.hasAttribute("data-lobby-party")).toBe(false);
 });
+
+test("on phones chat is a dock button and Flash and Users list sit under More", () => {
+    (useMediaQuery as jest.Mock).mockImplementation(
+        (query: string) => query === "(max-width: 680px)"
+    );
+    render();
+    const surface = container.querySelector("#lobby-chat-surface");
+    expect(surface.getAttribute("data-phone-chat")).toBe("closed");
+    expect(button("Flash")).toBeNull();
+    expect(button("People in this lobby")).toBeNull();
+
+    click(button("Open chat"));
+    expect(surface.getAttribute("data-phone-chat")).toBe("open");
+    expect(document.activeElement).toBe(
+        container.querySelector('input[aria-label="Message the lobby"]')
+    );
+    expect(
+        container
+            .querySelector(".lobby-dock")
+            .hasAttribute("data-phone-chat-open")
+    ).toBe(true);
+    click(button("Close chat"));
+    expect(surface.getAttribute("data-phone-chat")).toBe("closed");
+
+    click(button("More"));
+    expect(container.querySelector("#lobby-more")).not.toBeNull();
+    click(button("Users list · 1"));
+    expect(container.querySelector("#lobby-more")).toBeNull();
+    expect(container.querySelector("#lobby-people")).not.toBeNull();
+    click(button("Close people"));
+    expect(document.activeElement).toBe(button("More"));
+});
