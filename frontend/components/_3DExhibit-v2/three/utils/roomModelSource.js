@@ -1,13 +1,17 @@
 /**
- * Streamed rooms (prototype, utils/streamedRoom.js): ?texstream=void loads
- * /ktx-stream/void/room.gltf; ?texstream=/path/room.gltf any same-site path.
+ * Streamed rooms (prototype, utils/streamedRoom.js): ?texstream=1 loads
+ * /ktx-stream/<this space's room slug>/room.gltf, ?texstream=void that room's; ?texstream=/path/room.gltf any same-site path.
  */
 const SAFE_PATH = /^\/[\w\-][\w\-./]*\.gltf$/;
 
 export function streamedRoomUrl(
-    search = typeof location !== "undefined" ? location.search : ""
+    search = typeof location !== "undefined" ? location.search : "",
+    roomSlug = null
 ) {
-    const value = new URLSearchParams(search).get("texstream");
+    let value = new URLSearchParams(search).get("texstream");
+    if (!value) return null;
+    // ?texstream=1: this space's own room, so geometry always matches.
+    if (value === "1") value = roomSlug;
     if (!value) return null;
     if (SAFE_PATH.test(value) && !value.includes("..")) return value;
     if (/^[a-z0-9_-]+$/i.test(value)) return `/ktx-stream/${value}/room.gltf`;

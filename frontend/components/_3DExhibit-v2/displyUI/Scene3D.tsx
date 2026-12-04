@@ -362,7 +362,7 @@ export function Scene3D_Child({
         const prefetchRoomModel = (destination: RoomParameters & any) => {
             if (editMode || isUploader || destination?.isFuture) return false;
             // A streamed room (?texstream prototype) loads its own files.
-            if (streamedRoomUrl()) return false;
+            if (streamedRoomUrl(undefined, destination?.slug)) return false;
             const source = selectRoomModelSource(
                 destination,
                 classicRoomModelOptions({

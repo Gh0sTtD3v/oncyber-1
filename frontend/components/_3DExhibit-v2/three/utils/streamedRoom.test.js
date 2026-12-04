@@ -12,6 +12,12 @@ describe("streamedRoomUrl", () => {
             "/ktx-stream/void/room.gltf"
         );
     });
+    it("uses the space's own room for 1", () => {
+        expect(streamedRoomUrl("?texstream=1", "void_v2")).toBe(
+            "/ktx-stream/void_v2/room.gltf"
+        );
+        expect(streamedRoomUrl("?texstream=1", null)).toBe(null);
+    });
     it("takes a same-site glTF path", () => {
         expect(streamedRoomUrl("?texstream=/rooms/a/room.gltf")).toBe(
             "/rooms/a/room.gltf"
