@@ -39,6 +39,15 @@ export const TUNING = {
     gaze: { yaw: 1.4, pitch: 1.6 },
     /** How the head's turn is shared from the chest up. */
     neck: { chest: 0.15, neck: 0.35, head: 0.5 },
+    /**
+     * Following the visitor's own lips (the page's outline): how much
+     * their movement is enlarged on the figure, and how much of moving
+     * toward or away from the camera it takes (that reading is noisier).
+     */
+    lipGain: 1.15,
+    lipDepth: 0.5,
+    /** How many still, closed readings make the lips' rest. */
+    lipRestFrames: 20,
     /** How fast each part follows, per second (higher: closer). */
     follow: { eyes: 30, mouth: 34, brows: 14, gaze: 18, head: 12 },
 };
@@ -182,7 +191,7 @@ export function faceMorphs(shapes, { mirror = true, baseline = null } = {}) {
     // wide one E, the rest A.
     const round = Math.max(funnel, pucker * 0.6);
     const open = jaw * (1 - round * 0.75);
-    return {
+    return capOpening({
         EYE_Close_L: Math.max(0, blinkL - joyL * 0.6),
         EYE_Close_R: Math.max(0, blinkR - joyR * 0.6),
         EYE_Joy_L: joyL,
@@ -208,7 +217,28 @@ export function faceMorphs(shapes, { mirror = true, baseline = null } = {}) {
         MTH_Surprised: shut * wide * jaw * 0.6,
         MTH_Up: 0,
         MTH_Down: 0,
-    };
+    });
+}
+
+/**
+ * The figure's open shapes each carry the jaw and the teeth down; added
+ * together they take them past the chin. Together they open the mouth one
+ * full opening at most.
+ */
+export const OPENING = [
+    "MTH_A",
+    "MTH_I",
+    "MTH_U",
+    "MTH_E",
+    "MTH_O",
+    "MTH_Joy",
+    "MTH_Surprised",
+];
+export function capOpening(morphs) {
+    const total = OPENING.reduce((sum, name) => sum + (morphs[name] ?? 0), 0);
+    if (total > 1)
+        for (const name of OPENING) morphs[name] = (morphs[name] ?? 0) / total;
+    return morphs;
 }
 
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
@@ -486,6 +516,11 @@ export function createFaceState() {
         torsoRest: null,
         lips: {},
         lipTargets: {},
+        /** The visitor's lip outline: at rest, as read, and as shown. */
+        lipRest: null,
+        lipRestCount: 0,
+        lipTarget: null,
+        lipPoints: null,
         place: [0, 0, 0],
         placeTarget: [0, 0, 0],
         /** Where the visitor's head was at rest (the matrix's, in cm). */
@@ -503,6 +538,8 @@ export function readInto(state, face, options) {
     state.gazeTarget = gazeOf(face.shapes, options);
     state.headTarget = headTurn(face.matrix, options);
     state.lipTargets = lipDrive(face.shapes, options);
+    if (face.lips?.length === 120) readLipOutline(state, face);
+    else state.lipTarget = null;
     state.hasBody = !!face.body?.shoulders;
     if (state.hasBody)
         state.torsoTarget = torsoTurn(face.body.shoulders, {
@@ -515,6 +552,61 @@ export function readInto(state, face, options) {
     }
 }
 
+/**
+ * The lips' outline from one reading. Their rest is learned from the
+ * first still, closed readings (and again on calibrating): an average,
+ * so one reading's noise is not taken for the face.
+ */
+function readLipOutline(state, face) {
+    state.lipTarget = face.lips;
+    const shapes = face.shapes;
+    const gap = Math.max(0, (shapes.jawOpen ?? 0) - (shapes.mouthClose ?? 0));
+    const still =
+        gap <= TUNING.sealed + 0.03 &&
+        (shapes.mouthSmileLeft ?? 0) < 0.3 &&
+        (shapes.mouthSmileRight ?? 0) < 0.3 &&
+        (shapes.mouthPucker ?? 0) < 0.3 &&
+        (shapes.mouthFunnel ?? 0) < 0.3;
+    if (!still || state.lipRestCount >= TUNING.lipRestFrames) return;
+    const n = ++state.lipRestCount;
+    if (!state.lipRest) state.lipRest = Float32Array.from(face.lips);
+    else
+        for (let i = 0; i < 120; i++)
+            state.lipRest[i] += (face.lips[i] - state.lipRest[i]) / n;
+}
+
+/** Take the lips as they are now for their rest (calibrating). */
+export function restLips(state, lips) {
+    if (lips?.length !== 120) return;
+    state.lipRest = Float32Array.from(lips);
+    state.lipRestCount = TUNING.lipRestFrames;
+}
+
+/**
+ * Move the shown outline toward the read one: slowly for the reading's
+ * small jitter, at once for a real movement.
+ */
+function stepLipOutline(state, seconds) {
+    const target = state.lipTarget ?? state.lipRest;
+    if (!target) return;
+    if (!state.lipPoints) {
+        state.lipPoints = Float32Array.from(target);
+        return;
+    }
+    const p = state.lipPoints;
+    for (let i = 0; i < 120; i += 3) {
+        const dx = target[i] - p[i];
+        const dy = target[i + 1] - p[i + 1];
+        const dz = target[i + 2] - p[i + 2];
+        // In eye-widths: a hair's jitter is a few thousandths.
+        const off = Math.hypot(dx, dy, dz * 0.5);
+        const k = follow(16 + off * 2500, seconds);
+        p[i] += dx * k;
+        p[i + 1] += dy * k;
+        p[i + 2] += dz * k;
+    }
+}
+
 /** Move the face toward its targets over `seconds`. */
 export function stepFace(state, seconds) {
     state.lost += seconds;
@@ -524,6 +616,7 @@ export function stepFace(state, seconds) {
         state.gazeTarget = { yaw: 0, pitch: 0 };
         state.headTarget = [0, 0, 0, 1];
         state.lipTargets = {};
+        state.lipTarget = null;
         state.placeTarget = [0, 0, 0];
         state.torsoTarget = [0, 0, 0, 1];
     }
@@ -540,6 +633,7 @@ export function stepFace(state, seconds) {
         const now = state.lips[name] ?? 0;
         state.lips[name] = now + ((state.lipTargets[name] ?? 0) - now) * m;
     }
+    stepLipOutline(state, seconds);
     state.torso = slerp(
         state.torso,
         state.torsoTarget,

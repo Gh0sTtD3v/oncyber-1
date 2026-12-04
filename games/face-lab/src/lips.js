@@ -204,3 +204,168 @@ export function applyLips(positions, rest, shapes, drive) {
         positions[i + 2] = z;
     }
 }
+
+// Following the visitor's own lips. The page can send the outline of their
+// lips with each reading (40 points, docs/games/media.md); from how far
+// each has moved since the lips were last at rest, the figure's lips are
+// moved point for point, and the skin around them with them. Where this
+// rules, the figure's own mouth morphs are taken back out of the lips (the
+// GPU adds them on top), so its mouth is the visitor's and not both.
+
+/** The page's points, as four runs from one corner to the other. */
+const RUN_POINTS = {
+    outerUpper: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    outerLower: [0, 11, 12, 13, 14, 15, 16, 17, 18, 19, 10],
+    innerUpper: [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
+    innerLower: [20, 31, 32, 33, 34, 35, 36, 37, 38, 39, 30],
+};
+const RUNS = Object.keys(RUN_POINTS);
+/** Each run is sampled at this many places from corner to corner. */
+export const LIP_GRID = 25;
+
+/** The line between the lips, falling a little toward the corners. */
+const seamAt = (u) => -0.003 * u * u;
+/** How full each lip is at `u`: upper and lower, to the lip's edge. */
+const upperFull = (u) => 0.0085 * (1 - u * u) + 0.002;
+const lowerFull = (u) => 0.0085 * (1 - u * u) + 0.002;
+
+/**
+ * For each of the rig's vertices (`verts`, from buildLipShapes): which lip
+ * it follows, where along it, how far from the opening to the lip's outer
+ * edge, and how much it follows at all (1 on the lips, fading over the
+ * skin around them and to nothing inside the mouth).
+ */
+export function buildLipTrack(rest, open, verts, mouth = MOUTH) {
+    const n = verts.length;
+    const lower = new Uint8Array(n);
+    const at = new Float32Array(n);
+    const outer = new Float32Array(n);
+    const weight = new Float32Array(n);
+    for (let k = 0; k < n; k++) {
+        const i = verts[k];
+        const dx = rest[i * 3] - mouth.x;
+        const dy = rest[i * 3 + 1] - mouth.y;
+        const z = rest[i * 3 + 2];
+        const u = dx / mouth.half;
+        const uc = Math.max(-1, Math.min(1, u));
+        const above = dy - seamAt(uc);
+        const aY = open ? open[i * 3 + 1] : 0;
+        const isLower = aY < -0.0005 || (Math.abs(aY) <= 0.0005 && above < 0);
+        const full = isLower ? lowerFull(uc) : upperFull(uc);
+        const off = Math.abs(above);
+        lower[k] = isLower ? 1 : 0;
+        at[k] = ((uc + 1) / 2) * (LIP_GRID - 1);
+        outer[k] = clamp01(off / full);
+        // Beyond the lip's edge and beyond the corners the skin follows
+        // less; inside the mouth (the teeth, the far side of the lips)
+        // not at all.
+        const fy = smooth(1 - Math.max(0, off - full) / 0.009);
+        const fx = smooth(
+            1 - (Math.max(0, Math.abs(u) - 1) * mouth.half) / 0.009
+        );
+        const front = mouth.z + 12 * dx * dx;
+        const fz = smooth(1 - (z - front - 0.014) / 0.01);
+        weight[k] = fx * fy * fz;
+    }
+    return { lower, at, outer, weight };
+}
+
+/**
+ * How far the visitor's lips have moved from `rest`, as the figure's
+ * mesh moves: for each run, LIP_GRID samples of x, y, z, in metres, from
+ * the figure's left corner (-x) to its right. Their mouth is scaled to
+ * the figure's by its width at rest. `mirror` as the face lab's.
+ */
+export function lipCurves(
+    points,
+    rest,
+    { mirror = true, gain = 1, depth = 0.5, mouth = MOUTH } = {}
+) {
+    const side = mirror ? 1 : -1;
+    const x = (p, k) => p[k * 3];
+    // The visitor's corners at rest: their middle and half-width.
+    const middle = (x(rest, 0) + x(rest, 10)) / 2;
+    const half = Math.abs(x(rest, 10) - x(rest, 0)) / 2 || 1;
+    const scale = (mouth.half / half) * gain;
+    const out = new Float32Array(RUNS.length * LIP_GRID * 3);
+    RUNS.forEach((run, r) => {
+        // Knots along the run by where each point sat at rest, sorted.
+        const knots = RUN_POINTS[run]
+            .map((k) => ({
+                u: side * ((x(rest, k) - middle) / half),
+                d: [
+                    side * (points[k * 3] - rest[k * 3]),
+                    points[k * 3 + 1] - rest[k * 3 + 1],
+                    -depth * (points[k * 3 + 2] - rest[k * 3 + 2]),
+                ],
+            }))
+            .sort((a, b) => a.u - b.u);
+        let j = 0;
+        for (let g = 0; g < LIP_GRID; g++) {
+            const u = (g / (LIP_GRID - 1)) * 2 - 1;
+            while (j < knots.length - 2 && knots[j + 1].u < u) j++;
+            const a = knots[j];
+            const b = knots[j + 1];
+            const t = clamp01((u - a.u) / (b.u - a.u || 1));
+            for (let c = 0; c < 3; c++)
+                out[(r * LIP_GRID + g) * 3 + c] =
+                    (a.d[c] + (b.d[c] - a.d[c]) * t) * scale;
+        }
+    });
+    return out;
+}
+
+/**
+ * The figure's lips where the visitor's are: each tracked vertex at rest,
+ * plus its share of the visitor's movement, less its share of `cancel`
+ * (what the GPU's mouth morphs add there beyond the resting face, per
+ * vertex), so on the lips only the visitor's movement shows. Vertices the
+ * track does not hold keep the shapes' drive (applyLips).
+ */
+export function trackLips(positions, rest, shapes, track, curves, cancel) {
+    const { verts } = shapes;
+    const { lower, at, outer, weight } = track;
+    const sample = (run, g, c) => curves[(run * LIP_GRID + g) * 3 + c];
+    for (let k = 0; k < verts.length; k++) {
+        const i = verts[k] * 3;
+        const f = weight[k];
+        if (!(f > 0)) {
+            positions[i] = rest[i];
+            positions[i + 1] = rest[i + 1];
+            positions[i + 2] = rest[i + 2];
+            continue;
+        }
+        const g0 = Math.floor(at[k]);
+        const g1 = Math.min(LIP_GRID - 1, g0 + 1);
+        const t = at[k] - g0;
+        // innerUpper 2, innerLower 3; outerUpper 0, outerLower 1.
+        const inner = lower[k] ? 3 : 2;
+        const outerRun = lower[k] ? 1 : 0;
+        const o = outer[k];
+        for (let c = 0; c < 3; c++) {
+            const a = sample(inner, g0, c) * (1 - t) + sample(inner, g1, c) * t;
+            const b =
+                sample(outerRun, g0, c) * (1 - t) + sample(outerRun, g1, c) * t;
+            positions[i + c] =
+                rest[i + c] + f * (a + (b - a) * o - cancel[k * 3 + c]);
+        }
+    }
+}
+
+/**
+ * What a mesh's morphs add at the rig's vertices: `morphs` is a list of
+ * `[array, weight]` (relative deltas and influence). Into `out`.
+ */
+export function morphSum(out, verts, morphs) {
+    out.fill(0);
+    for (const [array, w] of morphs) {
+        if (!w) continue;
+        for (let k = 0; k < verts.length; k++) {
+            const i = verts[k] * 3;
+            out[k * 3] += array[i] * w;
+            out[k * 3 + 1] += array[i + 1] * w;
+            out[k * 3 + 2] += array[i + 2] * w;
+        }
+    }
+    return out;
+}

@@ -7,6 +7,7 @@ import {
     conjugate,
     createFaceState,
     faceMorphs,
+    OPENING,
     gazeOf,
     headTurn,
     idleMotion,
@@ -44,8 +45,23 @@ test("in a mirror, the visitor's left eye shuts the figure's right", () => {
 test("an open jaw opens the mouth; a round one makes an O", () => {
     assert.ok(faceMorphs({ jawOpen: 0.5 }).MTH_A > 0.9);
     const round = faceMorphs({ jawOpen: 0.5, mouthFunnel: 0.55 });
-    assert.ok(round.MTH_O > 0.9);
-    assert.ok(round.MTH_A < 0.4);
+    assert.ok(round.MTH_O > 0.75);
+    assert.ok(round.MTH_A < round.MTH_O / 2);
+});
+
+test("a mouth opened all the ways at once opens one full opening", () => {
+    const morphs = faceMorphs({
+        jawOpen: 1,
+        mouthSmileLeft: 0.8,
+        mouthSmileRight: 0.8,
+        eyeWideLeft: 0.6,
+        eyeWideRight: 0.6,
+        mouthStretchLeft: 0.4,
+        mouthStretchRight: 0.4,
+    });
+    const total = OPENING.reduce((sum, name) => sum + morphs[name], 0);
+    assert.ok(total <= 1.0001, `opened ${total}`);
+    assert.ok(total > 0.95, "still opens all the way");
 });
 
 test("a smile with squinting eyes is the happy eye, not a blink", () => {
@@ -227,4 +243,51 @@ test("the chest turns and tips as the shoulders do", () => {
     // Calibrated where they sit, that is square.
     const rest = conjugate(torsoTurn(turned, { mirror: false }));
     sameTurn(torsoTurn(turned, { rest }), [0, 0, 0, 1]);
+});
+
+test("the figure's lips follow the visitor's outline", async () => {
+    const { buildLipTrack, lipCurves, trackLips, LIP_GRID } = await import(
+        "../src/lips.js"
+    );
+    // A resting outline: corners 0.3 eye-widths either side, all at y -1.
+    const rest = new Float32Array(120);
+    const runs = [11, 9, 11, 9];
+    let k = 0;
+    for (const [r, count] of runs.entries())
+        for (let i = 0; i < count; i++, k++) {
+            const t = count === 11 ? i / 10 : (i + 1) / 10;
+            rest[k * 3] = -0.3 + 0.6 * t;
+            rest[k * 3 + 1] = -1 + (r === 0 ? 0.05 : r === 1 ? -0.05 : 0);
+        }
+    assert.ok(lipCurves(rest, rest).every((v) => v === 0));
+    // The lower lip (its inner edge) dropped by 0.1 eye-widths.
+    const open = Float32Array.from(rest);
+    for (let k = 31; k < 40; k++) open[k * 3 + 1] -= 0.1;
+    const curves = lipCurves(open, rest, { gain: 1 });
+    const middle = Math.floor(LIP_GRID / 2);
+    const drop = curves[(3 * LIP_GRID + middle) * 3 + 1];
+    // Scaled from their half-mouth (0.3) to the figure's.
+    assert.ok(Math.abs(drop - (-0.1 * MOUTH.half) / 0.3) < 1e-6, `${drop}`);
+    assert.equal(curves[(2 * LIP_GRID + middle) * 3 + 1], 0);
+    // On a mesh: a vertex on the lower lip's opening drops with it, one
+    // on the upper lip stays, one deep in the mouth is left to the morphs.
+    const mesh = Float32Array.from([
+        MOUTH.x,
+        MOUTH.y - 0.001,
+        MOUTH.z,
+        MOUTH.x,
+        MOUTH.y + 0.001,
+        MOUTH.z,
+        MOUTH.x,
+        MOUTH.y - 0.002,
+        MOUTH.z + 0.02,
+    ]);
+    const a = Float32Array.from([0, -0.01, 0, 0, 0.005, 0, 0, -0.01, 0]);
+    const verts = Uint32Array.from([0, 1, 2]);
+    const track = buildLipTrack(mesh, a, verts);
+    const positions = Float32Array.from(mesh);
+    trackLips(positions, mesh, { verts }, track, curves, new Float32Array(9));
+    assert.ok(positions[1] < mesh[1] - 0.005);
+    assert.equal(positions[4], mesh[4]);
+    assert.equal(positions[7], mesh[7]);
 });

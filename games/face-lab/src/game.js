@@ -23,6 +23,7 @@ import { connectMedia } from "@oncyber/game-runtime/media";
 import {
     WRITTEN,
     withRest,
+    REST,
     TUNING,
     conjugate,
     createFaceState,
@@ -34,10 +35,18 @@ import {
     partOf,
     quatOfMatrix,
     readInto,
+    restLips,
     stepFace,
 } from "./face.js";
 import { demoFace } from "./demo.js";
-import { applyLips, buildLipShapes } from "./lips.js";
+import {
+    applyLips,
+    buildLipShapes,
+    buildLipTrack,
+    lipCurves,
+    morphSum,
+    trackLips,
+} from "./lips.js";
 
 /**
  * How far the figure moves for each metre the visitor's head does: across
@@ -81,13 +90,18 @@ function keptFigure() {
  * the frame, so no version takes a moved mouth for its rest), the shapes
  * built from them and the figure's own morphs, and the live positions.
  */
-function lipRig(root) {
-    let face = null;
+function lipRigs(root) {
+    // The face's skin and, apart, the inside of the mouth: both carry the
+    // mouth shapes, both follow the lips.
+    const meshes = [];
     root.traverse((mesh) => {
         const names = Object.keys(mesh.morphTargetDictionary ?? {});
-        if (!face && names.some((name) => name.endsWith("Fcl_MTH_A")))
-            face = mesh;
+        if (names.some((name) => name.endsWith("Fcl_MTH_A"))) meshes.push(mesh);
     });
+    return meshes.map(lipRig).filter(Boolean);
+}
+
+function lipRig(face) {
     const positions = face?.geometry.attributes.position;
     if (!positions || positions.isInterleavedBufferAttribute) return null;
     const rest = kept(`face-lab:lip-rest:${face.uuid}`, () =>
@@ -102,7 +116,52 @@ function lipRig(root) {
             ? null
             : face.geometry.morphAttributes.position[dictionary[key]].array;
     };
-    return { positions, rest, shapes: buildLipShapes(rest, morph) };
+    const shapes = buildLipShapes(rest, morph);
+    // Each of the mesh's morphs, by its slot, for taking the mouth's back
+    // out where the visitor's own lips rule; and the resting face's share.
+    const all = face.geometry.morphAttributes.position.map((m) => m.array);
+    const base = new Float32Array(shapes.verts.length * 3);
+    morphSum(
+        base,
+        shapes.verts,
+        Object.entries(REST)
+            .filter(([name]) => name.startsWith("MTH_") && morph(name))
+            .map(([name, w]) => [morph(name), w])
+    );
+    return {
+        mesh: face,
+        positions,
+        rest,
+        shapes,
+        track: buildLipTrack(rest, morph("MTH_A"), shapes.verts),
+        all,
+        base,
+        cancel: new Float32Array(base.length),
+    };
+}
+
+/** The figure's lips on the visitor's own (lips.js), this frame. */
+function followLips(lips, face, mirror) {
+    const influences = lips.mesh.morphTargetInfluences;
+    morphSum(
+        lips.cancel,
+        lips.shapes.verts,
+        lips.all.map((array, slot) => [array, influences[slot]])
+    );
+    for (let i = 0; i < lips.cancel.length; i++) lips.cancel[i] -= lips.base[i];
+    const curves = lipCurves(face.lipPoints, face.lipRest, {
+        mirror,
+        gain: TUNING.lipGain,
+        depth: TUNING.lipDepth,
+    });
+    trackLips(
+        lips.positions.array,
+        lips.rest,
+        lips.shapes,
+        lips.track,
+        curves,
+        lips.cancel
+    );
 }
 
 /** The figure's face morphs: for each mesh, the index of each name. */
@@ -138,6 +197,8 @@ export default function createGame(context) {
         return { renderer, ready: renderer.init() };
     });
     const media = kept("face-lab:media", () => connectMedia());
+    /** For looking at one face held still (set from the console). */
+    const probe = kept("face-lab:probe", () => ({ reading: null }));
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color("#f2e3cf"); // tokens-ok: the world's own backdrop
@@ -153,8 +214,9 @@ export default function createGame(context) {
     let readingAt = 0;
     let loaded = null;
     let slots = [];
-    /** The face mesh's lip rig (lips.js), or null. */
-    let lips = null;
+    /** The lip rig of each mesh the mouth is made of (lips.js). */
+    let lipRigList = [];
+    let lipsFollowed = false;
     /** Where the camera looks: the head at rest, so the figure can move. */
     const aim = new THREE.Vector3();
     let forward = 1;
@@ -222,6 +284,7 @@ export default function createGame(context) {
         // Where the visitor sits now is where the figure stands, and how
         // their shoulders sit is square.
         face.placeRest = pivotOf(latest.matrix);
+        restLips(face, latest.lips);
         face.torsoRest = latest.body?.shoulders
             ? conjugate(torsoTurn(latest.body.shoulders, { mirror: false }))
             : null;
@@ -232,12 +295,13 @@ export default function createGame(context) {
 
     function pose(seconds) {
         const tracking = state.face === "on";
-        const reading =
-            tracking && latest && elapsed - readingAt < 0.5
-                ? latest
-                : !tracking && settings.demo
-                ? demoFace(elapsed)
-                : null;
+        const reading = probe.reading
+            ? probe.reading
+            : tracking && latest && elapsed - readingAt < 0.5
+            ? latest
+            : !tracking && settings.demo
+            ? demoFace(elapsed)
+            : null;
         readInto(face, reading, {
             mirror: settings.mirror,
             baseline: reading === latest ? calibration?.baseline : null,
@@ -317,8 +381,18 @@ export default function createGame(context) {
                 if (name in index)
                     mesh.morphTargetInfluences[index[name]] = shown[name];
         // The lips, one side at a time, under the figure's own shapes.
-        if (lips) {
-            applyLips(lips.positions.array, lips.rest, lips.shapes, face.lips);
+        // With the visitor's lip outline, their own lips; otherwise the
+        // shapes, one side at a time.
+        lipsFollowed = !!reading?.lips && !!face.lipRest && !!face.lipPoints;
+        for (const lips of lipRigList) {
+            if (lipsFollowed) followLips(lips, face, settings.mirror);
+            else
+                applyLips(
+                    lips.positions.array,
+                    lips.rest,
+                    lips.shapes,
+                    face.lips
+                );
             lips.positions.needsUpdate = true;
         }
         // Where the visitor sits: the figure moves as they do.
@@ -376,7 +450,7 @@ export default function createGame(context) {
             loaded.bones.head.node.getWorldPosition(aim);
             scene.add(loaded.vrm.scene);
             slots = morphSlots(loaded.vrm.scene);
-            lips = lipRig(loaded.vrm.scene);
+            lipRigList = lipRigs(loaded.vrm.scene);
             fit();
             frame();
             pose(0);
@@ -385,7 +459,7 @@ export default function createGame(context) {
         },
         enter() {
             on($("use-camera"), "click", () =>
-                media.ask({ face: { fps: 30, body: true } })
+                media.ask({ face: { fps: 60, body: true, lips: true } })
             );
             stops = [
                 media.onState((next) => {
@@ -430,7 +504,7 @@ export default function createGame(context) {
             for (const stop of stops) stop();
             // The figure and the renderer are the frame's: only let go,
             // its lips and place as they were.
-            if (lips) {
+            for (const lips of lipRigList) {
                 lips.positions.array.set(lips.rest);
                 lips.positions.needsUpdate = true;
             }
@@ -447,6 +521,11 @@ export default function createGame(context) {
                 calibrated: !!calibration,
                 morphs: slots.length,
                 facing: forward,
+                lips: lipsFollowed
+                    ? "yours"
+                    : face.lipRestCount
+                    ? "learning"
+                    : "shapes",
                 jaw: Math.round(face.morphs.MTH_A * 100) / 100,
                 blink: Math.round(face.morphs.EYE_Close_L * 100) / 100,
             };
