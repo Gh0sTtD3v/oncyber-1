@@ -2,17 +2,17 @@
   "version": 1,
   "game": "ace",
   "name": "ACE! Tennis",
-  "release": "50f6e76e7e54818b",
-  "publishedAt": "2026-11-26T01:03:47.124Z",
+  "release": "fd8570934476ea68",
+  "publishedAt": "2026-12-04T10:06:03.332Z",
   "check": {
     "status": "passed",
-    "checkedAt": "2026-11-26T01:01:12.343Z",
+    "checkedAt": "2026-12-04T10:01:39.062Z",
     "backend": "webgl2",
     "frames": {
       "count": 180,
-      "medianMs": 333.3,
-      "p95Ms": 366.7,
-      "worstMs": 400
+      "medianMs": 249.9,
+      "p95Ms": 299.9,
+      "worstMs": 433.3
     }
   },
   "files": [
@@ -47,14 +47,14 @@
       "sha256": "b60a863f42b40c729d417ae0a7d4e97f713c701f8adec55b22951eb7af6fb989"
     },
     {
-      "path": "assets/index-DDQvoBVq.js",
-      "bytes": 1068671,
-      "sha256": "08d84475bf2ce40e94a7238fa32f0ee8564d6e6677a15fe01ba3eb9850af4607"
+      "path": "assets/index-BK3lj0IP.js",
+      "bytes": 1071949,
+      "sha256": "95af97dbf9351a0ef3985ff3b976806329ce4755c1de77c41c51e9b42ba9b327"
     },
     {
-      "path": "assets/index-DfKGbgoh.css",
-      "bytes": 31713,
-      "sha256": "6f19f29c3f3db26a1dcb7c72a37251c940247f974cfae78117a2793819c75ebd"
+      "path": "assets/index-D_H3wtT_.css",
+      "bytes": 31712,
+      "sha256": "4b4a2865163f2d9aec195f7370c8c3e6868f998271f5cd2ca938d984937fc6e7"
     },
     {
       "path": "assets/locomotion-DBQJaU7P.json",
@@ -69,7 +69,7 @@
     {
       "path": "index.html",
       "bytes": 14666,
-      "sha256": "a805b6ec0bc747825a7ccedd522b65047e2d924cdf8c1782f6f1430b68a53f36"
+      "sha256": "fca9c8570e8f9ac82898e063b291ad3d1dfd823348443411bc72cde2296c004e"
     },
     {
       "path": "licenses/SpaceGrotesk-OFL-1.1.txt",
