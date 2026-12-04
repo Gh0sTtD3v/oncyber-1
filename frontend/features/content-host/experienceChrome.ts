@@ -7,6 +7,10 @@ export const nativeCompactControlsQuery =
 
 export const nativePhoneControlsQuery = "(max-width: 680px)";
 
+/** A phone's top-bar gutters, the same in the lobby and in spaces. */
+export const phoneHeaderLeft = `max(${lobby.header.phoneGutter}px, env(safe-area-inset-left, 0px))`;
+export const phoneHeaderRight = `max(${lobby.header.phoneGutter}px, env(safe-area-inset-right, 0px))`;
+
 /** A phone held sideways: wider than the phone layout, but short. */
 export const nativePhoneLandscapeQuery =
     "(orientation: landscape) and (max-height: 500px)";

@@ -22,6 +22,11 @@ import ImmersiveViewportStyle from "@features/content-host/ImmersiveViewportStyl
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import styled from "styled-components";
+import {
+    nativePhoneControlsQuery,
+    phoneHeaderLeft,
+    phoneHeaderRight,
+} from "@features/content-host/experienceChrome";
 import { ActionButton, actionButton, outlineAction } from "@styles/brand";
 import EmptyState from "@ui/components/EmptyState";
 import ExperienceControlIcon from "@ui/components/ExperienceControlIcon";
@@ -1250,6 +1255,12 @@ const LobbyPage = styled(Page)`
         &[data-in-lobby] > header .brand,
         &[data-in-lobby] > header .account-actions {
             transform: translateY(calc(44px - 10svh));
+        }
+    }
+    /* A phone: the same slim gutters as a space's top bar. */
+    @media ${nativePhoneControlsQuery} {
+        &[data-in-lobby] > header {
+            margin: 0 ${phoneHeaderRight} 0 ${phoneHeaderLeft};
         }
     }
     @media (prefers-reduced-motion: reduce) {

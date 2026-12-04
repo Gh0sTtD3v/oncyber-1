@@ -1,7 +1,11 @@
 import React from "react";
 import styled from "styled-components";
 import Icon from "../landing-carousel/components/Icon";
-import { experienceControl } from "@features/content-host/experienceChrome";
+import {
+    experienceControl,
+    nativePhoneControlsQuery,
+    phoneHeaderLeft,
+} from "@features/content-host/experienceChrome";
 import ConnectionStatus from "@ui/components/ConnectionStatus";
 
 type Props = {
@@ -120,8 +124,11 @@ const Place = styled.div`
         outline: 2px solid #e8e9ec;
         outline-offset: 1px;
     }
+    /* The top bar's phone gutter, as in spaces. */
+    @media ${nativePhoneControlsQuery} {
+        left: ${phoneHeaderLeft};
+    }
     @media (max-width: 550px) {
-        left: 16px;
         top: 24px;
         gap: 9px;
         > span {
