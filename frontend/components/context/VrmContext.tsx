@@ -1,5 +1,6 @@
 import { readTravelAvatar, rememberTravelAvatar } from "@utils/travelAvatar";
 import { adoptsOwnedAvatar } from "./ownedAvatarChoice";
+import { spaceAvatarScale } from "./avatarScale";
 import { defaultAvatarId } from "@utils/defaultAvatar";
 import React, { useContext, useEffect, useRef, useState } from "react";
 import VrmApi from "@api/vrm/_api";
@@ -577,23 +578,15 @@ function VrmProvider_Child({ children, isSceneLoaded, vrmUrl }) {
     async function loadScale() {
         const isCustomVrm = activeVrm?.userId;
 
-        let scale = null;
-
-        if (exhibit?.params?.avatarSize) {
-            if (typeof exhibit.params.avatarSize === "number") {
-                scale = exhibit.params.avatarSize;
-            }
-        } else if (roomParams?.avatarSize) {
-            if (typeof roomParams.avatarSize === "number") {
-                scale = roomParams.avatarSize;
-            }
-        } else if (isCustomVrm) {
-            if (typeof activeVrm?.scale === "number") {
-                scale = activeVrm.scale;
-            }
-        } else {
-            scale = defaultScale;
-        }
+        // One size for every avatar the visitor wears, uploads included
+        // (see avatarScale). `defaultScale` already holds the space's size
+        // when it sets one, else the visitor's saved size.
+        let scale = spaceAvatarScale({
+            spaceSize:
+                exhibit?.params?.avatarSize || roomParams?.avatarSize || null,
+            visitorSize: defaultScale,
+            uploadedSize: isCustomVrm ? activeVrm?.scale : null,
+        });
 
         if (scale == null || typeof scale === "undefined") {
             scale = world.current.getVRMScale();
@@ -650,7 +643,11 @@ function VrmProvider_Child({ children, isSceneLoaded, vrmUrl }) {
 
             lastVrmRef.current = activeVrm;
 
-            const scale = world.current.getVRMScale();
+            // A new upload starts at the visitor's size, not at the model's
+            // native height (see avatarScale).
+            const scale = defaultScale ?? world.current.getVRMScale();
+
+            if (defaultScale != null) await world.current.scaleVRM(scale);
 
             setCurrentModal({
                 type: "upload",
@@ -681,7 +678,24 @@ function VrmProvider_Child({ children, isSceneLoaded, vrmUrl }) {
         }
     }, []);
 
+    // The upload and edit forms show the visitor's size; moving their slider
+    // changes it for every avatar.
+    const keepFormScale = (scale: unknown) => {
+        if (
+            typeof scale === "number" &&
+            scale > 0 &&
+            !(
+                currentModal.type !== "none" &&
+                scale === currentModal.metadata?.scale
+            )
+        ) {
+            saveVisitorScale(scale);
+        }
+    };
+
     const onSubmitUpload = useEventCallback(async (payload: Vrm) => {
+        keepFormScale(payload?.scale);
+
         if (payload?.id) wantedVrmId.current = payload.id;
         setActiveVrm(payload);
 
@@ -753,9 +767,13 @@ function VrmProvider_Child({ children, isSceneLoaded, vrmUrl }) {
                 rememberTravelAvatar(userData, selectedVrm);
 
                 if (MultiplayerService?.current?.roomService?.room?.send) {
-                    const _scale = selectedVrm?.userId
-                        ? selectedVrm?.scale
-                        : defaultScale;
+                    const _scale =
+                        spaceAvatarScale({
+                            visitorSize: defaultScale,
+                            uploadedSize: selectedVrm?.userId
+                                ? selectedVrm?.scale
+                                : null,
+                        }) ?? defaultScale;
                     await MultiplayerService.current.roomService.room.send(
                         "scale",
                         _scale
@@ -822,12 +840,18 @@ function VrmProvider_Child({ children, isSceneLoaded, vrmUrl }) {
     const onEdit = useEventCallback(async (id: string) => {
         lastVrmRef.current = activeVrm;
 
-        const metadata = uploadedVrms.find((item) => item?.id === id);
+        const item = uploadedVrms.find((item) => item?.id === id);
+        const metadata = item && {
+            ...item,
+            scale: defaultScale ?? item.scale,
+        };
 
         setCurrentModal({ type: "edit", metadata });
     }, []);
 
     const onSubmitEdit = useEventCallback(async (payload: Vrm) => {
+        keepFormScale(payload?.scale);
+
         setUploadedVrms((prevState) => {
             const newState = prevState.map((obj) => {
                 if (payload?.id === obj?.id) {
@@ -857,60 +881,28 @@ function VrmProvider_Child({ children, isSceneLoaded, vrmUrl }) {
         setCurrentModal({ type: "none" });
     }, []);
 
+    // One avatar size for the visitor, whichever avatar they wear (see
+    // avatarScale): the slider saves it to their settings, uploads included.
+    const saveVisitorScale = (scale: number) => {
+        setDefaultScale(scale);
+
+        setSaveDebounced.current(async () => {
+            if (MultiplayerService?.current?.roomService?.room?.send) {
+                await MultiplayerService.current.roomService.room.send(
+                    "scale",
+                    scale
+                );
+            }
+
+            if (user?.id) {
+                await _handleSaveSettings.current("default_vrm_scale", scale);
+            }
+        });
+    };
+
     const onScale = async (scale: number) => {
         try {
-            const id = activeVrm?.id;
-            const isUploadedVrm = activeVrm?.userId;
-
-            if (id) {
-                if (isUploadedVrm) {
-                    setUploadedVrms((prevState) => {
-                        const newState = prevState.map((obj) => {
-                            if (id === obj?.id) {
-                                const data = { ...obj, scale };
-
-                                lastVrmRef.current = data;
-
-                                if (activeVrm?.id === id) {
-                                    setActiveVrm(data);
-                                }
-
-                                return data;
-                            }
-                            return obj;
-                        });
-
-                        return newState;
-                    });
-                } else {
-                    setDefaultScale(scale);
-                }
-
-                setSaveDebounced.current(async () => {
-                    if (MultiplayerService?.current?.roomService?.room?.send) {
-                        await MultiplayerService.current.roomService.room.send(
-                            "scale",
-                            scale
-                        );
-                    }
-
-                    if (user?.id) {
-                        if (isUploadedVrm) {
-                            await VrmApi.updateVrm({
-                                id,
-                                scale,
-                            });
-                        } else {
-                            await _handleSaveSettings.current(
-                                "default_vrm_scale",
-                                scale
-                            );
-                        }
-                    }
-
-                    console.log("saved settings...");
-                });
-            }
+            if (activeVrm?.id) saveVisitorScale(scale);
         } catch (error) {
             console.error(error);
         }
