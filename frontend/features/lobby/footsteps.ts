@@ -86,6 +86,8 @@ export const FOOTSTEP_TUNING = {
     maxDrop: 0.15,
     /** A planted foot this far from under its hip (leg lengths) must step. */
     maxReach: 0.55,
+    /** ...and this much more at running speed (a push-off reaches back). */
+    runReach: 0.3,
     /** Seconds to hand the body over between the mixer and this layer. */
     fade: 0.25,
 };
@@ -1032,7 +1034,11 @@ export function createFootsteps(
     function overReach(s: Side) {
         const hip = ctl.pos.clone().add(fromBody(REST[s].side, 0, ctl.yaw));
         const d = Math.hypot(feet[s].F.x - hip.x, feet[s].F.z - hip.z);
-        return Math.max(0, d - P.maxReach * legLen);
+        // a running push-off leaves the foot further back on purpose: there
+        // the gait lifts it on time, and this only catches a body that
+        // ran away from it (a hard start or a reversal)
+        const reach = P.maxReach + P.runReach * runWOf(ctl.vel.length());
+        return Math.max(0, d - reach * legLen);
     }
     function plan(dt: number) {
         const speed = ctl.vel.length();
@@ -1093,9 +1099,6 @@ export function createFootsteps(
                         : "right";
                 }
                 void lateralStart;
-                // a foot the body has run away from goes first
-                const far = overReach(other(s)) - overReach(s);
-                if (far > 0) s = other(s);
                 startSwing(s, true, speedRatio);
             } else if (swinging.length === 1) {
                 // gait overlap from the clip: the next foot lifts on time

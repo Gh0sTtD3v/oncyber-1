@@ -108,14 +108,22 @@ function drive(
         if (!goal.length() && a.vel.length() < 0.004) a.vel.set(0, 0);
         a.world.position.x += a.vel.x * dt;
         a.world.position.z += a.vel.y * dt;
+        // the lobby turns the body towards the velocity at 12/s, and says
+        // where the keys point relative to it
         const speed = a.vel.length();
-        if (speed > 0.1) a.world.rotation.y = Math.atan2(a.vel.x, a.vel.y);
+        const wrap = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
+        if (speed > 0.1)
+            a.world.rotation.y +=
+                wrap(Math.atan2(a.vel.x, a.vel.y) - a.world.rotation.y) *
+                (1 - Math.exp(-12 * dt));
         a.world.updateMatrixWorld(true);
         const motion: LobbyMotionInput = {
             speed,
             stopping: !goal.length(),
             grounded: true,
-            turnIntent: 0,
+            turnIntent: goal.length()
+                ? wrap(Math.atan2(goal.x, goal.y) - a.world.rotation.y)
+                : 0,
         };
         a.steps.restore();
         a.steps.update(dt, motion);
@@ -178,8 +186,12 @@ test("walks, runs and stops with planted feet that never slide or cross", () => 
 // A swinging foot passing the planted one stays on its own side, in the
 // planted foot's frame (it arcs round, never through the leg), and no foot
 // turns far from the pelvis (the knee points where the foot points).
-function legWatch(a: ReturnType<typeof avatar>) {
-    const out = { crossed: 0, twist: 0, longest: 0 };
+function legWatch(a: ReturnType<typeof avatar>, k = 1) {
+    const out = { crossed: 0, twist: 0, longest: 0, skim: 0 };
+    const prevAnkle: Record<string, THREE.Vector3 | null> = {
+        left: null,
+        right: null,
+    };
     let last = a.steps.feet();
     const lifted: Record<string, { x: number; z: number } | null> = {
         left: null,
@@ -226,6 +238,15 @@ function legWatch(a: ReturnType<typeof avatar>) {
             if (beside && rel.dot(leftOf) * sign < 0.02) out.crossed++;
         }
         last = prints;
+        // a swinging foot rushing along the ground (it should lift)
+        for (const sd of ["left", "right"] as const) {
+            const p = at(`${sd}Foot`);
+            const q = prevAnkle[sd];
+            prevAnkle[sd] = p;
+            if (prints[sd].planted || !q) continue;
+            const v = Math.hypot(p.x - q.x, p.z - q.z) * 60;
+            if (v > 6 && p.y < 0.08 * k + 0.02) out.skim++;
+        }
         const hips = yawOf(
             a.bones.hips.getWorldQuaternion(new THREE.Quaternion())
         );
@@ -345,4 +366,13 @@ test.each([
     expect(out.crossed).toBe(0);
     for (const b of Object.values(a.bones))
         expect(Number.isFinite(b.quaternion.w)).toBe(true);
+});
+
+test("a short avatar sprinting lifts its feet", () => {
+    const k = 0.8;
+    const a = avatar(k);
+    drive(a, 0.5, { x: 0, z: 0 });
+    const { out, check } = legWatch(a, k);
+    drive(a, 4, { x: 0, z: 5.4 }, check);
+    expect(out.skim).toBeLessThan(10);
 });
