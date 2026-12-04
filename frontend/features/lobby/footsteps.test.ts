@@ -399,7 +399,16 @@ test("a short avatar sprinting lifts its feet", () => {
     const a = avatar(k);
     drive(a, 0.5, { x: 0, z: 0 });
     const { out, check } = legWatch(a, k);
-    drive(a, 4, { x: 0, z: 5.4 }, check);
+    // every sprint step is a real step, not a foot slid along in a frame
+    let shortest = Infinity;
+    drive(a, 4, { x: 0, z: 5.4 }, () => {
+        check();
+        for (const sd of ["left", "right"]) {
+            const sw = a.steps.debug().feet[sd].swing;
+            if (sw) shortest = Math.min(shortest, sw.T);
+        }
+    });
+    expect(shortest).toBeGreaterThan(0.12);
     expect(out.skim).toBeLessThan(10);
     // planted feet stay within reach (the clip's own sprint: under 0.46 leg)
     expect(out.reach).toBeLessThan(0.5);

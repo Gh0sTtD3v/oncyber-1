@@ -496,15 +496,20 @@ export function createFootsteps(
         const out: any = { T, v, feet: {}, name };
         for (const s of SIDES) {
             const F = fr[s];
-            let start = -1;
+            // the swing is the longest time off the ground (a running
+            // clip's contact flickers for a frame or two)
+            let start = -1,
+                end = -1;
             for (let f = 0; f < N; f++)
                 if (planted(F[f]) && !planted(F[(f + 1) % N])) {
-                    start = f + 1;
-                    break;
+                    let e = f + 1;
+                    while (!planted(F[e % N]) && e - (f + 1) < N) e++;
+                    if (start < 0 || e - (f + 1) > end - start) {
+                        start = f + 1;
+                        end = e;
+                    }
                 }
             if (start < 0) throw new Error(`${name}: no lift`);
-            let end = start;
-            while (!planted(F[end % N]) && end - start < N) end++;
             const len = Math.max(1, end - start);
             const at = (k: number) => {
                 const g = F[(start + k) % N];
@@ -571,7 +576,16 @@ export function createFootsteps(
     for (const name of ["RUN", "SPRINT"])
         if (clips[name])
             try {
-                GAITS[name] = analyzeGait(name);
+                const g = analyzeGait(name);
+                // a swing must be a real share of the cycle, going forward
+                for (const sd of SIDES) {
+                    const f = g.feet[sd];
+                    if (f.dur < 0.2 * g.T || f.dur > 0.97 * g.T)
+                        throw new Error(`${name}: swing`);
+                    if (f.strideLen * Math.sign(g.v) < 0.1)
+                        throw new Error(`${name}: stride`);
+                }
+                GAITS[name] = g;
             } catch {
                 // a gait that can't be read falls back to the walk
             }
