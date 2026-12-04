@@ -908,8 +908,9 @@ const NativeChromeFrame = styled.div`
             .experience-dock-item
             > button
             .experience-icon {
-            width: ${lobby.control.dockPhoneIcon}px;
-            height: ${lobby.control.dockPhoneIcon}px;
+            /* The icon sets its box inline; the mask size is a percentage. */
+            width: ${lobby.control.dockPhoneIcon}px !important;
+            height: ${lobby.control.dockPhoneIcon}px !important;
         }
     }
     @media (max-width: 360px) {
