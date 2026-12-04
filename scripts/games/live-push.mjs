@@ -15,6 +15,7 @@
 // one `oncyber login` saved for that site. It is sent in the
 // Authorization header only.
 import { existsSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { baseUrl, sessionToken } from "../../games/cli/lib/auth.mjs";
@@ -157,6 +158,9 @@ export async function bundleDraft(id, { onBundle, onError } = {}) {
         },
         build: {
             write: false,
+            // Watching, Vite writes the bundle all the same: into a folder
+            // of its own, never beside the game's committed build.
+            outDir: join(tmpdir(), `oncyber-live-${id}`),
             emptyOutDir: false,
             // Small files inline; larger ones are read from the game's
             // deployed build, where an unchanged file has the same name.
