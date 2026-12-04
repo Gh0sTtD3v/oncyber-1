@@ -29,6 +29,12 @@ export const lobbyTokens = {
         shadow: "0 6px 18px #00000030",
         textShadow: "0 1px 2px #00000080",
     },
+    /** The top bar over the lobby and spaces. */
+    header: {
+        /** A phone's left and right gutter, slim so the row spreads wide
+         * (Rayan, 2026-12-04); the notch's safe area still wins. */
+        phoneGutter: 10,
+    },
     /** Chat floats over the world without a panel behind it. */
     chat: {
         /** Desktop width of the chat column, in the lobby and in spaces. */

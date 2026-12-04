@@ -17,6 +17,8 @@ import {
     experienceControl,
     experienceDockControl,
     experienceDockLabel,
+    phoneHeaderLeft,
+    phoneHeaderRight,
 } from "./experienceChrome";
 import PointerLockHint, { usePointerLocked } from "./PointerLockHint";
 // Loaded on first open: it pulls in account, bookmark and guestbook code.
@@ -891,11 +893,11 @@ const Shell = styled.div`
     }
     @media (max-width: 680px) {
         > header {
-            margin: 0 16px;
+            margin: 0 ${phoneHeaderRight} 0 ${phoneHeaderLeft};
         }
         .experience-place {
             top: 22px;
-            left: 16px;
+            left: ${phoneHeaderLeft};
             /* Stop short of the centred logo (about 40px wide). */
             max-width: calc(50% - 52px);
             gap: 8px;
