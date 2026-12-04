@@ -2,9 +2,18 @@ import GLTF from "./gltf";
 import Loader from "@3loader";
 import VrmApi from "@api/vrm/_api";
 import VRMCompressedCache from "@3utils/vrmcompressedcache.js";
+import { capSceneTextures } from "./utils/capSceneTextures.js";
 
 jest.mock("@3loader", () => ({ loadGLTF: jest.fn() }), { virtual: true });
-jest.mock("@pixiv/three-vrm", () => ({ VRMUtils: {} }));
+jest.mock("@pixiv/three-vrm", () => ({
+    VRMUtils: { removeUnnecessaryVertices: jest.fn(), combineSkeletons: jest.fn() },
+}));
+jest.mock("./utils/capSceneTextures.js", () => ({
+    capSceneTextures: jest.fn().mockResolvedValue({}),
+}));
+jest.mock("./factory/player/instanceavatarvrm/lobbyMotionClips", () => ({
+    prepareNativeLobbyClips: jest.fn().mockResolvedValue(null),
+}));
 jest.mock("three/examples/jsm/utils/SkeletonUtils.js", () => ({}));
 jest.mock("@3utils/math/mix", () => ({}), { virtual: true });
 jest.mock("@api/vrm/_api", () => ({ getCompressedUrl: jest.fn() }), {
@@ -175,4 +184,58 @@ test("a peer's VRM on a phone still loads the compressed copy", async () => {
     await load();
     expect(Loader.loadGLTF).toHaveBeenCalledWith(compressed, ...keepBytes);
     constants.DEFAULT_VRM = undefined;
+});
+
+describe("pool copies on a phone", () => {
+    const name = "pool-avatar";
+    const copy = (fullTextures) => ({
+        fullTextures,
+        scene: { poolUsed: false },
+    });
+    const parsed = () => ({ scene: {}, userData: { vrm: {} } });
+
+    beforeEach(() => {
+        constants.IS_MOBILE = true;
+        Loader.loadGLTF.mockImplementation(async () => parsed());
+        jest.spyOn(GLTF, "validate").mockReturnValue({ isHighQuality: true });
+        GLTF[name] = {
+            poolSource: { url: compressed, originalUrl: original, textureCap: 0 },
+            pool: [copy(false)],
+        };
+    });
+
+    afterEach(() => {
+        GLTF[name] = null;
+        GLTF._isPooling[name] = null;
+    });
+
+    test("your own avatar skips a compressed copy and loads the original, capped", async () => {
+        const res = await GLTF.requestPool(name, { original: true });
+        expect(Loader.loadGLTF).toHaveBeenCalledWith(original);
+        expect(capSceneTextures).toHaveBeenCalledWith(res.scene, 1024);
+        expect(res.fullTextures).toBe(true);
+        expect(GLTF[name].pool).toHaveLength(2);
+    });
+
+    test("another visitor takes the free compressed copy", async () => {
+        const free = GLTF[name].pool[0];
+        await expect(GLTF.requestPool(name)).resolves.toBe(free);
+        expect(Loader.loadGLTF).not.toHaveBeenCalled();
+    });
+
+    test("a new copy for another visitor loads the compressed file", async () => {
+        GLTF[name].pool[0].scene.poolUsed = true;
+        const res = await GLTF.requestPool(name);
+        expect(Loader.loadGLTF).toHaveBeenCalledWith(compressed);
+        expect(capSceneTextures).not.toHaveBeenCalled();
+        expect(res.fullTextures).toBe(false);
+    });
+
+    test("a new copy of your own original keeps the 1024px cap", async () => {
+        GLTF[name].poolSource = { url: original, originalUrl: original, textureCap: 1024 };
+        GLTF[name].pool = [{ ...copy(true), scene: { poolUsed: true } }];
+        const res = await GLTF.requestPool(name);
+        expect(Loader.loadGLTF).toHaveBeenCalledWith(original);
+        expect(capSceneTextures).toHaveBeenCalledWith(res.scene, 1024);
+    });
 });

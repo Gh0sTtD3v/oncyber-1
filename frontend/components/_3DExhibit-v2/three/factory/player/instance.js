@@ -871,7 +871,8 @@ export default class InstancePlayer extends Group {
 
 				if ( GLTF[vOpts.userData.VRM].isHighQuality ) {
 
-					const meshes = await GLTF.requestPool( vOpts.userData.VRM )
+					// Your own avatar: never a phone's compressed copy.
+					const meshes = await GLTF.requestPool( vOpts.userData.VRM, { original: true } )
 
 					if( meshes == null ) {
 

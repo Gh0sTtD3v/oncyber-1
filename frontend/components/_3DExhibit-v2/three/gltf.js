@@ -245,6 +245,16 @@ class GLTF {
 		        			}
 
 
+		        			// How more pool copies of this avatar load: the
+		        			// same file and texture cap as this first one.
+		        			res.poolSource = {
+		        				url,
+		        				originalUrl: current.url,
+		        				textureCap: IS_MOBILE && OWN_AVATAR ? 1024 : 0,
+		        			}
+
+		        			res.fullTextures = url === current.url
+
 		        			if( res.datas?.isHighQuality ) {
 
 		        				this.set( current.name, res )
@@ -358,14 +368,31 @@ class GLTF {
 
 	}
 
-	async cloneVRM( name, model = null ){
+	async cloneVRM( name, model = null, { original = false } = {} ){
 
 
 		var res = model;
 
 		if( model == null ) {
 
-			res = await Loader.loadGLTF( name )
+			// A copy loads what the first copy loaded (on phones, the
+			// compressed file for other visitors), unless your own avatar
+			// asks for the original. Phone originals are capped at 1024px.
+			const source = this[name]?.poolSource
+			const wantsOriginal = original && IS_MOBILE
+			const url = wantsOriginal
+				? source?.originalUrl ?? name
+				: source?.url ?? name
+			const textureCap = wantsOriginal ? 1024 : source?.textureCap ?? 0
+
+			res = await Loader.loadGLTF( url )
+
+			res.fullTextures = !source || url === source.originalUrl
+
+			if( textureCap > 0 ) {
+
+				await capSceneTextures( res.scene, textureCap )
+			}
 		}
 
 		res.userData.vrmExpressionManager  = null 
@@ -450,11 +477,18 @@ class GLTF {
 		return availablePool
 	}
 
-	async requestPool( name ) {
+	/**
+	 * A free copy of an avatar, or a new one. `original` is your own
+	 * avatar: on phones it skips copies made from the compressed file
+	 * (another visitor may have loaded it first) and loads the original.
+	 */
+	async requestPool( name, { original = false } = {} ) {
 
 		let availablePool = null
 
 		this._isPooling[name] = true
+
+		const needsFull = original && IS_MOBILE
 
 		if( this[name] != null && this[name].pool ) {
 
@@ -466,7 +500,7 @@ class GLTF {
 
 			while( i < pool.length ) {
 
-				if( pool[i].scene.poolUsed == false ) {
+				if( pool[i].scene.poolUsed == false && ( !needsFull || pool[i].fullTextures !== false ) ) {
 
 					res = pool[i]
 
@@ -491,7 +525,7 @@ class GLTF {
 		if ( availablePool == false ) {
 
 
-			availablePool = await this.cloneVRM( name )
+			availablePool = await this.cloneVRM( name, null, { original } )
 
 		}
 

@@ -42,7 +42,8 @@ export async function loadMainPlayerAvatars(
         }
         if (models[opts.userData.VRM]?.isHighQuality) {
             opts.userData.VRMMeshes = await models.requestPool(
-                opts.userData.VRM
+                opts.userData.VRM,
+                { original: true }
             );
             opts.userData.VRMMeshes.scene.poolUsed = true;
         }
