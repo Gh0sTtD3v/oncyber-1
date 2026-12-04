@@ -76,6 +76,16 @@ export const FOOTSTEP_TUNING = {
     /** Moving turns: the body leads the feet by at most this, turning at most moveYawRate. */
     moveLead: 0.6,
     moveYawRate: 3.5,
+    /**
+     * Leg length (hip to ankle) the distances here were tuned on. Every
+     * avatar is measured in units that give its leg this length, so a short
+     * avatar takes short steps (and runs at a quicker cadence).
+     */
+    legRef: 0.9,
+    /** How far the hips may sink to keep both feet down, in leg lengths. */
+    maxDrop: 0.15,
+    /** A planted foot this far from under its hip (leg lengths) must step. */
+    maxReach: 0.55,
     /** Seconds to hand the body over between the mixer and this layer. */
     fade: 0.25,
 };
@@ -90,7 +100,7 @@ export interface Footsteps {
     update(dt: number, motion?: LobbyMotionInput): boolean;
     /** How much of the visible pose is this layer's (0 to 1). */
     readonly weight: number;
-    /** Each footprint (avatar metres) and whether that foot is planted. */
+    /** Each footprint (in the parent's metres) and whether it is planted. */
     feet(): Record<Side, { x: number; z: number; planted: boolean }>;
     /** Internal state, for tests and tuning. */
     debug(): any;
@@ -283,7 +293,8 @@ export function createFootsteps(
     root.parent?.remove(root);
     const rootScale = root.scale.x;
     root.updateMatrixWorld(true);
-    let unit = 1; // world metres per avatar metre (the parents' scale)
+    // world metres per avatar unit: the parents' scale times legUnit
+    let unit = 1;
     const wp = (n: string) =>
         node(n)
             .getWorldPosition(V())
@@ -291,6 +302,12 @@ export function createFootsteps(
     nodes.forEach((b, i) => b.quaternion.copy(restQ[i]));
     for (const b of nodes) b.quaternion.identity();
     root.updateMatrixWorld(true);
+    // Measure in units where the leg is legRef long.
+    const legUnit =
+        (wp("leftUpperLeg").distanceTo(wp("leftLowerLeg")) +
+            wp("leftLowerLeg").distanceTo(wp("leftFoot"))) /
+            P.legRef || 1;
+    unit = legUnit;
     const toeAt = wp("leftToes").sub(wp("leftFoot"));
     // Yaw 0 faces the model's forward; facing(θ) is that turned by θ.
     const phi =
@@ -725,7 +742,7 @@ export function createFootsteps(
     }
     function readRoot() {
         const p = root.getWorldPosition(V());
-        unit = root.parent ? root.parent.getWorldScale(V()).x || 1 : 1;
+        unit = ((root.getWorldScale(V()).x || 1) / (rootScale || 1)) * legUnit;
         p.multiplyScalar(1 / unit);
         const q = root.getWorldQuaternion(new THREE.Quaternion());
         const f = V(0, 0, 1).applyQuaternion(q);
@@ -911,7 +928,11 @@ export function createFootsteps(
         if (rel.side * sign < P.minWidth) rel.side = sign * P.minWidth;
         // How far ahead a landing may go grows with the speed the body has
         // now, so a short tap from standing is a short step, not a lunge.
-        const v = ctl.vel.length();
+        // A step in the air re-aims as the body speeds up, but a step that
+        // lifted from near standing stays a short one (no lunge).
+        const v = f.swing
+            ? Math.min(ctl.vel.length(), f.swing.vLift + 1.5)
+            : ctl.vel.length();
         const maxStride =
             clamp(P.strideAt0 + P.strideGain * v, P.strideAt0, P.maxStride) +
             Math.max(0, v - GAIT_SPEED.WALK) * 0.55;
@@ -945,6 +966,15 @@ export function createFootsteps(
         const spd = ctl.vel.length(),
             G = gaitAt(spd);
         if (moving && spd > 0.2) T = Math.min(T, G.fs[s] / G.rate(spd));
+        // speeding up: the cadence of the speed the body will have half way
+        // through the step (the lobby reaches run speed in half a second)
+        for (let i = 0; moving && ctl.accel > 0.5 && i < 2; i++) {
+            const vm = spd + ctl.accel * T * 0.5;
+            if (vm > 0.2) {
+                const Gm = gaitAt(vm);
+                T = Math.min(T, Gm.fs[s] / Gm.rate(vm));
+            }
+        }
         // Speeding up hard (the lobby reaches run speed in half a second):
         // quick short drive steps while going straight. Turning steps keep
         // their pace (the turn rules need it).
@@ -979,6 +1009,7 @@ export function createFootsteps(
             T,
             from: f.F.clone(),
             fromYaw: f.yaw,
+            vLift: spd,
             to: tgt.F,
             toYaw: tgt.yaw,
             scale: moving ? clamp(eff / sl, 0.25, 1.0) : scale,
@@ -995,6 +1026,13 @@ export function createFootsteps(
             tv.lengthSq() > 0 &&
             Math.abs(wrapAngle(yawOfDir(tv.x, tv.z) - ctl.yaw)) > 0.6
         );
+    }
+    // How far a planted foot is out from under its hip, past what the leg
+    // can reach with the hips at most maxDrop lower (0 when it is fine).
+    function overReach(s: Side) {
+        const hip = ctl.pos.clone().add(fromBody(REST[s].side, 0, ctl.yaw));
+        const d = Math.hypot(feet[s].F.x - hip.x, feet[s].F.z - hip.z);
+        return Math.max(0, d - P.maxReach * legLen);
     }
     function plan(dt: number) {
         const speed = ctl.vel.length();
@@ -1055,6 +1093,9 @@ export function createFootsteps(
                         : "right";
                 }
                 void lateralStart;
+                // a foot the body has run away from goes first
+                const far = overReach(other(s)) - overReach(s);
+                if (far > 0) s = other(s);
                 startSwing(s, true, speedRatio);
             } else if (swinging.length === 1) {
                 // gait overlap from the clip: the next foot lifts on time
@@ -1079,7 +1120,8 @@ export function createFootsteps(
                         : Math.max(-ob.fwd, Math.hypot(ob.fwd, ob.side) - 0.3);
                 if (
                     (sw.u * W.dur >= lead && speed > 0.6) ||
-                    (sw.u > 0.45 && behind > P.maxBehind)
+                    (sw.u > 0.45 && behind > P.maxBehind) ||
+                    (sw.u > 0.2 && overReach(o) > 0)
                 )
                     startSwing(o, true, speedRatio);
             }
@@ -1507,6 +1549,9 @@ export function createFootsteps(
                 ? need * P.standLift * (1 - clamp(gaitW * 1.5, 0, 1))
                 : need;
         hipDrop = Math.max(lift, lerp(hipDrop, lift, damp(0.12, dt)));
+        // never sink into a sit: a leg that can't reach stays a little short
+        // (and plan() steps it)
+        hipDrop = Math.min(hipDrop, P.maxDrop * legLen);
         hipsNode.position.add(hipsLocal(V(0, -hipDrop, 0)));
         root.updateMatrixWorld(true);
         // at running speed a swinging knee points between foot and pelvis
@@ -1559,8 +1604,8 @@ export function createFootsteps(
             for (const s of SIDES)
                 out[s] = feet[s]
                     ? {
-                          x: feet[s].F.x,
-                          z: feet[s].F.z,
+                          x: feet[s].F.x * legUnit,
+                          z: feet[s].F.z * legUnit,
                           planted: !feet[s].swing,
                       }
                     : { x: 0, z: 0, planted: true };

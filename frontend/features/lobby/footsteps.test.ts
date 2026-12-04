@@ -8,7 +8,7 @@ import type { LobbyMotionInput } from "./locomotion";
 
 // A normalized humanoid (identity rest, facing +z like a VRM 1 model) with
 // the lobby's own clips on it, as the avatar adapter retargets them.
-function avatar() {
+function avatar(k = 1) {
     const root = new THREE.Group();
     const bones: Record<string, THREE.Object3D> = {};
     const add = (
@@ -20,7 +20,7 @@ function avatar() {
     ) => {
         const bone = new THREE.Object3D();
         bone.name = `n_${name}`;
-        bone.position.set(x, y, z);
+        bone.position.set(x * k, y * k, z * k);
         parent.add(bone);
         return (bones[name] = bone);
     };
@@ -74,7 +74,7 @@ function avatar() {
                         `${bone.name}.position`,
                         track.times as any,
                         Array.from(track.values, (v, i) =>
-                            i % 3 === 1 ? 0.95 : 0
+                            i % 3 === 1 ? 0.95 * k : 0
                         )
                     )
                 );
@@ -196,8 +196,7 @@ function legWatch(a: ReturnType<typeof avatar>) {
             ["left", "right", 1],
             ["right", "left", -1],
         ] as const) {
-            // how far each step travels, lift to landing
-            // (only steps begun near standing: a running stride is long)
+            // steps begun near standing (a running step is long)
             if (last[swing].planted && !prints[swing].planted)
                 lifted[swing] = a.vel.length() < 1 ? { ...last[swing] } : null;
             if (
@@ -205,10 +204,11 @@ function legWatch(a: ReturnType<typeof avatar>) {
                 prints[swing].planted &&
                 lifted[swing]
             ) {
-                const l = lifted[swing];
+                // how far it lands from the other foot
+                const o = prints[stand];
                 out.longest = Math.max(
                     out.longest,
-                    Math.hypot(prints[swing].x - l.x, prints[swing].z - l.z)
+                    Math.hypot(prints[swing].x - o.x, prints[swing].z - o.z)
                 );
             }
             if (prints[swing].planted || !prints[stand].planted) continue;
@@ -285,8 +285,64 @@ test.each([
     expect(out.crossed).toBe(0);
     // the body leads the feet by a bounded amount: no thigh wound round
     expect(out.twist).toBeLessThan(0.8);
-    // a tap from standing is a short step, never a metre-long lunge
-    expect(out.longest).toBeLessThan(1.3);
+    // a step from standing lands near the other foot, never a lunge
+    expect(out.longest).toBeLessThan(0.75);
+    for (const b of Object.values(a.bones))
+        expect(Number.isFinite(b.quaternion.w)).toBe(true);
+});
+
+// A short avatar (legs 0.66 m, like the lobby's default at 1.45 m): hard
+// starts and reversals at speed. The hips never sink into a sit.
+test.each([
+    [
+        "sprint from standing",
+        [
+            [0.5, 0],
+            [2, 5.4],
+            [1.5, 0],
+        ],
+    ],
+    [
+        "reverse at a run",
+        [
+            [1.5, 3.2],
+            [2, -3.2],
+            [1.5, 0],
+        ],
+    ],
+    [
+        "sprint, then back",
+        [
+            [1.5, 5.4],
+            [2, -3.2],
+            [1.5, 0],
+        ],
+    ],
+    [
+        "run, stop, run",
+        [
+            [1, 3.2],
+            [0.2, 0],
+            [1, 3.2],
+            [1.5, 0],
+        ],
+    ],
+] as const)("a short avatar: %s keeps its hips up", (_, legs) => {
+    const k = 0.8;
+    const a = avatar(k);
+    drive(a, 0.5, { x: 0, z: 0 });
+    const { out, check } = legWatch(a);
+    let lowest = Infinity;
+    for (const [t, z] of legs)
+        drive(a, t, { x: 0, z }, () => {
+            check();
+            lowest = Math.min(
+                lowest,
+                a.bones.hips.getWorldPosition(new THREE.Vector3()).y
+            );
+        });
+    expect(lowest).toBeGreaterThan(0.95 * k * 0.8);
+    expect(out.crossed).toBe(0);
     for (const b of Object.values(a.bones))
         expect(Number.isFinite(b.quaternion.w)).toBe(true);
 });
