@@ -1,0 +1,61 @@
+{
+    "version": 1,
+    "arrival": [
+        {
+            "until": {
+                "screen": "arrival"
+            },
+            "timeoutMs": 15000
+        },
+        {
+            "hold": "up",
+            "ms": 1200
+        },
+        {
+            "press": "confirm"
+        },
+        {
+            "until": {
+                "phase": "flying"
+            },
+            "timeoutMs": 20000
+        }
+    ],
+    "play": [
+        {
+            "until": {
+                "phase": "flying"
+            },
+            "timeoutMs": 20000
+        },
+        {
+            "hold": "up",
+            "ms": 2500
+        },
+        {
+            "hold": "right",
+            "ms": 2500
+        },
+        {
+            "hold": "boost",
+            "ms": 1500
+        }
+    ],
+    "leave": [
+        {
+            "until": {
+                "screen": "results"
+            },
+            "timeoutMs": 200000
+        },
+        {
+            "press": "back"
+        },
+        {
+            "until": {
+                "screen": "arrival"
+            },
+            "timeoutMs": 10000
+        }
+    ]
+}

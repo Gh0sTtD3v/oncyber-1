@@ -1,0 +1,158 @@
+{
+    "name": "Crane Valley",
+    "avatar": "none",
+    "listing": {
+        "tagline": "fly the evening mail plane through an autumn valley",
+        "description": "Fly a small floatplane up a river valley at golden hour: over the lake, the gorge, the village and the shrine's gates, out over the pass. Catch the paper cranes on the way.",
+        "players": {
+            "min": 1,
+            "max": 1
+        },
+        "tags": ["flight", "arcade", "relaxing"]
+    },
+    "page": {
+        "socialRoom": "oncyber-crane-valley-social-v1",
+        "crowdLabel": "over the valley"
+    },
+    "network": ["cyber.mypinata.cloud"],
+    "format": "match",
+    "devices": ["desktop", "phone", "gamepad"],
+    "avatars": {
+        "others": "other",
+        "why": "Fliers are drawn as their planes, not as avatars.",
+        "arrival": "none",
+        "arrivalWhy": "The game opens on the visitor's plane at the jetty, not on a standing avatar."
+    },
+    "arrival": {
+        "walkable": false
+    },
+    "departure": "matched",
+    "party": {
+        "sizes": [1, 8],
+        "formats": [
+            {
+                "id": "solo",
+                "label": "Fly the valley",
+                "sizes": [1, 2, 3, 4, 5, 6, 7, 8]
+            }
+        ],
+        "solo": "solo",
+        "play": "solo",
+        "late": "A member who arrives while others fly starts their own flight from the jetty.",
+        "dropped": "Each member flies on their own, so a member leaving stops nothing.",
+        "extra": "Everyone in the party flies their own run of the valley; flying together is not built yet.",
+        "shared": "Every flight is solo, so every party size gets the same choice: each member flies the valley on their own."
+    },
+    "keysCheck": {
+        "start": ["KeyE", "KeyE"],
+        "ready": {
+            "screen": "match",
+            "phase": "flying"
+        },
+        "move": "KeyW"
+    },
+    "results": {
+        "match": "autoplay&round=20",
+        "timeoutSeconds": 240
+    },
+    "runtime": {
+        "profile": "portable-v1",
+        "version": "1",
+        "platforms": ["web"],
+        "entries": {
+            "web": "index.html",
+            "game": "src/game.js",
+            "scenario": "scenario.json"
+        },
+        "capabilities": ["audio", "results", "travel"],
+        "assets": [],
+        "input": {
+            "up": {
+                "keyboard": ["KeyW", "ArrowUp"],
+                "touch": "stick-up",
+                "gamepad": ["left-stick-up", "dpad-up"]
+            },
+            "down": {
+                "keyboard": ["KeyS", "ArrowDown"],
+                "touch": "stick-down",
+                "gamepad": ["left-stick-down", "dpad-down"]
+            },
+            "left": {
+                "keyboard": ["KeyA", "ArrowLeft"],
+                "touch": "stick-left",
+                "gamepad": ["left-stick-left", "dpad-left"]
+            },
+            "right": {
+                "keyboard": ["KeyD", "ArrowRight"],
+                "touch": "stick-right",
+                "gamepad": ["left-stick-right", "dpad-right"]
+            },
+            "boost": {
+                "keyboard": ["Space", "ShiftLeft", "ShiftRight"],
+                "touch": "button:Boost",
+                "gamepad": ["right-trigger", "button-a"]
+            },
+            "confirm": {
+                "keyboard": ["KeyE", "KeyJ"],
+                "touch": "button:OK",
+                "gamepad": "button-a"
+            },
+            "back": {
+                "keyboard": ["Backspace"],
+                "gamepad": "button-b"
+            },
+            "camera": {
+                "keyboard": ["KeyC"],
+                "gamepad": "button-select"
+            },
+            "restart": {
+                "keyboard": ["KeyR"],
+                "gamepad": "button-y"
+            },
+            "lookX": {
+                "touch": "drag",
+                "gamepad": "right-stick-x"
+            }
+        }
+    },
+    "credits": [
+        {
+            "title": "three.js",
+            "kind": "library",
+            "package": "three",
+            "author": "three.js authors",
+            "source": "https://github.com/mrdoob/three.js",
+            "license": "MIT",
+            "licenseFile": "licenses/three-MIT.txt"
+        },
+        {
+            "title": "three-vrm",
+            "kind": "library",
+            "package": "@pixiv/three-vrm",
+            "author": "pixiv Inc.",
+            "source": "https://github.com/pixiv/three-vrm",
+            "license": "MIT",
+            "licenseFile": "licenses/three-vrm-MIT.txt"
+        },
+        {
+            "title": "Space Grotesk",
+            "kind": "font",
+            "files": ["assets/SpaceGrotesk-*.woff2"],
+            "author": "The Space Grotesk Project Authors",
+            "source": "https://github.com/floriankarsten/space-grotesk",
+            "license": "OFL-1.1",
+            "licenseFile": "licenses/SpaceGrotesk-OFL-1.1.txt",
+            "note": "Regular and Medium, bundled from Oncyber's UI kit (games/kits/ui/fonts)."
+        },
+        {
+            "title": "Space Mono",
+            "kind": "font",
+            "files": ["assets/SpaceMono-*.woff2"],
+            "author": "The Space Mono Project Authors",
+            "source": "https://github.com/googlefonts/spacemono",
+            "license": "OFL-1.1",
+            "licenseFile": "licenses/SpaceMono-OFL-1.1.txt",
+            "note": "Regular, bundled from Oncyber's UI kit (games/kits/ui/fonts)."
+        }
+    ]
+}

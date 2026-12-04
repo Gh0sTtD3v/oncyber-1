@@ -1,0 +1,247 @@
+/* Crane Valley's own layout, on top of Oncyber's UI kit (its classes and
+   --oui-* variables). Everything a visitor reads or presses sits inside the
+   page's safe areas (--oncyber-safe-*, docs/games/safe-area.md). */
+html,
+body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #000;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+#stage {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    outline: none;
+}
+:root {
+    --lt-top: calc(var(--oncyber-safe-top, 0px) + var(--oui-space-3));
+    --lt-right: calc(var(--oncyber-safe-right, 0px) + var(--oui-space-3));
+    --lt-bottom: calc(var(--oncyber-safe-bottom, 0px) + var(--oui-space-3));
+    --lt-left: calc(var(--oncyber-safe-left, 0px) + var(--oui-space-3));
+}
+
+/* Full-screen screens: the padding keeps the card inside the safe areas. */
+.screen {
+    position: fixed;
+    inset: 0;
+    display: none;
+    box-sizing: border-box;
+    padding: var(--lt-top) var(--lt-right) var(--lt-bottom) var(--lt-left);
+    align-items: flex-start;
+    justify-content: center;
+    pointer-events: none;
+}
+.screen.show,
+body.hud-measure .screen {
+    display: flex;
+}
+body.hud-measure .screen:not(.show),
+body.hud-measure .layer:not(.show),
+body.hud-measure .layer > * {
+    visibility: hidden;
+}
+.card {
+    pointer-events: auto;
+    width: min(360px, 100%);
+    max-height: 100%;
+    overflow-y: auto;
+    margin-top: 6vh;
+}
+#boot {
+    background: #1c2433;
+    align-items: center;
+}
+#boot .card {
+    margin-top: 0;
+}
+
+/* The HUD: a layer of small pieces pinned to the safe edges. */
+.layer {
+    position: fixed;
+    inset: 0;
+    display: none;
+    pointer-events: none;
+}
+.layer.show,
+body.hud-measure .layer {
+    display: block;
+}
+.layer > * {
+    position: absolute;
+    pointer-events: auto;
+    margin: 0;
+    display: none;
+}
+body.hud-measure .layer > * {
+    display: flex;
+}
+.chip {
+    flex-direction: row;
+    padding: var(--oui-space-2) var(--oui-space-3);
+    align-items: center;
+    gap: var(--oui-space-2);
+}
+.row {
+    gap: var(--oui-space-2);
+}
+
+/* The jetty card: bottom centre, under the plane. */
+#jetty {
+    bottom: var(--lt-bottom);
+    left: 50%;
+    transform: translateX(-50%);
+    flex-direction: column;
+    align-items: center;
+    gap: var(--oui-space-2);
+    padding: var(--oui-space-3);
+    width: min(340px, calc(100vw - 32px));
+    box-sizing: border-box;
+}
+.jetty-name {
+    font-size: var(--oui-text-title);
+    font-weight: var(--oui-weight-medium);
+}
+#jetty .oui-actions {
+    width: 100%;
+}
+#jetty .oui-button {
+    flex: 1;
+}
+
+/* The flight HUD. */
+#crane-box {
+    top: var(--lt-top);
+    left: var(--lt-left);
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--oui-space-1);
+    padding: var(--oui-space-2) var(--oui-space-3);
+}
+#cranes {
+    font-size: 36px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+.crane-mark {
+    width: 18px;
+    height: 14px;
+    align-self: center;
+    background: currentColor;
+    clip-path: polygon(0 60%, 45% 40%, 55% 0, 62% 42%, 100% 30%, 62% 62%, 50% 100%, 40% 64%);
+    opacity: 0.9;
+}
+#crane-box.pop #cranes {
+    animation: pop 0.45s var(--oui-ease) both;
+}
+@keyframes pop {
+    0% {
+        transform: scale(1.5);
+    }
+    100% {
+        transform: scale(1);
+    }
+}
+#time-box {
+    top: var(--lt-top);
+    right: var(--lt-right);
+    flex-direction: row;
+    align-items: center;
+    gap: var(--oui-space-2);
+    padding: var(--oui-space-2) var(--oui-space-3);
+}
+#time {
+    font-variant-numeric: tabular-nums;
+    min-width: 6ch;
+}
+#boost-box {
+    bottom: var(--lt-bottom);
+    right: var(--lt-right);
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    padding: var(--oui-space-2) var(--oui-space-3);
+    width: 140px;
+    box-sizing: border-box;
+}
+.meter {
+    width: 100%;
+    height: 6px;
+    border-radius: var(--oui-radius-pill);
+    background: var(--oui-line-soft);
+    overflow: hidden;
+}
+#charge {
+    height: 100%;
+    width: 100%;
+    transform-origin: left center;
+    background: var(--oui-white-fill);
+    border-radius: inherit;
+}
+body.boosting #charge {
+    background: var(--oui-accent);
+}
+#match-row {
+    top: calc(var(--lt-top) + 56px);
+    right: var(--lt-right);
+}
+#notice {
+    top: calc(var(--lt-top) + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(60vw, 420px);
+    text-align: center;
+}
+#hint {
+    bottom: var(--lt-bottom);
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+body[data-screen="arrival"] #jetty,
+body[data-screen="match"] #crane-box,
+body[data-screen="match"] #time-box,
+body[data-screen="match"] #boost-box,
+body[data-screen="match"] #match-row,
+body[data-screen="match"] #hint,
+#notice.show {
+    display: flex;
+}
+/* On a touch screen the stick and buttons take the bottom edge. */
+@media (pointer: coarse), (max-width: 600px) {
+    #hint {
+        display: none !important;
+    }
+    #boost-box {
+        bottom: auto;
+        top: calc(var(--lt-top) + 56px);
+        width: 110px;
+    }
+    #match-row {
+        top: calc(var(--lt-top) + 112px);
+    }
+    #cranes {
+        font-size: 28px;
+    }
+    .card {
+        margin-top: 0;
+    }
+}
+/* Leaving: the interface goes (docs/games/departure.md). */
+body.leaving .screen,
+body.leaving .layer,
+body.leaving .oncyber-controls {
+    display: none !important;
+}
+/* The touch controls show only while flying. */
+body:not([data-screen="match"]) .oncyber-controls {
+    display: none;
+}
+[hidden] {
+    display: none !important;
+}
