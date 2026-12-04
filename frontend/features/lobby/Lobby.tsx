@@ -1942,6 +1942,8 @@ export default function Lobby({
                     exploreOpen ||
                     avatarOpen ||
                     flashOpen ||
+                    /* The More sheet sits where the chat lines are. */
+                    moreOpen ||
                     (away && !groups.length && !invitations.length) ||
                     undefined
                 }
