@@ -2,6 +2,7 @@ import {
     createLobbyJumpInput,
     lobbyKeyCode,
     readLobbyKeyboard,
+    touchFollowTurn,
 } from "./lobbyControls";
 import { LobbyInputPrediction } from "./LobbyInputPrediction";
 
@@ -105,4 +106,24 @@ test.each([
     ["KeyW", "z", "KeyW"],
 ])("normalizes keyboard events (%s, %s)", (code, key, expected) => {
     expect(lobbyKeyCode({ code, key })).toBe(expected);
+});
+
+describe("touchFollowTurn", () => {
+    it("turns the way the stick leans while walking, like the arrows", () => {
+        // Full right: a quarter turn a second to the right.
+        expect(touchFollowTurn(1, 0, 0.1)).toBeCloseTo(-Math.PI / 20);
+        expect(touchFollowTurn(-1, 0, 0.1)).toBeCloseTo(Math.PI / 20);
+        // Forward and right turns at the sideways share.
+        expect(touchFollowTurn(Math.SQRT1_2, -Math.SQRT1_2, 0.1)).toBeCloseTo(
+            (-Math.SQRT1_2 * Math.PI) / 20
+        );
+    });
+    it("eases off as the stick points back and never spins straight back", () => {
+        expect(touchFollowTurn(0, 1, 0.1)).toBeCloseTo(0);
+        expect(
+            Math.abs(touchFollowTurn(Math.SQRT1_2, Math.SQRT1_2, 0.1))
+        ).toBeLessThan(Math.abs(touchFollowTurn(1, 0, 0.1)));
+        expect(touchFollowTurn(0, 0, 0.1)).toBe(0);
+        expect(touchFollowTurn(1, 0, Number.NaN)).toBe(0);
+    });
 });
