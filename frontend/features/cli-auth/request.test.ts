@@ -48,4 +48,18 @@ describe("what a terminal sign-in link asks for", () => {
             kind: "invalid",
         });
     });
+
+    test("the end of a sign-in, as the terminal sends the browser back", () => {
+        expect(readCliAuthRequest({ result: "signed-in" })).toEqual({
+            kind: "result",
+            ok: true,
+        });
+        expect(readCliAuthRequest({ result: "failed" })).toEqual({
+            kind: "result",
+            ok: false,
+        });
+        expect(readCliAuthRequest({ result: "other" })).toEqual({
+            kind: "invalid",
+        });
+    });
 });
