@@ -1,6 +1,6 @@
 import NativeExperienceChrome from "@features/content-host/NativeExperienceChrome";
 import Jump from "./Jump";
-import React, { useContext, useEffect, useRef } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import styled, { css } from "styled-components";
 import { Mode, usePanel } from "../../context/PanelProvider";
 import ArtworkInfoBulle from "../../ArtworkInfoBulle";
@@ -9,6 +9,7 @@ import Chat from "@components/_3DExhibit-v2/ui/Chat";
 import Modals from "./Modals";
 import ConnectWallet from "@ui/components/ConnectWallet";
 import SeeArtwork from "./SeeArtwork";
+import { subscribeArtworkTap } from "./artworkTap";
 import { deviceOrientation } from "@components/_3DExhibit-v2/three/utils/platform";
 import { useEventCallback } from "@components/hooks/useEventCallback";
 import { useWorld } from "@components/_3DExhibit-v2/hooks/useWorld";
@@ -17,7 +18,12 @@ import { amplitude_logAnalyticsEvent } from "@utils/analytics";
 import Helper from "@components/_3DExhibit-v2/ui/ControlPanel/Modes/shared/Helper";
 import TooltipNotification from "../../Notification/Tooltip";
 import SummonNotification from "../../Notification/SummonNotification";
-import { AnimatePresence } from "framer-motion";
+import { useLeavingArtwork } from "../../ArtworkInfoBulle/bulleMotion";
+import dynamic from "next/dynamic";
+
+const ArtworkInfoD = dynamic(() => import("@components/modals/ArtworkInfo/D"), {
+    ssr: false,
+});
 
 export default function MobileControlPanel({
     isChatActive,
@@ -137,6 +143,29 @@ export default function MobileControlPanel({
 
     const shouldShowArtwork = assetType !== "Unknown" && assetType !== "Text";
 
+    // A tap on a work in the 3D view renders again, so its label (which
+    // opens it) shows even when nothing else changed since the joystick
+    // was let go.
+    const [, setArtworkTaps] = useState(0);
+    useEffect(
+        () => subscribeArtworkTap(() => setArtworkTaps((n) => n + 1)),
+        []
+    );
+
+    // The label of the artwork being looked at, kept a moment after the look
+    // leaves so it can fade out (as the desktop bubble does).
+    const label = useLeavingArtwork(
+        isPlaying &&
+            artwork &&
+            shouldShowArtwork &&
+            !showArtworkInfo &&
+            !isMobileArtworkInfoOpened &&
+            !isModeMenuOpen &&
+            !joystickMovingRef.current
+            ? artwork
+            : null
+    );
+
     return (
         <>
             {isAuthShowing && (
@@ -170,17 +199,30 @@ export default function MobileControlPanel({
                 <SummonNotification />
             )}
 
-            <AnimatePresence>
-                {isPlaying &&
-                    artwork &&
-                    shouldShowArtwork &&
-                    !isModeMenuOpen &&
-                    !joystickMovingRef.current && (
-                        <SeeArtwork artwork={artwork} assetType={assetType} />
-                    )}
-            </AnimatePresence>
+            {label.artwork && (
+                <SeeArtwork
+                    artwork={label.artwork}
+                    leaving={label.leaving}
+                    exhibit={exhibit}
+                    toggleArtworkInfo={toggleArtworkInfo}
+                />
+            )}
 
             {currentTab !== "" && <Modals />}
+
+            {/* The details, once the camera has reached the work (as on
+                desktop). A mintable work keeps its own sheet below. */}
+            {artwork && showArtworkInfo && !artwork.mintable && (
+                <ArtworkInfoD
+                    exhibit={exhibit}
+                    toggle={toggleArtworkInfo}
+                    isShowing={showArtworkInfo}
+                    isTransition={isArtInfoTransition}
+                    artwork={artwork}
+                    type={"3d"}
+                    canStartFetch={true}
+                />
+            )}
 
             {artwork && !isModeMenuOpen && isMobileArtworkInfoOpened && (
                 <ArtworkInfoBulle
@@ -196,10 +238,12 @@ export default function MobileControlPanel({
 
             {isPlaying && !showArtworkInfo && (
                 <Container isInteractionVisible={isInteractionVisible}>
-                    <NativeExperienceChrome exhibit={exhibit} mobile onEmote={handlePlayEmote} />
-                    {chatVisible && (
-                        <Chat exhibit={exhibit} isMobile={true} />
-                    )}
+                    <NativeExperienceChrome
+                        exhibit={exhibit}
+                        mobile
+                        onEmote={handlePlayEmote}
+                    />
+                    {chatVisible && <Chat exhibit={exhibit} isMobile={true} />}
                     <MobileJump $chatVisible={chatVisible}>
                         <Jump className="jump-btn no-select" />
                     </MobileJump>

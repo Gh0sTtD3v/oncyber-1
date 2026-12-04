@@ -19,6 +19,8 @@ import {
     experienceControl,
     experienceDockControl,
     experienceDockLabel,
+    phoneHeaderLeft,
+    phoneHeaderRight,
 } from "./experienceChrome";
 import PointerLockHint, { usePointerLocked } from "./PointerLockHint";
 // The site's header, with its account menu. It is drawn by the page: in a
@@ -990,11 +992,11 @@ const Shell = styled.div`
     }
     @media (max-width: 680px) {
         > header {
-            margin: 0 16px;
+            margin: 0 ${phoneHeaderRight} 0 ${phoneHeaderLeft};
         }
         .experience-place {
             top: 22px;
-            left: 16px;
+            left: ${phoneHeaderLeft};
             /* Stop short of the centred logo (about 40px wide). */
             max-width: calc(50% - 52px);
             gap: 8px;
@@ -1002,6 +1004,14 @@ const Shell = styled.div`
         .experience-title {
             font-size: 12px;
             line-height: 18px;
+        }
+        /* The count sits right under the title on phones (Rayan,
+           2026-12-03: the gap read as too much). */
+        .experience-title small,
+        .experience-title .presence-status,
+        .experience-title .presence-reason {
+            margin-top: 0;
+            line-height: 14px;
         }
         .experience-dock {
             gap: 6px;

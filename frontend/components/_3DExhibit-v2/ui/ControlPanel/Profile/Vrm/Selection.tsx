@@ -1,4 +1,5 @@
 import React, { useContext, useState } from "react";
+import { STANDARD_AVATAR_SIZE } from "@utils/avatarSize";
 import styled, { css } from "styled-components";
 import Avatar from "@ui/components/Avatar";
 import Spinner from "@components/Spinner";
@@ -186,12 +187,13 @@ export default function Profile({ allowUpload = true }) {
                                 step={SLIDER_STEP}
                                 isLimitless={false}
                                 value={
-                                    // Round the displayed control only; the stored scale
+                                    // One size for every avatar the visitor
+                                    // wears (utils/avatarSize). Round the
+                                    // displayed control only; the stored scale
                                     // changes only when the user adjusts it.
                                     Math.round(
-                                        (typeof activeVrm?.scale === "number"
-                                            ? activeVrm.scale
-                                            : defaultScale) * 100
+                                        (defaultScale ?? STANDARD_AVATAR_SIZE) *
+                                            100
                                     ) / 100
                                 }
                                 onChange={(e) => {

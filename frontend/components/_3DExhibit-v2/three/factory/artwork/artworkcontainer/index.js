@@ -506,6 +506,10 @@ export class ArtworkContainer extends Group {
 
                 this.isTransitionning = true
 
+                // The page shows the tapped work at once (its label opens
+                // it); the look stays on it until the page releases it.
+                this.updateArtworkInfo()
+
                 Emitter.emit(Events.CUSTOM, {
 
                     type: Events.TRANSITION,
@@ -516,7 +520,14 @@ export class ArtworkContainer extends Group {
 
                         lookAtDistance: this.currentArtwork.maxLookatDistance(),
 
-                        action: TRANSITION_ACTIONS.ARTWORK
+                        action: TRANSITION_ACTIONS.ARTWORK,
+
+                        artworkId: this.currentArtwork.userData?.id,
+
+                        release: () => {
+
+                            this.isTransitionning = false
+                        }
                     }
                 })
             }

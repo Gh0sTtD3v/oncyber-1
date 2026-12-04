@@ -1,3 +1,4 @@
+import { Texture } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "./draco.js";
 import { captureRoomTextureRecords } from "./roomTextureUpgrade";
@@ -5,6 +6,10 @@ import { captureRoomTextureRecords } from "./roomTextureUpgrade";
 const MAX_DONOR_BYTES = 128 * 1024 * 1024;
 const MAX_HEADER_BYTES = 256 * 1024;
 const DRACO = "KHR_draco_mesh_compression";
+const BASISU = "KHR_texture_basisu";
+const KTX2_IDENTIFIER = [
+    0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a,
+];
 /** The same decoder files the engine's room loader uses (public/draco). */
 export const DONOR_DRACO_DECODER_PATH = "/draco/";
 const supportedExtensions = new Set([
@@ -24,6 +29,9 @@ const supportedExtensions = new Set([
     "KHR_materials_specular",
     "KHR_materials_iridescence",
     "KHR_materials_anisotropy",
+    // KTX2 copies of a room. Their encoded bytes pass through untouched; the
+    // page transcodes them with the engine's own KTX2 loader.
+    BASISU,
 ]);
 const unsupported = () =>
     Object.assign(new Error("Room texture donor export is unsupported"), {
@@ -88,7 +96,7 @@ export function validateRoomTextureDonor(data) {
             image.uri ||
             !Number.isInteger(image.bufferView) ||
             !json.bufferViews?.[image.bufferView] ||
-            !["image/png", "image/jpeg"].includes(image.mimeType)
+            !["image/png", "image/jpeg", "image/ktx2"].includes(image.mimeType)
         )
             throw unsupported();
     const declaresDraco = json.extensionsUsed?.includes(DRACO);
@@ -96,13 +104,19 @@ export function validateRoomTextureDonor(data) {
         for (const primitive of mesh.primitives || [])
             if (primitive.extensions?.[DRACO] && !declaresDraco)
                 throw unsupported();
-    for (const texture of json.textures || [])
+    for (const texture of json.textures || []) {
+        const { [BASISU]: basisu, ...others } = texture.extensions || {};
+        const ktx2 = basisu && json.images?.[basisu.source];
         if (
-            !Number.isInteger(texture.source) ||
-            !json.images?.[texture.source] ||
-            texture.extensions
+            Object.keys(others).length ||
+            (basisu && ktx2?.mimeType !== "image/ktx2") ||
+            (!basisu &&
+                (!Number.isInteger(texture.source) ||
+                    !json.images?.[texture.source] ||
+                    json.images[texture.source].mimeType === "image/ktx2"))
         )
             throw unsupported();
+    }
     // Native loader uses an unlit emissive map as its diffuse map. The audited
     // exports either omit it or use exactly the same diffuse texture/UV state.
     for (const material of json.materials || [])
@@ -124,6 +138,12 @@ export async function readEncodedImageDimensions(blob) {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     let width, height;
     if (
+        bytes.length >= 28 &&
+        KTX2_IDENTIFIER.every((byte, index) => bytes[index] === byte)
+    ) {
+        width = view.getUint32(20, true);
+        height = view.getUint32(24, true);
+    } else if (
         bytes.length >= 24 &&
         view.getUint32(0) === 0x89504e47 &&
         view.getUint32(4) === 0x0d0a1a0a &&
@@ -197,7 +217,21 @@ function serializeTexture(texture) {
         state[key] = texture[key].toArray();
     const image = texture.source?.data || texture.image;
     if (!image?.encodedBlob) throw unsupported();
+    if (image.ktx2)
+        // Pixel format and mipmaps come from the KTX2 file itself.
+        for (const key of [
+            "format",
+            "type",
+            "internalFormat",
+            "generateMipmaps",
+        ])
+            delete state[key];
     return { state, image };
+}
+
+async function isKtx2(blob) {
+    const bytes = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+    return KTX2_IDENTIFIER.every((byte, index) => bytes[index] === byte);
 }
 
 /** The entire high scene parse and geometry signature pass stays in this worker. */
@@ -215,27 +249,47 @@ export async function parseRoomTextureDonor(data) {
             .setDecoderPath(DONOR_DRACO_DECODER_PATH);
         loader.setDRACOLoader(dracoLoader);
     }
+    const encodedImage = (url, ktx2) => {
+        const pending = (async () => {
+            // All images were validated as embedded bufferViews.
+            if (!url.startsWith("blob:")) throw unsupported();
+            const response = await fetch(url);
+            if (!response.ok) throw unsupported();
+            const encodedBlob = await response.blob();
+            const size = await readEncodedImageDimensions(encodedBlob);
+            if (ktx2 && !(await isKtx2(encodedBlob))) throw unsupported();
+            return { ...size, encodedBlob, ...(ktx2 ? { ktx2: true } : {}) };
+        })();
+        images.push(
+            pending.catch((error) => {
+                imageError = error;
+            })
+        );
+        return pending;
+    };
+    if (json.extensionsUsed?.includes(BASISU))
+        // Stands in for KTX2Loader: keeps the encoded file, transcodes nothing.
+        loader.setKTX2Loader(
+            /** @type {any} */ ({
+                load(url, onLoad, _progress, onError) {
+                    encodedImage(url, true).then(
+                        (image) => {
+                            const texture = new Texture(image);
+                            texture.flipY = false;
+                            onLoad(texture);
+                        },
+                        (error) => onError(error)
+                    );
+                },
+            })
+        );
     loader.register((parser) => ({
         name: "ONCYBER_lazy_room_texture_images",
         beforeRoot() {
             parser.textureLoader = {
                 isImageBitmapLoader: true,
                 load(url, onLoad, _progress, onError) {
-                    const pending = (async () => {
-                        // All images were validated as embedded bufferViews.
-                        if (!url.startsWith("blob:")) throw unsupported();
-                        const response = await fetch(url);
-                        if (!response.ok) throw unsupported();
-                        const encodedBlob = await response.blob();
-                        const size = await readEncodedImageDimensions(
-                            encodedBlob
-                        );
-                        onLoad({ ...size, encodedBlob });
-                    })().catch((error) => {
-                        imageError = error;
-                        onError(error);
-                    });
-                    images.push(pending);
+                    encodedImage(url, false).then(onLoad, onError);
                 },
             };
         },

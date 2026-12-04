@@ -7,6 +7,33 @@ export const nativeCompactControlsQuery =
 
 export const nativePhoneControlsQuery = "(max-width: 680px)";
 
+/** A phone's top-bar gutters, the same in the lobby and in spaces. */
+export const phoneHeaderLeft = `max(${lobby.header.phoneGutter}px, env(safe-area-inset-left, 0px))`;
+export const phoneHeaderRight = `max(${lobby.header.phoneGutter}px, env(safe-area-inset-right, 0px))`;
+
+/** A phone held sideways: wider than the phone layout, but short. */
+export const nativePhoneLandscapeQuery =
+    "(orientation: landscape) and (max-height: 500px)";
+
+/** Where the chat composer sits above the bottom edge (its bottom). */
+export const nativeChatBottom =
+    "max(20px, calc(env(safe-area-inset-bottom) + 8px))";
+
+/**
+ * A dock button on a phone held upright: six share the width between the
+ * gutters, each up to the phone size.
+ */
+export const phoneDockButtonSize = `min(
+    ${lobby.control.dockPhoneMax}px,
+    calc(
+        (
+                100vw - max(16px, env(safe-area-inset-left)) -
+                    max(16px, env(safe-area-inset-right)) - 5 *
+                    ${lobby.control.dockPhoneGap}px
+            ) / 6
+    )
+)`;
+
 /** Align the phone composer and toolbar with the same safe-area gutters. */
 export const nativePhoneRow = css`
     left: max(16px, env(safe-area-inset-left));
@@ -32,6 +59,11 @@ export const nativeChatPlacement = css`
     @media (max-width: 680px) {
         ${nativePhoneRow}
         bottom: max(20px, calc(env(safe-area-inset-bottom) + 8px));
+    }
+    /* Sideways, the joystick sits right above the composer (Joystick.tsx). */
+    @media ${nativePhoneLandscapeQuery} {
+        width: ${lobby.chat.phoneLandscapeWidth}px;
+        max-width: none;
     }
 `;
 
@@ -78,6 +110,10 @@ export const experienceControl = css`
 export const experienceDockControl = css`
     ${experienceControl}
     border-radius: ${lobby.control.dockRadius};
+    @media (max-width: 680px) {
+        width: ${lobby.control.dockTouchSize}px;
+        height: ${lobby.control.dockTouchSize}px;
+    }
 `;
 
 /**

@@ -93,7 +93,9 @@ export function EditContextMenu() {
             ),
         ];
 
-        if (selectedItems.length === 1) {
+        // The selection list can change a render before the selected mesh
+        // does (or hold an item that isn't editable), so check both.
+        if (selectedItems.length === 1 && selectedMesh) {
             opts.push(
                 selectedMesh.isTransformLocked
                     ? opt(unlockOpt, !canChangeLock)
@@ -104,7 +106,12 @@ export function EditContextMenu() {
         return opts;
 
         //
-    }, [selectedMesh, selectedMesh?.isTransformLocked, canChangeLock]);
+    }, [
+        selectedItems,
+        selectedMesh,
+        selectedMesh?.isTransformLocked,
+        canChangeLock,
+    ]);
 
     const onAction = useEventCallback((action) => {
         //

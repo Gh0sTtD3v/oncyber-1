@@ -145,6 +145,7 @@ const Loader = forwardRef<HTMLDivElement, LoaderProps>(
                     mid: null,
                     origin: null,
                     lowCompressed: null,
+                    midCompressed: null,
                 },
             },
         }).current;
@@ -358,8 +359,14 @@ const Loader = forwardRef<HTMLDivElement, LoaderProps>(
                     // retry after that point has only the thumbnail left.
                     if (fileURL && payload.files) {
                         //
-                        const { low, mid, high, origin, lowCompressed } =
-                            payload.files;
+                        const {
+                            low,
+                            mid,
+                            high,
+                            origin,
+                            lowCompressed,
+                            midCompressed,
+                        } = payload.files;
 
                         const mimeType = extToMime["glb"];
 
@@ -399,6 +406,16 @@ const Loader = forwardRef<HTMLDivElement, LoaderProps>(
                                 id: `${slug}-low-compressed.glb`,
                             });
 
+                            // Older optimiser builds made no 2048 KTX2 copy.
+                            let midcompressed_result = midCompressed
+                                ? await uploadFile({
+                                      file: midCompressed,
+                                      mimeType,
+                                      token,
+                                      id: `${slug}-mid-compressed.glb`,
+                                  })
+                                : null;
+
                             if (destination.params.isFuture) {
                                 //
                                 let kitImages =
@@ -431,6 +448,12 @@ const Loader = forwardRef<HTMLDivElement, LoaderProps>(
                                 high: high_result.secure_url,
                                 original_path: origin_result.secure_url,
                                 low_compressed: lowcompressed_result.secure_url,
+                                ...(midcompressed_result?.secure_url
+                                    ? {
+                                          mid_compressed:
+                                              midcompressed_result.secure_url,
+                                      }
+                                    : {}),
                             };
 
                             if (payload?.files) {

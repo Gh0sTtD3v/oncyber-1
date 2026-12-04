@@ -29,10 +29,19 @@ export const lobbyTokens = {
         shadow: "0 6px 18px #00000030",
         textShadow: "0 1px 2px #00000080",
     },
+    /** The top bar over the lobby and spaces. */
+    header: {
+        /** A phone's left and right gutter, slim so the row spreads wide
+         * (Rayan, 2026-12-04); the notch's safe area still wins. */
+        phoneGutter: 10,
+    },
     /** Chat floats over the world without a panel behind it. */
     chat: {
         /** Desktop width of the chat column, in the lobby and in spaces. */
         width: 280,
+        /** A phone on its side: narrower, so the joystick fits above it
+         * (Rayan, 2026-12-04). */
+        phoneLandscapeWidth: 200,
         /** Soft lift for lines over the world; not an outline. */
         textShadow: "0 1px 2px #00000073",
         /** Faint dark wash behind the lines above the input. */
@@ -76,6 +85,18 @@ export const lobbyTokens = {
     control: {
         size: 40,
         touchSize: 36,
+        /** Rayan 2026-12-03: bigger dock buttons on phones. */
+        dockTouchSize: 44,
+        /**
+         * A phone held upright: the dock fills the width (Rayan,
+         * 2026-12-04), each button up to this size, its icon this size,
+         * this far apart (then 10% smaller with more room between).
+         */
+        dockPhoneMax: 50,
+        dockPhoneIcon: 22,
+        dockPhoneGap: 12,
+        /** The phone's jump button, the same circle as the dock's. */
+        jumpSize: 50,
         radius: base.radius.control,
         /** The dock's buttons are circles (Rayan, 2026-12-02). */
         dockRadius: "50%",

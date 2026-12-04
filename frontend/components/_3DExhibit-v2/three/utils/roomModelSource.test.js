@@ -457,3 +457,76 @@ test("without compressed texture support a desktop visit keeps mid first", () =>
     const options = classicRoomModelOptions({ gpuTier: "mid" });
     expect(selectRoomModelSource(room, options).url).toBe("mid.glb");
 });
+
+test("a desktop visit arrives on the 1024 KTX2 room and sharpens with KTX2 copies", () => {
+    const all = {
+        paths: {
+            ...room.paths,
+            mid_compressed: "mid-ktx.glb",
+            high_compressed: "high-ktx.glb",
+        },
+    };
+    const high = classicRoomModelOptions({
+        gpuTier: "high",
+        compressedSupport: true,
+    });
+    const mid = classicRoomModelOptions({
+        gpuTier: "mid",
+        compressedSupport: true,
+    });
+    const chosen = selectRoomModelSource(all, high);
+    expect(chosen).toMatchObject({
+        url: "low-ktx.glb",
+        quality: "low_compressed",
+        refine: true,
+    });
+    const upgrade = (options) =>
+        selectRoomTextureUpgradeSource(all, chosen, {
+            compressedSupport: true,
+            sharpening: true,
+            ...options,
+        });
+    expect(upgrade({ quality: "high" })).toMatchObject({
+        url: "high-ktx.glb",
+        quality: "high_compressed",
+    });
+    expect(upgrade({ quality: "mid" }).url).toBe("mid-ktx.glb");
+    // Lobby refinement stops at 2048; phones too.
+    expect(upgrade({ quality: "high", sharpening: false }).url).toBe(
+        "mid-ktx.glb"
+    );
+    expect(upgrade({ quality: "mid", isMobile: true }).url).toBe("mid-ktx.glb");
+    // Without KTX2 copies above it, the PNG/JPEG files sharpen as before.
+    expect(
+        selectRoomTextureUpgradeSource(room, chosen, {
+            compressedSupport: true,
+            quality: "high",
+            sharpening: true,
+        }).url
+    ).toBe("high.glb");
+    // A room without the 1024 copy takes a bigger KTX2 copy directly.
+    const { low_compressed, ...rest } = all.paths;
+    const direct = selectRoomModelSource({ paths: rest }, high);
+    expect(direct).toMatchObject({ url: "high-ktx.glb" });
+    expect(direct.refine).toBeUndefined();
+    expect(selectRoomModelSource({ paths: rest }, mid).url).toBe("mid-ktx.glb");
+    // Fallbacks after the 1024 copy: the bigger KTX2 copies, then the rest.
+    expect(roomModelFallbacks(all, high, chosen)[0].url).toBe("high-ktx.glb");
+    // Phones, lobby entry and browsers without KTX2 never take a big copy.
+    for (const other of [
+        classicRoomModelOptions({
+            gpuTier: "mid",
+            isMobile: true,
+            compressedSupport: true,
+        }),
+        classicRoomModelOptions({
+            gpuTier: "mid",
+            preferLowResolution: true,
+            compressedSupport: true,
+        }),
+        classicRoomModelOptions({ gpuTier: "mid" }),
+    ])
+        expect(["mid-ktx.glb", "high-ktx.glb"]).not.toContain(
+            selectRoomModelSource(all, other).url
+        );
+});

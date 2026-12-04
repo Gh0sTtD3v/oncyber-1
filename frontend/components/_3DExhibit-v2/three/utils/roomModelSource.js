@@ -1,4 +1,24 @@
 /**
+ * Streamed rooms (prototype, utils/streamedRoom.js): ?texstream=1 loads
+ * /ktx-stream/<this space's room slug>/room.gltf, ?texstream=void that room's; ?texstream=/path/room.gltf any same-site path.
+ */
+const SAFE_PATH = /^\/[\w\-][\w\-./]*\.gltf$/;
+
+export function streamedRoomUrl(
+    search = typeof location !== "undefined" ? location.search : "",
+    roomSlug = null
+) {
+    let value = new URLSearchParams(search).get("texstream");
+    if (!value) return null;
+    // ?texstream=1: this space's own room, so geometry always matches.
+    if (value === "1") value = roomSlug;
+    if (!value) return null;
+    if (SAFE_PATH.test(value) && !value.includes("..")) return value;
+    if (/^[a-z0-9_-]+$/i.test(value)) return `/ktx-stream/${value}/room.gltf`;
+    return null;
+}
+
+/**
  * The options the classic room kit picks its model with. Scene3D starts the
  * room download early with the same options, so both choose the same file.
  *
@@ -44,13 +64,25 @@ export function selectRoomModelSource(room = {}, options = {}) {
         hour = new Date().getHours(),
     } = options;
     const low = preferLowResolution || quality === "low";
-    // The compressed file (KTX2 textures) is the smallest by far: The Zone's
-    // is 11 MB against 70 MB for mid. A desktop direct visit starts with it
-    // too and sharpens to mid/high once its frame rate allows.
+    // Compressed files (KTX2 textures) are far smaller to download and stay
+    // compressed on the GPU: The Zone's 1024 copy is 11 MB against 70 MB for
+    // the PNG mid. A desktop direct visit arrives on the 1024 KTX2 copy, then
+    // swaps in the 2048 or 4096 KTX2 textures once its frame rate allows
+    // (selectRoomTextureUpgradeSource); KTX2 textures upload without a stall.
+    // A room without a 1024 copy takes its bigger KTX2 copy directly.
     const compressed =
         compressedSupport && (preferLowResolution || isMobile || midFirst);
+    const desktopCompressed =
+        compressed && midFirst && !low && !isMobile && !preferLowResolution;
+    // A high GPU falls back to the 4096 KTX2 copy before the 2048 one; a mid
+    // GPU the other way round.
+    const desktopTiers =
+        quality === "high"
+            ? ["high_compressed", "mid_compressed"]
+            : ["mid_compressed", "high_compressed"];
     const tiers = [
         ...(compressed ? ["low_compressed"] : []),
+        ...(desktopCompressed ? desktopTiers : []),
         ...(low
             ? ["low", "mid", "high"]
             : midFirst
@@ -74,7 +106,12 @@ export function selectRoomModelSource(room = {}, options = {}) {
                     quality,
                     source,
                     cycle: key.startsWith("night_") ? "night" : "day",
-                    ...(refine && quality !== "high" ? { refine: true } : {}),
+                    ...(refine &&
+                    quality !== "high" &&
+                    quality !== "mid_compressed" &&
+                    quality !== "high_compressed"
+                        ? { refine: true }
+                        : {}),
                 };
             }
         }
@@ -215,11 +252,33 @@ export function selectRoomTextureUpgradeSource(
                   mid: room.paths?.mid || room.path_mid,
               };
     if (!paths) return null;
-    const targetTiers =
+    const plain =
         options.isMobile || options.quality === "low"
             ? ["mid"]
             : ["high", "mid"];
-    const rank = { low_compressed: 0, low: 0, mid: 1, high: 2 };
+    // From a KTX2 room, sharpen with KTX2 copies when the room has them: a
+    // direct visit on a high GPU to 4096, others to 2048 (lobby refinement
+    // stops at 2048). PNG/JPEG files stay the fallback.
+    const fromCompressed =
+        options.compressedSupport && /_compressed$/.test(initial.quality);
+    const targetTiers = fromCompressed
+        ? [
+              ...(plain.length === 1
+                  ? ["mid_compressed"]
+                  : options.quality === "high" && options.sharpening
+                  ? ["high_compressed", "mid_compressed"]
+                  : ["mid_compressed"]),
+              ...plain,
+          ]
+        : plain;
+    const rank = {
+        low_compressed: 0,
+        low: 0,
+        mid_compressed: 1,
+        mid: 1,
+        high_compressed: 2,
+        high: 2,
+    };
     for (const quality of targetTiers) {
         if (!(rank[quality] > rank[initial.quality])) continue;
         const key = initial.cycle === "night" ? `night_${quality}` : quality;

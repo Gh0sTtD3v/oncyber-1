@@ -235,9 +235,26 @@ export class SpaceArtwork extends SpaceItem {
      */
     setCredit(credit) {
 
+        this.previewedCredit = undefined
+
         this.artworkData.credit = credit ?? null
 
         if(this.userData) this.userData = { ...this.userData, credit: credit ?? null }
+
+        this.galleryFrames?.set(this)
+    }
+
+    /**
+     * Shows `credit` on the wall label while Studio's fields are being
+     * typed in, without touching the artwork's data: the form compares
+     * against that data to know what still needs saving. `undefined` ends
+     * the preview; `setCredit` ends it too.
+     *
+     * @param { import("@3factory/border/galleryFrame").GalleryCredit | null | undefined } credit
+     */
+    previewCredit(credit) {
+
+        this.previewedCredit = credit
 
         this.galleryFrames?.set(this)
     }

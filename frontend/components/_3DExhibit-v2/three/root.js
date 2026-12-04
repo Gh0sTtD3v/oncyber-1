@@ -28,7 +28,8 @@ import {
 
     UPLOADER_TYPES,
 
-    USER_INTERACTED
+    USER_INTERACTED,
+    VIEW
 } from "@3constants";
 
 import { UPDATE_AVATAR } from "@3factory/player/constants";
@@ -83,6 +84,11 @@ import PortalHistory from '@3history';
 
 import gsap from "gsap";
 import { dissolveAvatar } from "./utils/avatarDissolve";
+import { artworkLift, liftArtworkView } from "./utils/artworkViewLift";
+import TransitionCamera from "./camera/transition.js";
+
+// The cameras that draw the flight to an artwork and the view at its end.
+const flightCameras = () => [Camera.current, TransitionCamera, Camera.mainCamera];
 
 import renderer from "./renderer";
 
@@ -244,10 +250,13 @@ class Root extends Group {
 
             // The visitor's avatar dissolves while the camera flies to an
             // artwork's details, and is back anywhere else.
+            // On a portrait phone the work also rises above its details.
             if (STATE === APP_STATES.TRANSITION && opts?.highlight) {
                 dissolveAvatar(Players.main, 0)
+                liftArtworkView(flightCameras(), artworkLift(VIEW.w, VIEW.h))
             } else if (STATE !== APP_STATES.EXPOSITION && STATE !== APP_STATES.TRANSITION) {
                 dissolveAvatar(Players.main, 1)
+                liftArtworkView(flightCameras(), 0)
             }
 
             switch (STATE) {

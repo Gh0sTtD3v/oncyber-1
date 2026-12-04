@@ -79,6 +79,31 @@ export const UASTC_DEFAULTS = Object.assign(
     GLOBAL_DEFAULTS
 );
 
+/** Slots whose texture holds data, not colour: encoded with linear metrics. */
+const LINEAR_SLOTS =
+    /normal|metallicRoughness|occlusion|clearcoatRoughness|transmission|thickness/i;
+
+/**
+ * The basisu flags for these options. They used to be left out, so every
+ * texture came out ETC1S at the default quality (128), normal maps included.
+ */
+export function basisuParams(options, slots: string[] = []) {
+    const params = ["-ktx2", "-mipmap"];
+    if (slots.length && slots.every((slot) => LINEAR_SLOTS.test(slot)))
+        params.push("-linear");
+    if (options.mode === Mode.UASTC) {
+        params.push("-uastc", "-uastc_level", String(options.level ?? 2));
+        if (options.rdo > 0) params.push("-uastc_rdo_l", String(options.rdo));
+        if (options.zstd > 0)
+            params.push("-ktx2_zstandard_level", String(options.zstd));
+        else params.push("-ktx2_no_zstandard");
+    } else {
+        params.push("-q", String(options.quality ?? 128));
+        params.push("-comp_level", String(options.compression ?? 1));
+    }
+    return params;
+}
+
 export const toktx = function (options) {
     options = Object.assign(
         Object.assign(
@@ -183,8 +208,7 @@ export const toktx = function (options) {
                 await fs.writeFile(inPath, Buffer.from(image));
 
                 const params = [
-                    "-ktx2",
-                    "-mipmap",
+                    ...basisuParams(options, slots),
                     "-file",
                     inPath,
                     "-output_path",

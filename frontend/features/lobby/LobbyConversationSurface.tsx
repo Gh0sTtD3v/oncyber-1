@@ -1,6 +1,11 @@
 import styled from "styled-components";
 import { lobbyTokens as lobby } from "@styles/tokens";
 import { conversationStyles } from "./conversationStyles";
+import {
+    nativeChatBottom,
+    nativePhoneControlsQuery,
+    phoneDockButtonSize,
+} from "@features/content-host/experienceChrome";
 
 /** Shared conversation placement for the lobby and visiting game worlds. */
 const LobbyConversationSurface = styled.div`
@@ -86,6 +91,33 @@ const LobbyConversationSurface = styled.div`
         }
         .chat-log {
             max-height: 32vh;
+        }
+    }
+    /* Phones (the lobby): the chat is a dock button. Closed, the lines
+       sit above the dock and the composer is away; open, the composer
+       takes the dock's row beside the mic and close buttons. */
+    @media ${nativePhoneControlsQuery} {
+        &[data-phone-chat="closed"] {
+            bottom: calc(
+                ${nativeChatBottom} + ${lobby.control.dockTouchSize}px + 12px
+            );
+        }
+        &[data-phone-chat="closed"] .chat-composer {
+            display: none;
+        }
+        &[data-phone-chat="open"] {
+            left: calc(
+                max(16px, env(safe-area-inset-left)) + 2 *
+                    ${lobby.control.dockTouchSize}px + 16px
+            );
+            right: max(16px, env(safe-area-inset-right));
+            width: auto;
+            max-width: none;
+        }
+    }
+    @media (max-width: 680px) and (orientation: portrait) {
+        &[data-phone-chat="closed"] {
+            bottom: calc(${nativeChatBottom} + ${phoneDockButtonSize} + 12px);
         }
     }
 `;

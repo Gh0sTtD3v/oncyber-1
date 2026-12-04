@@ -12,6 +12,7 @@ const schema = z.object({
             high: z.string().min(1),
             low: z.string().min(1),
             low_compressed: z.string().min(1),
+            high_compressed: z.string().min(1).optional(),
         })
         .nullable()
         .optional(),

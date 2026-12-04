@@ -1,6 +1,7 @@
 import { passwordRefusalMessage } from "@components/_3DExhibit-v2/utils/gating";
 import { goToExperience } from "@utils/experienceNavigation";
 import { requestLobbyPartyTravel } from "@utils/lobbyDestinationBridge";
+import { lobbyTokens as lobby } from "@styles/tokens";
 import React, { useEffect, useRef, useState } from "react";
 import { useVrm } from "@components/context/VrmContext";
 import { worldDocument } from "@features/worlds/worldDocument";
@@ -13,7 +14,6 @@ import { flushSync } from "react-dom";
 import { useRouter } from "next/router";
 import dynamic from "next/dynamic";
 import styled, { createGlobalStyle } from "styled-components";
-import { lobbyTokens } from "@styles/tokens";
 import { readVoiceDebug } from "@utils/voiceChat/levels";
 import { useMultiplayer } from "@components/_3DExhibit-v2/context/MultiplayerProvider";
 import {
@@ -36,16 +36,12 @@ import {
 } from "./experienceChrome";
 import EmotePanel from "@features/lobby/EmotePanel";
 import {
-    mobileDockPanelLayout,
-    mobileDockPanelMotion,
-    lobbyPanelIconButton,
-} from "@features/lobby/lobbyPanelStyles";
+    DockMoreAction as MoreAction,
+    DockMorePanel as MorePanel,
+} from "./DockMorePanel";
 import LobbyExplorePanel from "@features/lobby/LobbyExplorePanel";
 import type { LobbyDestination } from "@features/lobby/sceneTypes";
-import NativeVisitorPanel, {
-    nativePanelTitles,
-    nativeUtilitySurface,
-} from "./NativeVisitorPanel";
+import NativeVisitorPanel, { nativePanelTitles } from "./NativeVisitorPanel";
 import {
     offersAiSidebar,
     setWorldScripts,
@@ -54,7 +50,6 @@ import {
 } from "@features/world-scripts/store";
 import ExperienceShell, {
     ExperienceIcon,
-    ExperiencePanel,
     ExperienceShellAction,
     ExperienceShellProps,
 } from "./ExperienceShell";
@@ -900,7 +895,7 @@ const NativeChromeFrame = styled.div`
                 transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
         }
         .experience-dock-item {
-            flex: 0 0 38px;
+            flex: 0 0 ${lobby.control.dockTouchSize}px;
             pointer-events: auto;
             transition: opacity 160ms ease, transform 200ms ease, visibility 0s;
         }
@@ -913,8 +908,8 @@ const NativeChromeFrame = styled.div`
                 visibility 0s 120ms;
         }
         .experience-dock-item > button {
-            width: 38px;
-            height: 38px;
+            width: ${lobby.control.dockTouchSize}px;
+            height: ${lobby.control.dockTouchSize}px;
         }
         &[data-phone-chat-open] .experience-dock {
             left: max(16px, env(safe-area-inset-left));
@@ -935,9 +930,45 @@ const NativeChromeFrame = styled.div`
             transform: translateX(-50%);
         }
     }
+    /* A phone held upright: the dock spans the screen between its gutters
+       and its buttons grow to share it. With the chat open the dock steps
+       aside at its own size, as before. */
+    @media (max-width: 680px) and (orientation: portrait) {
+        &:not([data-phone-chat-open]) .experience-dock {
+            width: calc(
+                100vw - 32px - env(safe-area-inset-left) -
+                    env(safe-area-inset-right)
+            );
+            max-width: none;
+            gap: ${lobby.control.dockPhoneGap}px;
+        }
+        &:not([data-phone-chat-open]) .experience-dock-item {
+            flex: 1 1 0;
+            min-width: 0;
+            display: flex;
+            justify-content: center;
+        }
+        &:not([data-phone-chat-open]) .experience-dock-item > button {
+            width: 100%;
+            height: auto;
+            max-width: ${lobby.control.dockPhoneMax}px;
+            aspect-ratio: 1;
+        }
+        &:not([data-phone-chat-open])
+            .experience-dock-item
+            > button
+            .experience-icon {
+            /* The icon sets its box inline; the mask size is a percentage. */
+            width: ${lobby.control.dockPhoneIcon}px !important;
+            height: ${lobby.control.dockPhoneIcon}px !important;
+        }
+    }
     @media (max-width: 360px) {
         .experience-dock {
             gap: 4px;
+        }
+        &:not([data-phone-chat-open]) .experience-dock {
+            gap: 8px;
         }
         &[data-phone-chat-open] .experience-dock {
             gap: 8px;
@@ -1009,124 +1040,5 @@ const EmotePanelPosition = styled.div`
     }
     @media (max-width: 680px) {
         bottom: max(82px, calc(env(safe-area-inset-bottom) + 70px));
-    }
-`;
-
-function MoreAction({
-    icon,
-    label,
-    onClick,
-    disabled = false,
-}: {
-    icon: string;
-    label: string;
-    onClick(): void;
-    disabled?: boolean;
-}) {
-    return (
-        <button
-            type="button"
-            aria-label={label}
-            disabled={disabled}
-            onClick={onClick}
-        >
-            <ExperienceIcon name={icon} size={20} />
-            <span>{label}</span>
-        </button>
-    );
-}
-
-const MorePanel = styled(ExperiencePanel)`
-    ${nativeUtilitySurface}
-    position: absolute;
-    width: 296px;
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    .more-panel-body {
-        min-height: 0;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        scrollbar-width: thin;
-    }
-    .experience-panel-heading > button {
-        ${lobbyPanelIconButton}
-    }
-    @media (max-width: 680px) {
-        ${mobileDockPanelLayout}
-        ${mobileDockPanelMotion}
-        .experience-panel-heading {
-            min-height: 44px;
-        }
-        .experience-panel-heading > button {
-            width: 40px;
-            height: 40px;
-        }
-        .more-actions > button {
-            min-height: 44px;
-        }
-    }
-    .experience-panel-heading {
-        flex-shrink: 0;
-        margin: 0 0 6px;
-        padding-left: 10px;
-    }
-    .experience-panel-heading h2 {
-        font-size: 14px;
-        color: #a8a9ae;
-    }
-    .more-actions {
-        display: grid;
-        gap: 2px;
-    }
-    .more-actions > h3 {
-        margin: 6px 0 4px;
-        padding-left: 10px;
-        font-size: 11px;
-        font-weight: 500;
-        color: ${lobbyTokens.color.meta};
-    }
-    .more-actions + .more-actions {
-        margin-top: 6px;
-        padding-top: 6px;
-        border-top: 1px solid #ffffff0e;
-    }
-    .more-actions > button {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        width: 100%;
-        min-height: 42px;
-        padding: 10px;
-        border: 0;
-        border-radius: 12px;
-        background: transparent;
-        color: #e8e9ec;
-        font: inherit;
-        font-size: 13px;
-        text-align: left;
-        cursor: pointer;
-        transition: background 140ms ease;
-        &:hover:not(:disabled),
-        &:focus-visible {
-            background: #ffffff0b;
-        }
-        &:focus-visible {
-            outline: 1px solid #ffffff38;
-            outline-offset: -1px;
-        }
-        &:disabled {
-            opacity: 0.4;
-            cursor: default;
-        }
-    }
-    .more-actions img.experience-icon {
-        opacity: 0.8;
-    }
-    @media (prefers-reduced-motion: reduce) {
-        .more-actions > button {
-            transition: none;
-        }
     }
 `;

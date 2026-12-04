@@ -1,3 +1,4 @@
+import { touchFollowTurn } from "@features/lobby/lobbyControls";
 import { createTravelCameraResolver, advanceCompactTravelCamera, compactTravelCameraTarget } from "@features/lobby/worldTravelCamera";
 import * as THREE from "three";
 // @ts-check
@@ -32,6 +33,8 @@ import {
     DEFAULT_ADJUSTMENT_SPEED,
 
     FAST_ADJUSTMENT_SPEED,
+
+    IS_FIRST_PERSON,
 
     IS_MOBILE,
 
@@ -603,83 +606,25 @@ class PlayerCamera extends AbstractCamera {
 
     getAdjustCamera( deltaTime ) {
 
-        if (deltaTime > 0.01) deltaTime = 0.01;
-
         // The controls are rebuilt now and then; skip the frame while they are.
-        const playerState = Camera.currentControls?.world?.playerState;
+        const controls = Camera.currentControls;
+        const playerState = controls?.world?.playerState;
         if (!playerState) return;
 
+        // A second finger on the world pans the camera itself.
+        if (controls._isDragging) return;
+
         const angle = playerState.joystickStates["ANGLE"];
+        if (angle === false || angle == null) return;
 
-        let adjustment;
+        // The stick turns the view while walking, as the arrows do, instead
+        // of swinging it round once the thumb lets go.
+        const radians = MathUtils.degToRad(angle);
+        const turn = touchFollowTurn(Math.cos(radians), -Math.sin(radians), deltaTime);
+        if (!turn) return;
 
-        if (angle && angle !== false) {
-
-            if (angle > 220 && angle < 320) {
-
-                adjustment = "disabled";
-            } else if (angle > 90 && angle < 220) {
-
-                adjustment = "right";
-            }
-            else {
-
-                adjustment = "left";
-            }
-        }
-
-        if ( adjustment === "left" || adjustment === "right" || adjustment === "disabled"){
-
-            this.prevAdjustment = adjustment;
-        }
-
-        if (!adjustment) {
-
-            this.adjustmentSpeed = FAST_ADJUSTMENT_SPEED
-        } else {
-
-            return
-
-            this.adjustmentSpeed = DEFAULT_ADJUSTMENT_SPEED
-        }
-
-        if (adjustment === "disabled") return;
-
-        playerForwardVector.set(0, 0, -1);
-
-        cameraForwardVector.set(0, 0, -1);
-
-        if (Players.main == null) return;
-
-        playerRotation.set(0, Players.main.rotation.y, 0);
-
-        cameraRotation.set(0, this.rotation.y, 0);
-
-        playerForwardVector.applyEuler(playerRotation);
-
-        cameraForwardVector.applyEuler(cameraRotation);
-
-        const dot = playerForwardVector.dot(cameraForwardVector);
-
-        // this.arrowHelper.position.copy(Players.main.position);
-
-        // this.arrowHelper.setDirection(playerForwardVector);
-
-        // this.cameraarrowHelper.position.copy(this.position);
-
-        // this.cameraarrowHelper.setDirection(cameraForwardVector);
-
-        if ( dot < .99) {
-            if (this.prevAdjustment === "right" || this.prevAdjustment === "disabled") {
-
-                this.move(-this.adjustmentSpeed * deltaTime, 0);
-            } else if (this.prevAdjustment === "left") {
-
-                this.move(this.adjustmentSpeed * deltaTime, 0);
-            }
-        } else {
-            this.prevAdjustment = "";
-        }
+        // PlayerCamera.move takes pixels, while theta is stored in degrees.
+        this.move((-turn * (180 / Math.PI) * 2) / this.sensitivity.x, 0);
     }
 
     setIsAdjustCamera(val) {
@@ -689,7 +634,7 @@ class PlayerCamera extends AbstractCamera {
 
     update = (deltaTime) => {
         //
-        if (IS_MOBILE && ORIENTATION === PORTRAIT && this.isAdjustCamera) {
+        if (IS_MOBILE && !IS_FIRST_PERSON && this.isAdjustCamera) {
 
             this.getAdjustCamera(deltaTime);
         }

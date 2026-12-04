@@ -9,6 +9,11 @@ import {
 import Link from "@components/InAppLink";
 import dynamic from "next/dynamic";
 import styled from "styled-components";
+import {
+    nativePhoneControlsQuery,
+    phoneHeaderLeft,
+    phoneHeaderRight,
+} from "@features/content-host/experienceChrome";
 import { UserContext } from "@components/context/UserContext";
 import CyberloopMark from "./CyberloopMark";
 import AccountSidebar from "./AccountSidebar";
@@ -364,6 +369,13 @@ const Container = styled.header`
         .account-actions > button,
         .account-actions > a {
             font-size: 12px;
+        }
+    }
+    /* Over the lobby or a space on a phone: slim gutters, so the row
+       spreads to the edges (Rayan, 2026-12-04). */
+    @media ${nativePhoneControlsQuery} {
+        &[data-immersive] {
+            margin: 0 ${phoneHeaderRight} 0 ${phoneHeaderLeft};
         }
     }
 `;

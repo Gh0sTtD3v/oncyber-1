@@ -273,13 +273,19 @@ test("saved builtins and scale survive resolution; guests use Summer and account
     expect(account.id).toBe("square");
     expect(account.url).toBe(adapter.DEFAULT_LOBBY_AVATAR_URL);
     const selected = await adapter.resolveLobbyAvatar({
-        settings: { vrm: "pepe", default_vrm_scale: 1.3 },
+        // 0.91 is 1.3 times the standard size (utils/avatarSize).
+        settings: { vrm: "pepe", avatar_size: 0.91 },
     });
     expect(selected.id).toBe("pepe");
     expect(selected.url).toContain(
         "Qmf7RQDNPffqdiC47reQ3iZeAFqMmP8thwfBqyj4eyfsWr"
     );
-    expect(selected.scale).toBe(1.3);
+    expect(selected.scale).toBeCloseTo(1.3);
+    // A size saved before the reset no longer counts.
+    const old = await adapter.resolveLobbyAvatar({
+        settings: { vrm: "pepe", default_vrm_scale: 0.4 } as any,
+    });
+    expect(old.scale).toBe(1);
     expect(fetchMock).not.toHaveBeenCalled();
 });
 
@@ -291,9 +297,10 @@ test("custom avatar metadata stays outside the modern renderer graph", async () 
     expect(fallback.url).toBe(adapter.DEFAULT_LOBBY_AVATAR_URL);
     const resolved = await adapter.resolveLobbyAvatar({
         vrmUrl: "/resolved-custom.vrm",
-        settings: { default_vrm_scale: 1.2 },
+        settings: { avatar_size: 0.84 },
     });
-    expect(resolved).toMatchObject({ url: "/resolved-custom.vrm", scale: 1.2 });
+    expect(resolved.url).toBe("/resolved-custom.vrm");
+    expect(resolved.scale).toBeCloseTo(1.2);
     expect(fetchMock).not.toHaveBeenCalled();
     const source = fs.readFileSync(
         path.join(process.cwd(), "features/lobby/webgpu/avatarAdapter.ts"),

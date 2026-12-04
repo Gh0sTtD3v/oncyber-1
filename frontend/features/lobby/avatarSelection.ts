@@ -1,9 +1,10 @@
 import { readTravelAvatar } from "@utils/travelAvatar";
+import { lobbyAvatarScale } from "@utils/avatarSize";
 import catalogue from "@components/_3DExhibit-v2/three/factory/player/vrms.json";
 import { defaultAvatarId, pfpAvatarId } from "@utils/defaultAvatar";
 
 export interface LobbyAvatarIdentity {
-    settings?: { vrm?: string; default_vrm_scale?: number };
+    settings?: { vrm?: string; avatar_size?: number };
     avatarContractAddress?: string;
     walletId?: string;
     vrmUrl?: string;
@@ -34,9 +35,10 @@ export function validScale(scale?: number) {
 export async function resolveLobbyAvatar(
     identity?: LobbyAvatarIdentity
 ): Promise<LobbyAvatarSource> {
+    // One size per visitor, the same as in spaces (utils/avatarSize).
+    const scale = validScale(lobbyAvatarScale(identity?.settings));
     const current = readTravelAvatar(identity);
-    if (current) return { ...current, name: current.name || "Avatar" };
-    const scale = validScale(identity?.settings?.default_vrm_scale);
+    if (current) return { ...current, name: current.name || "Avatar", scale };
     const directUrl = identity?.vrmUrl || identity?.VRM;
     if (directUrl)
         return { id: directUrl, name: "Avatar", url: directUrl, scale };

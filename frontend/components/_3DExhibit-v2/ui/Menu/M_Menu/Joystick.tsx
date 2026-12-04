@@ -1,6 +1,16 @@
 import React from "react";
 import styled, { css } from "styled-components";
 import { useCyberTranslation } from "@components/context/I18nContext";
+import {
+    nativeChatBottom,
+    nativePhoneLandscapeQuery,
+} from "@features/content-host/experienceChrome";
+import { lobbyTokens as lobby } from "@styles/tokens";
+
+/** An upright phone's joystick, clear of the dock and the composer. It sits
+ * here from the start, so the one touched for "move to start" stays put
+ * (Rayan, 2026-12-04). */
+const PHONE_BOTTOM = "max(140px, calc(env(safe-area-inset-bottom) + 128px))";
 
 export default function Joystick({
     isPlaying,
@@ -56,6 +66,10 @@ const Container = styled.div<{
         color: #ffffff;
         position: absolute;
         bottom: -7px;
+        /* Just under the joystick, wherever it sits. */
+        @media (max-width: 680px) {
+            bottom: calc(${PHONE_BOTTOM} - 37px);
+        }
 
         ${(props) =>
             props.isPositionLeft
@@ -119,17 +133,24 @@ const JoyStickContainer = styled.div<{
         isChatDisplayed &&
         css`
             bottom: max(80px, calc(env(safe-area-inset-bottom) + 68px));
-            @media (max-width: 680px) {
-                bottom: max(140px, calc(env(safe-area-inset-bottom) + 128px));
-            }
         `}
+    @media (max-width: 680px) {
+        bottom: ${PHONE_BOTTOM};
+    }
+
+    /* A phone on its side: right above the chat composer, clear of the
+       notch (Rayan, 2026-12-04: it was behind the input). */
+    @media ${nativePhoneLandscapeQuery} {
+        left: env(safe-area-inset-left, 0px);
+        bottom: calc(${nativeChatBottom} + ${lobby.control.size}px + 8px);
+    }
 
     .nipple {
-        // opacity: initial !important;
-
+        /* The dock's material, so the controls read as one set. */
         .back {
-            // backdrop-filter: blur(20px) !important;
-            background: rgba(7, 7, 7, 0.88) !important;
+            background: ${lobby.control.background} !important;
+            box-sizing: border-box;
+            border: 1px solid ${lobby.control.border};
         }
 
         .front {

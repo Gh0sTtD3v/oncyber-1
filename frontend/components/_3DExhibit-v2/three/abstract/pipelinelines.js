@@ -27,6 +27,8 @@ import { Line2 } from 'three/examples/jsm/lines/webgpu/Line2.js';
 
 import { LineMaterial } from '@3utils/lines/linematerial2.js';
 
+import { syncHitResolution } from './lineHitResolution';
+
 let defaultOcclusionMaterial      = new LineMaterial({color: 0x000000})
 
 let defaultMirrorMaterial         = new LineMaterial({color: 0x00ff00})
@@ -35,6 +37,7 @@ let defaultMaterialLight          = new LineMaterial({color: 0x0000ff})
 
 
 let state = Object.assign( {}, DEFAULT_STATE)
+
 
 
 export default class PipeLineLines extends Line2 {
@@ -297,6 +300,19 @@ export default class PipeLineLines extends Line2 {
     clone(){
 
         return this
+    }
+
+    /**
+     * three's WebGPU fat lines learn their screen size only when drawn, and
+     * skip every hit test until then. A hidden hit line (the studio gizmo's
+     * rotation rings) is never drawn, so it could never be clicked: give it
+     * the material's resolution instead, in the same unit as its width.
+     */
+    raycast( raycaster, intersects ) {
+
+        syncHitResolution( this )
+
+        return super.raycast( raycaster, intersects )
     }
 
     _onOcclusion( val ){

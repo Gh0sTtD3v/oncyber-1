@@ -26,7 +26,12 @@ export function ArtworkInfoDesktop({
     const credit = artworkCredit(asset);
     useEffect(() => {
         const previous = document.activeElement as HTMLElement;
-        closeRef.current?.focus({ preventScroll: true });
+        // On touch, focusing the close button draws its ring on every open;
+        // the panel takes focus instead, so Escape and screen readers work.
+        const touch = window.matchMedia?.("(pointer: coarse)").matches;
+        (touch ? ref.current : closeRef.current)?.focus({
+            preventScroll: true,
+        });
         return () => {
             if (previous?.isConnected) previous.focus({ preventScroll: true });
         };
@@ -36,6 +41,7 @@ export function ArtworkInfoDesktop({
         <Container
             ref={ref}
             data-artwork-details
+            tabIndex={-1}
             role="region"
             aria-label="Artwork details"
             onKeyDown={(event) => {
@@ -117,6 +123,7 @@ const Container = styled.div`
     display: flex;
     flex-direction: column;
     gap: 16px;
+    outline: none;
 
     /* A U-shaped shade protects the metadata even when the world is bright:
        dark along the bottom and up the lower sides, light over the artwork
@@ -144,6 +151,25 @@ const Container = styled.div`
             black 60%
         );
         mask-image: linear-gradient(to bottom, transparent 28%, black 60%);
+    }
+
+    /* On a phone the details take the lower half over a world that may be
+       bright: the shade starts higher and is darker under the text. */
+    @media (max-width: 700px) {
+        &::before {
+            background: linear-gradient(
+                180deg,
+                rgba(4, 5, 7, 0) 0%,
+                rgba(4, 5, 7, 0.6) 45%,
+                rgba(4, 5, 7, 0.88) 100%
+            );
+            -webkit-mask-image: linear-gradient(
+                to bottom,
+                transparent 30%,
+                #000 62%
+            );
+            mask-image: linear-gradient(to bottom, transparent 30%, #000 62%);
+        }
     }
 `;
 
@@ -325,17 +351,58 @@ const Details = styled.div`
             max-width: none;
         }
         .center .artwork-order-info {
-            flex-direction: row;
+            flex-direction: column;
             align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
+            gap: 12px;
         }
-        .center .price-info {
-            align-items: flex-start;
+        .center .price-info,
+        .center .price-info .label {
+            align-items: center;
+            text-align: center;
         }
         .center .artwork-order-actions {
-            flex: 0 1 auto;
-            justify-content: flex-start;
+            flex: none;
+            width: 100%;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .center .artwork-order-actions > a,
+        .center .artwork-order-actions > button {
+            flex: 1 1 0;
+            max-width: 220px;
+            justify-content: center;
+        }
+        /* A work with Studio details: its facts and website centre too. */
+        & > .right.credit-action > * {
+            justify-content: center;
+        }
+    }
+
+    /* A phone on its side: summary on the left, price and buttons on the
+       right, both on the bottom line. */
+    @media (max-height: 500px) and (orientation: landscape) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+        align-items: end;
+        & > .center {
+            justify-self: end;
+        }
+        & > .right.credit-action {
+            grid-column: auto;
+        }
+        .center .artwork-order-info {
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 10px;
+        }
+        .center .price-info,
+        .center .price-info .label {
+            align-items: flex-end;
+            text-align: right;
+        }
+        .center .artwork-order-actions {
+            flex: none;
+            justify-content: flex-end;
         }
     }
 `;

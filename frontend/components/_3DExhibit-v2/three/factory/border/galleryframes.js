@@ -150,7 +150,12 @@ export class GalleryFrames {
 
         const artworkData = artwork.artworkData || {}
 
-        const labelText = frame.label ? galleryLabelText(artworkData, artworkCredit(artworkData)) : null
+        // Studio's credit form previews on the label before it saves.
+        const credit = artwork.previewedCredit !== undefined
+            ? artwork.previewedCredit
+            : artworkCredit(artworkData)
+
+        const labelText = frame.label ? galleryLabelText(artworkData, credit) : null
 
         const layout = galleryFrameLayout({
             width,

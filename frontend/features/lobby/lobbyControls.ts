@@ -14,6 +14,19 @@ export function readLobbyKeyboard(keys: Set<string>, dt: number) {
     };
 }
 
+/**
+ * A thumb on the stick turns the view as the arrows do (Rayan,
+ * 2026-12-04): its sideways part turns the camera while walking, less as
+ * it points back and not at all straight back. `x` is right, `y` is back,
+ * both -1 to 1. Returns radians to add to the yaw (positive turns left).
+ */
+export function touchFollowTurn(x: number, y: number, dt: number) {
+    const length = Math.hypot(x, y);
+    if (length < 0.05 || !Number.isFinite(dt) || dt <= 0) return 0;
+    const back = Math.max(0, y / length);
+    return -x * (1 - back) * (Math.PI / 2) * Math.min(dt, 0.1);
+}
+
 export function lobbyKeyCode(event: Pick<KeyboardEvent, "code" | "key">) {
     if (event.code) return event.code;
     if (event.key === " " || event.key === "Spacebar") return "Space";

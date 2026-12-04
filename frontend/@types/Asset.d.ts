@@ -18,6 +18,8 @@ export type OptimiseModelFiles = {
     mid: Blob;
     origin: Blob;
     lowCompressed: Blob;
+    /** 2048 KTX2 copy; missing from older optimiser builds. */
+    midCompressed?: Blob;
 };
 
 export interface FetchedAsset {
@@ -37,12 +39,14 @@ export interface FetchedAsset {
         high: string;
         low: string;
         low_compressed: string;
+        high_compressed?: string;
     };
     compressed_animation_url?: string;
     d_optimized_files?: {
         high: string;
         low: string;
         low_compressed: string;
+        high_compressed?: string;
     };
     original_animation_url?: string;
     name?: string;
