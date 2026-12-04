@@ -25,12 +25,12 @@
     --oui-line-strong: #ffffff2e;
     --oui-line-hover: #ffffff66;
     --oui-line-selected: #ffffff99;
-    --oui-glass-fallback: #16191f;
-    --oui-glass-tint: rgba(10, 13, 18, 0.66);
+    --oui-glass-fallback: #282624;
+    --oui-glass-tint: rgba(40, 38, 36, 0.6);
     --oui-glass-sheen: linear-gradient(135deg, #ffffff0e, #ffffff02 38%, transparent 62%, #bddbff08);
     --oui-glass-blur: 4px;
     --oui-glass-shadow: 0 6px 18px #00000030;
-    --oui-notice: #15181eed;
+    --oui-notice: #282624e6;
     --oui-notice-ink: #f0f1f5;
     --oui-notice-border: #ffffff18;
     --oui-solid: #191919;
