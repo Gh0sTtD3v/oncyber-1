@@ -37,9 +37,11 @@ test("an ask goes to the page with the page's limits", () => {
         type: `${PREFIX}media-ask`,
         camera: { width: 1280, fps: 30 },
         microphone: false,
-        face: { fps: 60 },
+        face: { fps: 60, body: false },
     });
     assert.equal(sent[0].origin, "https://oncyber.io");
+    media.ask({ face: { body: true } });
+    assert.deepEqual(sent[1].message.face, { fps: 30, body: true });
 });
 
 test("face readings and states reach the game; others' messages do not", () => {

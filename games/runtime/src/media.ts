@@ -221,6 +221,9 @@ export function connectMedia(scope: Window = window) {
                           CAMERA_FPS_MAX,
                           30
                       ),
+                      body:
+                          typeof ask.face === "object" &&
+                          ask.face.body === true,
                   }
                 : null;
             if (!camera && !microphone && !face) return;
