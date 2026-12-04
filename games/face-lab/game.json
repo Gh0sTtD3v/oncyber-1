@@ -2,7 +2,7 @@
     "name": "Face Lab",
     "listing": {
         "tagline": "a figure that wears your face",
-        "description": "Turn your camera on and a figure blinks, talks, raises its brows, looks around and turns its head with you. Only what your face is doing reaches the game; the picture stays on the page.",
+        "description": "Turn your camera on and a figure blinks, talks, raises its brows, looks around and turns its head with you. Your picture can sit beside it to compare the two; it never leaves your screen.",
         "players": {
             "min": 1,
             "max": 1
@@ -10,7 +10,7 @@
         "tags": ["lab", "face", "camera"]
     },
     "page": {
-        "media": ["face"]
+        "media": ["face", "camera"]
     },
     "live": {
         "entry": "src/game.js",

@@ -208,7 +208,29 @@ export default function createGame(context) {
     const camera = new THREE.PerspectiveCamera(12, 1, 0.05, 50);
 
     const face = createFaceState();
-    const settings = { mirror: true, demo: true };
+    const settings = { mirror: true, demo: true, split: true };
+    /**
+     * The visitor's own picture beside the figure (V), to compare the two
+     * faces. It is drawn here and goes nowhere else: the game has no
+     * network.
+     */
+    const own = kept("face-lab:own-picture", () => {
+        const canvas = document.createElement("canvas");
+        canvas.setAttribute("aria-hidden", "true");
+        Object.assign(canvas.style, {
+            position: "fixed",
+            left: "0",
+            top: "0",
+            width: "50%",
+            height: "100%",
+            pointerEvents: "none",
+            display: "none",
+        });
+        graphics.canvas.after(canvas);
+        return canvas;
+    });
+    /** Whether the two faces are side by side now. */
+    const split = () => settings.split && state.camera === "on";
     let calibration = null; // { rest: quat, baseline: shapes }
     let latest = null; // the page's last reading
     let readingAt = 0;
@@ -228,7 +250,14 @@ export default function createGame(context) {
         const { width, height } = graphics;
         renderer.setPixelRatio(graphics.pixelRatio);
         renderer.setSize(width, height, false);
-        camera.aspect = width / Math.max(1, height);
+        // Side by side, the figure has the right half.
+        const half = split();
+        const wide = half ? width / 2 : width;
+        renderer.setViewport(half ? width / 2 : 0, 0, wide, height);
+        renderer.setScissor(half ? width / 2 : 0, 0, wide, height);
+        renderer.setScissorTest(half);
+        own.style.display = half ? "block" : "none";
+        camera.aspect = wide / Math.max(1, height);
         const span = Math.max(FRAMING.tall, FRAMING.wide / camera.aspect);
         camera.fov = THREE.MathUtils.radToDeg(
             2 * Math.atan(span / 2 / FRAMING.distance)
@@ -243,6 +272,29 @@ export default function createGame(context) {
         at.y += FRAMING.raise;
         camera.position.set(at.x, at.y, at.z + forward * FRAMING.distance);
         camera.lookAt(at);
+    }
+
+    /** The visitor's picture, filling the left half, mirrored as set. */
+    function drawOwn(frame) {
+        const ratio = graphics.pixelRatio || 1;
+        const w = Math.round(own.clientWidth * ratio);
+        const h = Math.round(own.clientHeight * ratio);
+        if (!w || !h) return;
+        if (own.width !== w || own.height !== h) {
+            own.width = w;
+            own.height = h;
+        }
+        const g = own.getContext("2d");
+        const scale = Math.max(w / frame.width, h / frame.height);
+        const dw = frame.width * scale;
+        const dh = frame.height * scale;
+        g.save();
+        if (settings.mirror) {
+            g.translate(w, 0);
+            g.scale(-1, 1);
+        }
+        g.drawImage(frame, (w - dw) / 2, (h - dh) / 2, dw, dh);
+        g.restore();
     }
 
     function show() {
@@ -267,7 +319,7 @@ export default function createGame(context) {
                           latest ? "Tracking" : "Looking for your face"
                       } · C calibrate · M ${
                           settings.mirror ? "mirror on" : "mirror off"
-                      }`
+                      } · V ${settings.split ? "side by side" : "figure only"}`
                     : camera === "denied"
                     ? "The camera is off · showing a demo face"
                     : camera === "unavailable"
@@ -459,13 +511,19 @@ export default function createGame(context) {
         },
         enter() {
             on($("use-camera"), "click", () =>
-                media.ask({ face: { fps: 60, body: true, lips: true } })
+                media.ask({
+                    camera: { width: 640, fps: 30 },
+                    face: { fps: 60, body: true, lips: true },
+                })
             );
             stops = [
                 media.onState((next) => {
                     state = next;
                     if (next.face !== "on") latest = null;
                     show();
+                }),
+                media.onCameraFrame((frame) => {
+                    if (split()) drawOwn(frame);
                 }),
                 media.onFace((reading) => {
                     const had = !!latest;
@@ -474,6 +532,11 @@ export default function createGame(context) {
                     if (had !== !!reading) show();
                 }),
             ];
+            on(window, "keydown", (event) => {
+                if (event.code !== "KeyV" || event.repeat) return;
+                settings.split = !settings.split;
+                show();
+            });
             show();
         },
         update(seconds) {
@@ -501,6 +564,8 @@ export default function createGame(context) {
         },
         dispose() {
             listeners.abort();
+            own.style.display = "none";
+            renderer.setScissorTest(false);
             for (const stop of stops) stop();
             // The figure and the renderer are the frame's: only let go,
             // its lips and place as they were.
