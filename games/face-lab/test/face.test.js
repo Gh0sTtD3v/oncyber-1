@@ -8,6 +8,7 @@ import {
     faceMorphs,
     gazeOf,
     headTurn,
+    idleMotion,
     quatOfMatrix,
     readInto,
     stepFace,
@@ -111,4 +112,14 @@ test("a still face rests soft; a blink still shuts the eyes", () => {
     assert.equal(shut.EYE_Spread, 0);
     const frown = withRest(faceMorphs({ browDownLeft: 1, browDownRight: 1 }));
     assert.ok(frown.BRW_Angry > 0.9 && frown.BRW_Fun < 0.1);
+});
+
+test("the idle body breathes and sways, a little", () => {
+    const angle = (q) => 2 * Math.acos(Math.min(1, Math.abs(q[3])));
+    let most = 0;
+    for (let t = 0; t < 12; t += 0.25) {
+        const { chest, neck } = idleMotion(t);
+        most = Math.max(most, angle(chest), angle(neck));
+    }
+    assert.ok(most > 0.005 && most < 0.03, `${most}`);
 });

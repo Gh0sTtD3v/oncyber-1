@@ -26,6 +26,7 @@ import {
     TUNING,
     conjugate,
     createFaceState,
+    idleMotion,
     multiply,
     partOf,
     quatOfMatrix,
@@ -209,14 +210,20 @@ export default function createGame(context) {
             face.morphs.EYE_Close_L = Math.max(face.morphs.EYE_Close_L, blink);
             face.morphs.EYE_Close_R = Math.max(face.morphs.EYE_Close_R, blink);
         }
-        // The head's turn, shared from the chest up.
+        // The head's turn, shared from the chest up, over a breath and a
+        // slow sway.
         const turn = facing(face.head);
+        const idle = idleMotion(elapsed);
         for (const [name, share] of Object.entries(TUNING.neck)) {
             const bone = loaded.bones[name];
-            if (bone)
-                bone.node.quaternion
-                    .copy(bone.rest)
-                    .premultiply(new THREE.Quaternion(...partOf(turn, share)));
+            if (!bone) continue;
+            bone.node.quaternion
+                .copy(bone.rest)
+                .premultiply(new THREE.Quaternion(...partOf(turn, share)));
+            if (idle[name])
+                bone.node.quaternion.premultiply(
+                    new THREE.Quaternion(...idle[name])
+                );
         }
         const { vrm } = loaded;
         if (vrm.lookAt) {

@@ -203,6 +203,24 @@ export function faceMorphs(shapes, { mirror = true, baseline = null } = {}) {
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
 
 /**
+ * A body that is never quite still: a slow breath in the chest and an
+ * unhurried sway of the neck, as turns (quaternions) for `seconds` in.
+ * Small enough to sit under a tracked head without fighting it.
+ */
+export function idleMotion(seconds) {
+    const breath = Math.sin((seconds * 2 * Math.PI) / 4.2);
+    const sway = Math.sin((seconds * 2 * Math.PI) / 7.3);
+    const drift = Math.sin((seconds * 2 * Math.PI) / 11.1 + 1.2);
+    return {
+        chest: axisAngle([1, 0, 0], breath * 0.012),
+        neck: multiply(
+            axisAngle([0, 0, 1], sway * 0.012),
+            axisAngle([0, 1, 0], drift * 0.01)
+        ),
+    };
+}
+
+/**
  * Where the figure's eyes look, as yaw (to the figure's left, +) and pitch
  * (up, +), each a share of how far its eyes can turn (-1 to 1). MediaPipe says how far each eye looks in, out, up
  * and down; both eyes look the same way here, as eyes do.
