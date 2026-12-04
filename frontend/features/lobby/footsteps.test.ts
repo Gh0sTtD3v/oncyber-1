@@ -246,13 +246,15 @@ function legWatch(a: ReturnType<typeof avatar>, k = 1) {
         last = prints;
         // and the feet stay on their own sides of the pelvis, in the air too
         // (left minus right along the hip axis)
-        const hipAxis = new THREE.Vector3(1, 0, 0).applyQuaternion(
-            a.bones.hips.getWorldQuaternion(new THREE.Quaternion())
-        );
-        out.apart = Math.min(
-            out.apart,
-            at("leftFoot").sub(at("rightFoot")).dot(hipAxis)
-        );
+        // (level: a leaning pelvis would mix in the feet's heights)
+        const hipAxis = new THREE.Vector3(1, 0, 0)
+            .applyQuaternion(
+                a.bones.hips.getWorldQuaternion(new THREE.Quaternion())
+            )
+            .setY(0)
+            .normalize();
+        const apNow = at("leftFoot").sub(at("rightFoot")).dot(hipAxis);
+        out.apart = Math.min(out.apart, apNow);
         // a swinging foot rushing along the ground (it should lift)
         for (const sd of ["left", "right"] as const) {
             const p = at(`${sd}Foot`);
@@ -454,13 +456,17 @@ test("sprinting round a curve keeps a running stance", () => {
                 }
             );
         }
-        const med = (x: number[]) => x.sort((p, q) => p - q)[x.length >> 1];
-        return { side: med(side), fwd: med(fwd) };
+        const at = (x: number[], q: number) =>
+            [...x].sort((m, n) => m - n)[Math.floor(x.length * q)];
+        return { side: at(side, 0.5), wide: at(side, 0.95), fwd: at(fwd, 0.5) };
     };
     const straight = stance(0);
     for (const rate of [1.8, -1.8]) {
         const turn = stance(rate);
         expect(turn.side).toBeLessThan(straight.side * 1.4);
         expect(turn.fwd).toBeGreaterThan(straight.fwd * 0.8);
+        // and no swinging foot kicks out (it follows the curve, not the
+        // straight line between its prints)
+        expect(turn.wide).toBeLessThan(straight.wide * 1.5);
     }
 });

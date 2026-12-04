@@ -1301,6 +1301,26 @@ export function createFootsteps(
                     0.35 * (sw.gw ? sw.gw.WALK : 1)
                 );
             f.F = sw.from.clone().lerp(sw.to, clamp(sm.p, 0, 1.05));
+            // Running round a curve the two prints sit on the arc, and the
+            // straight line between them cuts inside it by the arc's
+            // sagitta (c^2 w / 8v), under the body: the foot follows the arc.
+            const spd = ctl.vel.length();
+            if (sw.moving && Math.abs(ctl.turn) > 0.1 && spd > 1) {
+                const c = sw.to.clone().sub(sw.from).setY(0);
+                const L = c.length();
+                if (L > 0.2) {
+                    const sag = Math.min(
+                        0.35,
+                        (L * L * Math.abs(ctl.turn)) / (8 * spd)
+                    );
+                    const q = clamp(sm.p, 0, 1),
+                        out =
+                            Math.atan2(c.x, c.z) -
+                            (Math.sign(ctl.turn) * Math.PI) / 2;
+                    f.F.x += Math.sin(out) * sag * 4 * q * (1 - q);
+                    f.F.z += Math.cos(out) * sag * 4 * q * (1 - q);
+                }
+            }
             f.yaw =
                 sw.fromYaw +
                 wrapAngle(sw.toYaw - sw.fromYaw) * smooth(clamp(sm.p, 0, 1));
