@@ -110,8 +110,16 @@ function openBrowser(url) {
     }
 }
 
-const page = (title, text) =>
-    `<!doctype html><meta charset="utf-8"><title>Oncyber</title><h1>${title}</h1><p>${text}</p>`;
+/**
+ * Where the browser goes once the terminal has its answer: the site's own
+ * sign-in page, which says how it ended in the site's look
+ * (frontend/pages/cli-auth.tsx, `?result=`).
+ */
+export const resultUrl = (site, ok) => {
+    const url = new URL("/cli-auth", site);
+    url.searchParams.set("result", ok ? "signed-in" : "failed");
+    return url.toString();
+};
 
 /**
  * Wait for the browser to come back with a code. Resolves with
@@ -128,17 +136,10 @@ export function waitForCode({ site, timeoutMs = 5 * 60 * 1000, onListening }) {
             }
             const code = url.searchParams.get("code");
             const ok = url.searchParams.get("state") === state && code;
-            res.writeHead(ok ? 200 : 400, { "Content-Type": "text/html" }).end(
-                ok
-                    ? page(
-                          "Signed in",
-                          "The oncyber command is connected. You can close this window."
-                      )
-                    : page(
-                          "That did not work",
-                          "The sign-in link did not match this run. Close this window and run oncyber login again."
-                      )
-            );
+            res.writeHead(303, {
+                Location: resultUrl(site, Boolean(ok)),
+                "Cache-Control": "no-store",
+            }).end();
             clearTimeout(timer);
             server.close();
             if (ok) done({ code });
