@@ -575,8 +575,10 @@ export function Scene3D_Child({
                                     userData: {
                                         ...userData,
                                         ...options,
-                                        username:
-                                            visitorName(userData?.username, userId),
+                                        username: visitorName(
+                                            userData?.username,
+                                            userId
+                                        ),
 
                                         avatar: avatarImg,
 
