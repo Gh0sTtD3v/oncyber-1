@@ -95,6 +95,7 @@ import { useRouter } from "next/router";
 import { IS_FLY } from "../three/camera/constants";
 
 import { useEventCallback } from "@components/hooks/useEventCallback";
+import { tapArtwork } from "@components/_3DExhibit-v2/ui/ControlPanel/Panel/Mobile/artworkTap";
 
 import { useWorld } from "../hooks/useWorld";
 
@@ -1140,6 +1141,22 @@ function Exhibit3DDisplay_Child(props) {
             opts.target.userData.spaceItem?.enableCSSInteraction
         ) {
             enterInteractiveMode();
+        } else if (
+            IS_MOBILE &&
+            opts.action === "transition_action_artwork" &&
+            opts.artworkId &&
+            !opts.preview
+        ) {
+            // A tapped artwork opens its details, as its label does; only a
+            // work with nothing to open gets the flight out and back.
+            const { release, ...flight } = opts;
+            tapArtwork({
+                id: opts.artworkId,
+                release,
+                preview: () =>
+                    void handleMobileTransition({ ...flight, preview: true }),
+            });
+            return;
         }
 
         opts = {
