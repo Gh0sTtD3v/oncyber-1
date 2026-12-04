@@ -457,6 +457,11 @@ const Page = styled.div`
         padding: 24px;
         text-align: left;
     }
+    /* The buttons keep the gap they have under a dialog's header; here
+       the panel's padding is the edge. */
+    .providers .provider-buttons_main > :first-child {
+        margin-top: 0;
+    }
     @media (max-width: 480px) {
         .access li {
             grid-template-columns: 1fr;
