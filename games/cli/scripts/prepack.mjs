@@ -91,6 +91,9 @@ copy("scripts/games", {
 copy("docs/games");
 for (const file of ["docs/games.md", "games/llms.txt", "games/BRIEF.md"])
     copy(file);
+// The draft pusher (scripts/games/live-push.mjs) signs in with the command's
+// own login, which it imports from where it sits in the repository.
+copy("games/cli/lib/auth.mjs");
 
 // The licence list without the repository's per-game exceptions: an
 // exception is a person's decision about one of its games.
