@@ -17,6 +17,7 @@
  * way. See docs/games/avatar-kit.md.
  */
 import { GAME_MESSAGE_PREFIX } from "./contract.ts";
+import { pageOrigin } from "./pageOrigin.ts";
 
 /** What a game says to ask for the page's picker. No payload. */
 export const AVATAR_PICKER_KIND = "avatar-picker";
@@ -84,15 +85,15 @@ export function connectAvatar(
     const win = options.window ?? window;
     const prefix = options.prefix ?? GAME_MESSAGE_PREFIX;
     const embedded = win.parent !== win;
+    const origin = pageOrigin(win.location);
     const listeners = new Set<(avatar: PageAvatar) => void>();
     let current: PageAvatar | null = null;
     // The frame's address shares the page's origin even though its own
     // origin is opaque: only the page is heard, and only it is told.
     const receive = (event: MessageEvent) => {
-        if (event.source !== win.parent || event.origin !== win.location.origin)
-            return;
+        if (event.source !== win.parent || event.origin !== origin) return;
         if (event.data?.type !== prefix + AVATAR_KIND) return;
-        const avatar = readAvatarMessage(event.data, win.location.origin);
+        const avatar = readAvatarMessage(event.data, origin);
         if (!avatar) return;
         current = avatar;
         for (const listener of [...listeners]) listener(avatar);
@@ -113,7 +114,7 @@ export function connectAvatar(
             if (!embedded) return false;
             win.parent.postMessage(
                 { type: prefix + AVATAR_PICKER_KIND },
-                win.location.origin
+                origin
             );
             return true;
         },

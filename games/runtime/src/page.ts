@@ -19,6 +19,7 @@ import {
     type Trip,
 } from "./contract.ts";
 import type { ArrivalDeclaration, PartyDeclaration } from "./manifest.ts";
+import { pageOrigin } from "./pageOrigin.ts";
 
 export interface PageIdentity {
     name: string;
@@ -56,6 +57,8 @@ const text = (value: unknown, max: number) =>
 export function connectPage(options: PageOptions = {}) {
     const win = options.window ?? window;
     const embedded = win.parent !== win;
+    // The page's origin: the build's own, or the one a dev frame names.
+    const origin = pageOrigin(win.location);
     const listeners: {
         [K in keyof Events]?: Array<(value: Events[K]) => void>;
     } = {};
@@ -78,7 +81,7 @@ export function connectPage(options: PageOptions = {}) {
         if (embedded)
             win.parent.postMessage(
                 { type: GAME_MESSAGE_PREFIX + kind, ...data },
-                win.location.origin
+                origin
             );
     };
     const setTrip = (next: Trip | null) => {
@@ -87,8 +90,7 @@ export function connectPage(options: PageOptions = {}) {
         if (JSON.stringify(trip) !== before) fire("party", trip);
     };
     const receive = (event: MessageEvent) => {
-        if (event.source !== win.parent || event.origin !== win.location.origin)
-            return;
+        if (event.source !== win.parent || event.origin !== origin) return;
         const kind = gameMessageKind(event.data?.type);
         const data = event.data;
         if (kind === "identity") {

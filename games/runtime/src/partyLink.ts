@@ -20,6 +20,7 @@
  * `<id>:<kind>`; the link answers in the form the page spoke.
  */
 import { GAME_MESSAGE_PREFIX } from "./contract.ts";
+import { pageOrigin } from "./pageOrigin.ts";
 import { createMatchChannel, type MatchPacket } from "./match.ts";
 import {
     EMPTY_ROSTER,
@@ -89,6 +90,7 @@ export function createPartyLink(game = "", scope: Window = window) {
     let prefix = forms[0];
     const page = scope.parent;
     const embedded = page !== scope;
+    const origin = pageOrigin(scope.location);
     const checking = new URLSearchParams(scope.location.search).has("check");
     const listeners: { [K in keyof Handlers]?: Handlers[K][] } = {};
     const fire = <K extends keyof Handlers>(
@@ -99,12 +101,9 @@ export function createPartyLink(game = "", scope: Window = window) {
             (handler as (...a: unknown[]) => void)(...args);
     };
     const post = (kind: string, data: object) => {
-        // As connectPage: the frame's URL shares the page's origin.
+        // As connectPage: the page's origin (pageOrigin.ts).
         if (embedded)
-            page.postMessage(
-                { type: prefix + kind, ...data },
-                scope.location.origin
-            );
+            page.postMessage({ type: prefix + kind, ...data }, origin);
     };
     const channel = createMatchChannel({
         post: (packet, to) =>
@@ -157,8 +156,7 @@ export function createPartyLink(game = "", scope: Window = window) {
         fire("roster", next, events);
     }
     function receive(event: MessageEvent) {
-        if (event.source !== page || event.origin !== scope.location.origin)
-            return;
+        if (event.source !== page || event.origin !== origin) return;
         const data = event.data ?? {};
         const form =
             typeof data.type === "string"

@@ -41,20 +41,39 @@ export interface ServerPhysicsMessage {
     why?: string;
 }
 
+/**
+ * The page's origin: the frame address's own, or, for a dev frame served
+ * from loopback, the one the page names in it (as the runtime's
+ * pageOrigin.ts, kept here so the kit stands alone).
+ */
+function pageOrigin(location: Location): string {
+    if (!["127.0.0.1", "localhost", "[::1]"].includes(location.hostname))
+        return location.origin;
+    const named = new URLSearchParams(location.hash.replace(/^#/, "")).get(
+        "oncyber-page"
+    );
+    try {
+        if (named && new URL(named).origin === named) return named;
+    } catch {
+        // Not an address: the frame's own stands.
+    }
+    return location.origin;
+}
+
 export function connectServerPhysics(scope: Window = window) {
     const page = scope.parent;
     const embedded = page !== scope;
+    const origin = pageOrigin(scope.location);
     const listeners = new Set<(message: ServerPhysicsMessage) => void>();
     const post = (data: object) => {
         if (embedded)
             page.postMessage(
                 { type: `${GAME_MESSAGE_PREFIX}physics`, ...data },
-                scope.location.origin
+                origin
             );
     };
     function receive(event: MessageEvent) {
-        if (event.source !== page || event.origin !== scope.location.origin)
-            return;
+        if (event.source !== page || event.origin !== origin) return;
         const data = event.data ?? {};
         if (data.type !== `${GAME_MESSAGE_PREFIX}physics-state`) return;
         const message = data.message;

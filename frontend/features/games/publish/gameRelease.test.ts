@@ -1,4 +1,6 @@
 import {
+    devFrame,
+    devFramesAllowed,
     committedFrame,
     frameBase,
     pinnedGatewayBase,
@@ -278,5 +280,75 @@ describe("localReleasesDir", () => {
         expect(
             localReleasesDir({ GAMES_RELEASES_DIR: "tmp/r" }, "/repo/frontend")
         ).toBe("/repo/tmp/r");
+    });
+});
+
+describe("devFrame", () => {
+    it("takes a port as the game's dev server on 127.0.0.1", () => {
+        expect(devFrame("14750")).toEqual({
+            src: "http://127.0.0.1:14750/",
+            release: null,
+            source: "dev",
+        });
+    });
+
+    it("takes a loopback address ending in a slash", () => {
+        expect(devFrame("http://localhost:5173/")?.src).toBe(
+            "http://localhost:5173/"
+        );
+        expect(devFrame("http://127.0.0.1:5173")?.src).toBe(
+            "http://127.0.0.1:5173/"
+        );
+        expect(devFrame("http://[::1]:5173/game/")?.src).toBe(
+            "http://[::1]:5173/game/"
+        );
+    });
+
+    it("names the page's origin to the frame, and nothing else", () => {
+        expect(devFrame("14750", "https://preview.example")?.src).toBe(
+            "http://127.0.0.1:14750/#oncyber-page=https%3A%2F%2Fpreview.example"
+        );
+        expect(devFrame("14750", "https://a.example/path")?.src).toBe(
+            "http://127.0.0.1:14750/"
+        );
+        expect(devFrame("14750", "javascript:x")?.src).toBe(
+            "http://127.0.0.1:14750/"
+        );
+    });
+
+    it("refuses anything that is not the visitor's own machine", () => {
+        for (const where of [
+            "https://evil.example/",
+            "http://127.0.0.1.evil.example/",
+            "http://10.0.0.2:5173/",
+            "http://user:pw@127.0.0.1:5173/",
+            "http://127.0.0.1:5173/?x=1",
+            "javascript:alert(1)//127.0.0.1/",
+            "80",
+            "70000",
+            "",
+            ["14750"],
+            undefined,
+        ])
+            expect(devFrame(where)).toBeNull();
+    });
+});
+
+describe("devFramesAllowed", () => {
+    it("allows dev frames in development and on previews only", () => {
+        expect(devFramesAllowed({ NODE_ENV: "development" })).toBe(true);
+        expect(
+            devFramesAllowed({
+                NODE_ENV: "production",
+                NEXT_PUBLIC_VERCEL_ENV: "preview",
+            })
+        ).toBe(true);
+        expect(
+            devFramesAllowed({
+                NODE_ENV: "production",
+                NEXT_PUBLIC_VERCEL_ENV: "production",
+            })
+        ).toBe(false);
+        expect(devFramesAllowed({ NODE_ENV: "production" })).toBe(false);
     });
 });
