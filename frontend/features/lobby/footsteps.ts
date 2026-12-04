@@ -1305,7 +1305,22 @@ export function createFootsteps(
             // straight line between them cuts inside it by the arc's
             // sagitta (c^2 w / 8v), under the body: the foot follows the arc.
             const spd = ctl.vel.length();
-            if (sw.moving && Math.abs(ctl.turn) > 0.1 && spd > 1) {
+            // (the inside foot only: it is the one that would swing in
+            // under the body; the outside foot passing wide reads as a kick)
+            const inward = V(
+                Math.sin(
+                    Math.atan2(ctl.vel.x, ctl.vel.z) +
+                        (Math.sign(ctl.turn) * Math.PI) / 2
+                ),
+                0,
+                Math.cos(
+                    Math.atan2(ctl.vel.x, ctl.vel.z) +
+                        (Math.sign(ctl.turn) * Math.PI) / 2
+                )
+            );
+            const inside =
+                sideOf(ctl.yaw).multiplyScalar(REST[s].side).dot(inward) > 0;
+            if (inside && sw.moving && Math.abs(ctl.turn) > 0.1 && spd > 1) {
                 const c = sw.to.clone().sub(sw.from).setY(0);
                 const L = c.length();
                 if (L > 0.2) {
