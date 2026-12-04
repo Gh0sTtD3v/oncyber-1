@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import styled from "styled-components";
 import { useCyberTranslation } from "@components/context/I18nContext";
 import { useWorld } from "@components/_3DExhibit-v2/hooks/useWorld";
@@ -10,6 +10,7 @@ import { baseTokens as base, gameTokens } from "@styles/tokens";
 import { usePanel } from "../../context/PanelProvider";
 import useArtworkInfoBulle from "../../ArtworkInfoBulle/useArtworkInfoBulle";
 import { bulleMotion } from "../../ArtworkInfoBulle/bulleMotion";
+import { subscribeArtworkTap, takeArtworkTap } from "./artworkTap";
 
 const game = gameTokens;
 const info = game.info;
@@ -51,6 +52,20 @@ export default function SeeArtwork({
         }
         void moreDetails();
     };
+
+    // A tap on this work in the 3D view opens it as a tap here does; a
+    // work with nothing to open keeps the look-closer flight.
+    const [taps, setTaps] = useState(0);
+    useEffect(() => subscribeArtworkTap(() => setTaps((n) => n + 1)), []);
+    useEffect(() => {
+        if (leaving) return;
+        const tap = takeArtworkTap(artwork?.id);
+        if (!tap) return;
+        tap.release?.();
+        if (opens) open();
+        else tap.preview();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [artwork?.id, taps, leaving]);
 
     const name = title || artworkTitle(artwork);
     const maker =

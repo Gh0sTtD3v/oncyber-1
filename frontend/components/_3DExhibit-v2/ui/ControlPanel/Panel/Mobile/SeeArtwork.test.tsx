@@ -113,3 +113,30 @@ test("leaving plays the bubble's exit", () => {
         true
     );
 });
+
+test("a tap on the work in the 3D view opens it like the label, with no flight", () => {
+    const { tapArtwork } = require("./artworkTap");
+    const preview = jest.fn();
+    const release = jest.fn();
+    render({ id: "x", name: "Other", token_id: "1", contract_address: "0x" });
+    act(() => tapArtwork({ id: "tapped", preview, release }));
+    render({
+        id: "tapped",
+        name: "Tapped",
+        token_id: "2",
+        contract_address: "0x",
+    });
+    expect(mockMoreDetails).toHaveBeenCalledTimes(1);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(preview).not.toHaveBeenCalled();
+});
+
+test("a tapped work with nothing to open keeps the look-closer flight", () => {
+    const { tapArtwork } = require("./artworkTap");
+    mockBulle = { ...mockBulle, assetType: "Unknown", hasDetails: false };
+    const preview = jest.fn();
+    render({ id: "plain", name: "Plain" });
+    act(() => tapArtwork({ id: "plain", preview }));
+    expect(mockMoreDetails).not.toHaveBeenCalled();
+    expect(preview).toHaveBeenCalledTimes(1);
+});
