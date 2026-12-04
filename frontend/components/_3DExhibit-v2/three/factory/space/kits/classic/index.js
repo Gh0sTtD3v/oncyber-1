@@ -128,7 +128,7 @@ class ClassicSpaceFactory extends SpaceFactoryAbstract {
             let textureUpgrade = null
             // Prototype: ?texstream loads a room whose textures stream in,
             // smallest mip first (utils/streamedRoom.js).
-            const streamUrl = EDIT_MODE || UPLOADER_MODE ? null : streamedRoomUrl()
+            const streamUrl = EDIT_MODE || UPLOADER_MODE ? null : streamedRoomUrl(undefined, opts.roomParameters?.slug)
             let streamed = null
             if (streamUrl) {
                 if (!Loader.ktxLoader) await Loader.addKTX()
