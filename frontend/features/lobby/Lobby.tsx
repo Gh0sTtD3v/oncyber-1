@@ -2224,6 +2224,12 @@ const LobbySurface = styled.div`
         right: auto;
         transform: translateX(-50%);
     }
+    /* A sheet over the dock (search, Flash, emotes, More) hides the
+       phone's move pad, which would show through it. */
+    &:has(.lobby-controls[data-search]) .lobby-scene-thumbpad,
+    &:has(#lobby-more) .lobby-scene-thumbpad {
+        visibility: hidden;
+    }
     &[data-avatar-picker] .lobby-controls {
         opacity: 0;
         visibility: hidden;
