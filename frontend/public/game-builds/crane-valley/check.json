@@ -1,0 +1,1279 @@
+{
+  "version": 1,
+  "game": "crane-valley",
+  "checkedAt": "2026-12-04T16:33:49.665Z",
+  "status": "failed",
+  "scope": "scenario",
+  "files": {
+    "count": 13,
+    "bytes": 1128859,
+    "largest": {
+      "path": "assets/index-BsRidXdZ.js",
+      "bytes": 983438
+    }
+  },
+  "avatars": {
+    "status": "passed",
+    "party": 2,
+    "findings": [],
+    "skipped": [
+      {
+        "check": "others",
+        "why": "Fliers are drawn as their planes, not as avatars."
+      },
+      {
+        "check": "arrival",
+        "why": "The game opens on the visitor's plane at the jetty, not on a standing avatar."
+      }
+    ]
+  },
+  "hosted": {
+    "status": "failed",
+    "backend": "local",
+    "release": null,
+    "files": 13,
+    "verified": null,
+    "bootMs": null,
+    "ms": 3
+  },
+  "findings": [
+    {
+      "code": "RELEASE_PUBLISH",
+      "message": "ENOENT: no such file or directory, open '/home/user/oncyber/frontend/public/game-builds/crane-valley/assets/index-BsRidXdZ.js'"
+    },
+    {
+      "code": "RESULTS",
+      "message": "the match ended without a result (waited 600 s)"
+    },
+    {
+      "code": "STAGE_DEPARTURE",
+      "message": "98.0 % of the last frame is lit away from the avatar; fade the world and hide the interface"
+    },
+    {
+      "code": "HANDOFF_CROUCH",
+      "message": "the avatar is not crouched on the first frame; the trip ends in a crouch"
+    },
+    {
+      "code": "BOT_NO_RESULT",
+      "message": "the bot's match ended on \"match\", not on a result"
+    }
+  ],
+  "loading": {
+    "status": "passed",
+    "firstFrameMs": 4896,
+    "firstFrameBudgetMs": 5000,
+    "gameFirstFrameMs": 2091,
+    "progress": {
+      "messages": 5,
+      "labels": [
+        "Tracing the river…",
+        "Raising the hills…",
+        "Filling the river…",
+        "Folding paper cranes…",
+        "Ready"
+      ]
+    },
+    "resize": [
+      {
+        "width": 900,
+        "height": 620,
+        "blank": false,
+        "redrawn": true,
+        "announced": true
+      },
+      {
+        "width": 520,
+        "height": 700,
+        "blank": false,
+        "redrawn": true,
+        "announced": true
+      },
+      {
+        "width": 1280,
+        "height": 720,
+        "blank": false,
+        "redrawn": true,
+        "announced": true
+      }
+    ],
+    "pause": {
+      "mode": "solo",
+      "menu": "held",
+      "hidden": "held"
+    },
+    "notes": []
+  },
+  "social": {
+    "stage": "social",
+    "status": "passed",
+    "ms": 36914,
+    "facts": {
+      "chatCarried": true,
+      "chatDelivered": true,
+      "voiceRestored": {
+        "ada": "live",
+        "ben": "muted"
+      },
+      "talking": true,
+      "spatial": true,
+      "gameIsolated": true,
+      "gameSent": [
+        "audio",
+        "hello",
+        "progress",
+        "first-frame",
+        "ready",
+        "arrival-ready",
+        "health"
+      ]
+    }
+  },
+  "safeArea": {
+    "status": "passed",
+    "viewports": [
+      {
+        "name": "desktop",
+        "width": 1280,
+        "height": 720,
+        "insets": {
+          "top": 125,
+          "right": 0,
+          "bottom": 62,
+          "left": 0
+        },
+        "overlays": [
+          {
+            "id": "controls",
+            "x": 20,
+            "y": 84,
+            "width": 373.8,
+            "height": 41
+          },
+          {
+            "id": "party-chat",
+            "x": 24,
+            "y": 658,
+            "width": 340,
+            "height": 42
+          },
+          {
+            "edge": "bottom",
+            "id": "credits",
+            "x": 1210.3,
+            "y": 687,
+            "width": 57.7,
+            "height": 23
+          }
+        ],
+        "hud": [
+          {
+            "id": "title-card",
+            "x": 460,
+            "y": 180.2,
+            "width": 360,
+            "height": 282
+          },
+          {
+            "id": "jetty",
+            "x": 640,
+            "y": 529,
+            "width": 340,
+            "height": 121
+          },
+          {
+            "id": "cranes",
+            "x": 12,
+            "y": 141,
+            "width": 99.6,
+            "height": 54
+          },
+          {
+            "id": "time",
+            "x": 1154.5,
+            "y": 141,
+            "width": 113.5,
+            "height": 39
+          },
+          {
+            "id": "boost",
+            "x": 1128,
+            "y": 605,
+            "width": 140,
+            "height": 45
+          },
+          {
+            "id": "match-row",
+            "x": 1128.9,
+            "y": 193,
+            "width": 139.1,
+            "height": 40
+          },
+          {
+            "id": "notice",
+            "x": 640,
+            "y": 149,
+            "width": 26,
+            "height": 18
+          },
+          {
+            "id": "hint",
+            "x": 640,
+            "y": 614,
+            "width": 346.7,
+            "height": 36
+          },
+          {
+            "id": "results-card",
+            "x": 460,
+            "y": 184.2,
+            "width": 360,
+            "height": 174
+          }
+        ],
+        "overlaps": [],
+        "outside": []
+      },
+      {
+        "name": "phone",
+        "width": 390,
+        "height": 844,
+        "insets": {
+          "top": 125,
+          "right": 0,
+          "bottom": 62,
+          "left": 0
+        },
+        "overlays": [
+          {
+            "id": "controls",
+            "x": 20,
+            "y": 84,
+            "width": 373.8,
+            "height": 41
+          },
+          {
+            "id": "party-chat",
+            "x": 16,
+            "y": 782,
+            "width": 280,
+            "height": 42
+          },
+          {
+            "edge": "bottom",
+            "id": "credits",
+            "x": 320.3,
+            "y": 811,
+            "width": 57.7,
+            "height": 23
+          }
+        ],
+        "hud": [
+          {
+            "id": "title-card",
+            "x": 16,
+            "y": 137,
+            "width": 358,
+            "height": 273.5
+          },
+          {
+            "id": "jetty",
+            "x": 195,
+            "y": 653.5,
+            "width": 340,
+            "height": 120.5
+          },
+          {
+            "id": "cranes",
+            "x": 12,
+            "y": 141,
+            "width": 94.7,
+            "height": 46
+          },
+          {
+            "id": "time",
+            "x": 264.5,
+            "y": 141,
+            "width": 113.5,
+            "height": 39
+          },
+          {
+            "id": "boost",
+            "x": 268,
+            "y": 197,
+            "width": 110,
+            "height": 45
+          },
+          {
+            "id": "match-row",
+            "x": 238.9,
+            "y": 249,
+            "width": 139.1,
+            "height": 39.5
+          },
+          {
+            "id": "notice",
+            "x": 195,
+            "y": 149,
+            "width": 26,
+            "height": 18
+          },
+          {
+            "id": "results-card",
+            "x": 16,
+            "y": 141,
+            "width": 358,
+            "height": 165.5
+          }
+        ],
+        "overlaps": [],
+        "outside": [
+          "jetty"
+        ]
+      },
+      {
+        "name": "phone-landscape",
+        "width": 844,
+        "height": 390,
+        "insets": {
+          "top": 125,
+          "right": 0,
+          "bottom": 62,
+          "left": 0
+        },
+        "overlays": [
+          {
+            "id": "controls",
+            "x": 20,
+            "y": 84,
+            "width": 373.8,
+            "height": 41
+          },
+          {
+            "id": "party-chat",
+            "x": 16,
+            "y": 328,
+            "width": 340,
+            "height": 42
+          },
+          {
+            "edge": "bottom",
+            "id": "credits",
+            "x": 774.3,
+            "y": 357,
+            "width": 57.7,
+            "height": 23
+          }
+        ],
+        "hud": [
+          {
+            "id": "title-card",
+            "x": 242,
+            "y": 137,
+            "width": 360,
+            "height": 179
+          },
+          {
+            "id": "jetty",
+            "x": 422,
+            "y": 199.5,
+            "width": 340,
+            "height": 120.5
+          },
+          {
+            "id": "cranes",
+            "x": 12,
+            "y": 141,
+            "width": 94.7,
+            "height": 46
+          },
+          {
+            "id": "time",
+            "x": 718.5,
+            "y": 141,
+            "width": 113.5,
+            "height": 39
+          },
+          {
+            "id": "boost",
+            "x": 722,
+            "y": 197,
+            "width": 110,
+            "height": 45
+          },
+          {
+            "id": "match-row",
+            "x": 692.9,
+            "y": 249,
+            "width": 139.1,
+            "height": 39.5
+          },
+          {
+            "id": "notice",
+            "x": 422,
+            "y": 149,
+            "width": 26,
+            "height": 18
+          },
+          {
+            "id": "results-card",
+            "x": 242,
+            "y": 141,
+            "width": 360,
+            "height": 173.5
+          }
+        ],
+        "overlaps": [],
+        "outside": []
+      }
+    ],
+    "findings": []
+  },
+  "party": {
+    "status": "passed",
+    "ms": 0,
+    "options": {},
+    "drops": []
+  },
+  "warnings": [
+    {
+      "code": "SCENE_FIRST_FRAME_WAIT",
+      "message": "1.1 MiB arrive before the first frame: about 1.0 s on a 9 Mbit/s connection, plus 4.9 s here, against a budget of 5.0 s. The largest: assets/index-BsRidXdZ.js (0.9 MiB), assets/SpaceMono-Regular-B6K0B1Cw.woff2 (34 KiB), assets/SpaceGrotesk-Regular-CLcxnAOH.woff2 (31 KiB). Load after the first frame what the first frame does not show. Of 100 visits that open an Oncyber world, 33 wait long enough to start it."
+    },
+    {
+      "code": "SCENE_TRIANGLES",
+      "message": "a frame draws 1,162,534 triangles. Oncyber worlds over 700,000 run under 30 frames a second 15.3% of the time on desktops, against 8.6% under 100,000, and phones fare worse. Use simpler models, or draw far things with fewer triangles."
+    },
+    {
+      "code": "SCENE_DRAWN_AGAIN",
+      "message": "a frame draws the scene 2 times (1,984 triangles to a texture, 130,572 triangles to a texture, 215,692 triangles to a texture, 341,836 triangles to a texture, 472,432 triangles to a texture): a mirror, water or shadows draw it again. Oncyber worlds with a reflection run under 30 frames a second 20.8% of the time on phones, against 4.5% without (desktops: 14.8% against 10.3%). Leave the extra pass out on a phone, or draw fewer things into it."
+    }
+  ],
+  "scene": {
+    "version": 1,
+    "start": {
+      "bytes": 1104377,
+      "files": 6,
+      "largest": [
+        {
+          "path": "assets/index-BsRidXdZ.js",
+          "bytes": 983438
+        },
+        {
+          "path": "assets/SpaceMono-Regular-B6K0B1Cw.woff2",
+          "bytes": 34932
+        },
+        {
+          "path": "assets/SpaceGrotesk-Regular-CLcxnAOH.woff2",
+          "bytes": 32136
+        }
+      ],
+      "hereMs": 4896,
+      "downloadMs": 982,
+      "estimatedMs": 5878,
+      "budgetMs": 5000,
+      "referenceMbit": 9
+    },
+    "frame": {
+      "api": "webgl2",
+      "frames": 216,
+      "triangles": {
+        "usual": 685180,
+        "heavy": 1162534,
+        "peak": 1213474
+      },
+      "calls": {
+        "usual": 105,
+        "heavy": 120,
+        "peak": 208
+      },
+      "passes": [
+        {
+          "screen": false,
+          "triangles": 1984,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 130572,
+          "calls": 14
+        },
+        {
+          "screen": false,
+          "triangles": 215692,
+          "calls": 15
+        },
+        {
+          "screen": false,
+          "triangles": 341836,
+          "calls": 25
+        },
+        {
+          "screen": false,
+          "triangles": 472432,
+          "calls": 47
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": true,
+          "triangles": 1,
+          "calls": 1
+        }
+      ],
+      "sceneDraws": 2,
+      "textures": {
+        "count": 33,
+        "bytes": 181724601,
+        "largest": {
+          "width": 2048,
+          "height": 2048
+        }
+      }
+    },
+    "phoneCanvas": {
+      "width": 824,
+      "height": 1678,
+      "layoutWidth": 412,
+      "layoutHeight": 839,
+      "devicePixelRatio": 2.625,
+      "pixelRatio": 2
+    },
+    "notes": []
+  },
+  "ui": {
+    "screens": [
+      {
+        "name": "#title",
+        "controls": 2,
+        "kit": true
+      },
+      {
+        "name": "#hud",
+        "controls": 3,
+        "kit": true
+      },
+      {
+        "name": "#results",
+        "controls": 3,
+        "kit": true
+      }
+    ]
+  },
+  "results": [],
+  "consoleErrors": [],
+  "contract": {
+    "listed": true,
+    "prefix": "oncyber:game:",
+    "version": 3,
+    "visit": {
+      "arrival": "direct",
+      "party": 0
+    },
+    "warnings": []
+  },
+  "devices": {
+    "declared": [
+      "desktop",
+      "phone",
+      "gamepad"
+    ],
+    "notes": [
+      {
+        "code": "TOUCH_CUSTOM",
+        "message": "1 action(s) name touch controls the runtime does not draw (lookX); the game's UI page must provide them"
+      }
+    ],
+    "profiles": {
+      "desktop": {
+        "status": "failed",
+        "input": "keyboard",
+        "viewport": "1280 x 720",
+        "scope": "scenario",
+        "claimed": true
+      },
+      "phone": {
+        "status": "passed",
+        "input": "touch",
+        "viewport": "412 x 839",
+        "emulates": "Pixel 7",
+        "scope": "scenario",
+        "findings": [],
+        "controls": {
+          "stick": [
+            "up",
+            "down",
+            "left",
+            "right"
+          ],
+          "buttons": [
+            "boost",
+            "confirm"
+          ]
+        },
+        "consoleErrors": [],
+        "run": {
+          "version": 1,
+          "status": "passed",
+          "backend": "webgl2",
+          "bootMs": 5605,
+          "stages": [
+            {
+              "stage": "boot",
+              "status": "passed",
+              "ms": 5605
+            },
+            {
+              "stage": "scenario",
+              "status": "passed",
+              "ms": 38547
+            },
+            {
+              "stage": "lifecycle",
+              "status": "passed",
+              "ms": 0
+            },
+            {
+              "stage": "frames",
+              "status": "passed",
+              "ms": 246674
+            }
+          ],
+          "frames": {
+            "count": 180,
+            "medianMs": 1333.3,
+            "p95Ms": 1649.8,
+            "worstMs": 2166.6
+          },
+          "inspect": {
+            "booted": true,
+            "screen": "title",
+            "phase": "idle",
+            "came": "direct",
+            "arrival": null,
+            "partySize": 1,
+            "options": "solo",
+            "distance": 40,
+            "routeLength": 3656,
+            "progress": 0.01,
+            "zone": "lake",
+            "position": [
+              34.07,
+              480.44
+            ],
+            "altitude": 1.85,
+            "offset": [
+              0,
+              -13.75
+            ],
+            "speed": 34,
+            "boost": 0,
+            "charge": 1,
+            "ground": 0,
+            "cranes": 0,
+            "cranesTotal": 30,
+            "time": 0,
+            "finished": false,
+            "camera": 0,
+            "scale": 1,
+            "pixelRatio": 2,
+            "trees": 19585,
+            "treesDrawn": 1710,
+            "treeTriangles": 29832,
+            "buildings": 192,
+            "terrainTriangles": 600690,
+            "drawCalls": 0,
+            "triangles": 0,
+            "look": "ao,shafts,bloom,paint,blur",
+            "backend": "webgl",
+            "leaving": false,
+            "audioState": "suspended",
+            "audioRouted": true,
+            "audioBypass": 0,
+            "audioMuted": false,
+            "audioVolume": 1,
+            "audioDucked": false,
+            "audioSuspended": false,
+            "audioGain": 1,
+            "audioInput": 0,
+            "audioLevel": 0,
+            "hostPhase": "entered",
+            "hostFrames": 214,
+            "hostArrival": "direct",
+            "hostParty": 0,
+            "hostPartyArrived": 0,
+            "hostInputPaused": false
+          }
+        },
+        "claimed": true
+      },
+      "gamepad": {
+        "status": "failed",
+        "input": "gamepad",
+        "findings": [
+          {
+            "code": "PROFILE_CRASHED",
+            "message": "browserContext.close: Target page, context or browser has been closed\nBrowser logs:\n\n<launching> /opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disa"
+          }
+        ],
+        "run": null,
+        "claimed": true
+      }
+    }
+  },
+  "saved": {
+    "status": "passed",
+    "ms": 0,
+    "keys": 0,
+    "runs": []
+  },
+  "listing": {
+    "thumbnail": "thumbnail.jpg",
+    "thumbnailTaken": true,
+    "players": {
+      "min": 1,
+      "max": 1
+    },
+    "partySizes": [],
+    "devices": [
+      "desktop",
+      "phone",
+      "gamepad"
+    ],
+    "tags": [
+      "flight",
+      "arcade",
+      "relaxing"
+    ]
+  },
+  "health": {
+    "reporting": true,
+    "errorRecorded": true,
+    "paused": true
+  },
+  "credits": {
+    "thirdParty": 4,
+    "own": 0,
+    "warnings": []
+  },
+  "run": {
+    "version": 1,
+    "status": "failed",
+    "backend": "webgl2",
+    "bootMs": 4836,
+    "stages": [
+      {
+        "stage": "boot",
+        "status": "passed",
+        "ms": 4836
+      },
+      {
+        "stage": "scenario",
+        "status": "passed",
+        "ms": 35940
+      },
+      {
+        "stage": "lifecycle",
+        "status": "passed",
+        "ms": 0
+      },
+      {
+        "stage": "frames",
+        "status": "passed",
+        "ms": 193077
+      },
+      {
+        "stage": "sound",
+        "status": "passed",
+        "ms": 34501,
+        "facts": {
+          "audioState": "running",
+          "audioRouted": true,
+          "audioBypass": 0,
+          "audioMuted": false,
+          "audioVolume": 1,
+          "audioDucked": false,
+          "audioSuspended": false,
+          "audioGain": 0.975,
+          "audioInput": 0.0668,
+          "audioLevel": 0.065
+        }
+      },
+      {
+        "stage": "departure",
+        "status": "failed",
+        "ms": 43626,
+        "error": "98.0 % of the last frame is lit away from the avatar; fade the world and hide the interface",
+        "code": "DEPARTURE_WORLD_VISIBLE",
+        "departure": {
+          "answerMs": 4783.2,
+          "frameMs": 1216.617,
+          "lobbyFrame": "projected",
+          "view": {
+            "cameraOffset": {
+              "x": 4.213,
+              "y": 3.2,
+              "z": 12.298
+            },
+            "cameraTargetOffset": {
+              "x": 2.611,
+              "y": 2.44,
+              "z": 7.623
+            },
+            "avatarRotation": 0,
+            "avatarHeight": 1.2,
+            "fov": 52
+          },
+          "gameAvatar": {
+            "x": 0.5,
+            "top": 0,
+            "bottom": 1,
+            "height": 1,
+            "width": 1
+          },
+          "lobbyAvatar": {
+            "x": 0.5,
+            "top": 0.5,
+            "bottom": 0.591,
+            "height": 0.091
+          },
+          "frames": [
+            {
+              "ms": 48,
+              "phase": "playing",
+              "lit": 0.996
+            },
+            {
+              "ms": 18340,
+              "phase": "leaving",
+              "lit": 0.996
+            },
+            {
+              "ms": 27967,
+              "phase": "last",
+              "lit": 0.996
+            },
+            {
+              "ms": 35783,
+              "phase": "held",
+              "lit": 0.996
+            }
+          ]
+        }
+      },
+      {
+        "stage": "results",
+        "status": "failed",
+        "ms": 600549,
+        "error": "the match ended without a result (waited 600 s)"
+      }
+    ],
+    "frames": {
+      "count": 180,
+      "medianMs": 1050,
+      "p95Ms": 1266.6,
+      "worstMs": 1449.9
+    },
+    "inspect": {
+      "booted": true,
+      "screen": "title",
+      "phase": "idle",
+      "came": "direct",
+      "arrival": null,
+      "partySize": 1,
+      "options": "solo",
+      "distance": 40,
+      "routeLength": 3656,
+      "progress": 0.01,
+      "zone": "lake",
+      "position": [
+        34.07,
+        480.44
+      ],
+      "altitude": 1.85,
+      "offset": [
+        0,
+        -13.75
+      ],
+      "speed": 34,
+      "boost": 0,
+      "charge": 1,
+      "ground": 0,
+      "cranes": 0,
+      "cranesTotal": 30,
+      "time": 0,
+      "finished": false,
+      "camera": 0,
+      "scale": 1,
+      "pixelRatio": 1,
+      "trees": 19585,
+      "treesDrawn": 2676,
+      "treeTriangles": 49290,
+      "buildings": 192,
+      "terrainTriangles": 600690,
+      "drawCalls": 0,
+      "triangles": 0,
+      "look": "ao,shafts,bloom,paint,blur",
+      "backend": "webgl",
+      "leaving": false,
+      "audioState": "suspended",
+      "audioRouted": true,
+      "audioBypass": 0,
+      "audioMuted": false,
+      "audioVolume": 1,
+      "audioDucked": false,
+      "audioSuspended": false,
+      "audioGain": 1,
+      "audioInput": 0,
+      "audioLevel": 0,
+      "hostPhase": "entered",
+      "hostFrames": 214,
+      "hostArrival": "direct",
+      "hostParty": 0,
+      "hostPartyArrived": 0,
+      "hostInputPaused": false
+    }
+  },
+  "keys": {
+    "status": "passed",
+    "scanned": 21,
+    "warnings": [],
+    "steps": [
+      {
+        "step": "play",
+        "delivered": 2,
+        "moved": true
+      },
+      {
+        "step": "typing",
+        "chat": 14,
+        "delivered": 0,
+        "moved": false
+      },
+      {
+        "step": "menu",
+        "delivered": 0,
+        "moved": false
+      },
+      {
+        "step": "resumed",
+        "delivered": 2,
+        "moved": true
+      }
+    ]
+  },
+  "process": {
+    "status": "failed",
+    "checks": [
+      {
+        "id": "brief",
+        "rule": "The brief was written first",
+        "status": "passed",
+        "findings": []
+      },
+      {
+        "id": "offer",
+        "rule": "Respect the party",
+        "status": "passed",
+        "findings": []
+      },
+      {
+        "id": "solo",
+        "rule": "Keep a solo path",
+        "status": "passed",
+        "findings": []
+      },
+      {
+        "id": "bot",
+        "rule": "Ship a bot",
+        "status": "failed",
+        "findings": [
+          {
+            "code": "BOT_NO_RESULT",
+            "message": "the bot's match ended on \"match\", not on a result"
+          }
+        ]
+      },
+      {
+        "id": "arrival",
+        "rule": "Arrive like a world",
+        "status": "passed",
+        "findings": []
+      },
+      {
+        "id": "handoff",
+        "rule": "Match the handoff",
+        "status": "failed",
+        "findings": [
+          {
+            "code": "HANDOFF_CROUCH",
+            "message": "the avatar is not crouched on the first frame; the trip ends in a crouch"
+          }
+        ]
+      },
+      {
+        "id": "video",
+        "rule": "Leave a recording for review",
+        "status": "skipped",
+        "note": "recording is off; run the check with --video",
+        "findings": []
+      }
+    ],
+    "findings": [
+      {
+        "code": "HANDOFF_CROUCH",
+        "message": "the avatar is not crouched on the first frame; the trip ends in a crouch"
+      },
+      {
+        "code": "BOT_NO_RESULT",
+        "message": "the bot's match ended on \"match\", not on a result"
+      }
+    ],
+    "video": null,
+    "log": [
+      {
+        "at": 4.5,
+        "event": "revealed",
+        "answered": true,
+        "screen": "arrival",
+        "arrival": {
+          "distance": 5.04,
+          "height": 2,
+          "fov": 58,
+          "avatarHeight": 1.7,
+          "facingCamera": true,
+          "crouched": false,
+          "handsEmpty": true
+        }
+      },
+      {
+        "at": 10.1,
+        "event": "arrival",
+        "status": "passed"
+      },
+      {
+        "at": 21.2,
+        "event": "play",
+        "status": "passed"
+      },
+      {
+        "at": 24,
+        "event": "facts",
+        "facts": {
+          "booted": true,
+          "screen": "match",
+          "phase": "flying",
+          "came": "lobby",
+          "arrival": null,
+          "partySize": 1,
+          "options": "solo",
+          "distance": 73,
+          "routeLength": 3656,
+          "progress": 0.02,
+          "zone": "lake",
+          "position": [
+            28.81,
+            448.34
+          ],
+          "altitude": 3.26,
+          "offset": [
+            0.02,
+            -11.98
+          ],
+          "speed": 14,
+          "boost": 0,
+          "charge": 1,
+          "ground": 5,
+          "cranes": 0,
+          "cranesTotal": 30,
+          "time": 2.1,
+          "finished": false,
+          "camera": 0,
+          "scale": 1,
+          "pixelRatio": 0.3,
+          "trees": 19585,
+          "treesDrawn": 3760,
+          "treeTriangles": 60196,
+          "buildings": 192,
+          "terrainTriangles": 600690,
+          "drawCalls": 0,
+          "triangles": 0,
+          "look": "ao,shafts,bloom,paint,blur",
+          "backend": "webgl",
+          "leaving": false,
+          "audioState": "running",
+          "audioRouted": true,
+          "audioBypass": 0,
+          "audioMuted": false,
+          "audioVolume": 1,
+          "audioDucked": false,
+          "audioSuspended": false,
+          "audioGain": 1,
+          "audioInput": 0.1151,
+          "audioLevel": 0.1151,
+          "hostPhase": "entered",
+          "hostFrames": 58,
+          "hostArrival": "lobby",
+          "hostParty": 0,
+          "hostPartyArrived": 0,
+          "hostInputPaused": false,
+          "matchOpen": true,
+          "resultsSent": 0,
+          "hud": [
+            {
+              "id": "title-card",
+              "x": 460,
+              "y": 59.2,
+              "width": 360,
+              "height": 282
+            },
+            {
+              "id": "jetty",
+              "x": 640,
+              "y": 591,
+              "width": 340,
+              "height": 121
+            },
+            {
+              "id": "cranes",
+              "x": 12,
+              "y": 12,
+              "width": 99.6,
+              "height": 54
+            },
+            {
+              "id": "time",
+              "x": 1154.5,
+              "y": 12,
+              "width": 113.5,
+              "height": 39
+            },
+            {
+              "id": "boost",
+              "x": 1128,
+              "y": 663,
+              "width": 140,
+              "height": 45
+            },
+            {
+              "id": "match-row",
+              "x": 1128.9,
+              "y": 68,
+              "width": 139.1,
+              "height": 40
+            },
+            {
+              "id": "notice",
+              "x": 558.8,
+              "y": 20,
+              "width": 162.5,
+              "height": 36
+            },
+            {
+              "id": "hint",
+              "x": 466.6,
+              "y": 672,
+              "width": 346.7,
+              "height": 36
+            },
+            {
+              "id": "results-card",
+              "x": 460,
+              "y": 59.2,
+              "width": 360,
+              "height": 174
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "network": {
+    "hosts": [
+      "cyber.mypinata.cloud"
+    ],
+    "requested": []
+  }
+}
