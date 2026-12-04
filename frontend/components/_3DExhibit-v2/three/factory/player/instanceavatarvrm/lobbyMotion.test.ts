@@ -169,8 +169,13 @@ test("a one-frame floor dropout while walking keeps the gait grounded", () => {
     const w = wrapper();
     const motion = createNativeLobbyMotion(w, metadata);
     w.nativeMotionInput = {
-        grounded: true, jumpCount: 0, verticalVelocity: 0, speed: 6,
-        stopping: false, flying: false, headingError: 0,
+        grounded: true,
+        jumpCount: 0,
+        verticalVelocity: 0,
+        speed: 6,
+        stopping: false,
+        flying: false,
+        headingError: 0,
     };
     for (let i = 0; i < 30; i++) {
         w.position.x += 0.1;
@@ -254,7 +259,12 @@ test("authored flight retains legacy animation ownership", () => {
 test("live skeletons get the lobby's posture over the sampled pose, and lose it before the next sample", () => {
     const root = new THREE.Group();
     const bones: Record<string, THREE.Object3D> = {};
-    const add = (name: string, parent: THREE.Object3D, x: number, y: number) => {
+    const add = (
+        name: string,
+        parent: THREE.Object3D,
+        x: number,
+        y: number
+    ) => {
         const node = new THREE.Bone();
         node.name = name;
         node.position.set(x, y, 0);
@@ -263,8 +273,21 @@ test("live skeletons get the lobby's posture over the sampled pose, and lose it 
     };
     const hips = add("hips", root, 0, 1);
     add("chest", add("spine", hips, 0, 0.2), 0, 0.2);
-    for (const [side, x] of [["left", 0.1], ["right", -0.1]] as const)
-        add(`${side}Foot`, add(`${side}LowerLeg`, add(`${side}UpperLeg`, hips, x, -0.05), 0, -0.45), 0, -0.45);
+    for (const [side, x] of [
+        ["left", 0.1],
+        ["right", -0.1],
+    ] as const)
+        add(
+            `${side}Foot`,
+            add(
+                `${side}LowerLeg`,
+                add(`${side}UpperLeg`, hips, x, -0.05),
+                0,
+                -0.45
+            ),
+            0,
+            -0.45
+        );
     const w = wrapper();
     w.isHighQuality = true;
     w.highQualityMeshes = root;
@@ -276,7 +299,11 @@ test("live skeletons get the lobby's posture over the sampled pose, and lose it 
         );
     w.vrm = {
         possibleActions,
-        vrm: { humanoid: { getNormalizedBoneNode: (n: string) => bones[n] || null } },
+        vrm: {
+            humanoid: {
+                getNormalizedBoneNode: (n: string) => bones[n] || null,
+            },
+        },
     };
     const motion = createNativeLobbyMotion(w, metadata);
     const frame = () => {
@@ -286,8 +313,14 @@ test("live skeletons get the lobby's posture over the sampled pose, and lose it 
     };
     frame(); // idle: the rig measures the legs
     w.nativeMotionInput = {
-        grounded: true, jumpCount: 0, verticalVelocity: 0, speed: 6,
-        stopping: false, flying: false, headingError: 0.5, turnIntent: 0.8,
+        grounded: true,
+        jumpCount: 0,
+        verticalVelocity: 0,
+        speed: 6,
+        stopping: false,
+        flying: false,
+        headingError: 0.5,
+        turnIntent: 0.8,
     };
     for (let i = 0; i < 20; i++) {
         w.position.x += 0.1;
@@ -305,8 +338,41 @@ test("live skeletons get the lobby's posture over the sampled pose, and lose it 
 test("the gallery passes its turn intent through, and none once released", () => {
     const w = wrapper();
     const motion = createNativeLobbyMotion(w, metadata) as any;
-    w.nativeMotionInput = { grounded: true, speed: 3, stopping: false, headingError: 0.2, turnIntent: 0.9 };
+    w.nativeMotionInput = {
+        grounded: true,
+        speed: 3,
+        stopping: false,
+        headingError: 0.2,
+        turnIntent: 0.9,
+    };
     expect(() => motion.update(1 / 60)).not.toThrow();
     // No live rig on the GPU path: afterMixer is a no-op.
     expect(() => motion.afterMixer(1 / 60)).not.toThrow();
+});
+
+test("one clip on both sides of a blend plays at full weight, never part bind pose", () => {
+    const w = wrapper();
+    w.isHighQuality = true;
+    const mixer = new THREE.AnimationMixer(new THREE.Group());
+    const shared = mixer.clipAction(
+        new THREE.AnimationClip("@lobby/IDLE", 2, [])
+    );
+    const possibleActions = {
+        "@lobby/IDLE": shared,
+        // The same action under both names: a blend of the two is one clip.
+        "@lobby/WALK": shared,
+        "@lobby/RUN": mixer.clipAction(
+            new THREE.AnimationClip("@lobby/RUN", 0.7, [])
+        ),
+    };
+    w.vrm = { possibleActions };
+    const motion = createNativeLobbyMotion(w, metadata);
+    const weights: number[] = [];
+    for (let i = 0; i < 40; i++) {
+        // A slow start: the pose blends idle into walk.
+        w.position.x += 0.004 * Math.min(i, 10);
+        expect(motion.update(1 / 60)).toBe(true);
+        weights.push(shared.getEffectiveWeight());
+    }
+    for (const weight of weights) expect(weight).toBeCloseTo(1, 6);
 });

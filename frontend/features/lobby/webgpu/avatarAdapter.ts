@@ -659,14 +659,20 @@ async function parseAvatar(url: string): Promise<LobbyAvatar> {
             action.stopFading().stopWarping().setEffectiveWeight(0);
             action.setEffectiveTimeScale(0);
         }
+        // One clip on both sides of a blend adds up: overwritten, its weight
+        // would fall short of 1 and the rest would be the bind pose (the
+        // arms rising toward a T-pose). It plays at the heavier side's time.
+        const given = new Map<unknown, number>();
         const sample = (name: string, time: number, weight: number) => {
             const action = actions.get(name);
             if (!action || weight <= 0) return;
+            const before = given.get(action) ?? 0;
+            given.set(action, before + weight);
             action.enabled = true;
             action.paused = false;
             if (!action.isScheduled()) action.play();
-            action.time = time;
-            action.setEffectiveWeight(weight);
+            if (weight > before) action.time = time;
+            action.setEffectiveWeight(before + weight);
         };
         const dominant = pose.blend < 0.5 ? pose.primary : pose.secondary;
         if (returningEmote) {

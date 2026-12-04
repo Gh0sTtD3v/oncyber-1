@@ -969,3 +969,30 @@ test("avatar replacement closes decoded bitmap sources, including retired profil
     expect(bitmap.close).toHaveBeenCalledTimes(1);
     expect(retiredBitmap.close).toHaveBeenCalledTimes(1);
 });
+
+test("quick taps never leave the clip weights short of 1 (no bind-pose arms)", async () => {
+    const THREE = require("three/webgpu");
+    mockAvatarKind = "skinned";
+    const clipAction = jest.spyOn(THREE.AnimationMixer.prototype, "clipAction");
+    const avatar = await adapter.createAvatar("/taps.vrm");
+    const rest = { speed: 0, grounded: true, stopping: true };
+    for (let i = 0; i < 60; i++) avatar.update(0.016, undefined, rest);
+    const totals: number[] = [];
+    for (let tap = 0; tap < 12; tap++) {
+        const press = 1 + (tap % 4);
+        for (let i = 0; i < press; i++)
+            avatar.update(0.016, undefined, { speed: 0.6, grounded: true });
+        for (let i = 0; i < 10 + 3 * tap; i++) {
+            avatar.update(0.016, undefined, rest);
+            const actions = new Set(
+                clipAction.mock.results.map((result: any) => result.value)
+            );
+            let total = 0;
+            for (const action of actions as Set<any>)
+                if (action.isScheduled()) total += action.getEffectiveWeight();
+            totals.push(total);
+        }
+    }
+    for (const total of totals) expect(total).toBeCloseTo(1, 3);
+    avatar.dispose();
+});
