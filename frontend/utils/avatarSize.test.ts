@@ -1,6 +1,7 @@
 import {
     STANDARD_AVATAR_SIZE,
     lobbyAvatarScale,
+    pickedAvatarSize,
     spaceAvatarSize,
     visitorAvatarSize,
 } from "./avatarSize";
@@ -35,5 +36,15 @@ describe("avatar size", () => {
     it("scales the lobby's person-height fit by the visitor's pick", () => {
         expect(lobbyAvatarScale(undefined)).toBe(1);
         expect(lobbyAvatarScale({ avatar_size: 0.35 })).toBeCloseTo(0.5);
+    });
+
+    it("saves the far end of the slider as the smallest size, not 0", () => {
+        expect(pickedAvatarSize(0)).toBe(0.01);
+        expect(visitorAvatarSize({ avatar_size: pickedAvatarSize(0) })).toBe(
+            0.01
+        );
+        expect(pickedAvatarSize(0.55)).toBe(0.55);
+        expect(pickedAvatarSize(1.5)).toBe(1);
+        expect(pickedAvatarSize(NaN)).toBe(STANDARD_AVATAR_SIZE);
     });
 });

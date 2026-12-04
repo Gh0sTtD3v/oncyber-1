@@ -1,6 +1,10 @@
 import { readTravelAvatar, rememberTravelAvatar } from "@utils/travelAvatar";
 import { adoptsOwnedAvatar } from "./ownedAvatarChoice";
-import { AVATAR_SIZE_SETTING, spaceAvatarSize } from "@utils/avatarSize";
+import {
+    AVATAR_SIZE_SETTING,
+    pickedAvatarSize,
+    spaceAvatarSize,
+} from "@utils/avatarSize";
 import { defaultAvatarId } from "@utils/defaultAvatar";
 import React, { useContext, useEffect, useRef, useState } from "react";
 import VrmApi from "@api/vrm/_api";
@@ -849,7 +853,9 @@ function VrmProvider_Child({ children, isSceneLoaded, vrmUrl }) {
 
     // One avatar size for the visitor, whichever avatar they wear (see
     // avatarScale): the slider saves it to their settings, uploads included.
-    const saveVisitorScale = (scale: number) => {
+    const saveVisitorScale = (value: number) => {
+        const scale = pickedAvatarSize(value);
+
         setDefaultScale(scale);
 
         setSaveDebounced.current(async () => {
