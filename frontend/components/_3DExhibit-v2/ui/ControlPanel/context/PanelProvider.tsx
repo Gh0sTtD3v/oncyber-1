@@ -94,7 +94,7 @@ interface PanelContextState {
         quality: "high" | "medium" | "low";
         camera: "first_person" | "third_person";
         vrm: string;
-        default_vrm_scale: number;
+        avatar_size?: number;
         joystick: "left" | "right";
         adjustCamera: "auto" | "manual";
         fly_mode_show_username: boolean;

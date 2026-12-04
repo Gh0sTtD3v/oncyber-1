@@ -1,3 +1,4 @@
+import { lobbyAvatarScale } from "@utils/avatarSize";
 import {
     FLASH_ANIMATION_NAME,
     FLASH_HOLD_TIME_MS,
@@ -48,7 +49,7 @@ import {
 } from "./avatarMaterials";
 
 export interface LobbyAvatarIdentity {
-    settings?: { vrm?: string; default_vrm_scale?: number };
+    settings?: { vrm?: string; avatar_size?: number };
     avatarContractAddress?: string;
     walletId?: string;
     vrmUrl?: string;
@@ -201,7 +202,8 @@ function validScale(scale?: number) {
 export async function resolveLobbyAvatar(
     identity?: LobbyAvatarIdentity
 ): Promise<LobbyAvatarSource> {
-    const scale = validScale(identity?.settings?.default_vrm_scale);
+    // One size per visitor, the same as in spaces (utils/avatarSize).
+    const scale = validScale(lobbyAvatarScale(identity?.settings));
     const directUrl = identity?.vrmUrl || identity?.VRM;
     if (directUrl)
         return { id: directUrl, name: "Avatar", url: directUrl, scale };

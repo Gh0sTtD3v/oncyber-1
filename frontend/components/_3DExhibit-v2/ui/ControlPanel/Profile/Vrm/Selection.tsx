@@ -1,5 +1,5 @@
 import React, { useContext, useState } from "react";
-import { spaceAvatarScale } from "@components/context/avatarScale";
+import { STANDARD_AVATAR_SIZE } from "@utils/avatarSize";
 import styled, { css } from "styled-components";
 import Avatar from "@ui/components/Avatar";
 import Spinner from "@components/Spinner";
@@ -188,16 +188,12 @@ export default function Profile({ allowUpload = true }) {
                                 isLimitless={false}
                                 value={
                                     // One size for every avatar the visitor
-                                    // wears (context/avatarScale). Round the
+                                    // wears (utils/avatarSize). Round the
                                     // displayed control only; the stored scale
                                     // changes only when the user adjusts it.
                                     Math.round(
-                                        (spaceAvatarScale({
-                                            visitorSize: defaultScale,
-                                            uploadedSize: activeVrm?.userId
-                                                ? activeVrm?.scale
-                                                : null,
-                                        }) ?? 0) * 100
+                                        (defaultScale ?? STANDARD_AVATAR_SIZE) *
+                                            100
                                     ) / 100
                                 }
                                 onChange={(e) => {

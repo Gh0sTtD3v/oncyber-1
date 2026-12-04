@@ -1,6 +1,6 @@
 import { readTravelAvatar, rememberTravelAvatar } from "@utils/travelAvatar";
 import { adoptsOwnedAvatar } from "./ownedAvatarChoice";
-import { spaceAvatarScale } from "./avatarScale";
+import { AVATAR_SIZE_SETTING, spaceAvatarSize } from "@utils/avatarSize";
 import { defaultAvatarId } from "@utils/defaultAvatar";
 import React, { useContext, useEffect, useRef, useState } from "react";
 import VrmApi from "@api/vrm/_api";
@@ -154,7 +154,6 @@ function VrmProvider_Child({ children, isSceneLoaded, vrmUrl }) {
     const world = useWorld();
 
     const lastVrmRef = useRef(null);
-    const prevActiveVrm = useRef(null);
     // The avatar the visitor is meant to be wearing (the one that travelled
     // with them, the one they picked here, else the saved one), and the
     // latest account data and avatar on show. The wallet's avatars finish
@@ -547,18 +546,14 @@ function VrmProvider_Child({ children, isSceneLoaded, vrmUrl }) {
 
             if (_roomParams) setRoomParams(_roomParams);
 
-            const default_vrm_scale =
-                _exhibit?.params?.avatarSize ||
-                _roomParams?.avatarSize ||
-                userData?.settings?.default_vrm_scale;
-
-            //
-            if (
-                default_vrm_scale !== null ||
-                typeof defaultScale === "undefined"
-            ) {
-                setDefaultScale(default_vrm_scale);
-            }
+            // The space's avatar size, else the visitor's one size
+            // (utils/avatarSize).
+            setDefaultScale(
+                spaceAvatarSize(
+                    _exhibit?.params?.avatarSize || _roomParams?.avatarSize,
+                    userData?.settings
+                )
+            );
 
             return avatar;
         } catch (error) {
@@ -576,44 +571,16 @@ function VrmProvider_Child({ children, isSceneLoaded, vrmUrl }) {
     }
 
     async function loadScale() {
-        const isCustomVrm = activeVrm?.userId;
-
-        // One size for every avatar the visitor wears, uploads included
-        // (see avatarScale). `defaultScale` already holds the space's size
-        // when it sets one, else the visitor's saved size.
-        let scale = spaceAvatarScale({
-            spaceSize:
-                exhibit?.params?.avatarSize || roomParams?.avatarSize || null,
-            visitorSize: defaultScale,
-            uploadedSize: isCustomVrm ? activeVrm?.scale : null,
-        });
-
-        if (scale == null || typeof scale === "undefined") {
-            scale = world.current.getVRMScale();
-
-            if (isCustomVrm) {
-                //
-                setUploadedVrms((prevState) => {
-                    const newState = prevState.map((obj) => {
-                        if (activeVrm?.id === obj?.id) {
-                            const data = { ...obj, scale };
-
-                            if (activeVrm !== prevActiveVrm?.current) {
-                                setActiveVrm(data);
-                                prevActiveVrm.current = data;
-                            }
-
-                            return data;
-                        }
-                        return obj;
-                    });
-
-                    return newState;
-                });
-            } else {
-                setDefaultScale(scale);
+        // One size for every avatar the visitor wears, uploads included:
+        // the space's size when it sets one, else the visitor's
+        // (utils/avatarSize). `defaultScale` follows the slider at once.
+        const scale = spaceAvatarSize(
+            exhibit?.params?.avatarSize || roomParams?.avatarSize,
+            {
+                avatar_size:
+                    defaultScale ?? (userData?.settings as any)?.avatar_size,
             }
-        }
+        );
 
         await world.current.scaleVRM(scale);
 
@@ -764,16 +731,15 @@ function VrmProvider_Child({ children, isSceneLoaded, vrmUrl }) {
 
                 if (selectedVrm?.id) wantedVrmId.current = selectedVrm.id;
                 setActiveVrm(selectedVrm);
-                rememberTravelAvatar(userData, selectedVrm);
+                // The size travels in the visitor's settings, not with the avatar.
+                rememberTravelAvatar(userData, {
+                    id: selectedVrm?.id,
+                    name: selectedVrm?.name,
+                    url: selectedVrm?.url,
+                });
 
                 if (MultiplayerService?.current?.roomService?.room?.send) {
-                    const _scale =
-                        spaceAvatarScale({
-                            visitorSize: defaultScale,
-                            uploadedSize: selectedVrm?.userId
-                                ? selectedVrm?.scale
-                                : null,
-                        }) ?? defaultScale;
+                    const _scale = defaultScale;
                     await MultiplayerService.current.roomService.room.send(
                         "scale",
                         _scale
@@ -895,7 +861,7 @@ function VrmProvider_Child({ children, isSceneLoaded, vrmUrl }) {
             }
 
             if (user?.id) {
-                await _handleSaveSettings.current("default_vrm_scale", scale);
+                await _handleSaveSettings.current(AVATAR_SIZE_SETTING, scale);
             }
         });
     };

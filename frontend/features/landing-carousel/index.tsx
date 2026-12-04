@@ -142,7 +142,7 @@ function LandingContent(props: LandingPageProps) {
     avatarIdentity.current = userData;
     const avatarKey = JSON.stringify([
         userData?.settings?.vrm,
-        userData?.settings?.default_vrm_scale,
+        (userData?.settings as any)?.avatar_size,
         userData?.avatarContractAddress,
         userData?.walletId,
         (userData as any)?.vrmUrl,
