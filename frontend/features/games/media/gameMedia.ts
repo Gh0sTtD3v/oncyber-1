@@ -35,8 +35,11 @@ export interface MediaAsk {
     /** Frames of the camera's picture. */
     camera: { width: number; fps: number } | null;
     microphone: boolean;
-    /** The face's expression and pose, tracked on the page: no picture. */
-    face: { fps: number } | null;
+    /**
+     * The face's expression and pose, tracked on the page: no picture.
+     * With `body`, where the shoulders are too (the pose tracker).
+     */
+    face: { fps: number; body: boolean } | null;
 }
 
 const whole = (value: unknown, low: number, high: number, or: number) =>
@@ -74,7 +77,10 @@ export function readMediaAsk(
         microphone: wants.microphone && declared.includes("microphone"),
         face:
             wants.face && declared.includes("face")
-                ? { fps: whole(data.face?.fps, 1, CAMERA_FPS_MAX, 30) }
+                ? {
+                      fps: whole(data.face?.fps, 1, CAMERA_FPS_MAX, 30),
+                      body: data.face?.body === true,
+                  }
                 : null,
     };
     const refused = { ...MEDIA_OFF };

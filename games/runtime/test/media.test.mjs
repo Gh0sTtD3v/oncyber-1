@@ -37,9 +37,11 @@ test("an ask goes to the page with the page's limits", () => {
         type: `${PREFIX}media-ask`,
         camera: { width: 1280, fps: 30 },
         microphone: false,
-        face: { fps: 60 },
+        face: { fps: 60, body: false },
     });
     assert.equal(sent[0].origin, "https://oncyber.io");
+    media.ask({ face: { body: true } });
+    assert.deepEqual(sent[1].message.face, { fps: 30, body: true });
 });
 
 test("face readings and states reach the game; others' messages do not", () => {
@@ -75,6 +77,17 @@ test("standalone, there is no camera to ask for", () => {
 
 test("readers keep to the shapes they promise", () => {
     assert.equal(readFace({ shapes: {}, matrix: [1, 2] }), null);
+    const matrix = Array.from({ length: 16 }, (_, i) => (i % 5 ? 0 : 1));
+    const shoulders = { left: [0.2, 0.4, 0], right: [-0.2, 0.4, 0.1] };
+    assert.deepEqual(readFace({ shapes: {}, matrix, body: { shoulders } }), {
+        shapes: {},
+        matrix,
+        body: { shoulders },
+    });
+    assert.deepEqual(
+        readFace({ shapes: {}, matrix, body: { shoulders: { left: [1] } } }),
+        { shapes: {}, matrix }
+    );
     assert.deepEqual(readMediaStates({ camera: "on", face: "weird" }), {
         camera: "on",
         microphone: "off",

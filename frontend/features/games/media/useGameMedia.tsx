@@ -24,7 +24,12 @@ import {
     type MediaAsk,
     type MediaStates,
 } from "./gameMedia";
-import { faceLandmarker, readFace } from "./faceTracker";
+import {
+    faceLandmarker,
+    poseLandmarker,
+    readFace,
+    readShoulders,
+} from "./faceTracker";
 
 /** The page's worklet that hands it the microphone's samples. */
 const PCM_TAP = "/game-media/pcm-tap.js";
@@ -134,12 +139,16 @@ export function useGameMedia(options: {
         if (ask.face) on.face = "asking";
         if (!stopped) tell(on);
         let tracker: Awaited<ReturnType<typeof faceLandmarker>> | null = null;
+        let poser: Awaited<ReturnType<typeof poseLandmarker>> | null = null;
         if (ask.face) {
             try {
                 tracker = await faceLandmarker();
             } catch {
                 tracker = null;
             }
+            // The body is extra: without it the face still runs.
+            if (tracker && ask.face.body)
+                poser = await poseLandmarker().catch(() => null);
             if (stopped) return;
             tell({ ...on, face: tracker ? "on" : "unavailable" });
         }
@@ -148,7 +157,9 @@ export function useGameMedia(options: {
                 sendVideo(
                     stream,
                     ask,
-                    tracker && ask.face ? { tracker, fps: ask.face.fps } : null,
+                    tracker && ask.face
+                        ? { tracker, poser, fps: ask.face.fps }
+                        : null,
                     current
                 )
             );
@@ -159,6 +170,7 @@ export function useGameMedia(options: {
         ask: MediaAsk,
         face: {
             tracker: Awaited<ReturnType<typeof faceLandmarker>>;
+            poser: Awaited<ReturnType<typeof poseLandmarker>> | null;
             fps: number;
         } | null,
         current: () => boolean
@@ -172,6 +184,8 @@ export function useGameMedia(options: {
         let busy = false;
         let last = 0;
         let lastFace = 0;
+        let lastBody = 0;
+        let body: ReturnType<typeof readShoulders> = null;
         let found = true;
         let stopped = false;
         const tick = async () => {
@@ -188,6 +202,15 @@ export function useGameMedia(options: {
                     const reading = readFace(
                         face.tracker.detectForVideo(video, at)
                     );
+                    // The shoulders, at most 15 times a second: they move
+                    // slower than a face, and the tracker costs as much.
+                    if (face.poser && at - lastBody >= 66) {
+                        lastBody = at;
+                        body = readShoulders(
+                            face.poser.detectForVideo(video, at)
+                        );
+                    }
+                    if (reading && body) reading.body = body;
                     if (reading || found)
                         post(FACE_KIND, { face: reading, at: now });
                     found = !!reading;
