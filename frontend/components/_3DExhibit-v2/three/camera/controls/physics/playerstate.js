@@ -156,17 +156,19 @@ export class PlayerState {
         // With the avatar in view, visitors walk and Shift jogs at the space's
         // authored pace, as oncyber always did. First person, flight and the
         // editor keep the authored pace, and Shift sprints at 1.5x there.
-        // Mobile portrait keeps its existing always-on boost.
+        // Phones walk like everyone else with the avatar in view (Rayan,
+        // 2026-12-04: they ran by default); upright in first person they
+        // keep their old boost.
         const walks = !IS_FIRST_PERSON && !this.flyMode &&
             !this.quidditch && !this.opts?.editMode
         if (this.keyStates["ShiftLeft"] || this.keyStates["ShiftRight"]) {
             if (!walks) this.currentSpeed *= 1.5
         }
-        else if (IS_MOBILE && ORIENTATION === PORTRAIT) {
-            this.currentSpeed *= 2
-        }
         else if (walks) {
             this.currentSpeed *= WALK
+        }
+        else if (IS_MOBILE && ORIENTATION === PORTRAIT) {
+            this.currentSpeed *= 2
         }
 
         if (
