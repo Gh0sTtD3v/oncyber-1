@@ -458,47 +458,8 @@ test("without compressed texture support a desktop visit keeps mid first", () =>
     expect(selectRoomModelSource(room, options).url).toBe("mid.glb");
 });
 
-test("a desktop visit takes the 2048 compressed room when there is one, with nothing to sharpen", () => {
-    const options = classicRoomModelOptions({
-        gpuTier: "mid",
-        compressedSupport: true,
-    });
-    const withMid = {
-        paths: { ...room.paths, mid_compressed: "mid-ktx.glb" },
-    };
-    const chosen = selectRoomModelSource(withMid, options);
-    expect(chosen).toMatchObject({
-        url: "mid-ktx.glb",
-        quality: "mid_compressed",
-    });
-    expect(chosen.refine).toBeUndefined();
-    // Falls back to the 1024 compressed file, then the plain tiers.
-    expect(
-        roomModelFallbacks(withMid, options, chosen)
-            .map((source) => source.url)
-            .slice(0, 3)
-    ).toEqual(["low-ktx.glb", "mid.glb", "high.glb"]);
-    // Phones, lobby entry and browsers without KTX2 never take it.
-    for (const other of [
-        classicRoomModelOptions({
-            gpuTier: "mid",
-            isMobile: true,
-            compressedSupport: true,
-        }),
-        classicRoomModelOptions({
-            gpuTier: "mid",
-            preferLowResolution: true,
-            compressedSupport: true,
-        }),
-        classicRoomModelOptions({ gpuTier: "mid" }),
-    ])
-        expect(selectRoomModelSource(withMid, other).url).not.toBe(
-            "mid-ktx.glb"
-        );
-});
-
-test("a high GPU takes the 4096 compressed room first, a mid GPU the 2048 one", () => {
-    const both = {
+test("a desktop visit arrives on the 1024 KTX2 room and sharpens with KTX2 copies", () => {
+    const all = {
         paths: {
             ...room.paths,
             mid_compressed: "mid-ktx.glb",
@@ -513,15 +474,59 @@ test("a high GPU takes the 4096 compressed room first, a mid GPU the 2048 one", 
         gpuTier: "mid",
         compressedSupport: true,
     });
-    const chosen = selectRoomModelSource(both, high);
+    const chosen = selectRoomModelSource(all, high);
     expect(chosen).toMatchObject({
+        url: "low-ktx.glb",
+        quality: "low_compressed",
+        refine: true,
+    });
+    const upgrade = (options) =>
+        selectRoomTextureUpgradeSource(all, chosen, {
+            compressedSupport: true,
+            sharpening: true,
+            ...options,
+        });
+    expect(upgrade({ quality: "high" })).toMatchObject({
         url: "high-ktx.glb",
         quality: "high_compressed",
     });
-    expect(chosen.refine).toBeUndefined();
+    expect(upgrade({ quality: "mid" }).url).toBe("mid-ktx.glb");
+    // Lobby refinement stops at 2048; phones too.
+    expect(upgrade({ quality: "high", sharpening: false }).url).toBe(
+        "mid-ktx.glb"
+    );
+    expect(upgrade({ quality: "mid", isMobile: true }).url).toBe("mid-ktx.glb");
+    // Without KTX2 copies above it, the PNG/JPEG files sharpen as before.
     expect(
-        selectRoomTextureUpgradeSource(both, chosen, { quality: "high" })
-    ).toBeNull();
-    expect(selectRoomModelSource(both, mid).url).toBe("mid-ktx.glb");
-    expect(roomModelFallbacks(both, high, chosen)[0].url).toBe("mid-ktx.glb");
+        selectRoomTextureUpgradeSource(room, chosen, {
+            compressedSupport: true,
+            quality: "high",
+            sharpening: true,
+        }).url
+    ).toBe("high.glb");
+    // A room without the 1024 copy takes a bigger KTX2 copy directly.
+    const { low_compressed, ...rest } = all.paths;
+    const direct = selectRoomModelSource({ paths: rest }, high);
+    expect(direct).toMatchObject({ url: "high-ktx.glb" });
+    expect(direct.refine).toBeUndefined();
+    expect(selectRoomModelSource({ paths: rest }, mid).url).toBe("mid-ktx.glb");
+    // Fallbacks after the 1024 copy: the bigger KTX2 copies, then the rest.
+    expect(roomModelFallbacks(all, high, chosen)[0].url).toBe("high-ktx.glb");
+    // Phones, lobby entry and browsers without KTX2 never take a big copy.
+    for (const other of [
+        classicRoomModelOptions({
+            gpuTier: "mid",
+            isMobile: true,
+            compressedSupport: true,
+        }),
+        classicRoomModelOptions({
+            gpuTier: "mid",
+            preferLowResolution: true,
+            compressedSupport: true,
+        }),
+        classicRoomModelOptions({ gpuTier: "mid" }),
+    ])
+        expect(["mid-ktx.glb", "high-ktx.glb"]).not.toContain(
+            selectRoomModelSource(all, other).url
+        );
 });

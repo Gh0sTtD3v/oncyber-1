@@ -1,6 +1,12 @@
 import { loadRoomTextureDonor } from "./roomTextureDonor";
 import Renderer from "../renderer";
-import { EDIT_MODE, UPLOADER_MODE, GPU_TIER, IS_MOBILE } from "../constants";
+import {
+    EDIT_MODE,
+    UPLOADER_MODE,
+    GPU_TIER,
+    IS_MOBILE,
+    COMPRESSED_SUPPORT,
+} from "../constants";
 import {
     createRoomTextureUpgradeTask,
     createRoomTextureUpgradeScheduler,
@@ -14,6 +20,11 @@ import {
 import { markNativeStartup } from "@utils/nativeStartupDiagnostics";
 import { captureRoomTextureUpgrade } from "./roomTextureUpgrade";
 import { selectRoomTextureUpgradeSource } from "./roomModelSource";
+import {
+    isEncodedKtx2,
+    transcodeRoomTexture,
+    estimateCompressedBytes,
+} from "./ktx2RoomTexture";
 
 function publish(state, quality, applied = 0, total = 0, alreadyFull = 0) {
     if (
@@ -61,6 +72,8 @@ export function prepareRoomTextureUpgrade(opts, initial, rawScene) {
             skin: opts.exhibit.info?.currentSkin,
             quality: GPU_TIER.path,
             isMobile: IS_MOBILE,
+            compressedSupport: !!COMPRESSED_SUPPORT,
+            sharpening,
         }
     );
     if (!target) {
@@ -232,6 +245,8 @@ export function prepareRoomTextureUpgrade(opts, initial, rawScene) {
                             const image = texture.source?.data || texture.image;
                             const low = texture.userData
                                 ?.roomTextureUpgradeLowSize || [0, 0];
+                            if (isEncodedKtx2(texture))
+                                return uploadKtx2(texture, image, low, signal);
                             let maxDimension = dimensionLimit;
                             let size = cappedTextureSize(
                                 image.width,
@@ -318,6 +333,45 @@ export function prepareRoomTextureUpgrade(opts, initial, rawScene) {
                                 bytes;
                             if (result.userData.progressiveRoomTexture?.capped)
                                 capped++;
+                            return result;
+                        };
+                        // A KTX2 copy (2048/4096 room): transcoded in the
+                        // loader's workers and uploaded whole, which is quick
+                        // for compressed blocks. It can't be resized here, so
+                        // one over the limits keeps the room's own map.
+                        const uploadKtx2 = async (
+                            texture,
+                            image,
+                            low,
+                            signal
+                        ) => {
+                            const bytes = estimateCompressedBytes(
+                                image.width,
+                                image.height
+                            );
+                            if (
+                                Math.max(image.width, image.height) >
+                                    dimensionLimit ||
+                                extraBytes + bytes > memoryBudget ||
+                                (image.width <= low[0] &&
+                                    image.height <= low[1])
+                            ) {
+                                keptLow++;
+                                publishUpload({ phase: "kept-low" });
+                                return null;
+                            }
+                            await waitForRoomTextureUpgradeSlot(
+                                signal,
+                                scheduler
+                            );
+                            const result = await transcodeRoomTexture(texture, {
+                                signal,
+                            });
+                            if (!current() || signal.aborted) {
+                                result.dispose();
+                                return null;
+                            }
+                            extraBytes += bytes;
                             return result;
                         };
                         for (const step of plan.steps(upload)) {
