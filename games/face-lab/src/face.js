@@ -16,7 +16,9 @@ const avg = (a, b) => (a + b) / 2;
 export const TUNING = {
     blink: [0.22, 0.6],
     wide: [0.08, 0.5],
-    squint: [0.25, 0.75],
+    squint: [0.2, 0.7],
+    /** A squint with no smile: how far each lid closes the eye. */
+    narrow: { close: 0.3, lower: 0.4 },
     /**
      * How far apart the lips are: jawOpen less mouthClose (a jaw can drop
      * behind closed lips). Below the first value the mouth is shut.
@@ -187,15 +189,25 @@ export function faceMorphs(shapes, { mirror = true, baseline = null } = {}) {
     // An eye half shut by a smile is the happy eye, not a blink.
     const joyL = Math.min(1, squintL * smile * 1.4);
     const joyR = Math.min(1, squintR * smile * 1.4);
+    // A squint without a smile narrows the eye: the lower lid up (the
+    // happy eye's curve, a little of it) and the upper lid down.
+    const narrowL = squintL * (1 - smile);
+    const narrowR = squintR * (1 - smile);
     // Open vowels share the gap: a round mouth is O, a narrow one U, a
     // wide one E, the rest A.
     const round = Math.max(funnel, pucker * 0.6);
     const open = jaw * (1 - round * 0.75);
     return capOpening({
-        EYE_Close_L: Math.max(0, blinkL - joyL * 0.6),
-        EYE_Close_R: Math.max(0, blinkR - joyR * 0.6),
-        EYE_Joy_L: joyL,
-        EYE_Joy_R: joyR,
+        EYE_Close_L: Math.min(
+            1,
+            Math.max(0, blinkL - joyL * 0.6) + narrowL * TUNING.narrow.close
+        ),
+        EYE_Close_R: Math.min(
+            1,
+            Math.max(0, blinkR - joyR * 0.6) + narrowR * TUNING.narrow.close
+        ),
+        EYE_Joy_L: Math.min(1, joyL + narrowL * TUNING.narrow.lower),
+        EYE_Joy_R: Math.min(1, joyR + narrowR * TUNING.narrow.lower),
         EYE_Surprised: wide * (1 - Math.max(blinkL, blinkR)),
         EYE_Angry: browDown * 0.55,
         EYE_Sorrow: Math.max(0, innerUp - outerUp) * 0.5,

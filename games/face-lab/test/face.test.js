@@ -280,7 +280,7 @@ test("the figure's lips follow the visitor's outline", async () => {
         MOUTH.z,
         MOUTH.x,
         MOUTH.y - 0.002,
-        MOUTH.z + 0.02,
+        MOUTH.z + 0.03,
     ]);
     const a = Float32Array.from([0, -0.01, 0, 0, 0.005, 0, 0, -0.01, 0]);
     const verts = Uint32Array.from([0, 1, 2]);
