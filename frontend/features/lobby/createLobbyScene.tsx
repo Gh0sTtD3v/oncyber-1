@@ -22,6 +22,7 @@ import {
     createLobbyJumpInput,
     lobbyKeyCode,
     readLobbyKeyboard,
+    touchFollowTurn,
 } from "./lobbyControls";
 import React, { useEffect, useRef } from "react";
 import type * as THREE from "three";
@@ -2378,8 +2379,18 @@ export function createLobbyScene(backend: LobbySceneBackend) {
                     const strafe = keyboard.strafe + touchMovement.x;
                     const forward = keyboard.forward + touchMovement.y;
                     if (!previewing && !travel && !group && !arrivalLocked) {
-                        targetYaw += keyboard.turn;
-                        yaw += keyboard.turn;
+                        // A finger dragging the world steers the camera itself.
+                        const turn =
+                            keyboard.turn +
+                            (drag
+                                ? 0
+                                : touchFollowTurn(
+                                      touchMovement.x,
+                                      touchMovement.y,
+                                      delta
+                                  ));
+                        targetYaw += turn;
+                        yaw += turn;
                     }
                     const jump = jumpInput.read(delta);
                     const ease = 1 - Math.exp(-12 * delta);
