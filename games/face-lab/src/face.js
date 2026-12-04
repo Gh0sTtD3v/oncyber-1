@@ -50,6 +50,8 @@ export const TUNING = {
     lipDepth: 0.5,
     /** How many still, closed readings make the lips' rest. */
     lipRestFrames: 20,
+    /** Then, each reading at rest, how much the rest moves to it. */
+    lipRestDrift: 0.01,
     /** How fast each part follows, per second (higher: closer). */
     follow: { eyes: 30, mouth: 34, brows: 14, gaze: 18, head: 12 },
 };
@@ -550,7 +552,7 @@ export function readInto(state, face, options) {
     state.gazeTarget = gazeOf(face.shapes, options);
     state.headTarget = headTurn(face.matrix, options);
     state.lipTargets = lipDrive(face.shapes, options);
-    if (face.lips?.length === 120) readLipOutline(state, face);
+    if (face.lips?.length === 120) readLipOutline(state, face, options);
     else state.lipTarget = null;
     state.hasBody = !!face.body?.shoulders;
     if (state.hasBody)
@@ -569,22 +571,55 @@ export function readInto(state, face, options) {
  * first still, closed readings (and again on calibrating): an average,
  * so one reading's noise is not taken for the face.
  */
-function readLipOutline(state, face) {
+function readLipOutline(state, face, options) {
     state.lipTarget = face.lips;
-    const shapes = face.shapes;
-    const gap = Math.max(0, (shapes.jawOpen ?? 0) - (shapes.mouthClose ?? 0));
-    const still =
-        gap <= TUNING.sealed + 0.03 &&
-        (shapes.mouthSmileLeft ?? 0) < 0.3 &&
-        (shapes.mouthSmileRight ?? 0) < 0.3 &&
-        (shapes.mouthPucker ?? 0) < 0.3 &&
-        (shapes.mouthFunnel ?? 0) < 0.3;
-    if (!still || state.lipRestCount >= TUNING.lipRestFrames) return;
-    const n = ++state.lipRestCount;
-    if (!state.lipRest) state.lipRest = Float32Array.from(face.lips);
-    else
-        for (let i = 0; i < 120; i++)
-            state.lipRest[i] += (face.lips[i] - state.lipRest[i]) / n;
+    if (!mouthAtRest(face.shapes, options?.baseline)) return;
+    if (state.lipRestCount < TUNING.lipRestFrames) {
+        const n = ++state.lipRestCount;
+        if (!state.lipRest) state.lipRest = Float32Array.from(face.lips);
+        else
+            for (let i = 0; i < 120; i++)
+                state.lipRest[i] += (face.lips[i] - state.lipRest[i]) / n;
+        return;
+    }
+    // Learned: while the mouth reads as at rest, the rest keeps slowly
+    // to what is seen, so drift (the camera, the light, how the visitor
+    // sits) never shows as lips moved.
+    const k = TUNING.lipRestDrift;
+    for (let i = 0; i < 120; i++)
+        state.lipRest[i] += (face.lips[i] - state.lipRest[i]) * k;
+}
+
+/**
+ * Whether the expression weights say the mouth is doing nothing: shut,
+ * no smile, frown, pucker, press or roll (beyond the calibrated rest).
+ */
+export function mouthAtRest(shapes, baseline = null) {
+    const s = (name) =>
+        Math.max(0, (shapes[name] ?? 0) - (baseline?.[name] ?? 0));
+    const gap = Math.max(0, s("jawOpen") - (shapes.mouthClose ?? 0));
+    if (gap > TUNING.sealed + 0.03) return false;
+    const busy = [
+        "mouthSmileLeft",
+        "mouthSmileRight",
+        "mouthFrownLeft",
+        "mouthFrownRight",
+        "mouthPucker",
+        "mouthFunnel",
+        "mouthPressLeft",
+        "mouthPressRight",
+        "mouthRollUpper",
+        "mouthRollLower",
+        "mouthUpperUpLeft",
+        "mouthUpperUpRight",
+        "mouthLowerDownLeft",
+        "mouthLowerDownRight",
+        "mouthLeft",
+        "mouthRight",
+        "mouthShrugUpper",
+        "mouthShrugLower",
+    ];
+    return busy.every((name) => s(name) < 0.25);
 }
 
 /** Take the lips as they are now for their rest (calibrating). */

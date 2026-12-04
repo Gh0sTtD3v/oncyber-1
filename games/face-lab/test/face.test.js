@@ -291,3 +291,28 @@ test("the figure's lips follow the visitor's outline", async () => {
     assert.equal(positions[4], mesh[4]);
     assert.equal(positions[7], mesh[7]);
 });
+
+test("the lips' rest keeps to a neutral mouth, not to an expression", async () => {
+    const { createFaceState, readInto, TUNING } = await import(
+        "../src/face.js"
+    );
+    const state = createFaceState();
+    const matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -50, 1];
+    const lips = (y) =>
+        Array.from({ length: 120 }, (_, i) => (i % 3 === 1 ? y : 0));
+    for (let i = 0; i < TUNING.lipRestFrames; i++)
+        readInto(state, { shapes: {}, matrix, lips: lips(-1) });
+    assert.equal(state.lipRest[1], -1);
+    // A smile moves the lips: the rest stays.
+    for (let i = 0; i < 300; i++)
+        readInto(state, {
+            shapes: { mouthSmileLeft: 0.6, mouthSmileRight: 0.6 },
+            matrix,
+            lips: lips(-0.9),
+        });
+    assert.equal(state.lipRest[1], -1);
+    // A neutral mouth that reads a little higher: the rest goes there.
+    for (let i = 0; i < 600; i++)
+        readInto(state, { shapes: {}, matrix, lips: lips(-0.97) });
+    assert.ok(Math.abs(state.lipRest[1] + 0.97) < 0.001, `${state.lipRest[1]}`);
+});
