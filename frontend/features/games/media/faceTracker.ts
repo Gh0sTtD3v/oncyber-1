@@ -32,6 +32,14 @@ export interface FaceReading {
      */
     matrix: number[];
     /**
+     * The lips' outline, for a game that asked for `lips`: the 40 points of
+     * LIP_POINTS, each x, y, z one after another (120 numbers), in the
+     * face's own axes (x to the visitor's left, y up, z out of the face)
+     * from the bridge of the nose, in eye-widths (outer corner to outer
+     * corner). The head's turn and distance are taken out.
+     */
+    lips?: number[];
+    /**
      * Where the shoulders are, for a game that asked for the body: metres
      * from the middle of the hips, in the camera's axes (x to the picture's
      * right, y up, z toward the camera). Left and right are the visitor's.
@@ -89,8 +97,66 @@ export function poseLandmarker(): Promise<PoseLandmarker> {
     return posing;
 }
 
+/**
+ * The face mesh's points on the lips, in the order a reading carries them:
+ * the outer outline's upper edge corner to corner (11), its lower edge
+ * between the corners (9), then the opening's upper edge corner to corner
+ * (11) and its lower edge between them (9). Corners are the visitor's
+ * right first (the picture's left).
+ */
+export const LIP_POINTS = [
+    61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 146, 91, 181, 84, 17, 314,
+    405, 321, 375, 78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 95, 88,
+    178, 87, 14, 317, 402, 318, 324,
+];
+/** The bridge of the nose, and the eyes' outer corners. */
+const NOSE_BRIDGE = 168;
+const EYE_CORNERS = [33, 263] as const;
+
+/**
+ * The lips' outline in the face's own axes (see FaceReading.lips), from
+ * one result's landmarks and the picture's size.
+ */
+export function readLips(
+    landmarks: { x: number; y: number; z: number }[] | undefined,
+    matrix: ArrayLike<number> | undefined,
+    width: number,
+    height: number
+): number[] | null {
+    if (!landmarks || landmarks.length < 468 || !matrix || !width || !height)
+        return null;
+    // In pixels both ways, y up and z toward the camera, as the matrix's.
+    const at = (i: number) => {
+        const p = landmarks[i];
+        return [p.x * width, -p.y * height, -p.z * width];
+    };
+    const origin = at(NOSE_BRIDGE);
+    const [a, b] = EYE_CORNERS.map(at);
+    const eyes = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    if (!(eyes > 0)) return null;
+    // The face's axes: the matrix's columns, made unit length.
+    const axes = [0, 1, 2].map((c) => {
+        const v = [matrix[c * 4], matrix[c * 4 + 1], matrix[c * 4 + 2]];
+        const length = Math.hypot(v[0], v[1], v[2]) || 1;
+        return v.map((n) => n / length);
+    });
+    const out: number[] = [];
+    for (const index of LIP_POINTS) {
+        const p = at(index);
+        const d = [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]];
+        for (const axis of axes) {
+            const v = (axis[0] * d[0] + axis[1] * d[1] + axis[2] * d[2]) / eyes;
+            out.push(Math.round(v * 10000) / 10000);
+        }
+    }
+    return out;
+}
+
 /** The reading of one result, or null when it found no face. */
-export function readFace(result: FaceLandmarkerResult): FaceReading | null {
+export function readFace(
+    result: FaceLandmarkerResult,
+    picture?: { width: number; height: number } | null
+): FaceReading | null {
     const categories = result.faceBlendshapes?.[0]?.categories;
     const matrix = result.facialTransformationMatrixes?.[0]?.data;
     if (!categories?.length || !matrix) return null;
@@ -98,10 +164,20 @@ export function readFace(result: FaceLandmarkerResult): FaceReading | null {
     for (const { categoryName, score } of categories)
         if (categoryName !== "_neutral")
             shapes[categoryName] = Math.round(score * 1000) / 1000;
-    return {
+    const reading: FaceReading = {
         shapes,
         matrix: Array.from(matrix, (v) => Math.round(v * 1000) / 1000),
     };
+    if (picture) {
+        const lips = readLips(
+            result.faceLandmarks?.[0],
+            matrix,
+            picture.width,
+            picture.height
+        );
+        if (lips) reading.lips = lips;
+    }
+    return reading;
 }
 
 let loading: Promise<FaceLandmarker> | null = null;

@@ -200,7 +200,13 @@ export function useGameMedia(options: {
                 lastFace = at;
                 try {
                     const reading = readFace(
-                        face.tracker.detectForVideo(video, at)
+                        face.tracker.detectForVideo(video, at),
+                        ask.face?.lips
+                            ? {
+                                  width: video.videoWidth,
+                                  height: video.videoHeight,
+                              }
+                            : null
                     );
                     // The shoulders, at most 15 times a second: they move
                     // slower than a face, and the tracker costs as much.

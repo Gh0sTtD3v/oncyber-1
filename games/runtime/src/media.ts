@@ -67,6 +67,13 @@ export interface FaceReading {
      * visitor's. Missing while the shoulders are out of view.
      */
     body?: { shoulders: { left: number[]; right: number[] } };
+    /**
+     * Asked for with `face: { lips: true }`: the lips' outline, 40 points
+     * as 120 numbers (x, y, z each), in the face's own axes (x to the
+     * visitor's left, y up, z out of the face) from the bridge of the nose,
+     * in eye-widths. The order is in docs/games/media.md.
+     */
+    lips?: number[];
 }
 export interface CameraAsk {
     /** Width of the frames handed over, in pixels; height keeps the shape. */
@@ -79,9 +86,10 @@ export interface MediaAsk {
     microphone?: boolean;
     /**
      * Track the face on the page; `fps` at most 60, 30 unless given.
-     * `body` adds where the shoulders are to each reading.
+     * `body` adds where the shoulders are to each reading, `lips` the
+     * lips' outline.
      */
-    face?: boolean | { fps?: number; body?: boolean };
+    face?: boolean | { fps?: number; body?: boolean; lips?: boolean };
 }
 
 /** Limits on what a game may ask for, as the page applies them. */
@@ -120,6 +128,9 @@ export function readMediaStates(value: any): MediaStates {
     };
 }
 
+/** How many numbers a reading's lips are: 40 points, x, y and z each. */
+export const LIP_NUMBERS = 120;
+
 /** A `face` message's reading, or null (no face in view). */
 export function readFace(value: any): FaceReading | null {
     if (!value || typeof value !== "object") return null;
@@ -145,9 +156,16 @@ export function readFace(value: any): FaceReading | null {
             : null;
     const left = point(value.body?.shoulders?.left);
     const right = point(value.body?.shoulders?.right);
-    return left && right
-        ? { shapes, matrix, body: { shoulders: { left, right } } }
-        : { shapes, matrix };
+    const reading: FaceReading = { shapes, matrix };
+    if (left && right) reading.body = { shoulders: { left, right } };
+    const lips = value.lips;
+    if (
+        Array.isArray(lips) &&
+        lips.length === LIP_NUMBERS &&
+        lips.every((v: unknown) => typeof v === "number" && isFinite(v))
+    )
+        reading.lips = lips;
+    return reading;
 }
 
 type FrameHandler = (frame: ImageBitmap, at: number) => void;
@@ -224,6 +242,9 @@ export function connectMedia(scope: Window = window) {
                       body:
                           typeof ask.face === "object" &&
                           ask.face.body === true,
+                      lips:
+                          typeof ask.face === "object" &&
+                          ask.face.lips === true,
                   }
                 : null;
             if (!camera && !microphone && !face) return;

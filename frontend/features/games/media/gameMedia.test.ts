@@ -38,14 +38,16 @@ describe("a game's ask for the camera, the microphone and the face", () => {
         expect(readMediaAsk({ face: true }, ["face"])?.ask.face).toEqual({
             fps: 30,
             body: false,
+            lips: false,
         });
         expect(
-            readMediaAsk({ face: { body: true } }, ["face"])?.ask.face
-        ).toEqual({ fps: 30, body: true });
+            readMediaAsk({ face: { body: true, lips: true } }, ["face"])?.ask
+                .face
+        ).toEqual({ fps: 30, body: true, lips: true });
     });
 
     it("answers for each part that was asked", () => {
-        const ask = { ...none, face: { fps: 30, body: false } };
+        const ask = { ...none, face: { fps: 30, body: false, lips: false } };
         expect(answeredStates(ask, "on")).toEqual({
             ...MEDIA_OFF,
             face: "on",
@@ -75,11 +77,14 @@ describe("a game's ask for the camera, the microphone and the face", () => {
         expect(mediaWords({ ...none, microphone: true })).toBe(
             "your microphone"
         );
-        expect(mediaWords({ ...none, face: { fps: 30, body: false } })).toBe(
-            "your camera"
-        );
         expect(
-            mediaPromise({ ...none, face: { fps: 30, body: false } })
+            mediaWords({ ...none, face: { fps: 30, body: false, lips: false } })
+        ).toBe("your camera");
+        expect(
+            mediaPromise({
+                ...none,
+                face: { fps: 30, body: false, lips: false },
+            })
         ).toMatch(/picture itself stays on this page/);
     });
 

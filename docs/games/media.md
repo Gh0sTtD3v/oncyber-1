@@ -54,6 +54,15 @@ button.onclick = () => media.ask({ face: { fps: 30 } });
     (x to the picture's right, y up, z toward the camera). The page runs
     MediaPipe's pose tracker for it, at most 15 times a second; still no
     picture reaches the game.
+-   `face: { lips: true }` adds `lips` to each reading: the lips' outline
+    as 40 points (120 numbers, x, y and z each) in the face's own axes
+    (x to the visitor's left, y up, z out of the face), from the bridge of
+    the nose, in eye-widths, so the head's turn and distance are taken out.
+    In order: the outer outline's upper edge from the visitor's right
+    corner to the left (11 points), its lower edge between the corners
+    (9), then the opening's upper edge corner to corner (11) and its lower
+    edge between them (9). An avatar takes the lips' movement from how
+    they sit at rest.
 -   A frame is yours during the call only: it is closed after the handlers
     run. Draw it or copy it there.
 -   `width` is at most 1280 and `fps` at most 60; the page keeps to both,

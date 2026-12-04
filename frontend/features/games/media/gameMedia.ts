@@ -37,9 +37,10 @@ export interface MediaAsk {
     microphone: boolean;
     /**
      * The face's expression and pose, tracked on the page: no picture.
-     * With `body`, where the shoulders are too (the pose tracker).
+     * With `body`, where the shoulders are too (the pose tracker); with
+     * `lips`, the lips' outline.
      */
-    face: { fps: number; body: boolean } | null;
+    face: { fps: number; body: boolean; lips: boolean } | null;
 }
 
 const whole = (value: unknown, low: number, high: number, or: number) =>
@@ -80,6 +81,7 @@ export function readMediaAsk(
                 ? {
                       fps: whole(data.face?.fps, 1, CAMERA_FPS_MAX, 30),
                       body: data.face?.body === true,
+                      lips: data.face?.lips === true,
                   }
                 : null,
     };

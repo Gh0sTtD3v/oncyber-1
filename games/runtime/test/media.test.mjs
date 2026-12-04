@@ -37,11 +37,15 @@ test("an ask goes to the page with the page's limits", () => {
         type: `${PREFIX}media-ask`,
         camera: { width: 1280, fps: 30 },
         microphone: false,
-        face: { fps: 60, body: false },
+        face: { fps: 60, body: false, lips: false },
     });
     assert.equal(sent[0].origin, "https://oncyber.io");
     media.ask({ face: { body: true } });
-    assert.deepEqual(sent[1].message.face, { fps: 30, body: true });
+    assert.deepEqual(sent[1].message.face, {
+        fps: 30,
+        body: true,
+        lips: false,
+    });
 });
 
 test("face readings and states reach the game; others' messages do not", () => {
@@ -87,6 +91,12 @@ test("readers keep to the shapes they promise", () => {
     assert.deepEqual(
         readFace({ shapes: {}, matrix, body: { shoulders: { left: [1] } } }),
         { shapes: {}, matrix }
+    );
+    const lips = Array.from({ length: 120 }, (_, i) => i / 100);
+    assert.deepEqual(readFace({ shapes: {}, matrix, lips }).lips, lips);
+    assert.equal(
+        readFace({ shapes: {}, matrix, lips: [1, 2] }).lips,
+        undefined
     );
     assert.deepEqual(readMediaStates({ camera: "on", face: "weird" }), {
         camera: "on",
