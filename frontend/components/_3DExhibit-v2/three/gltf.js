@@ -31,7 +31,9 @@ import {
 
     CURRENT_USER,
 
-    IS_MOBILE
+    IS_MOBILE,
+
+    DEFAULT_VRM
 
 } from '@3constants'
 
@@ -46,6 +48,7 @@ import Mix from '@3utils/math/mix'
 import VrmApi from "@api/vrm/_api"
 
 import VRMCompressedCache from '@3utils/vrmcompressedcache.js'
+import { capSceneTextures } from './utils/capSceneTextures.js'
 import { loadBakerAnimations } from './factory/player/instanceavatarvrm/baker/animationData.js'
 import { BASE_URL } from "@utils/gcloud/uploader";
 
@@ -110,7 +113,13 @@ class GLTF {
 	            const ISVRM = ext == 'vrm'
 
 	            // Desktop always uses the original avatar; only mobile consumes compressed URLs.
-	            if((ISGLB || ISVRM) && COMPRESSED_SUPPORT && IS_MOBILE )  {
+	            // A phone's own avatar (asked for as original, or the visitor's own
+	            // VRM) loads the original: the compressed copy squashes every
+	            // texture to 256px (Rayan, 2026-12-04). Its textures are capped
+	            // at 1024px after load instead.
+	            const OWN_AVATAR = current.original === true || ( !!DEFAULT_VRM && url === DEFAULT_VRM )
+
+	            if((ISGLB || ISVRM) && COMPRESSED_SUPPORT && IS_MOBILE && !OWN_AVATAR )  {
 
 	            	if( VRMCompressedCache.get(url) == null ) {
 
@@ -187,6 +196,15 @@ class GLTF {
 								await loadBakerAnimations()
 
 								VRMUtils.removeUnnecessaryVertices( res.scene )
+
+								if( IS_MOBILE && OWN_AVATAR ) {
+
+									const capped = await capSceneTextures( res.scene, 1024 )
+
+									res.userData.textureCap = capped
+
+									console.info( "own avatar textures (original, capped at 1024px)", capped )
+								}
 
 								if( res.datas?.isHighQuality == false ) {
 

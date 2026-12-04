@@ -22,6 +22,8 @@ export async function loadMainPlayerAvatars(
                 await models.loadOnce({
                     name: opts.userData.VRM,
                     url: opts.userData.VRM,
+                    // Your own avatar, seen up close: full textures on phones.
+                    original: true,
                 });
         } catch (error) {
             if (!fallbackUrl || opts.userData.VRM === fallbackUrl) throw error;
@@ -32,7 +34,11 @@ export async function loadMainPlayerAvatars(
             );
             opts.userData.VRM = fallbackUrl;
             setDefaultVrm(fallbackUrl);
-            await models.loadOnce({ name: fallbackUrl, url: fallbackUrl });
+            await models.loadOnce({
+                name: fallbackUrl,
+                url: fallbackUrl,
+                original: true,
+            });
         }
         if (models[opts.userData.VRM]?.isHighQuality) {
             opts.userData.VRMMeshes = await models.requestPool(

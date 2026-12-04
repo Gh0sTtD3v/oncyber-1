@@ -150,3 +150,29 @@ test("leaving native spaces releases pooled skeleton textures and shared decoded
         expect(GLTF["pooled-avatar"]).toBeNull();
     }
 });
+
+test("a phone's own avatar asks for the original, never the 256px copy", async () => {
+    constants.IS_MOBILE = true;
+    VRMCompressedCache.get.mockReturnValue(compressed);
+    await GLTF.load([{ name: "own-avatar", url: original, original: true }]);
+    expect(Loader.loadGLTF).toHaveBeenCalledWith(original, ...keepBytes);
+    expect(VrmApi.getCompressedUrl).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+});
+
+test("the visitor's own VRM (DEFAULT_VRM) loads the original on a phone", async () => {
+    constants.IS_MOBILE = true;
+    constants.DEFAULT_VRM = original;
+    await load();
+    expect(Loader.loadGLTF).toHaveBeenCalledWith(original, ...keepBytes);
+    expect(VrmApi.getCompressedUrl).not.toHaveBeenCalled();
+    constants.DEFAULT_VRM = undefined;
+});
+
+test("a peer's VRM on a phone still loads the compressed copy", async () => {
+    constants.IS_MOBILE = true;
+    constants.DEFAULT_VRM = "https://assets.example.test/mine.vrm";
+    await load();
+    expect(Loader.loadGLTF).toHaveBeenCalledWith(compressed, ...keepBytes);
+    constants.DEFAULT_VRM = undefined;
+});

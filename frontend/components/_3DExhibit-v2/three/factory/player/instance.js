@@ -796,7 +796,9 @@ export default class InstancePlayer extends Group {
 						name: VRM,
 						url : VRM,
 						optimised : {},
-						thumbnail : true
+						thumbnail : true,
+						// Your own avatar: full textures on phones too.
+						original : true
 					}
 
 					// demo only
