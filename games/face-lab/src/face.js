@@ -1,0 +1,379 @@
+// From what the page reads off the visitor's face (MediaPipe's 52
+// blendshapes and the head's matrix, docs/games/media.md) to what the
+// figure's face can do: its morphs (VRoid's Fcl_* set, 42 of them), where
+// its eyes look and how its head is held. Pure: no three.js, no DOM, so the
+// mapping is tested on its own (test/face.test.js) and tuned live.
+
+/** How a weight from the tracker is read: below `from` is 0, above `to` 1. */
+export const ramp = (value, from, to) =>
+    Math.min(1, Math.max(0, (value - from) / (to - from)));
+const avg = (a, b) => (a + b) / 2;
+
+/**
+ * Tuning, in one place. Every number here was set by looking at the
+ * figure; change them live and watch.
+ */
+export const TUNING = {
+    blink: [0.22, 0.6],
+    wide: [0.08, 0.5],
+    squint: [0.25, 0.75],
+    jaw: [0.04, 0.5],
+    funnel: [0.1, 0.55],
+    pucker: [0.25, 0.85],
+    stretch: [0.08, 0.45],
+    smile: [0.12, 0.65],
+    frown: [0.1, 0.5],
+    press: [0.15, 0.6],
+    browUp: [0.1, 0.65],
+    browDown: [0.08, 0.5],
+    /**
+     * Gain from MediaPipe's look readings to a share of the eyes' reach
+     * (-1 to 1). A full look reads about 0.7, so it reaches the end.
+     */
+    gaze: { yaw: 1.4, pitch: 1.6 },
+    /** How the head's turn is shared from the chest up. */
+    neck: { chest: 0.15, neck: 0.35, head: 0.5 },
+    /** How fast each part follows, per second (higher: closer). */
+    follow: { eyes: 30, mouth: 22, brows: 14, gaze: 18, head: 12 },
+};
+
+/** Every morph the face lab drives, by its name after `Fcl_`. */
+export const MORPHS = [
+    "EYE_Close_L",
+    "EYE_Close_R",
+    "EYE_Surprised",
+    "EYE_Joy_L",
+    "EYE_Joy_R",
+    "EYE_Angry",
+    "EYE_Sorrow",
+    "BRW_Surprised",
+    "BRW_Angry",
+    "BRW_Sorrow",
+    "BRW_Joy",
+    "MTH_A",
+    "MTH_I",
+    "MTH_U",
+    "MTH_E",
+    "MTH_O",
+    "MTH_Fun",
+    "MTH_Joy",
+    "MTH_Sorrow",
+    "MTH_Angry",
+    "MTH_Surprised",
+    "MTH_Up",
+    "MTH_Down",
+];
+
+/**
+ * The figure's resting face. Its neutral face reads as stern (low brows,
+ * heavy lids), so a still visitor wears this instead: softer brows, open
+ * eyes and the start of a smile.
+ */
+export const REST = {
+    BRW_Fun: 0.6,
+    BRW_Surprised: 0.3,
+    EYE_Spread: 0.6,
+    MTH_Fun: 0.2,
+};
+
+/** Every morph the face lab writes: the driven ones and the resting ones. */
+export const WRITTEN = [...new Set([...MORPHS, ...Object.keys(REST)])];
+
+/**
+ * The morphs with the resting face under them. Each resting value gives way
+ * as the tracked face moves the same part (brows, eyes or mouth), so a blink
+ * still shuts the eyes and a frown still frowns.
+ */
+export function withRest(morphs, rest = REST) {
+    const busy = {};
+    for (const name of MORPHS) {
+        const part = name.slice(0, 3);
+        busy[part] = Math.max(busy[part] ?? 0, morphs[name] ?? 0);
+    }
+    const out = {};
+    for (const name of WRITTEN) {
+        const still =
+            (rest[name] ?? 0) * (1 - Math.min(1, busy[name.slice(0, 3)] ?? 0));
+        out[name] = Math.min(1, Math.max(0, (morphs[name] ?? 0) + still));
+    }
+    return out;
+}
+
+/** Which follow rate each morph uses. */
+const PART = (name) =>
+    name.startsWith("EYE_Close")
+        ? "eyes"
+        : name.startsWith("BRW")
+        ? "brows"
+        : name.startsWith("EYE")
+        ? "brows"
+        : "mouth";
+
+/**
+ * The figure's face for one reading. `mirror` (the default) makes the
+ * figure a mirror: the visitor's left eye closes the eye on the screen's
+ * left, which is the figure's right.
+ *
+ * `shapes` are MediaPipe's names; `baseline` (from calibrating) is what the
+ * visitor's resting face reads, taken off brows and mouth so a face that
+ * rests a little frowning reads neutral.
+ */
+export function faceMorphs(shapes, { mirror = true, baseline = null } = {}) {
+    const raw = (name) => shapes[name] ?? 0;
+    const s = (name) =>
+        Math.max(
+            0,
+            raw(name) -
+                (baseline && !/Blink/.test(name) ? baseline[name] ?? 0 : 0)
+        );
+    // The visitor's sides, as the figure's.
+    const L = mirror ? "Right" : "Left";
+    const R = mirror ? "Left" : "Right";
+    const t = TUNING;
+
+    const blinkL = ramp(raw(`eyeBlink${L}`), ...t.blink);
+    const blinkR = ramp(raw(`eyeBlink${R}`), ...t.blink);
+    const wide = ramp(avg(s("eyeWideLeft"), s("eyeWideRight")), ...t.wide);
+    const squintL = ramp(s(`eyeSquint${L}`), ...t.squint);
+    const squintR = ramp(s(`eyeSquint${R}`), ...t.squint);
+    const smile = ramp(
+        avg(s("mouthSmileLeft"), s("mouthSmileRight")),
+        ...t.smile
+    );
+    const jaw = ramp(s("jawOpen"), ...t.jaw);
+    const funnel = ramp(s("mouthFunnel"), ...t.funnel);
+    const pucker = ramp(s("mouthPucker"), ...t.pucker);
+    const stretch = ramp(
+        avg(s("mouthStretchLeft"), s("mouthStretchRight")),
+        ...t.stretch
+    );
+    const frown = ramp(
+        avg(s("mouthFrownLeft"), s("mouthFrownRight")),
+        ...t.frown
+    );
+    const press = ramp(
+        avg(s("mouthPressLeft"), s("mouthPressRight")),
+        ...t.press
+    );
+    const browDown = ramp(
+        avg(s("browDownLeft"), s("browDownRight")),
+        ...t.browDown
+    );
+    const innerUp = ramp(s("browInnerUp"), ...t.browUp);
+    const outerUp = ramp(
+        avg(s("browOuterUpLeft"), s("browOuterUpRight")),
+        ...t.browUp
+    );
+
+    // An eye half shut by a smile is the happy eye, not a blink.
+    const joyL = Math.min(1, squintL * smile * 1.4);
+    const joyR = Math.min(1, squintR * smile * 1.4);
+    // Open vowels share the jaw: a round mouth is O, a narrow one U.
+    const round = Math.max(funnel, pucker * 0.6);
+    const open = jaw * (1 - round * 0.7);
+    return {
+        EYE_Close_L: Math.max(0, blinkL - joyL * 0.6),
+        EYE_Close_R: Math.max(0, blinkR - joyR * 0.6),
+        EYE_Joy_L: joyL,
+        EYE_Joy_R: joyR,
+        EYE_Surprised: wide * (1 - Math.max(blinkL, blinkR)),
+        EYE_Angry: browDown * 0.55,
+        EYE_Sorrow: Math.max(0, innerUp - outerUp) * 0.5,
+        BRW_Surprised: Math.min(1, avg(innerUp, outerUp) * 1.15),
+        BRW_Angry: browDown,
+        BRW_Sorrow:
+            Math.max(0, innerUp - outerUp * 0.8) * frown * 1.5 +
+            Math.max(0, innerUp - outerUp) * 0.6,
+        BRW_Joy: smile * 0.35 * (1 - browDown),
+        MTH_A: open * (1 - stretch * 0.4),
+        MTH_I: stretch * (1 - jaw * 0.5) * (1 - smile * 0.6),
+        MTH_U: pucker * (1 - funnel * 0.5),
+        MTH_E: Math.min(open, stretch) * 0.8,
+        MTH_O: funnel * Math.max(0.35, jaw),
+        MTH_Fun: smile * (1 - jaw * 0.8),
+        MTH_Joy: smile * jaw,
+        MTH_Sorrow: frown * (1 - smile),
+        MTH_Angry: press * 0.7 * (1 - jaw),
+        MTH_Surprised: wide * jaw * 0.6,
+        MTH_Up: 0,
+        MTH_Down: 0,
+    };
+}
+
+const clamp1 = (v) => Math.max(-1, Math.min(1, v));
+
+/**
+ * Where the figure's eyes look, as yaw (to the figure's left, +) and pitch
+ * (up, +), each a share of how far its eyes can turn (-1 to 1). MediaPipe says how far each eye looks in, out, up
+ * and down; both eyes look the same way here, as eyes do.
+ */
+export function gazeOf(shapes, { mirror = true } = {}) {
+    const raw = (name) => shapes[name] ?? 0;
+    // To the visitor's left: the left eye looks out, the right eye in.
+    const toTheirLeft =
+        avg(raw("eyeLookOutLeft"), raw("eyeLookInRight")) -
+        avg(raw("eyeLookInLeft"), raw("eyeLookOutRight"));
+    const up =
+        avg(raw("eyeLookUpLeft"), raw("eyeLookUpRight")) -
+        avg(raw("eyeLookDownLeft"), raw("eyeLookDownRight"));
+    // A mirror turns their left into the figure's right.
+    return {
+        yaw: clamp1((mirror ? -1 : 1) * toTheirLeft * TUNING.gaze.yaw),
+        pitch: clamp1(up * TUNING.gaze.pitch),
+    };
+}
+
+// --- Quaternions, as [x, y, z, w] ---------------------------------------
+
+/** The rotation of a 4 by 4 matrix, column by column. */
+export function quatOfMatrix(m) {
+    // Take the scale out of each column first.
+    const col = (i) => {
+        const len = Math.hypot(m[i * 4], m[i * 4 + 1], m[i * 4 + 2]) || 1;
+        return [m[i * 4] / len, m[i * 4 + 1] / len, m[i * 4 + 2] / len];
+    };
+    const [x, y, z] = [col(0), col(1), col(2)];
+    const [m00, m10, m20] = x;
+    const [m01, m11, m21] = y;
+    const [m02, m12, m22] = z;
+    const trace = m00 + m11 + m22;
+    let q;
+    if (trace > 0) {
+        const s = 0.5 / Math.sqrt(trace + 1);
+        q = [(m21 - m12) * s, (m02 - m20) * s, (m10 - m01) * s, 0.25 / s];
+    } else if (m00 > m11 && m00 > m22) {
+        const s = 2 * Math.sqrt(1 + m00 - m11 - m22);
+        q = [0.25 * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s];
+    } else if (m11 > m22) {
+        const s = 2 * Math.sqrt(1 + m11 - m00 - m22);
+        q = [(m01 + m10) / s, 0.25 * s, (m12 + m21) / s, (m02 - m20) / s];
+    } else {
+        const s = 2 * Math.sqrt(1 + m22 - m00 - m11);
+        q = [(m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s];
+    }
+    return normalize(q);
+}
+
+export function normalize(q) {
+    const len = Math.hypot(...q) || 1;
+    return q.map((v) => v / len);
+}
+export const conjugate = ([x, y, z, w]) => [-x, -y, -z, w];
+export function multiply([ax, ay, az, aw], [bx, by, bz, bw]) {
+    return [
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    ];
+}
+/** The same turn, seen in a mirror across x: yaw and roll change sides. */
+export const mirrored = ([x, y, z, w]) => [x, -y, -z, w];
+/** A part of a turn: `t` of the way from none to `q`. */
+export function partOf(q, t) {
+    const [x, y, z, w] = q[3] < 0 ? q.map((v) => -v) : q;
+    const angle = 2 * Math.acos(Math.min(1, w));
+    const sin = Math.sqrt(1 - Math.min(1, w * w));
+    if (sin < 1e-6) return [0, 0, 0, 1];
+    const half = (angle * t) / 2;
+    const k = Math.sin(half) / sin;
+    return [x * k, y * k, z * k, Math.cos(half)];
+}
+export function slerp(a, b, t) {
+    let [bx, by, bz, bw] = b;
+    let dot = a[0] * bx + a[1] * by + a[2] * bz + a[3] * bw;
+    if (dot < 0) {
+        [bx, by, bz, bw] = [-bx, -by, -bz, -bw];
+        dot = -dot;
+    }
+    if (dot > 0.9995)
+        return normalize([
+            a[0] + (bx - a[0]) * t,
+            a[1] + (by - a[1]) * t,
+            a[2] + (bz - a[2]) * t,
+            a[3] + (bw - a[3]) * t,
+        ]);
+    const theta = Math.acos(dot);
+    const sin = Math.sin(theta);
+    const wa = Math.sin((1 - t) * theta) / sin;
+    const wb = Math.sin(t * theta) / sin;
+    return [
+        a[0] * wa + bx * wb,
+        a[1] * wa + by * wb,
+        a[2] * wa + bz * wb,
+        a[3] * wa + bw * wb,
+    ];
+}
+/** A rotation of `angle` radians about a unit axis. */
+export function axisAngle([x, y, z], angle) {
+    const s = Math.sin(angle / 2);
+    return [x * s, y * s, z * s, Math.cos(angle / 2)];
+}
+
+/**
+ * The head's turn from a reading's matrix, as the figure takes it: in a
+ * mirror unless `mirror` is false, and from the calibrated rest (`rest`,
+ * the inverse of the turn read when calibrating) when there is one.
+ */
+export function headTurn(matrix, { mirror = true, rest = null } = {}) {
+    let q = quatOfMatrix(matrix);
+    if (rest) q = multiply(rest, q);
+    return mirror ? mirrored(q) : q;
+}
+
+/** How much of a step toward a target to take, at `rate` per second. */
+export const follow = (rate, seconds) => 1 - Math.exp(-rate * seconds);
+
+/**
+ * A face that keeps itself between readings: each reading sets targets,
+ * and every frame moves toward them at each part's own pace. With no face
+ * in view it eases back to rest.
+ */
+export function createFaceState() {
+    const morphs = Object.fromEntries(MORPHS.map((name) => [name, 0]));
+    const targets = { ...morphs };
+    return {
+        morphs,
+        targets,
+        gaze: { yaw: 0, pitch: 0 },
+        gazeTarget: { yaw: 0, pitch: 0 },
+        head: [0, 0, 0, 1],
+        headTarget: [0, 0, 0, 1],
+        /** Seconds since the last face was seen. */
+        lost: Infinity,
+    };
+}
+
+/** Take one reading (or null: the face left the view). */
+export function readInto(state, face, options) {
+    if (!face) return;
+    state.lost = 0;
+    Object.assign(state.targets, faceMorphs(face.shapes, options));
+    state.gazeTarget = gazeOf(face.shapes, options);
+    state.headTarget = headTurn(face.matrix, options);
+}
+
+/** Move the face toward its targets over `seconds`. */
+export function stepFace(state, seconds) {
+    state.lost += seconds;
+    // Half a second without a face: rest.
+    if (state.lost > 0.5) {
+        for (const name of MORPHS) state.targets[name] = 0;
+        state.gazeTarget = { yaw: 0, pitch: 0 };
+        state.headTarget = [0, 0, 0, 1];
+    }
+    const rate = TUNING.follow;
+    for (const name of MORPHS) {
+        const k = follow(rate[PART(name)], seconds);
+        state.morphs[name] += (state.targets[name] - state.morphs[name]) * k;
+    }
+    const g = follow(rate.gaze, seconds);
+    state.gaze.yaw += (state.gazeTarget.yaw - state.gaze.yaw) * g;
+    state.gaze.pitch += (state.gazeTarget.pitch - state.gaze.pitch) * g;
+    state.head = slerp(
+        state.head,
+        state.headTarget,
+        follow(rate.head, seconds)
+    );
+    return state;
+}

@@ -1,0 +1,95 @@
+{
+    "name": "Face Lab",
+    "listing": {
+        "tagline": "a figure that wears your face",
+        "description": "Turn your camera on and a figure blinks, talks, raises its brows, looks around and turns its head with you. Only what your face is doing reaches the game; the picture stays on the page.",
+        "players": {
+            "min": 1,
+            "max": 1
+        },
+        "tags": ["lab", "face", "camera"]
+    },
+    "page": {
+        "media": ["face"]
+    },
+    "live": {
+        "entry": "src/game.js",
+        "shared": [
+            "three",
+            "three/webgpu",
+            "three/tsl",
+            "@pixiv/three-vrm",
+            "@oncyber/figure"
+        ]
+    },
+    "network": [],
+    "format": "solo",
+    "devices": ["desktop", "phone"],
+    "runtime": {
+        "profile": "portable-v1",
+        "version": "1",
+        "platforms": ["web"],
+        "entries": {
+            "web": "index.html",
+            "game": "src/game.js"
+        },
+        "capabilities": [],
+        "assets": [],
+        "input": {
+            "calibrate": {
+                "keyboard": ["KeyC"],
+                "touch": "button:Calibrate",
+                "gamepad": "button-a"
+            },
+            "mirror": {
+                "keyboard": ["KeyM"],
+                "touch": "button:Mirror",
+                "gamepad": "button-x"
+            },
+            "demo": {
+                "keyboard": ["KeyD"],
+                "gamepad": "button-y"
+            }
+        }
+    },
+    "credits": [
+        {
+            "title": "three.js",
+            "kind": "library",
+            "package": "three",
+            "author": "three.js authors",
+            "source": "https://github.com/mrdoob/three.js",
+            "license": "MIT",
+            "licenseFile": "licenses/three-MIT.txt"
+        },
+        {
+            "title": "three-vrm",
+            "kind": "library",
+            "package": "@pixiv/three-vrm",
+            "author": "pixiv Inc.",
+            "source": "https://github.com/pixiv/three-vrm",
+            "license": "MIT",
+            "licenseFile": "licenses/three-vrm-MIT.txt"
+        },
+        {
+            "title": "Space Grotesk",
+            "kind": "font",
+            "files": ["assets/SpaceGrotesk-*.woff2"],
+            "author": "The Space Grotesk Project Authors",
+            "source": "https://github.com/floriankarsten/space-grotesk",
+            "license": "OFL-1.1",
+            "licenseFile": "licenses/SpaceGrotesk-OFL-1.1.txt",
+            "note": "Regular and Medium, bundled from Oncyber's UI kit (games/kits/ui/fonts)."
+        },
+        {
+            "title": "Space Mono",
+            "kind": "font",
+            "files": ["assets/SpaceMono-*.woff2"],
+            "author": "The Space Mono Project Authors",
+            "source": "https://github.com/googlefonts/spacemono",
+            "license": "OFL-1.1",
+            "licenseFile": "licenses/SpaceMono-OFL-1.1.txt",
+            "note": "Regular, bundled from Oncyber's UI kit (games/kits/ui/fonts)."
+        }
+    ]
+}
