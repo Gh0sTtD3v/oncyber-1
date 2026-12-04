@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta
+            name="viewport"
+            content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+        />
+        <meta name="theme-color" content="#f0cfa4" />
+        <title>Crane Valley — Oncyber</title>
+      <script type="module" crossorigin src="./assets/index-BsRidXdZ.js"></script>
+      <link rel="stylesheet" crossorigin href="./assets/index-BqHOz0WJ.css">
+    </head>
+    <body class="oui">
+        <canvas
+            id="stage"
+            tabindex="0"
+            aria-label="Crane Valley. W and S to climb and dive, A and D to steer, Space to open the throttle. Fly a floatplane up an autumn valley and catch the paper cranes."
+        ></canvas>
+
+        <div id="boot" class="screen show">
+            <div class="oui-panel card oui-stack">
+                <h1 class="oui-title">Crane Valley</h1>
+                <p class="oui-text" id="boot-text">Tracing the river…</p>
+            </div>
+        </div>
+
+        <div id="title" class="screen">
+            <div class="oui-panel card oui-stack" data-hud="title-card">
+                <span class="oui-label">Evening flight</span>
+                <h1 class="oui-title">Crane Valley</h1>
+                <p class="oui-text">
+                    Take the floatplane off the lake and fly the valley at
+                    golden hour: the cedar gorge, the rice terraces, the
+                    village and the shrine's gate path, over the pass into the
+                    sunset. Catch the paper cranes on the way.
+                </p>
+                <div class="oui-actions">
+                    <button class="oui-button" id="title-lobby" hidden>Lobby</button>
+                    <button class="oui-button oui-button--white" id="title-go">To the jetty</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="hud" class="layer">
+            <div class="oui-panel" id="jetty" data-hud="jetty">
+                <span class="oui-label">On the lake</span>
+                <b class="jetty-name">Ready for take-off</b>
+                <div class="oui-actions">
+                    <button class="oui-button" id="lobby">Lobby</button>
+                    <button class="oui-button oui-button--white" id="start">Take off</button>
+                </div>
+            </div>
+            <div class="oui-panel" id="crane-box" data-hud="cranes">
+                <span class="crane-mark" aria-hidden="true"></span>
+                <b id="cranes">0</b><span class="oui-label" id="cranes-of">/ 0</span>
+            </div>
+            <div class="oui-panel" id="time-box" data-hud="time">
+                <span class="oui-label">Time</span>
+                <b id="time">0:00.0</b>
+            </div>
+            <div class="oui-panel" id="boost-box" data-hud="boost">
+                <span class="oui-label">Throttle</span>
+                <div class="meter" aria-hidden="true"><div id="charge"></div></div>
+            </div>
+            <div class="row" id="match-row" data-hud="match-row">
+                <button class="oui-button" id="leave-flight">Back to the jetty</button>
+            </div>
+            <p class="oui-panel chip oui-text--small" id="notice" data-hud="notice" role="status"></p>
+            <p class="oui-panel chip oui-text--small" id="hint" data-hud="hint">
+                W S climb and dive · A D steer · Space throttle · C camera
+            </p>
+        </div>
+
+        <div id="results" class="screen">
+            <div class="oui-panel card oui-stack" data-hud="results-card">
+                <span class="oui-label">Landed in the clouds</span>
+                <h2 class="oui-title" id="results-title"></h2>
+                <p class="oui-text">Time <b id="results-time"></b></p>
+                <div class="oui-actions">
+                    <button class="oui-button" id="results-lobby">Lobby</button>
+                    <button class="oui-button" id="results-jetty">Jetty</button>
+                    <button class="oui-button oui-button--white" id="results-again">Fly again</button>
+                </div>
+            </div>
+        </div>
+
+    </body>
+</html>
