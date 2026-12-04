@@ -191,6 +191,19 @@ export function checkListing(manifest, { build = null, sizes = null } = {}) {
             "page.socialRoom is for a game with no page.room: declare one or the other"
         );
     if (
+        page.media !== undefined &&
+        (!Array.isArray(page.media) ||
+            !page.media.length ||
+            page.media.some((kind) => !PAGE_MEDIA.includes(kind)) ||
+            new Set(page.media).size !== page.media.length)
+    )
+        add(
+            "LISTING_MEDIA",
+            `page.media lists what the page may ask the visitor to share with the game, each once: ${PAGE_MEDIA.map(
+                (kind) => `"${kind}"`
+            ).join(", ")} (docs/games/media.md)`
+        );
+    if (
         page.slug !== undefined &&
         (typeof page.slug !== "string" || !GAME_SLUG.test(page.slug))
     )
@@ -305,6 +318,14 @@ export function catalogEntry(id, manifest) {
     if (Number.isInteger(page.peers) && page.peers >= 1)
         entry.peers = Math.min(page.peers, MAX_PAGE_PEERS);
     if (record(page.controls)) entry.controlsStyle = page.controls;
+    // The camera and microphone the page may ask for on the game's behalf
+    // (docs/games/media.md). Left out: none.
+    if (
+        Array.isArray(page.media) &&
+        page.media.length &&
+        page.media.every((kind) => PAGE_MEDIA.includes(kind))
+    )
+        entry.media = [...new Set(page.media)];
     // The game's short address, /<slug>, beside /games/<id>.
     if (page.slug !== undefined) {
         if (typeof page.slug !== "string" || !GAME_SLUG.test(page.slug))
@@ -315,6 +336,9 @@ export function catalogEntry(id, manifest) {
     }
     return entry;
 }
+
+/** What a game may ask the page to share with it (`page.media`). */
+export const PAGE_MEDIA = ["camera", "microphone", "face"];
 
 /** The most peers a game may ask the page for (`page.peers`). */
 export const MAX_PAGE_PEERS = 200;

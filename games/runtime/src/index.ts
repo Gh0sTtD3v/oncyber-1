@@ -32,9 +32,20 @@ export interface GameManifest {
 // manifest and the key rules are re-exported here.
 export * from "./contract.ts";
 export * from "./manifest.ts";
-import { readArrivalView, readTrip, type Arrival, type Trip } from "./contract.ts";
+import {
+    readArrivalView,
+    readTrip,
+    type Arrival,
+    type Trip,
+} from "./contract.ts";
 
-export type Json = null | string | number | boolean | Json[] | { [key: string]: Json };
+export type Json =
+    | null
+    | string
+    | number
+    | boolean
+    | Json[]
+    | { [key: string]: Json };
 export type Vec3 = [number, number, number];
 /**
  * What `enter()` receives. `avatar`, `camera` and `party` are poses in the
@@ -44,16 +55,32 @@ export type Vec3 = [number, number, number];
  * direct, solo visit.
  */
 export interface Continuity {
-    avatar: { id: string; asset?: string; position: Vec3; rotation: [number, number, number, number] };
+    avatar: {
+        id: string;
+        asset?: string;
+        position: Vec3;
+        rotation: [number, number, number, number];
+    };
     camera: { position: Vec3; target: Vec3; fov: number; mode: string };
     /** Where companions stand at hand-over, for visual continuity only. */
-    party: Array<{ id: string; position: Vec3; rotation: [number, number, number, number] }>;
+    party: Array<{
+        id: string;
+        position: Vec3;
+        rotation: [number, number, number, number];
+    }>;
     /** How the visitor got here, with the lobby's last camera when it travelled. */
     arrival?: Arrival;
     /** Who travelled together, and the party's room; null when alone. */
     trip?: Trip | null;
 }
-export type Phase = "created" | "preparing" | "ready" | "entered" | "suspended" | "failed" | "disposed";
+export type Phase =
+    | "created"
+    | "preparing"
+    | "ready"
+    | "entered"
+    | "suspended"
+    | "failed"
+    | "disposed";
 export interface GraphicsSurface {
     /** Browser canvas or a tested native canvas adapter, never an HTML UI element. */
     canvas: unknown;
@@ -66,10 +93,13 @@ export interface GraphicsSurface {
     decodeImage?(bytes: ArrayBuffer, mimeType: string): Promise<unknown>;
     /** Host-owned decoder. Frames stay in the graphics realm, never the JSON UI bridge. */
     openVideo?(asset: string): Promise<{
-        width: number; height: number;
+        width: number;
+        height: number;
         frame(): unknown | null;
         setVolume?(volume: number): void;
-        play(): void; pause(): void; close(): void;
+        play(): void;
+        pause(): void;
+        close(): void;
     }>;
 }
 export interface HostServices {
@@ -77,7 +107,12 @@ export interface HostServices {
     /** Only this release's declared files; host resolves paths and validates hashes. */
     asset(path: string, signal: AbortSignal): Promise<ArrayBuffer>;
     /** Permission-checked operations. Raw host credentials never enter game code or its UI. */
-    call(capability: string, operation: string, value: Json, signal: AbortSignal): Promise<Json>;
+    call(
+        capability: string,
+        operation: string,
+        value: Json,
+        signal: AbortSignal
+    ): Promise<Json>;
     /**
      * Avatar model bytes (a VRM or GLB) for a ref the host vouches for: the
      * visitor's own avatar or one of the players it announced to this game.
@@ -136,7 +171,8 @@ export interface RuntimeOptions {
 /** Reject objects, executable properties, deep graphs and large UI messages before crossing realms. */
 export function compactJSON(value: unknown, maxBytes = 16384): Json {
     const seen = new Set<object>();
-    let nodes = 0, characters = 0;
+    let nodes = 0,
+        characters = 0;
     const visit = (v: unknown, depth: number): Json => {
         if (++nodes > 4096) throw new Error("UI_MESSAGE_SIZE");
         if (depth > 8) throw new Error("UI_MESSAGE_DEPTH");
@@ -147,8 +183,13 @@ export function compactJSON(value: unknown, maxBytes = 16384): Json {
         }
         if (v === null || typeof v === "boolean") return v;
         if (typeof v === "number" && Number.isFinite(v)) return v;
-        if (!v || typeof v !== "object" || seen.has(v)) throw new Error("UI_MESSAGE_INVALID");
-        if (!Array.isArray(v) && Object.getPrototypeOf(v) !== Object.prototype && Object.getPrototypeOf(v) !== null)
+        if (!v || typeof v !== "object" || seen.has(v))
+            throw new Error("UI_MESSAGE_INVALID");
+        if (
+            !Array.isArray(v) &&
+            Object.getPrototypeOf(v) !== Object.prototype &&
+            Object.getPrototypeOf(v) !== null
+        )
             throw new Error("UI_MESSAGE_INVALID");
         seen.add(v);
         const entries = Object.entries(Object.getOwnPropertyDescriptors(v));
@@ -158,14 +199,20 @@ export function compactJSON(value: unknown, maxBytes = 16384): Json {
             if (Array.isArray(v) && key === "length") continue;
             characters += key.length;
             if (characters > maxBytes) throw new Error("UI_MESSAGE_SIZE");
-            if (["__proto__", "constructor", "prototype"].includes(key) || d.get || d.set) throw new Error("UI_MESSAGE_INVALID");
+            if (
+                ["__proto__", "constructor", "prototype"].includes(key) ||
+                d.get ||
+                d.set
+            )
+                throw new Error("UI_MESSAGE_INVALID");
             out[key] = visit(d.value, depth + 1);
         }
         seen.delete(v);
         return out;
     };
     const result = visit(value, 0);
-    if (new TextEncoder().encode(JSON.stringify(result)).length > maxBytes) throw new Error("UI_MESSAGE_SIZE");
+    if (new TextEncoder().encode(JSON.stringify(result)).length > maxBytes)
+        throw new Error("UI_MESSAGE_SIZE");
     return result;
 }
 
@@ -184,90 +231,199 @@ export class RuntimeSession {
     private stop?: Promise<void>;
     private options: RuntimeOptions;
     /** What the last `enter()` was told about the visit; the checks read it through `inspect()`. */
-    private visit: { arrival: string; trip: Trip | null } = { arrival: "", trip: null };
+    private visit: { arrival: string; trip: Trip | null } = {
+        arrival: "",
+        trip: null,
+    };
+    /** What the last `suspend()` saved (live.ts hands it to the next version). */
+    get savedState(): Json {
+        return this.saved;
+    }
     /** While true the session takes no actions or deltas (docs/games/keys-focus.md). */
     inputPaused = false;
     setInputPaused(paused: boolean, reason = "page") {
-        if (this.inputPaused === paused || this.phase === "disposed" || this.phase === "failed") return;
-        this.inputPaused = paused; this.clearInput();
+        if (
+            this.inputPaused === paused ||
+            this.phase === "disposed" ||
+            this.phase === "failed"
+        )
+            return;
+        this.inputPaused = paused;
+        this.clearInput();
         this.game.inputPaused?.(paused, paused ? reason : "");
     }
     constructor(factory: GameFactory, options: RuntimeOptions) {
         this.options = options;
-        for (const key of Object.keys(options.manifest.input)) this.input[key] = this.deltas[key] = 0;
+        for (const key of Object.keys(options.manifest.input))
+            this.input[key] = this.deltas[key] = 0;
         const capabilities = new Set(options.manifest.capabilities);
         const assets = new Set(options.manifest.assets);
         const services: HostServices = {
             identity: Object.freeze({ ...options.services.identity }),
             asset: (path, signal) => {
-                if (!capabilities.has("assets") || !assets.has(path)) return Promise.reject(new Error("ASSET_NOT_DECLARED"));
+                if (!capabilities.has("assets") || !assets.has(path))
+                    return Promise.reject(new Error("ASSET_NOT_DECLARED"));
                 this.assertLive();
                 return options.services.asset(path, signal);
             },
             avatar: (ref, signal) => {
-                if (!capabilities.has("avatar") || typeof ref !== "string" || !ref || ref.length > 2048)
+                if (
+                    !capabilities.has("avatar") ||
+                    typeof ref !== "string" ||
+                    !ref ||
+                    ref.length > 2048
+                )
                     return Promise.reject(new Error("CAPABILITY_NOT_GRANTED"));
-                if (!options.services.avatar) return Promise.reject(new Error("HOST_SERVICE_ADAPTER_REQUIRED"));
-                try { this.assertLive(); } catch (error) { return Promise.reject(error); }
-                return options.services.avatar(ref, signal).then(bytes => {
-                    if (!(bytes instanceof ArrayBuffer)) throw new Error("AVATAR_INVALID");
-                    if (bytes.byteLength > AVATAR_MAX_BYTES) throw new Error("AVATAR_TOO_LARGE");
+                if (!options.services.avatar)
+                    return Promise.reject(
+                        new Error("HOST_SERVICE_ADAPTER_REQUIRED")
+                    );
+                try {
+                    this.assertLive();
+                } catch (error) {
+                    return Promise.reject(error);
+                }
+                return options.services.avatar(ref, signal).then((bytes) => {
+                    if (!(bytes instanceof ArrayBuffer))
+                        throw new Error("AVATAR_INVALID");
+                    if (bytes.byteLength > AVATAR_MAX_BYTES)
+                        throw new Error("AVATAR_TOO_LARGE");
                     return bytes;
                 });
             },
             call: (capability, operation, value, signal) => {
-                if (!capabilities.has(capability) || !/^[a-zA-Z][a-zA-Z0-9._-]{0,63}$/.test(operation))
+                if (
+                    !capabilities.has(capability) ||
+                    !/^[a-zA-Z][a-zA-Z0-9._-]{0,63}$/.test(operation)
+                )
                     return Promise.reject(new Error("CAPABILITY_NOT_GRANTED"));
                 this.assertLive();
-                return options.services.call(capability, operation, compactJSON(value), signal).then(v => compactJSON(v));
+                return options.services
+                    .call(capability, operation, compactJSON(value), signal)
+                    .then((v) => compactJSON(v));
             },
         };
-        this.game = factory({ graphics: options.graphics, services, audio: options.audio, signal: this.lifetime.signal,
-            ui: { publish: value => { this.assertLive(); this.pendingUI = compactJSON(value); } },
-            loading: { progress: (value, label) => { if (this.phase === "preparing") options.onProgress?.(value, label); } },
+        this.game = factory({
+            graphics: options.graphics,
+            services,
+            audio: options.audio,
+            signal: this.lifetime.signal,
+            ui: {
+                publish: (value) => {
+                    this.assertLive();
+                    this.pendingUI = compactJSON(value);
+                },
+            },
+            loading: {
+                progress: (value, label) => {
+                    if (this.phase === "preparing")
+                        options.onProgress?.(value, label);
+                },
+            },
             // Getters make the action state read-only to game code.
-            input: Object.freeze(Object.defineProperties({}, Object.fromEntries(Object.keys(this.input)
-                .map(k => [k, { enumerable: true, get: () => this.input[k] }])))),
-            deltas: Object.freeze(Object.defineProperties({}, Object.fromEntries(Object.keys(this.input)
-                .map(k => [k, { enumerable: true, get: () => this.deltas[k] }])))),
-            pressed: Object.freeze(Object.defineProperties({}, Object.fromEntries(Object.keys(this.input)
-                .map(k => [k, { enumerable: true, get: () => this.presses.has(k) }])))),
+            input: Object.freeze(
+                Object.defineProperties(
+                    {},
+                    Object.fromEntries(
+                        Object.keys(this.input).map((k) => [
+                            k,
+                            { enumerable: true, get: () => this.input[k] },
+                        ])
+                    )
+                )
+            ),
+            deltas: Object.freeze(
+                Object.defineProperties(
+                    {},
+                    Object.fromEntries(
+                        Object.keys(this.input).map((k) => [
+                            k,
+                            { enumerable: true, get: () => this.deltas[k] },
+                        ])
+                    )
+                )
+            ),
+            pressed: Object.freeze(
+                Object.defineProperties(
+                    {},
+                    Object.fromEntries(
+                        Object.keys(this.input).map((k) => [
+                            k,
+                            {
+                                enumerable: true,
+                                get: () => this.presses.has(k),
+                            },
+                        ])
+                    )
+                )
+            ),
         });
     }
     private assertLive() {
-        if (this.lifetime.signal.aborted || this.phase === "disposed" || this.phase === "failed") throw new Error("RUNTIME_DISPOSED");
+        if (
+            this.lifetime.signal.aborted ||
+            this.phase === "disposed" ||
+            this.phase === "failed"
+        )
+            throw new Error("RUNTIME_DISPOSED");
     }
     private async bounded<T>(operation: () => Promise<T> | T): Promise<T> {
         this.assertLive();
         let timer: ReturnType<typeof setTimeout> | undefined;
         const timeout = new Promise<never>((_, reject) => {
-            timer = setTimeout(() => { this.lifetime.abort(); reject(new Error("RUNTIME_TIMEOUT")); }, this.options.timeoutMs ?? 30000);
+            timer = setTimeout(() => {
+                this.lifetime.abort();
+                reject(new Error("RUNTIME_TIMEOUT"));
+            }, this.options.timeoutMs ?? 30000);
         });
         try {
-            const result = await Promise.race([Promise.resolve().then(operation), timeout]);
-            this.assertLive(); return result;
-        } finally { clearTimeout(timer); }
+            const result = await Promise.race([
+                Promise.resolve().then(operation),
+                timeout,
+            ]);
+            this.assertLive();
+            return result;
+        } finally {
+            clearTimeout(timer);
+        }
     }
     private serial(operation: () => Promise<void>): Promise<void> {
         const next = this.pending.then(operation);
-        this.pending = next.catch(() => { if (this.phase !== "disposed") this.phase = "failed"; });
+        this.pending = next.catch(() => {
+            if (this.phase !== "disposed") this.phase = "failed";
+        });
         return next;
     }
-    prepare() { return this.serial(async () => {
-        if (this.phase !== "created") throw new Error("RUNTIME_PHASE");
-        this.phase = "preparing"; await this.bounded(() => this.game.prepare()); this.phase = "ready";
-    }); }
-    enter(continuity: Continuity) { return this.serial(async () => {
-        if (this.phase !== "ready") throw new Error("RUNTIME_PHASE");
-        // A copy prevents a world from modifying the trusted travel snapshot.
-        const copy: Continuity = JSON.parse(JSON.stringify(continuity));
-        if (copy.arrival) copy.arrival = copy.arrival.from === "lobby"
-            ? { from: "lobby", view: readArrivalView(copy.arrival.view) } : { from: "direct", view: null };
-        if (copy.trip !== undefined) copy.trip = readTrip(copy.trip);
-        this.visit = { arrival: copy.arrival?.from ?? "", trip: copy.trip ?? null };
-        await this.bounded(() => this.game.enter(copy));
-        this.phase = "entered";
-    }); }
+    prepare() {
+        return this.serial(async () => {
+            if (this.phase !== "created") throw new Error("RUNTIME_PHASE");
+            this.phase = "preparing";
+            await this.bounded(() => this.game.prepare());
+            this.phase = "ready";
+        });
+    }
+    enter(continuity: Continuity) {
+        return this.serial(async () => {
+            if (this.phase !== "ready") throw new Error("RUNTIME_PHASE");
+            // A copy prevents a world from modifying the trusted travel snapshot.
+            const copy: Continuity = JSON.parse(JSON.stringify(continuity));
+            if (copy.arrival)
+                copy.arrival =
+                    copy.arrival.from === "lobby"
+                        ? {
+                              from: "lobby",
+                              view: readArrivalView(copy.arrival.view),
+                          }
+                        : { from: "direct", view: null };
+            if (copy.trip !== undefined) copy.trip = readTrip(copy.trip);
+            this.visit = {
+                arrival: copy.arrival?.from ?? "",
+                trip: copy.trip ?? null,
+            };
+            await this.bounded(() => this.game.enter(copy));
+            this.phase = "entered";
+        });
+    }
     /** The host's news that the trip changed. Ignored until the game has entered. */
     party(trip: Trip | null) {
         this.assertLive();
@@ -275,19 +431,42 @@ export class RuntimeSession {
         this.visit.trip = readTrip(trip);
         this.game.party?.(readTrip(trip));
     }
-    suspend() { return this.serial(async () => {
-        if (this.phase !== "entered") throw new Error("RUNTIME_PHASE");
-        this.phase = "suspended"; this.clearInput(); this.options.audio?.suspend();
-        this.saved = compactJSON(await this.bounded(() => this.game.suspend()), 65536);
-    }); }
-    restore() { return this.serial(async () => {
-        if (this.phase !== "suspended") throw new Error("RUNTIME_PHASE");
-        await this.bounded(() => this.game.restore(compactJSON(this.saved, 65536)));
-        this.phase = "entered"; this.options.audio?.restore();
-    }); }
+    suspend() {
+        return this.serial(async () => {
+            if (this.phase !== "entered") throw new Error("RUNTIME_PHASE");
+            this.phase = "suspended";
+            this.clearInput();
+            this.options.audio?.suspend();
+            this.saved = compactJSON(
+                await this.bounded(() => this.game.suspend()),
+                65536
+            );
+        });
+    }
+    /**
+     * Back from `suspend()`, with what it saved; or, for a live swap
+     * (live.ts), with what the previous version of the game saved.
+     */
+    restore(snapshot?: Json) {
+        return this.serial(async () => {
+            if (this.phase !== "suspended") throw new Error("RUNTIME_PHASE");
+            if (snapshot !== undefined)
+                this.saved = compactJSON(snapshot, 65536);
+            await this.bounded(() =>
+                this.game.restore(compactJSON(this.saved, 65536))
+            );
+            this.phase = "entered";
+            this.options.audio?.restore();
+        });
+    }
     action(action: string, value = 1) {
         this.assertLive();
-        if (!Object.hasOwn(this.input, action) || !Number.isFinite(value) || Math.abs(value) > 1) throw new Error("INPUT_ACTION_INVALID");
+        if (
+            !Object.hasOwn(this.input, action) ||
+            !Number.isFinite(value) ||
+            Math.abs(value) > 1
+        )
+            throw new Error("INPUT_ACTION_INVALID");
         if (this.phase === "entered" && !this.inputPaused) {
             if (value > 0 && this.input[action] <= 0) this.presses.add(action);
             this.input[action] = value;
@@ -295,43 +474,79 @@ export class RuntimeSession {
     }
     delta(action: string, value: number) {
         this.assertLive();
-        if (!Object.hasOwn(this.deltas, action) || !Number.isFinite(value) || Math.abs(value) > 1) throw new Error("INPUT_ACTION_INVALID");
-        if (this.phase === "entered" && !this.inputPaused) this.deltas[action] = Math.max(-64, Math.min(64, this.deltas[action] + value));
+        if (
+            !Object.hasOwn(this.deltas, action) ||
+            !Number.isFinite(value) ||
+            Math.abs(value) > 1
+        )
+            throw new Error("INPUT_ACTION_INVALID");
+        if (this.phase === "entered" && !this.inputPaused)
+            this.deltas[action] = Math.max(
+                -64,
+                Math.min(64, this.deltas[action] + value)
+            );
     }
-    clearInput() { for (const key of Object.keys(this.input)) this.input[key] = this.deltas[key] = 0; this.presses.clear(); }
+    clearInput() {
+        for (const key of Object.keys(this.input))
+            this.input[key] = this.deltas[key] = 0;
+        this.presses.clear();
+    }
     tick(seconds: number) {
         if (this.phase !== "entered") return;
-        if (!Number.isFinite(seconds) || seconds < 0) throw new Error("RUNTIME_DELTA_INVALID");
+        if (!Number.isFinite(seconds) || seconds < 0)
+            throw new Error("RUNTIME_DELTA_INVALID");
         try {
-            this.game.update(Math.min(seconds, 0.1)); this.presses.clear();
+            this.game.update(Math.min(seconds, 0.1));
+            this.presses.clear();
             for (const key of Object.keys(this.deltas)) this.deltas[key] = 0;
             this.frames++;
             const now = (this.options.now ?? Date.now)();
             if (this.pendingUI !== undefined && now - this.uiAt >= 50) {
-                this.options.sendUI(this.pendingUI); this.pendingUI = undefined; this.uiAt = now;
+                this.options.sendUI(this.pendingUI);
+                this.pendingUI = undefined;
+                this.uiAt = now;
             }
-        } catch (error) { this.phase = "failed"; this.lifetime.abort(); throw error; }
+        } catch (error) {
+            this.phase = "failed";
+            this.lifetime.abort();
+            throw error;
+        }
     }
     inspect() {
         const { arrival, trip } = this.visit;
-        return compactJSON({ ...this.game.inspect(), ...this.options.audio?.inspect(), hostPhase: this.phase, hostFrames: this.frames,
+        return compactJSON({
+            ...this.game.inspect(),
+            ...this.options.audio?.inspect(),
+            hostPhase: this.phase,
+            hostFrames: this.frames,
             // What enter() was handed: "" when the game's host passed no arrival.
-            hostArrival: arrival, hostParty: trip?.size ?? 0, hostPartyArrived: trip ? trip.arrived.length + 1 : 0,
-            hostInputPaused: this.inputPaused });
+            hostArrival: arrival,
+            hostParty: trip?.size ?? 0,
+            hostPartyArrived: trip ? trip.arrived.length + 1 : 0,
+            hostInputPaused: this.inputPaused,
+        });
     }
     dispose(): Promise<void> {
         if (this.stop) return this.stop;
-        this.lifetime.abort(); this.clearInput(); this.phase = "disposed"; this.pendingUI = undefined;
+        this.lifetime.abort();
+        this.clearInput();
+        this.phase = "disposed";
+        this.pendingUI = undefined;
         this.stop = this.pending.then(async () => {
             let timer: ReturnType<typeof setTimeout> | undefined;
             try {
                 await Promise.race([
                     Promise.resolve().then(() => this.game.dispose()),
                     new Promise<never>((_, reject) => {
-                        timer = setTimeout(() => reject(new Error("RUNTIME_DISPOSE_TIMEOUT")), this.options.timeoutMs ?? 30000);
+                        timer = setTimeout(
+                            () => reject(new Error("RUNTIME_DISPOSE_TIMEOUT")),
+                            this.options.timeoutMs ?? 30000
+                        );
                     }),
                 ]);
-            } finally { clearTimeout(timer); }
+            } finally {
+                clearTimeout(timer);
+            }
         });
         return this.stop;
     }
@@ -344,44 +559,94 @@ export interface Scenario {
      * arrival when game.json says `arrival.walkable`, else direct; no party.
      */
     enter?: { arrival?: "lobby" | "direct"; party?: number };
-    steps: Array<{ type: "action"; action: string; value?: number } |
-        { type: "wait"; frames: number } |
-        { type: "waitUntil"; key: string; equals: string | number | boolean; maxFrames: number } |
-        { type: "assert"; key: string; equals: string | number | boolean }>;
+    steps: Array<
+        | { type: "action"; action: string; value?: number }
+        | { type: "wait"; frames: number }
+        | {
+              type: "waitUntil";
+              key: string;
+              equals: string | number | boolean;
+              maxFrames: number;
+          }
+        | { type: "assert"; key: string; equals: string | number | boolean }
+    >;
 }
 /** Runs the creator flow plus mandatory host-owned lifecycle assertions. */
-export async function runScenario(session: RuntimeSession, scenario: Scenario, frame: () => Promise<void>,
+export async function runScenario(
+    session: RuntimeSession,
+    scenario: Scenario,
+    frame: () => Promise<void>,
     /** How an action step reaches the game; device checks press real controls here. */
-    act: (action: string, value: number) => Promise<void> | void = (action, value) => session.action(action, value)): Promise<void> {
+    act: (action: string, value: number) => Promise<void> | void = (
+        action,
+        value
+    ) => session.action(action, value)
+): Promise<void> {
     if (session.phase !== "entered") throw new Error("RUNTIME_NOT_READY");
-    if (scenario.version !== 1 || !Array.isArray(scenario.steps) || scenario.steps.length < 1 || scenario.steps.length > 128)
+    if (
+        scenario.version !== 1 ||
+        !Array.isArray(scenario.steps) ||
+        scenario.steps.length < 1 ||
+        scenario.steps.length > 128
+    )
         throw new Error("SCENARIO_INVALID");
     for (const step of scenario.steps) {
         if (step.type === "action") await act(step.action, step.value ?? 1);
         else if (step.type === "wait") {
-            if (!Number.isInteger(step.frames) || step.frames < 1 || step.frames > 600) throw new Error("SCENARIO_INVALID");
-            for (let i = 0; i < step.frames; i++) { session.tick(1 / 60); await frame(); }
+            if (
+                !Number.isInteger(step.frames) ||
+                step.frames < 1 ||
+                step.frames > 600
+            )
+                throw new Error("SCENARIO_INVALID");
+            for (let i = 0; i < step.frames; i++) {
+                session.tick(1 / 60);
+                await frame();
+            }
         } else if (step.type === "waitUntil") {
-            if (typeof step.key !== "string" || !Number.isInteger(step.maxFrames) || step.maxFrames < 1 || step.maxFrames > 3600)
+            if (
+                typeof step.key !== "string" ||
+                !Number.isInteger(step.maxFrames) ||
+                step.maxFrames < 1 ||
+                step.maxFrames > 3600
+            )
                 throw new Error("SCENARIO_INVALID");
             let satisfied = false;
             for (let i = 0; i <= step.maxFrames; i++) {
                 const state = session.inspect();
-                if (state && typeof state === "object" && !Array.isArray(state) && Object.hasOwn(state, step.key) && state[step.key] === step.equals) { satisfied = true; break; }
+                if (
+                    state &&
+                    typeof state === "object" &&
+                    !Array.isArray(state) &&
+                    Object.hasOwn(state, step.key) &&
+                    state[step.key] === step.equals
+                ) {
+                    satisfied = true;
+                    break;
+                }
                 if (i === step.maxFrames) break;
-                session.tick(1 / 60); await frame();
+                session.tick(1 / 60);
+                await frame();
             }
             if (!satisfied) throw new Error(`SCENARIO_TIMEOUT:${step.key}`);
         } else if (step.type === "assert") {
             const state = session.inspect() as Record<string, Json>;
-            if (!Object.hasOwn(state, step.key) || state[step.key] !== step.equals) throw new Error(`SCENARIO_ASSERT:${step.key}`);
+            if (
+                !Object.hasOwn(state, step.key) ||
+                state[step.key] !== step.equals
+            )
+                throw new Error(`SCENARIO_ASSERT:${step.key}`);
         } else throw new Error("SCENARIO_INVALID");
     }
     await session.suspend();
-    const frames = session.frames; session.tick(1);
+    const frames = session.frames;
+    session.tick(1);
     if (session.frames !== frames) throw new Error("LIFECYCLE_SUSPEND_FAILED");
-    await session.restore(); session.tick(1 / 60); await frame();
-    if (session.phase !== "entered" || session.frames !== frames + 1) throw new Error("LIFECYCLE_RESTORE_FAILED");
+    await session.restore();
+    session.tick(1 / 60);
+    await frame();
+    if (session.phase !== "entered" || session.frames !== frames + 1)
+        throw new Error("LIFECYCLE_RESTORE_FAILED");
 }
 
 export * from "./keys.ts";

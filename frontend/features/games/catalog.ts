@@ -58,6 +58,12 @@ export interface GameEntry {
     peers?: number;
     /** "12 in the garden". */
     crowdLabel: string;
+    /**
+     * What the page may ask the visitor to share with the game: their
+     * camera, their microphone (`page.media`, docs/games/media.md). The
+     * page owns both; the game is handed frames and sound.
+     */
+    media?: GameMedia[];
     /** Where the social controls sit over the game. */
     controlsStyle?: CSSProperties;
     /**
@@ -67,6 +73,8 @@ export interface GameEntry {
      */
     registered?: boolean;
 }
+
+export type GameMedia = "camera" | "microphone" | "face";
 
 export function findGame(id: unknown): GameEntry | null {
     return typeof id === "string" && Object.hasOwn(GAMES, id)

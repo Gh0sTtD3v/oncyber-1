@@ -363,6 +363,34 @@ voice.onTalking((ids, self) => {}); // who is talking
 
 Page: `docs/games/voice-chat.md`.
 
+### Camera and microphone
+
+The frame can't open either; the page owns them. Declare `page.media`
+(`"face"`, `"camera"`, `"microphone"`) in `game.json`, then ask from a
+button and read what the page hands over. For a face, ask for `face`: the
+page tracks it and the game gets expression weights and head pose, never
+the picture.
+
+```js
+import { connectMedia } from "@oncyber/game-runtime/media";
+
+const media = connectMedia();
+media.onFace((face, at) => {}); // { shapes: { jawOpen, ... }, matrix } or null
+media.onCameraFrame((frame, at) => {}); // ImageBitmap, closed after the call
+media.onMicrophone((samples, rate, at) => {}); // mono Float32Array
+button.onclick = () => media.ask({ face: true });
+```
+
+Page: `docs/games/media.md`.
+
+### Live editing
+
+Run the factory through `LiveSession` (`@oncyber/game-runtime/live`) and
+call `connectLive(session)` in the host; then `pnpm games:live <id> --push
+--site <url>` sends each saved version to your open `/games/<id>?live`
+page, which swaps it in without reloading. `kept(key, make)` holds what
+every version reuses. Page: `docs/games/live.md`.
+
 ### Results and the leaderboard
 
 A game with matches (`"format": "match"`) reports exactly one result per

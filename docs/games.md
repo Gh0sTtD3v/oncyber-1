@@ -546,7 +546,6 @@ get slow: [games/scene-profile.md](games/scene-profile.md).
 
 ## Not built yet
 
--   Live editing (the swap in `plans/live-swap-prototype/`) inside this host.
 -   Hosted releases in production: built and checked with the local
     backend, and no game is switched to one; the decisions left are in
     [games/releases.md](games/releases.md).

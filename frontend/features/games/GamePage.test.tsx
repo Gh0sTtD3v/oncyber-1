@@ -84,6 +84,11 @@ jest.mock("@api/gameSaved/_api", () => ({
     __esModule: true,
     default: { savedRead: jest.fn(), savedWrite: jest.fn() },
 }));
+// Live editing: off without `?live`; its RPC client needs a bundler.
+jest.mock("@api/gameLive/_api", () => ({
+    __esModule: true,
+    default: { pull: jest.fn(), push: jest.fn() },
+}));
 // The seat key needs the browser's crypto and storage; the bridge is real.
 jest.mock("./room/gameMatch", () => ({
     ...jest.requireActual("./room/gameMatch"),

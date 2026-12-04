@@ -64,7 +64,9 @@ function fromLab([L, a, b]: Lab) {
  * A complexion is a place on the line from one, through the character's
  * own, to the other.
  */
+// tokens-ok: the ends of the skin range a figure's paint is drawn from.
 export const FAIREST_SKIN = "#f1cfb6";
+// tokens-ok: as above.
 export const DEEPEST_SKIN = "#6a4230";
 
 /**

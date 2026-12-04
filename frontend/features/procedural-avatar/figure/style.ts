@@ -1,3 +1,5 @@
+// tokens-ok-file: a character's paint (skin, hair, eyes, clothes) for its 3D
+// materials, not interface colour.
 import type { HairCut } from "./hair";
 
 /**

@@ -22,18 +22,34 @@ const pageOriginOf = (req?: {
  */
 export default GameRoute;
 
-export const getServerSideProps: GetServerSideProps = async ({
-    params,
-    query,
-    req,
-}) => {
-    const route = await loadGameRoute(params?.game, {
-        draft: "draft" in query,
-        dev: query.dev,
-        // Told to a dev frame, which is served from elsewhere (devFrame).
-        origin: "dev" in query ? pageOriginOf(req) : undefined,
-    });
-    return route
-        ? { props: { ...route, lobbyWorld: true } }
-        : { notFound: true };
+/**
+ * Who is signed in, read as /<slug> reads it: saved data, live drafts and
+ * the header need it, and the page has no other way to learn it. Any
+ * failure reads as signed out; the game itself does not depend on it.
+ */
+const visitorProps = async (context) => {
+    try {
+        const { BasicServerSideProps } = await import(
+            "@utils/serverside/BasicServerSideProps"
+        );
+        const visitor = await BasicServerSideProps(async () => ({}))(context);
+        return "props" in visitor ? visitor.props : {};
+    } catch {
+        return {};
+    }
+};
+
+export const getServerSideProps: GetServerSideProps = async (context) => {
+    const { params, query, req } = context;
+    const [route, visitor] = await Promise.all([
+        loadGameRoute(params?.game, {
+            draft: "draft" in query,
+            dev: query.dev,
+            // Told to a dev frame, which is served from elsewhere (devFrame).
+            origin: "dev" in query ? pageOriginOf(req) : undefined,
+        }),
+        visitorProps(context),
+    ]);
+    if (!route) return { notFound: true };
+    return { props: { ...visitor, ...route, lobbyWorld: true } };
 };

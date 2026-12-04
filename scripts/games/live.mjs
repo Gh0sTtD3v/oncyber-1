@@ -1,7 +1,12 @@
 #!/usr/bin/env node
-// Work on a game live, in the real game page (docs/games/live-dev.md).
+// Work on a game live, in the real game page (docs/games/live.md).
 //
 //   pnpm games:live <id> [--no-site] [--no-follow] [--port <n>]
+//   pnpm games:live <id> --push [--site <url>] [--once]
+//
+// With --push it starts nothing here: it sends each saved version of the
+// game's code to a site (a preview, or oncyber.io) as a draft, which the
+// open `/games/<id>?live` page swaps in (scripts/games/live-push.mjs).
 //
 // Starts, on this machine:
 //   1. the game's own Vite dev server, on 127.0.0.1, accepting the page's
@@ -122,6 +127,8 @@ function install(game) {
 
 async function startGame(game, port) {
     const dir = join(repo, "games", game);
+    // A game's vite.config.js resolves its aliases from the working folder.
+    process.chdir(dir);
     const vite = await import(
         pathToFileURL(join(dir, "node_modules/vite/dist/node/index.js")).href
     );
@@ -152,6 +159,12 @@ async function main(argv) {
     if (!id || !existsSync(join(repo, "games", id, "package.json"))) {
         console.error("usage: pnpm games:live <id> [--no-site] [--no-follow]");
         process.exit(1);
+    }
+    if (flag("push")) {
+        if (!existsSync(join(repo, "games", id, "node_modules/vite")))
+            install(id);
+        const { runPush } = await import("./live-push.mjs");
+        return runPush(id, argv);
     }
     const pkg = JSON.parse(
         readFileSync(join(repo, "games", id, "package.json"), "utf8")

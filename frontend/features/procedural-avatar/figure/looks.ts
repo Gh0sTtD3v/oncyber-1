@@ -119,7 +119,9 @@ export function lookOf(
         brow: linear(style.brows.colour),
         glint0: glint(0),
         glint1: glint(1),
+        // tokens-ok: a hair material's fallback paint, not interface colour.
         hair: linear(style.hair?.colour ?? "#000000"),
+        // tokens-ok: as above.
         hairTip: linear(style.hair?.tip ?? style.hair?.colour ?? "#000000"),
     };
     const numbers: Record<LookNumber, number> = {

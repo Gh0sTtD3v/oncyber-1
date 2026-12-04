@@ -65,6 +65,8 @@ import { createRemoteSavedStore } from "./saved/savedDataRemote";
 import { joinedParty, rememberGameParty } from "./room/gamePartyJoin";
 import { useGameHealth } from "./health/gameHealth";
 import { useGameAvatar } from "./interface/useGameAvatar";
+import { useGameLive } from "./live/useGameLive";
+import { useGameMedia } from "./media/useGameMedia";
 import { gameChrome } from "./interface/gameChrome";
 import { ActionButton, GameNotice } from "./interface/gameControls";
 
@@ -262,6 +264,25 @@ export default function GamePage({
             // Everyone else in the room sees it too.
             roomNow.current?.setAvatar(avatarUrl);
         },
+    });
+
+    // The visitor's camera and microphone, which the page owns and hands
+    // the game while they share (docs/games/media.md).
+    const media = useGameMedia({
+        game,
+        frame,
+        fromGame,
+        documentId: () => documentGeneration.current,
+    });
+
+    // Live editing (docs/games/live.md): with `?live` on a development or
+    // preview site, the visitor's own drafts of this game swap in as they
+    // push them.
+    const liveStatus = useGameLive({
+        game: GAME,
+        frame,
+        fromGame,
+        signedIn: !!accountId,
     });
 
     // The game keeps its HUD clear of whatever this page floats over it.
@@ -790,6 +811,8 @@ export default function GamePage({
             )}
             {ready && !error && results.card}
             {!error && avatarPicker.node}
+            {liveStatus}
+            {media.node}
             {error && (
                 <GameNotice role="status">
                     <p style={{ margin: 0 }}>{error}</p>

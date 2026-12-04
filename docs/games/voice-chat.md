@@ -10,7 +10,9 @@ does nothing to make that happen.
 -   No chat box, message list or text input for talking to other players.
 -   No `getUserMedia`, `RTCPeerConnection`, `MediaRecorder` or speech
     recognition. `pnpm games:check` fails a build that contains them
-    (`SOCIAL_OWN_VOICE`).
+    (`SOCIAL_OWN_VOICE`). A game that needs the camera or the microphone
+    itself (face tracking, a sound toy) asks the page for them:
+    [media.md](media.md).
 -   No chat over the relay. A `net` packet shaped like a chat message
     (`type: "MESSAGE"`) or a room command (`type: "RTM_COMMAND"`) is dropped
     by the page, so a game can't speak in a visitor's name.
