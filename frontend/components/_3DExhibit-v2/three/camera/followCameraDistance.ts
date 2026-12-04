@@ -1,10 +1,10 @@
 /**
  * How far the third-person follow camera sits behind the avatar, as a share
  * of the old distance (spaces 1.8 x camera height, lobby 5 m). Rayan,
- * 2026-12-04: 15% closer by default. `?camdist=` tunes it on any
+ * 2026-12-04: 5% closer by default. `?camdist=` tunes it on any
  * page (0.4 to 1.2; 1 is the old distance).
  */
-export const FOLLOW_CAMERA_DISTANCE = 0.85;
+export const FOLLOW_CAMERA_DISTANCE = 0.95;
 
 const MIN = 0.4;
 const MAX = 1.2;
