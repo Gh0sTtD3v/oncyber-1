@@ -17,8 +17,14 @@ export const TUNING = {
     blink: [0.22, 0.6],
     wide: [0.08, 0.5],
     squint: [0.25, 0.75],
-    jaw: [0.04, 0.5],
-    funnel: [0.1, 0.55],
+    /**
+     * How far apart the lips are: jawOpen less mouthClose (a jaw can drop
+     * behind closed lips). Below the first value the mouth is shut.
+     */
+    lips: [0.06, 0.42],
+    /** Lips this far apart or less are shut, whatever else reads. */
+    sealed: 0.05,
+    funnel: [0.12, 0.55],
     pucker: [0.25, 0.85],
     stretch: [0.08, 0.45],
     smile: [0.12, 0.65],
@@ -140,7 +146,11 @@ export function faceMorphs(shapes, { mirror = true, baseline = null } = {}) {
         avg(s("mouthSmileLeft"), s("mouthSmileRight")),
         ...t.smile
     );
-    const jaw = ramp(s("jawOpen"), ...t.jaw);
+    // The lips' gap, eased so the small openings of speech show.
+    const gap = Math.max(0, s("jawOpen") - raw("mouthClose"));
+    const jaw = Math.pow(ramp(gap, ...t.lips), 0.8);
+    // Sealed lips close every open shape; just past it they open gently.
+    const shut = gap <= t.sealed ? 0 : Math.min(1, (gap - t.sealed) / 0.04);
     const funnel = ramp(s("mouthFunnel"), ...t.funnel);
     const pucker = ramp(s("mouthPucker"), ...t.pucker);
     const stretch = ramp(
@@ -168,9 +178,15 @@ export function faceMorphs(shapes, { mirror = true, baseline = null } = {}) {
     // An eye half shut by a smile is the happy eye, not a blink.
     const joyL = Math.min(1, squintL * smile * 1.4);
     const joyR = Math.min(1, squintR * smile * 1.4);
-    // Open vowels share the jaw: a round mouth is O, a narrow one U.
+    // Open vowels share the gap: a round mouth is O, a narrow one U, a
+    // wide one E, the rest A.
     const round = Math.max(funnel, pucker * 0.6);
-    const open = jaw * (1 - round * 0.7);
+    const open = jaw * (1 - round * 0.75);
+    const lowered = ramp(
+        avg(s("mouthLowerDownLeft"), s("mouthLowerDownRight")),
+        0.1,
+        0.6
+    );
     return {
         EYE_Close_L: Math.max(0, blinkL - joyL * 0.6),
         EYE_Close_R: Math.max(0, blinkR - joyR * 0.6),
@@ -185,16 +201,18 @@ export function faceMorphs(shapes, { mirror = true, baseline = null } = {}) {
             Math.max(0, innerUp - outerUp * 0.8) * frown * 1.5 +
             Math.max(0, innerUp - outerUp) * 0.6,
         BRW_Joy: smile * 0.35 * (1 - browDown),
-        MTH_A: open * (1 - stretch * 0.4),
-        MTH_I: stretch * (1 - jaw * 0.5) * (1 - smile * 0.6),
-        MTH_U: pucker * (1 - funnel * 0.5),
-        MTH_E: Math.min(open, stretch) * 0.8,
-        MTH_O: funnel * Math.max(0.35, jaw),
+        MTH_A:
+            shut *
+            Math.min(1, open * (1 - stretch * 0.5) + lowered * 0.25 * jaw),
+        MTH_I: shut * stretch * (1 - jaw * 0.6) * (1 - smile * 0.6),
+        MTH_U: pucker * (1 - funnel * 0.5) * (0.6 + 0.4 * shut),
+        MTH_E: shut * Math.min(jaw, stretch) * 0.85,
+        MTH_O: shut * funnel * Math.min(1, jaw * 1.6),
         MTH_Fun: smile * (1 - jaw * 0.8),
-        MTH_Joy: smile * jaw,
+        MTH_Joy: shut * smile * jaw,
         MTH_Sorrow: frown * (1 - smile),
         MTH_Angry: press * 0.7 * (1 - jaw),
-        MTH_Surprised: wide * jaw * 0.6,
+        MTH_Surprised: shut * wide * jaw * 0.6,
         MTH_Up: 0,
         MTH_Down: 0,
     };
@@ -336,7 +354,10 @@ export function axisAngle([x, y, z], angle) {
 export function headTurn(matrix, { mirror = true, rest = null } = {}) {
     let q = quatOfMatrix(matrix);
     if (rest) q = multiply(rest, q);
-    return mirror ? mirrored(q) : q;
+    const [x, y, z, w] = mirror ? mirrored(q) : q;
+    // MediaPipe's nod comes the other way round from the figure's: a
+    // visitor looking down tipped the figure's head up until this.
+    return [-x, y, z, w];
 }
 
 /** How much of a step toward a target to take, at `rate` per second. */

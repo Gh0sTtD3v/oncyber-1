@@ -123,3 +123,21 @@ test("the idle body breathes and sways, a little", () => {
     }
     assert.ok(most > 0.005 && most < 0.03, `${most}`);
 });
+
+test("closed lips close the mouth, whatever the jaw and funnel read", () => {
+    // After speaking: the jaw still reads a little, behind closed lips,
+    // and the funnel has not settled.
+    const closed = faceMorphs({
+        jawOpen: 0.14,
+        mouthClose: 0.12,
+        mouthFunnel: 0.2,
+        mouthStretchLeft: 0.2,
+        mouthStretchRight: 0.2,
+    });
+    for (const name of ["MTH_A", "MTH_O", "MTH_E", "MTH_I", "MTH_Joy"])
+        assert.equal(closed[name], 0, name);
+});
+
+test("small openings of speech show", () => {
+    assert.ok(faceMorphs({ jawOpen: 0.15 }).MTH_A > 0.2);
+});

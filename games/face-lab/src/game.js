@@ -9,14 +9,12 @@
 import * as THREE from "three/webgpu";
 import {
     BODYSUIT,
-    DEFAULT_HAIR,
     FIGURE_URLS,
     STAGEHAND_STYLE,
     STANCES,
     blinkAt,
     loadFigure,
     standFigure,
-    wearHair,
 } from "@oncyber/figure";
 import { kept } from "@oncyber/game-runtime/live";
 import { connectMedia } from "@oncyber/game-runtime/media";
@@ -52,9 +50,6 @@ function keptFigure() {
             async (loaded) => {
                 const { vrm, figure } = loaded;
                 standFigure(vrm, STANCES.stand, figure.frames.forwardZ);
-                await wearHair(figure, DEFAULT_HAIR, STYLE.brows.colour).catch(
-                    () => null
-                );
                 // Where each bone the face lab turns rests: every version
                 // turns from here, never from what the last one left.
                 const bones = {};
@@ -254,6 +249,13 @@ export default function createGame(context) {
             await ready;
             loading.progress(0.3, "Shaping the figure");
             loaded = await keptFigure();
+            // One hair: the figure's own. A cut worn on top of it (wearHair,
+            // the only hair in the "FigureHair" material), as an earlier
+            // version put one on, is taken off; the figure's own is shown.
+            loaded.vrm.scene.traverse((part) => {
+                if (part.name?.startsWith("Hair_"))
+                    part.visible = part.material?.name !== "FigureHair";
+            });
             loading.progress(0.9, "Lighting the face");
             // Which way it faces in the world: the eyes are in front of
             // the head bone. (The figure's own forwardZ is in its mesh's
