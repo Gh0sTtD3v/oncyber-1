@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>games b</title>
+        <style>
+            html,
+            body {
+                margin: 0;
+                height: 100%;
+                overflow: hidden;
+                background: #d6f0ff;
+            }
+            canvas {
+                width: 100%;
+                height: 100%;
+                display: block;
+            }
+            #hud {
+                position: fixed;
+                left: 12px;
+                top: 10px;
+                font: 13px/1.35 system-ui, sans-serif;
+                color: #1d1a2e;
+                background: #fff8;
+                padding: 6px 9px;
+                border-radius: 8px;
+                white-space: pre;
+            }
+        </style>
+    </head>
+    <body>
+        <canvas id="c"></canvas>
+        <div id="hud"></div>
+        <script type="module" src="./games-b.js"></script>
+    </body>
+</html>

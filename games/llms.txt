@@ -22,8 +22,8 @@ area only when you use that area.
     origin): no cookies, no storage, no forms, no popups, no microphone, and
     only the network hosts the game declares in `game.json` → `network`.
 -   **The SDK** is `games/runtime/src/` (imported as
-    `@oncyber/game-runtime/<module>`) plus three optional kits in
-    `games/kits/`: `avatar`, `locomotion`, `ui`.
+    `@oncyber/game-runtime/<module>`) plus optional kits in
+    `games/kits/`: `avatar`, `locomotion`, `physics`, `ui`, `look`.
 
 ## Start
 
@@ -402,6 +402,46 @@ Use the `oui-` classes and `--oui-*` variables; never copy a colour, radius
 or duration out of the kit. One white button per screen for the main action.
 Drive menus from declared actions, not the kit's own key listeners.
 Page: `docs/games/ui-kit.md`.
+
+### The toon look
+
+A toon game (stylised, flat colours, outlines) uses the look kit, so every
+Oncyber toon game has the same crisp colours: the colours you pick appear
+as picked, the shadow side is a cooler version of the surface instead of a
+grey one, ink lines are drawn on silhouettes and creases and fade with
+distance, a light bloom, SMAA, at the screen's own pixel density.
+
+```js
+import * as THREE from "three";
+import {
+    LOOK_RENDERER_OPTIONS,
+    addLookLights,
+    createLook,
+    toonMaterial,
+} from "@oncyber/kit-look/three";
+
+const renderer = new THREE.WebGLRenderer({ canvas, ...LOOK_RENDERER_OPTIONS });
+const look = createLook({ renderer, scene, camera });
+const { sun } = addLookLights(scene); // aim it, give it a shadow
+const grass = toonMaterial(0x3fbf5a); // MeshToonMaterial on the look's ramp
+look.setSize(width, height, phone); // where the game resizes
+look.render(); // in place of renderer.render(scene, camera)
+```
+
+-   Pick colours as you want them seen: there is no tone mapping, so a
+    colour is not dimmed or shifted on screen.
+-   Light with `addLookLights` (or `applyLookLights` on your own sun and
+    sky) and nothing else bright: extra light washes colours out. Aim the
+    sun at about 45 degrees from the side and let toon meshes cast and
+    receive shadows: big shadow shapes are much of the look.
+-   The look is half the pipeline and half the art: light base colours for
+    large surfaces with saturated accents, surface detail (stripes, checks,
+    grain), a sky with shapes in it.
+-   Don't add outline shells or an outline pass: the look draws the ink.
+-   Don't turn on the renderer's antialias, set a pixel ratio or a tone
+    mapping yourself: `createLook` and `look.setSize` do.
+
+Page: `docs/games/look.md`.
 
 ## Make it good, not only correct
 

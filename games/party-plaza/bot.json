@@ -1,0 +1,54 @@
+{
+    "version": 1,
+    "arrival": [
+        {
+            "until": {
+                "screen": "arrival"
+            },
+            "timeoutMs": 10000
+        },
+        {
+            "hold": "up",
+            "ms": 3000
+        },
+        {
+            "until": {
+                "walked": true
+            },
+            "timeoutMs": 5000
+        }
+    ],
+    "play": [
+        {
+            "repeat": [
+                {
+                    "hold": "up",
+                    "ms": 4000
+                }
+            ],
+            "until": {
+                "zone": "plaza"
+            },
+            "timeoutMs": 90000
+        },
+        {
+            "repeat": [
+                {
+                    "hold": "up",
+                    "ms": 4000
+                }
+            ],
+            "until": {
+                "zone": "stage"
+            },
+            "timeoutMs": 240000
+        },
+        {
+            "expect": {
+                "zone": "stage",
+                "booted": true
+            }
+        }
+    ],
+    "leave": []
+}

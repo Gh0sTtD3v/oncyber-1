@@ -1,0 +1,1286 @@
+{
+  "version": 1,
+  "game": "party-plaza",
+  "checkedAt": "2026-12-03T16:05:29.096Z",
+  "status": "passed",
+  "scope": "scenario",
+  "files": {
+    "count": 13,
+    "bytes": 1520279,
+    "largest": {
+      "path": "assets/index-CouES8YO.js",
+      "bytes": 1377186
+    }
+  },
+  "avatars": {
+    "status": "passed",
+    "party": 2,
+    "findings": [],
+    "skipped": [
+      {
+        "check": "others",
+        "why": "Everyone is a party character drawn from one shared mesh, so 200 people fit in a few draws; looks come from each visitor's id."
+      },
+      {
+        "check": "arrival",
+        "why": "The plaza draws its own party characters, not Oncyber avatars, so there is no avatar to crouch and stand up."
+      }
+    ]
+  },
+  "hosted": {
+    "status": "passed",
+    "backend": "local",
+    "release": "d0d3f2ecb13a3255",
+    "files": 13,
+    "verified": 13,
+    "bootMs": 4634,
+    "ms": 4847
+  },
+  "findings": [],
+  "loading": {
+    "status": "passed",
+    "firstFrameMs": 4776,
+    "firstFrameBudgetMs": 5000,
+    "gameFirstFrameMs": 2572,
+    "progress": {
+      "messages": 3,
+      "labels": [
+        "Blowing up balloons…",
+        "Setting up the booths…",
+        "Ready"
+      ]
+    },
+    "resize": [
+      {
+        "width": 900,
+        "height": 620,
+        "blank": false,
+        "redrawn": true,
+        "announced": true
+      },
+      {
+        "width": 520,
+        "height": 700,
+        "blank": false,
+        "redrawn": true,
+        "announced": true
+      },
+      {
+        "width": 1280,
+        "height": 720,
+        "blank": false,
+        "redrawn": true,
+        "announced": true
+      }
+    ],
+    "pause": {
+      "mode": "solo",
+      "menu": "held",
+      "hidden": "held"
+    },
+    "notes": []
+  },
+  "social": {
+    "stage": "social",
+    "status": "passed",
+    "ms": 32147,
+    "facts": {
+      "chatCarried": true,
+      "chatDelivered": true,
+      "voiceRestored": {
+        "ada": "live",
+        "ben": "muted"
+      },
+      "talking": true,
+      "spatial": true,
+      "gameIsolated": true,
+      "gameSent": [
+        "audio",
+        "hello",
+        "progress",
+        "first-frame",
+        "ready",
+        "pose",
+        "arrival-ready",
+        "health"
+      ]
+    }
+  },
+  "safeArea": {
+    "status": "passed",
+    "viewports": [
+      {
+        "name": "desktop",
+        "width": 1280,
+        "height": 720,
+        "insets": {
+          "top": 125,
+          "right": 0,
+          "bottom": 62,
+          "left": 0
+        },
+        "overlays": [
+          {
+            "id": "controls",
+            "x": 20,
+            "y": 84,
+            "width": 373.8,
+            "height": 41
+          },
+          {
+            "id": "party-chat",
+            "x": 24,
+            "y": 658,
+            "width": 340,
+            "height": 42
+          },
+          {
+            "edge": "bottom",
+            "id": "credits",
+            "x": 1210.3,
+            "y": 687,
+            "width": 57.7,
+            "height": 23
+          }
+        ],
+        "hud": [
+          {
+            "id": "prompt",
+            "x": 623,
+            "y": 544,
+            "width": 34,
+            "height": 18
+          },
+          {
+            "id": "notice",
+            "x": 623,
+            "y": 265,
+            "width": 34,
+            "height": 18
+          },
+          {
+            "id": "keys",
+            "x": 16,
+            "y": 616,
+            "width": 182.1,
+            "height": 26
+          },
+          {
+            "id": "checklist",
+            "x": 991.8,
+            "y": 141,
+            "width": 272.2,
+            "height": 111.5
+          }
+        ],
+        "overlaps": [],
+        "outside": []
+      },
+      {
+        "name": "phone",
+        "width": 390,
+        "height": 844,
+        "insets": {
+          "top": 125,
+          "right": 0,
+          "bottom": 62,
+          "left": 0
+        },
+        "overlays": [
+          {
+            "id": "controls",
+            "x": 20,
+            "y": 84,
+            "width": 373.8,
+            "height": 41
+          },
+          {
+            "id": "party-chat",
+            "x": 16,
+            "y": 782,
+            "width": 280,
+            "height": 42
+          },
+          {
+            "edge": "bottom",
+            "id": "credits",
+            "x": 320.3,
+            "y": 811,
+            "width": 57.7,
+            "height": 23
+          }
+        ],
+        "hud": [
+          {
+            "id": "prompt",
+            "x": 178,
+            "y": 668,
+            "width": 34,
+            "height": 18
+          },
+          {
+            "id": "notice",
+            "x": 178,
+            "y": 265,
+            "width": 34,
+            "height": 18
+          },
+          {
+            "id": "keys",
+            "x": 16,
+            "y": 740,
+            "width": 182.1,
+            "height": 26
+          },
+          {
+            "id": "checklist",
+            "x": 101.8,
+            "y": 141,
+            "width": 272.2,
+            "height": 111.5
+          },
+          {
+            "id": "control-stick",
+            "x": 16,
+            "y": 626,
+            "width": 148,
+            "height": 148
+          },
+          {
+            "id": "control-interact",
+            "x": 290,
+            "y": 690,
+            "width": 84,
+            "height": 84
+          },
+          {
+            "id": "control-jump",
+            "x": 216,
+            "y": 690,
+            "width": 64,
+            "height": 64
+          },
+          {
+            "id": "control-run",
+            "x": 310,
+            "y": 616,
+            "width": 64,
+            "height": 64
+          }
+        ],
+        "overlaps": [],
+        "outside": []
+      },
+      {
+        "name": "phone-landscape",
+        "width": 844,
+        "height": 390,
+        "insets": {
+          "top": 125,
+          "right": 0,
+          "bottom": 62,
+          "left": 0
+        },
+        "overlays": [
+          {
+            "id": "controls",
+            "x": 20,
+            "y": 84,
+            "width": 373.8,
+            "height": 41
+          },
+          {
+            "id": "party-chat",
+            "x": 16,
+            "y": 328,
+            "width": 340,
+            "height": 42
+          },
+          {
+            "edge": "bottom",
+            "id": "credits",
+            "x": 774.3,
+            "y": 357,
+            "width": 57.7,
+            "height": 23
+          }
+        ],
+        "hud": [
+          {
+            "id": "prompt",
+            "x": 405,
+            "y": 214,
+            "width": 34,
+            "height": 18
+          },
+          {
+            "id": "notice",
+            "x": 405,
+            "y": 265,
+            "width": 34,
+            "height": 18
+          },
+          {
+            "id": "keys",
+            "x": 16,
+            "y": 286,
+            "width": 182.1,
+            "height": 26
+          },
+          {
+            "id": "checklist",
+            "x": 555.8,
+            "y": 141,
+            "width": 272.2,
+            "height": 111.5
+          },
+          {
+            "id": "control-stick",
+            "x": 16,
+            "y": 172,
+            "width": 148,
+            "height": 148
+          },
+          {
+            "id": "control-interact",
+            "x": 744,
+            "y": 236,
+            "width": 84,
+            "height": 84
+          },
+          {
+            "id": "control-jump",
+            "x": 670,
+            "y": 236,
+            "width": 64,
+            "height": 64
+          },
+          {
+            "id": "control-run",
+            "x": 596,
+            "y": 236,
+            "width": 64,
+            "height": 64
+          }
+        ],
+        "overlaps": [],
+        "outside": []
+      }
+    ],
+    "findings": []
+  },
+  "party": {
+    "status": "passed",
+    "ms": 1,
+    "options": {},
+    "drops": []
+  },
+  "warnings": [
+    {
+      "code": "SCENE_FIRST_FRAME_WAIT",
+      "message": "1.4 MiB arrive before the first frame: about 1.3 s on a 9 Mbit/s connection, plus 4.8 s here, against a budget of 5.0 s. The largest: assets/index-CouES8YO.js (1.3 MiB), assets/SpaceMono-Regular-B6K0B1Cw.woff2 (34 KiB), assets/SpaceGrotesk-Regular-CLcxnAOH.woff2 (31 KiB). Load after the first frame what the first frame does not show. Of 100 visits that open an Oncyber world, 33 wait long enough to start it."
+    },
+    {
+      "code": "SCENE_TRIANGLES_PHONE",
+      "message": "a frame draws 349,265 triangles. Oncyber worlds over 100,000 run under 30 frames a second 13.8% of the time on phones, against 6% under it. Draw fewer on a phone: simpler models, or a shorter view."
+    },
+    {
+      "code": "SCENE_DRAWN_AGAIN",
+      "message": "a frame draws the scene 2 times (46,072 triangles to a texture, 1,984 triangles to a texture, 120,570 triangles to a texture, 180,626 triangles to a texture): a mirror, water or shadows draw it again. Oncyber worlds with a reflection run under 30 frames a second 20.8% of the time on phones, against 4.5% without (desktops: 14.8% against 10.3%). Leave the extra pass out on a phone, or draw fewer things into it."
+    }
+  ],
+  "scene": {
+    "version": 1,
+    "start": {
+      "bytes": 1496181,
+      "files": 6,
+      "largest": [
+        {
+          "path": "assets/index-CouES8YO.js",
+          "bytes": 1377186
+        },
+        {
+          "path": "assets/SpaceMono-Regular-B6K0B1Cw.woff2",
+          "bytes": 34932
+        },
+        {
+          "path": "assets/SpaceGrotesk-Regular-CLcxnAOH.woff2",
+          "bytes": 32136
+        }
+      ],
+      "hereMs": 4776,
+      "downloadMs": 1330,
+      "estimatedMs": 6106,
+      "budgetMs": 5000,
+      "referenceMbit": 9
+    },
+    "frame": {
+      "api": "webgl2",
+      "frames": 144,
+      "triangles": {
+        "usual": 303249,
+        "heavy": 349265,
+        "peak": 349265
+      },
+      "calls": {
+        "usual": 84,
+        "heavy": 105,
+        "peak": 109
+      },
+      "passes": [
+        {
+          "screen": false,
+          "triangles": 46072,
+          "calls": 23
+        },
+        {
+          "screen": false,
+          "triangles": 1984,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 120570,
+          "calls": 16
+        },
+        {
+          "screen": false,
+          "triangles": 180626,
+          "calls": 52
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": false,
+          "triangles": 1,
+          "calls": 1
+        },
+        {
+          "screen": true,
+          "triangles": 1,
+          "calls": 1
+        }
+      ],
+      "sceneDraws": 2,
+      "textures": {
+        "count": 35,
+        "bytes": 96046080,
+        "largest": {
+          "width": 2048,
+          "height": 2048
+        }
+      }
+    },
+    "phoneCanvas": {
+      "width": 721,
+      "height": 1468,
+      "layoutWidth": 412,
+      "layoutHeight": 839,
+      "devicePixelRatio": 2.625,
+      "pixelRatio": 1.75
+    },
+    "notes": []
+  },
+  "ui": {
+    "screens": []
+  },
+  "consoleErrors": [],
+  "contract": {
+    "listed": true,
+    "prefix": "oncyber:game:",
+    "version": 3,
+    "visit": {
+      "arrival": "lobby",
+      "party": 0
+    },
+    "warnings": []
+  },
+  "devices": {
+    "declared": [
+      "desktop",
+      "phone",
+      "gamepad"
+    ],
+    "notes": [
+      {
+        "code": "TOUCH_CUSTOM",
+        "message": "2 action(s) name touch controls the runtime does not draw (lookX, lookY); the game's UI page must provide them"
+      }
+    ],
+    "profiles": {
+      "desktop": {
+        "status": "passed",
+        "input": "keyboard",
+        "viewport": "1280 x 720",
+        "scope": "scenario",
+        "claimed": true
+      },
+      "phone": {
+        "status": "passed",
+        "input": "touch",
+        "viewport": "412 x 839",
+        "emulates": "Pixel 7",
+        "scope": "scenario",
+        "findings": [],
+        "controls": {
+          "stick": [
+            "up",
+            "down",
+            "left",
+            "right"
+          ],
+          "buttons": [
+            "interact",
+            "jump",
+            "run"
+          ]
+        },
+        "consoleErrors": [],
+        "run": {
+          "version": 1,
+          "status": "passed",
+          "backend": "webgl2",
+          "bootMs": 4723,
+          "stages": [
+            {
+              "stage": "boot",
+              "status": "passed",
+              "ms": 4723
+            },
+            {
+              "stage": "scenario",
+              "status": "passed",
+              "ms": 514
+            },
+            {
+              "stage": "lifecycle",
+              "status": "passed",
+              "ms": 0
+            },
+            {
+              "stage": "frames",
+              "status": "passed",
+              "ms": 90775
+            }
+          ],
+          "frames": {
+            "count": 180,
+            "medianMs": 466.6,
+            "p95Ms": 633.3,
+            "worstMs": 5083.1
+          },
+          "inspect": {
+            "booted": true,
+            "screen": "arrival",
+            "place": "plaza",
+            "arrival": null,
+            "position": [
+              2.2,
+              34
+            ],
+            "walked": false,
+            "standing": true,
+            "renderer": "webgl2",
+            "pixelRatio": 1.75,
+            "fps": 10,
+            "people": 1,
+            "arenas": 6,
+            "zone": "path",
+            "booths": "idle,idle,idle,idle,idle,idle",
+            "playing": -1,
+            "crowd": {
+              "characters": 1,
+              "visible": 1,
+              "triangles": 281,
+              "draws": 1,
+              "shadowDraws": 1,
+              "perLod": [
+                {
+                  "name": "near",
+                  "trianglesEach": 896,
+                  "verticesEach": 495,
+                  "characters": 0,
+                  "triangles": 0
+                },
+                {
+                  "name": "mid",
+                  "trianglesEach": 281,
+                  "verticesEach": 168,
+                  "characters": 1,
+                  "triangles": 281
+                },
+                {
+                  "name": "far",
+                  "trianglesEach": 111,
+                  "verticesEach": 80,
+                  "characters": 0,
+                  "triangles": 0
+                }
+              ]
+            },
+            "plaza": {
+              "triangles": 93544,
+              "draws": 13,
+              "shadowDraws": 9,
+              "meshes": 13,
+              "materials": 8,
+              "textures": 0,
+              "colliders": 93,
+              "buildMs": 67,
+              "byMesh": {
+                "ground": 48,
+                "arch": 13924,
+                "bell": 1696,
+                "balloons": 11024,
+                "pennants": 14,
+                "booths": 15072,
+                "props": 11044,
+                "horizon": 3990,
+                "trunks": 1792,
+                "canopies": 13200,
+                "canopies-far": 9180,
+                "bushes": 8640,
+                "flowers": 3920
+              }
+            },
+            "render": {
+              "calls": 0,
+              "triangles": 0
+            },
+            "audioState": "running",
+            "audioRouted": true,
+            "audioBypass": 0,
+            "audioMuted": false,
+            "audioVolume": 1,
+            "audioDucked": false,
+            "audioSuspended": false,
+            "audioGain": 1,
+            "audioInput": 0.1468,
+            "audioLevel": 0.1468,
+            "hostPhase": "entered",
+            "hostFrames": 214,
+            "hostArrival": "lobby",
+            "hostParty": 0,
+            "hostPartyArrived": 0,
+            "hostInputPaused": false
+          }
+        },
+        "claimed": true
+      },
+      "gamepad": {
+        "status": "passed",
+        "input": "gamepad",
+        "viewport": "1280 x 720",
+        "scope": "scenario",
+        "findings": [],
+        "consoleErrors": [],
+        "run": {
+          "version": 1,
+          "status": "passed",
+          "backend": "webgl2",
+          "bootMs": 4946,
+          "stages": [
+            {
+              "stage": "boot",
+              "status": "passed",
+              "ms": 4946
+            },
+            {
+              "stage": "scenario",
+              "status": "passed",
+              "ms": 502
+            },
+            {
+              "stage": "lifecycle",
+              "status": "passed",
+              "ms": 0
+            },
+            {
+              "stage": "frames",
+              "status": "passed",
+              "ms": 99061
+            }
+          ],
+          "frames": {
+            "count": 180,
+            "medianMs": 466.6,
+            "p95Ms": 716.6,
+            "worstMs": 5649.8
+          },
+          "inspect": {
+            "booted": true,
+            "screen": "arrival",
+            "place": "plaza",
+            "arrival": null,
+            "position": [
+              2.2,
+              34
+            ],
+            "walked": false,
+            "standing": true,
+            "renderer": "webgl2",
+            "pixelRatio": 1,
+            "fps": 10,
+            "people": 1,
+            "arenas": 6,
+            "zone": "path",
+            "booths": "idle,idle,idle,idle,idle,idle",
+            "playing": -1,
+            "crowd": {
+              "characters": 1,
+              "visible": 1,
+              "triangles": 896,
+              "draws": 1,
+              "shadowDraws": 1,
+              "perLod": [
+                {
+                  "name": "near",
+                  "trianglesEach": 896,
+                  "verticesEach": 495,
+                  "characters": 1,
+                  "triangles": 896
+                },
+                {
+                  "name": "mid",
+                  "trianglesEach": 281,
+                  "verticesEach": 168,
+                  "characters": 0,
+                  "triangles": 0
+                },
+                {
+                  "name": "far",
+                  "trianglesEach": 111,
+                  "verticesEach": 80,
+                  "characters": 0,
+                  "triangles": 0
+                }
+              ]
+            },
+            "plaza": {
+              "triangles": 140006,
+              "draws": 13,
+              "shadowDraws": 9,
+              "meshes": 13,
+              "materials": 8,
+              "textures": 0,
+              "colliders": 121,
+              "buildMs": 62,
+              "byMesh": {
+                "ground": 72,
+                "arch": 13924,
+                "bell": 1696,
+                "balloons": 21836,
+                "pennants": 14,
+                "booths": 15072,
+                "props": 12124,
+                "horizon": 6732,
+                "trunks": 2944,
+                "canopies": 26880,
+                "canopies-far": 16200,
+                "bushes": 15120,
+                "flowers": 7392
+              }
+            },
+            "render": {
+              "calls": 0,
+              "triangles": 0
+            },
+            "audioState": "running",
+            "audioRouted": true,
+            "audioBypass": 0,
+            "audioMuted": false,
+            "audioVolume": 1,
+            "audioDucked": false,
+            "audioSuspended": false,
+            "audioGain": 1,
+            "audioInput": 0.1161,
+            "audioLevel": 0.1161,
+            "hostPhase": "entered",
+            "hostFrames": 214,
+            "hostArrival": "lobby",
+            "hostParty": 0,
+            "hostPartyArrived": 0,
+            "hostInputPaused": false
+          }
+        },
+        "claimed": true
+      }
+    }
+  },
+  "saved": {
+    "status": "passed",
+    "ms": 0,
+    "keys": 0,
+    "runs": []
+  },
+  "listing": {
+    "thumbnail": "thumbnail.jpg",
+    "thumbnailTaken": true,
+    "players": {
+      "min": 1,
+      "max": 200
+    },
+    "partySizes": [],
+    "devices": [
+      "desktop",
+      "phone",
+      "gamepad"
+    ],
+    "tags": [
+      "party",
+      "social",
+      "minigames"
+    ]
+  },
+  "health": {
+    "reporting": true,
+    "errorRecorded": true,
+    "paused": true
+  },
+  "credits": {
+    "thirdParty": 3,
+    "own": 0,
+    "warnings": []
+  },
+  "run": {
+    "version": 1,
+    "status": "passed",
+    "backend": "webgl2",
+    "bootMs": 4695,
+    "stages": [
+      {
+        "stage": "boot",
+        "status": "passed",
+        "ms": 4695
+      },
+      {
+        "stage": "scenario",
+        "status": "passed",
+        "ms": 502
+      },
+      {
+        "stage": "lifecycle",
+        "status": "passed",
+        "ms": 0
+      },
+      {
+        "stage": "frames",
+        "status": "passed",
+        "ms": 78659
+      },
+      {
+        "stage": "sound",
+        "status": "passed",
+        "ms": 14891,
+        "facts": {
+          "audioState": "running",
+          "audioRouted": true,
+          "audioBypass": 0,
+          "audioMuted": false,
+          "audioVolume": 1,
+          "audioDucked": false,
+          "audioSuspended": false,
+          "audioGain": 0.996,
+          "audioInput": 0.1307,
+          "audioLevel": 0.1303
+        }
+      }
+    ],
+    "frames": {
+      "count": 180,
+      "medianMs": 466.6,
+      "p95Ms": 666.7,
+      "worstMs": 6966.4
+    },
+    "inspect": {
+      "booted": true,
+      "screen": "arrival",
+      "place": "plaza",
+      "arrival": null,
+      "position": [
+        2.2,
+        34
+      ],
+      "walked": false,
+      "standing": true,
+      "renderer": "webgl2",
+      "pixelRatio": 1,
+      "fps": 10,
+      "people": 1,
+      "arenas": 6,
+      "zone": "path",
+      "booths": "idle,idle,idle,idle,idle,idle",
+      "playing": -1,
+      "crowd": {
+        "characters": 1,
+        "visible": 1,
+        "triangles": 896,
+        "draws": 1,
+        "shadowDraws": 1,
+        "perLod": [
+          {
+            "name": "near",
+            "trianglesEach": 896,
+            "verticesEach": 495,
+            "characters": 1,
+            "triangles": 896
+          },
+          {
+            "name": "mid",
+            "trianglesEach": 281,
+            "verticesEach": 168,
+            "characters": 0,
+            "triangles": 0
+          },
+          {
+            "name": "far",
+            "trianglesEach": 111,
+            "verticesEach": 80,
+            "characters": 0,
+            "triangles": 0
+          }
+        ]
+      },
+      "plaza": {
+        "triangles": 140006,
+        "draws": 13,
+        "shadowDraws": 9,
+        "meshes": 13,
+        "materials": 8,
+        "textures": 0,
+        "colliders": 121,
+        "buildMs": 87,
+        "byMesh": {
+          "ground": 72,
+          "arch": 13924,
+          "bell": 1696,
+          "balloons": 21836,
+          "pennants": 14,
+          "booths": 15072,
+          "props": 12124,
+          "horizon": 6732,
+          "trunks": 2944,
+          "canopies": 26880,
+          "canopies-far": 16200,
+          "bushes": 15120,
+          "flowers": 7392
+        }
+      },
+      "render": {
+        "calls": 0,
+        "triangles": 0
+      },
+      "audioState": "running",
+      "audioRouted": true,
+      "audioBypass": 0,
+      "audioMuted": false,
+      "audioVolume": 1,
+      "audioDucked": false,
+      "audioSuspended": false,
+      "audioGain": 1,
+      "audioInput": 0.149,
+      "audioLevel": 0.149,
+      "hostPhase": "entered",
+      "hostFrames": 214,
+      "hostArrival": "lobby",
+      "hostParty": 0,
+      "hostPartyArrived": 0,
+      "hostInputPaused": false
+    }
+  },
+  "keys": {
+    "status": "passed",
+    "scanned": 51,
+    "warnings": [],
+    "steps": [
+      {
+        "step": "play",
+        "delivered": 2,
+        "moved": true
+      },
+      {
+        "step": "typing",
+        "chat": 12,
+        "delivered": 0,
+        "moved": false
+      },
+      {
+        "step": "menu",
+        "delivered": 0,
+        "moved": false
+      },
+      {
+        "step": "resumed",
+        "delivered": 2,
+        "moved": true
+      }
+    ]
+  },
+  "process": {
+    "status": "passed",
+    "checks": [
+      {
+        "id": "brief",
+        "rule": "The brief was written first",
+        "status": "passed",
+        "findings": []
+      },
+      {
+        "id": "offer",
+        "rule": "Respect the party",
+        "status": "passed",
+        "findings": []
+      },
+      {
+        "id": "solo",
+        "rule": "Keep a solo path",
+        "status": "passed",
+        "findings": []
+      },
+      {
+        "id": "bot",
+        "rule": "Ship a bot",
+        "status": "passed",
+        "findings": []
+      },
+      {
+        "id": "arrival",
+        "rule": "Arrive like a world",
+        "status": "passed",
+        "findings": []
+      },
+      {
+        "id": "handoff",
+        "rule": "Match the handoff",
+        "status": "passed",
+        "findings": []
+      },
+      {
+        "id": "video",
+        "rule": "Leave a recording for review",
+        "status": "skipped",
+        "note": "recording is off; run the check with --video",
+        "findings": []
+      }
+    ],
+    "findings": [],
+    "video": null,
+    "log": [
+      {
+        "at": 4.9,
+        "event": "revealed",
+        "answered": true,
+        "screen": "arrival",
+        "arrival": {
+          "distance": 3.02,
+          "height": 1.2,
+          "fov": 58,
+          "avatarHeight": 1.02,
+          "facingCamera": true,
+          "crouched": true,
+          "handsEmpty": true
+        }
+      },
+      {
+        "at": 21.4,
+        "event": "arrival",
+        "status": "passed"
+      },
+      {
+        "at": 137.9,
+        "event": "play",
+        "status": "passed"
+      },
+      {
+        "at": 138.9,
+        "event": "facts",
+        "facts": {
+          "booted": true,
+          "screen": "arrival",
+          "place": "plaza",
+          "arrival": null,
+          "position": [
+            2.2,
+            -30.32
+          ],
+          "walked": true,
+          "standing": true,
+          "renderer": "webgl2",
+          "pixelRatio": 1,
+          "fps": 10,
+          "people": 1,
+          "arenas": 6,
+          "zone": "stage",
+          "booths": "idle,idle,idle,gather,idle,idle",
+          "playing": -1,
+          "crowd": {
+            "characters": 1,
+            "visible": 1,
+            "triangles": 896,
+            "draws": 1,
+            "shadowDraws": 1,
+            "perLod": [
+              {
+                "name": "near",
+                "trianglesEach": 896,
+                "verticesEach": 495,
+                "characters": 1,
+                "triangles": 896
+              },
+              {
+                "name": "mid",
+                "trianglesEach": 281,
+                "verticesEach": 168,
+                "characters": 0,
+                "triangles": 0
+              },
+              {
+                "name": "far",
+                "trianglesEach": 111,
+                "verticesEach": 80,
+                "characters": 0,
+                "triangles": 0
+              }
+            ]
+          },
+          "plaza": {
+            "triangles": 140006,
+            "draws": 13,
+            "shadowDraws": 9,
+            "meshes": 13,
+            "materials": 8,
+            "textures": 0,
+            "colliders": 121,
+            "buildMs": 67,
+            "byMesh": {
+              "ground": 72,
+              "arch": 13924,
+              "bell": 1696,
+              "balloons": 21836,
+              "pennants": 14,
+              "booths": 15072,
+              "props": 12124,
+              "horizon": 6732,
+              "trunks": 2944,
+              "canopies": 26880,
+              "canopies-far": 16200,
+              "bushes": 15120,
+              "flowers": 7392
+            }
+          },
+          "render": {
+            "calls": 0,
+            "triangles": 0
+          },
+          "audioState": "running",
+          "audioRouted": true,
+          "audioBypass": 0,
+          "audioMuted": false,
+          "audioVolume": 1,
+          "audioDucked": false,
+          "audioSuspended": false,
+          "audioGain": 1,
+          "audioInput": 0.1265,
+          "audioLevel": 0.1265,
+          "hostPhase": "entered",
+          "hostFrames": 274,
+          "hostArrival": "lobby",
+          "hostParty": 0,
+          "hostPartyArrived": 0,
+          "hostInputPaused": false,
+          "matchOpen": false,
+          "resultsSent": 0,
+          "hud": [
+            {
+              "id": "prompt",
+              "x": 544.5,
+              "y": 583.5,
+              "width": 191.1,
+              "height": 40.5
+            },
+            {
+              "id": "notice",
+              "x": 623,
+              "y": 140,
+              "width": 34,
+              "height": 18
+            },
+            {
+              "id": "keys",
+              "x": 16,
+              "y": 678,
+              "width": 182.1,
+              "height": 26
+            },
+            {
+              "id": "checklist",
+              "x": 991.8,
+              "y": 16,
+              "width": 272.2,
+              "height": 111.5
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "network": {
+    "hosts": [
+      "cyber.mypinata.cloud"
+    ],
+    "requested": []
+  }
+}

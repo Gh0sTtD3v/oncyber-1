@@ -51,6 +51,11 @@ export interface GameEntry {
     socialRoom?: string;
     /** Relay `<id>:net` packets between the game and everyone in the room. */
     relay: boolean;
+    /**
+     * How many others in its room the page sends the game, nearest first
+     * (`page.peers` in game.json). Unset: PAGE_PEERS (32).
+     */
+    peers?: number;
     /** "12 in the garden". */
     crowdLabel: string;
     /** Where the social controls sit over the game. */

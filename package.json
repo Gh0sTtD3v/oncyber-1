@@ -24,7 +24,7 @@
         "games:catalog": "node scripts/games/catalog.mjs",
         "games:new": "node scripts/games/new.mjs",
         "games:score": "node scripts/games/score.mjs",
-        "games:test": "node --experimental-strip-types --test games/runtime/test/*.test.mjs games/kits/locomotion/test/*.test.mjs games/kits/ui/test/*.test.mjs scripts/games/*.test.mjs scripts/games/test/*.test.mjs scripts/games/releases/test/*.test.mjs",
+        "games:test": "node --experimental-strip-types --test games/runtime/test/*.test.mjs games/kits/locomotion/test/*.test.mjs games/kits/ui/test/*.test.mjs games/kits/look/test/*.test.mjs scripts/games/*.test.mjs scripts/games/test/*.test.mjs scripts/games/releases/test/*.test.mjs",
         "games:ui": "node games/kits/ui/scripts/generate.mjs",
         "games:credits": "node scripts/games/credits.mjs",
         "games:release": "node scripts/games/releases/cli.mjs",

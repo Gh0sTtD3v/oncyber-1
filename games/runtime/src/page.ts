@@ -117,7 +117,9 @@ export function connectPage(options: PageOptions = {}) {
             fire(
                 "peers",
                 (Array.isArray(data.players) ? data.players : [])
-                    .slice(0, 32)
+                    // The page sends at most what game.json's page.peers asks
+                    // for (200 at most); this only guards against a flood.
+                    .slice(0, 256)
                     .filter((p: any) => p && typeof p.id === "string" && p.id)
                     .map((p: any) => ({
                         ...p,

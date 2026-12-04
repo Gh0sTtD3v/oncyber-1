@@ -218,6 +218,7 @@ export function createWorld(scene, rng = Math.random) {
     scene.add(sun);
     scene.add(sun.target);
     world.sun = sun;
+    world.sky = hemi;
 
     // Ground and court.
     const ground = new THREE.Mesh(

@@ -66,5 +66,5 @@ export function useGameAvatar(options: {
             latest.current.frame.current?.focus();
         };
     }, [picker.isOpen]);
-    return picker.picker;
+    return { node: picker.picker, open: () => open.current() };
 }

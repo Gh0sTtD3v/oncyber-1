@@ -300,6 +300,10 @@ export function catalogEntry(id, manifest) {
         crowdLabel: text(page.crowdLabel),
     };
     if (page.socialRoom) entry.socialRoom = text(page.socialRoom);
+    // How many others in the room the page tells the game about (nearest
+    // first). Left out: the page's default (32).
+    if (Number.isInteger(page.peers) && page.peers >= 1)
+        entry.peers = Math.min(page.peers, MAX_PAGE_PEERS);
     if (record(page.controls)) entry.controlsStyle = page.controls;
     // The game's short address, /<slug>, beside /games/<id>.
     if (page.slug !== undefined) {
@@ -311,6 +315,9 @@ export function catalogEntry(id, manifest) {
     }
     return entry;
 }
+
+/** The most peers a game may ask the page for (`page.peers`). */
+export const MAX_PAGE_PEERS = 200;
 
 /**
  * The names the site answers itself (its pages and redirects), which no
