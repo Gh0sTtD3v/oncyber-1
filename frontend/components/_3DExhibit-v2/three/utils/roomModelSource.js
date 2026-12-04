@@ -44,7 +44,11 @@ export function selectRoomModelSource(room = {}, options = {}) {
         hour = new Date().getHours(),
     } = options;
     const low = preferLowResolution || quality === "low";
-    const compressed = compressedSupport && (preferLowResolution || isMobile);
+    // The compressed file (KTX2 textures) is the smallest by far: The Zone's
+    // is 11 MB against 70 MB for mid. A desktop direct visit starts with it
+    // too and sharpens to mid/high once its frame rate allows.
+    const compressed =
+        compressedSupport && (preferLowResolution || isMobile || midFirst);
     const tiers = [
         ...(compressed ? ["low_compressed"] : []),
         ...(low
@@ -54,7 +58,7 @@ export function selectRoomModelSource(room = {}, options = {}) {
             : ["high", "mid", "low"]),
     ];
     // Starting below high means the room may sharpen after arrival.
-    const refine = !low && !compressed && midFirst;
+    const refine = !low && midFirst;
     const night = room.type === "cycle" && !(hour > 6 && hour < 20);
     const select = (paths, source) => {
         if (!paths) return null;

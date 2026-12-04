@@ -11,6 +11,8 @@ import dynamic from "next/dynamic";
 import type { SpaceInfo } from "./spaceInfo";
 import SpaceActions from "./SpaceActions";
 import ProfileView from "./ProfileView";
+import { recoverThumbnail, type RecoveryIdentity } from "./recoverThumbnail";
+import { isUrlResizable } from "@utils/urlUtils";
 
 type View =
     | { kind: "guestbook" }
@@ -439,6 +441,7 @@ export default function SpaceInfoSidebar({
                                                             artwork.imageUrl,
                                                         ]
                                                     }
+                                                    recover={artwork.recover}
                                                     lazy
                                                 />
                                             </span>
@@ -480,19 +483,85 @@ export default function SpaceInfoSidebar({
     );
 }
 
-/** Tries each URL in turn and hides itself when none load. */
-function FallbackImage({
+/** How long a tile waits for a recovered thumbnail before using originals. */
+const RECOVERY_WAIT_MS = 4000;
+
+/**
+ * Tries each URL in turn and hides itself when none load. With `recover`, an
+ * NFT asks /api/artwork-media for a live thumbnail once its tile scrolls into
+ * view: first, when its only saved URLs are full-size originals that no host
+ * resizes, or last, when every saved URL failed.
+ */
+export function FallbackImage({
     urls,
     className,
     lazy = false,
+    recover,
 }: {
     urls: string[];
     className?: string;
     lazy?: boolean;
+    recover?: RecoveryIdentity;
 }) {
-    const list = urls.filter(Boolean);
+    const saved = urls.filter(Boolean);
+    const recoverFirst = !!recover && !saved.some(isUrlResizable);
+    const [recovery, setRecovery] = useState<{
+        state: "idle" | "done";
+        url: string;
+    }>({ state: "idle", url: "" });
+    const list = (
+        recoverFirst ? [recovery.url, ...saved] : [...saved, recovery.url]
+    ).filter(Boolean);
     const [index, setIndex] = useState(0);
-    if (index >= list.length) return null;
+    const exhausted = index >= list.length;
+    const waiting =
+        !!recover && recovery.state === "idle" && (recoverFirst || exhausted);
+    const probe = useRef<HTMLSpanElement>(null);
+    useEffect(() => {
+        const node = probe.current;
+        if (!waiting || !node) return;
+        let live = true;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const finish = (url: string) => {
+            if (!live) return;
+            live = false;
+            clearTimeout(timer);
+            setRecovery({ state: "done", url });
+        };
+        const ask = () => {
+            if (recoverFirst)
+                timer = setTimeout(() => finish(""), RECOVERY_WAIT_MS);
+            void recoverThumbnail(recover).then(finish);
+        };
+        if (typeof IntersectionObserver === "undefined") {
+            ask();
+            return () => {
+                live = false;
+                clearTimeout(timer);
+            };
+        }
+        const observer = new IntersectionObserver((entries) => {
+            if (!entries.some((entry) => entry.isIntersecting)) return;
+            observer.disconnect();
+            ask();
+        });
+        observer.observe(node);
+        return () => {
+            live = false;
+            clearTimeout(timer);
+            observer.disconnect();
+        };
+    }, [waiting, recover, recoverFirst]);
+    if (waiting)
+        return (
+            <span
+                ref={probe}
+                className={className}
+                style={{ display: "block", width: "100%", height: "100%" }}
+                aria-hidden="true"
+            />
+        );
+    if (exhausted) return null;
     return (
         <img
             key={list[index]}
@@ -500,6 +569,7 @@ function FallbackImage({
             src={list[index]}
             alt=""
             loading={lazy ? "lazy" : undefined}
+            decoding="async"
             draggable={false}
             onError={() => setIndex((value) => value + 1)}
         />

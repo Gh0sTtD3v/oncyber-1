@@ -1,13 +1,15 @@
 import styled from "styled-components";
-import { studioTokens as studio } from "@styles/tokens";
 import { tx } from "@components/context/I18nContext";
+import ExperienceControlIcon from "@ui/components/ExperienceControlIcon";
 
 /** Where Studio's "?" button sends people: the Oncyber community Discord. */
 export const STUDIO_HELP_URL = "https://discord.gg/YTpSRnB65U";
 
 /**
- * A round "?" in Studio's bottom-right corner that opens our Discord in a
- * new tab, for questions about building a space.
+ * The About page's orbit mark with a "?" inside, in Studio's bottom-right
+ * corner. The orbit is the button's edge, so there is no round border
+ * behind it; it opens our Discord in a new tab, for
+ * questions about building a space.
  */
 export function StudioHelpButton() {
     return (
@@ -18,60 +20,47 @@ export function StudioHelpButton() {
             title={tx("Help on Discord")}
             aria-label={tx("Help on Discord")}
         >
-            <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                focusable="false"
-            >
-                <circle cx="12" cy="12" r="9.5" />
-                <path d="M9.3 9.2a2.75 2.75 0 0 1 5.35.9c0 1.85-2.65 2.4-2.65 4" />
-                <circle cx="12" cy="17.25" r="0.6" fill="currentColor" />
-            </svg>
+            <ExperienceControlIcon name="help" size={36} />
         </Help>
     );
 }
 
-/* The size and surface of the map view switch beside it. */
+/* The size of the map view switch beside it. */
 const Help = styled.a`
     position: fixed;
     right: 16px;
     bottom: 16px;
     z-index: 1000;
 
-    @media (min-width: 601px) {
-        body:has(.has-details) & {
-            right: calc(16px + min(340px, 100vw - 12px) + 12px);
-        }
-    }
-
     box-sizing: border-box;
     display: grid;
     place-items: center;
     width: 40px;
     height: 40px;
-    border: 1px solid var(--studio-line, ${studio.color.line});
     border-radius: 50%;
-    background: var(--studio-inset, ${studio.color.inset});
-    box-shadow: var(--panel-shadow);
-    color: var(--studio-muted, ${studio.color.muted});
-    transition: color 150ms ease, background-color 150ms ease;
+    color: var(--studio-ink, #f3f3f1);
+    /* Bare like the About page's mark; the shadow keeps it readable over a
+       bright scene. */
+    filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.55));
+    opacity: 0.86;
+    transition: opacity 150ms ease, transform 150ms ease;
 
     &:hover {
-        color: var(--studio-ink, ${studio.color.ink});
-        background: var(--studio-hover, ${studio.color.hover});
+        opacity: 1;
+        transform: scale(1.06);
     }
 
     &:focus-visible {
-        outline: ${studio.focus.width}px solid
-            var(--studio-ink, ${studio.color.ink});
-        outline-offset: ${studio.focus.offset}px;
+        opacity: 1;
+        outline: 2px solid var(--studio-focus, #5b8cff);
+        outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        transition: none;
+        &:hover {
+            transform: none;
+        }
     }
 
     /* Phones: under the map view switch, clear of the bottom sheets. */

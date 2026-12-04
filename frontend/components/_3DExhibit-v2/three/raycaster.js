@@ -28,6 +28,8 @@ import Players from "@3factory/player"
 
 import { SpaceComponent } from './factory/abstract/spacecomponent'
 
+import { artworkInfoRange } from '@utils/artworks/selection'
+
 const _lookBox = new Box3()
 const _lookSize = new Vector3()
 
@@ -165,6 +167,13 @@ class Raycast {
         // User raycast
         /** @type { SpaceComponent } */
         this.currentSpaceItem = null
+
+        /**
+         * Where the pointer ray hit currentSpaceItem; for a big model, its
+         * own surface (null when the ray only crossed its box).
+         * @type { Vector3 | null }
+         */
+        this.currentSpaceItemPoint = null
 
         // Camera raycast
         /** @type { SpaceComponent } */
@@ -453,7 +462,11 @@ class Raycast {
             /** @type { SpaceComponent } */
             const spaceItem = intersect?.object.userData.spaceItem
 
-            let distance = spaceItem ? spaceItem.maxLookatDistance() * 1.5 : 0
+            // An artwork's range grows with its size; it is capped so a big
+            // model's info doesn't show from across the room.
+            let distance = !spaceItem ? 0
+                : spaceItem.isArtwork ? artworkInfoRange(spaceItem)
+                : spaceItem.maxLookatDistance() * 1.5
 
             if (spaceItem && !IS_FIRST_PERSON) {
                 distance += Camera.current.position.distanceTo(Players.main.position);
@@ -524,6 +537,14 @@ class Raycast {
 
             if(spaceItem && spaceItem.raycastCallBack ) {
 
+                // A big model's box holds a lot of air: only a hit on the
+                // model itself counts as where the pointer is on it.
+                const model = /** @type { any } */ (spaceItem).scene
+                const hit = isBigModel(spaceItem)
+                    ? (model ? this.raycaster.intersectObject(model, true)[0] : null)
+                    : intersect
+                this.currentSpaceItemPoint = hit ? hit.point.clone() : null
+
                 if( this.currentSpaceItem != spaceItem || spaceItem.isLabel ) {
 
                     if ( this.currentSpaceItem != null ){
@@ -572,6 +593,8 @@ class Raycast {
 
                 this.currentSpaceItem = null
             }
+
+            this.currentSpaceItemPoint = null
         }
 
         this.hasClicked = false

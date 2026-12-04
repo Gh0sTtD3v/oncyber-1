@@ -1,4 +1,6 @@
 import { resize } from "@utils/urlUtils";
+import { cachedMediaLOD } from "@utils/media/cached";
+import { isRetiredMediaUrl, recoveryIdentity } from "@utils/media/recovery";
 
 export interface SpacePerson {
     name: string;
@@ -16,6 +18,11 @@ export interface SpaceArtwork {
     imageUrl: string;
     /** Fallbacks tried in order when an image fails to load. */
     imageUrls: string[];
+    /**
+     * The NFT's identity, for when every image URL fails (old OpenSea and
+     * Cloudinary hosts are gone): the sidebar then asks /api/artwork-media.
+     */
+    recover?: { chain: string; contract: string; token: string };
     collection: string;
 }
 
@@ -59,12 +66,51 @@ function text(value: unknown, max = 300) {
     return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
+// Public IPFS gateways are slow, and some refuse to be embedded on our pages
+// (ipfs.io answers with a same-origin resource policy). Our Pinata gateway
+// serves the same CID and can resize it.
+const IPFS_GATEWAY_RE =
+    /^https?:\/\/(?:ipfs\.io|gateway\.pinata\.cloud|[a-z0-9-]+\.mypinata\.cloud|cloudflare-ipfs\.com|dweb\.link|nftstorage\.link|gateway\.ipfs\.io)\/ipfs\/(.+)$/i;
+
+// A movie can't be a thumbnail; its poster lives in the other fields.
+const MOVIE_RE = /\.(mp4|webm|mov|m4v)(?:[?#]|$)/i;
+
 function image(value: unknown, width: number) {
     let url = text(value, 2000);
     if (url.startsWith("ipfs://"))
         url = `https://cyber.mypinata.cloud/ipfs/${url.slice(7)}`;
+    const ipfs = url.match(IPFS_GATEWAY_RE);
+    if (ipfs) url = `https://cyber.mypinata.cloud/ipfs/${ipfs[1]}`;
     if (!/^https?:\/\//i.test(url) && !/^\/(?!\/)/.test(url)) return "";
+    // Retired hosts fail every time; trying them first only adds a wait.
+    if (isRetiredMediaUrl(url) || MOVIE_RE.test(url)) return "";
     return resize(url, width);
+}
+
+const THUMB = 256;
+
+/**
+ * Thumbnail sources for one artwork, smallest first: the derivative the media
+ * backfill already made, then the saved preview fields, and full-size
+ * originals only as a last resort.
+ */
+export function artworkThumbnails(data: any): string[] {
+    const variants =
+        cachedMediaLOD(data, "IMAGE_MEDIA") ||
+        cachedMediaLOD(data, "VIDEO_MEDIA");
+    return images(
+        [
+            variants?.lo?.urls?.[0],
+            data?.mediaCache?.previewUrl,
+            data?.mediaCache?.imageUrl,
+            data?.image_preview_url,
+            data?.compressed_image_url,
+            data?.dcompressed_image_url,
+            data?.image_url,
+            data?.image_original_url,
+        ],
+        THUMB
+    ).slice(0, 4);
 }
 
 function images(values: unknown[], width: number) {
@@ -127,23 +173,17 @@ export function buildSpaceInfo(exhibit: any): SpaceInfo {
             /\.(glb|gltf|vrm|fbx|obj)$/i.test(text(data.name, 160))
         )
             continue;
-        const imageUrls = images(
-            [
-                data.image_preview_url,
-                data.compressed_image_url,
-                data.image_url,
-                data.image_original_url,
-            ],
-            256
-        );
+        const imageUrls = artworkThumbnails(data);
         const imageUrl = imageUrls[0] || "";
+        // NFTs can ask for a live copy when every saved URL fails.
+        const recover = recoveryIdentity(data, true);
         const creator = data.creator || {};
         const address = text(creator.address, 120);
         const artistName =
             text(creator.user?.username || creator.username, 80) ||
             (address ? shortAddress(address) : "");
         const title = text(data.name, 160);
-        if (!title && !imageUrl) continue;
+        if (!title && !imageUrl && !recover) continue;
         if (artistName) {
             const id = (address || artistName).toLowerCase();
             const known = artists.get(id);
@@ -170,6 +210,7 @@ export function buildSpaceInfo(exhibit: any): SpaceInfo {
                 artistAddress: address,
                 imageUrl,
                 imageUrls,
+                ...(recover ? { recover } : {}),
                 collection: text(data.collection?.name, 120),
             });
     }

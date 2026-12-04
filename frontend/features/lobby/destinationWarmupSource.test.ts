@@ -107,10 +107,10 @@ describe("warmRoomModels", () => {
             plain: VOID.paths.low,
             compressed: "https://x.test/c.glb",
         });
-        // Desktops never take it.
+        // Desktops take it too when they can read it (then sharpen to high).
         expect(warmRoomModels(props(dest), direct("mid"))).toEqual({
             plain: VOID.paths.mid,
-            compressed: VOID.paths.mid,
+            compressed: "https://x.test/c.glb",
         });
         // No remembered tier: the page looks it up first, so don't guess.
         expect(warmRoomModels(props(VOID), direct(null))).toBe(null);

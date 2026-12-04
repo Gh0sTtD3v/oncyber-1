@@ -84,13 +84,8 @@ const Container = styled.div<{ isToggling: boolean }>`
     bottom: 16px;
     z-index: 1000;
 
-    /* While an item's editor panel is open on the right, sit beside it
-       rather than over its bottom corner. */
-    @media (min-width: 601px) {
-        body:has(.has-details) & {
-            right: calc(64px + min(340px, 100vw - 12px) + 12px);
-        }
-    }
+    /* It stays put when an item's editor panel opens: the panel stops
+       above this row (CtxMenu in WorldListView). */
 
     box-sizing: border-box;
     display: flex;

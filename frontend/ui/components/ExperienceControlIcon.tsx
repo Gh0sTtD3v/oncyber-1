@@ -12,6 +12,7 @@ export const experienceControlIcons = [
     "permissions",
     "reload",
     "info",
+    "help",
 ] as const;
 export type ExperienceControlIconName = (typeof experienceControlIcons)[number];
 
@@ -26,6 +27,7 @@ const assets: Record<ExperienceControlIconName, string> = {
     permissions: "/icons/generated-v2/permissions.png",
     reload: "/icons/generated-v2/reload.png",
     info: "/icons/generated-v2/info.png",
+    help: "/icons/generated-v2/help.png",
 };
 // Generated canvases have different padding; keep the visible artwork near 20px
 // inside the shared 22px icon box in both the lobby and native experience.

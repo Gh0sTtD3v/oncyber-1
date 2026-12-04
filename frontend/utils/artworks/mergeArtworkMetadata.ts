@@ -24,6 +24,28 @@ function mergeAccount(saved?: AssetAccount, refreshed?: AssetAccount) {
     };
 }
 
+/** A marketplace's URL handle for a collection ("boredapeyachtclub"). */
+const SLUG = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
+
+/**
+ * Some refreshes name the collection only by its handle. A handle, or no
+ * name at all, never replaces the readable name saved with the space.
+ */
+function mergeCollection(
+    saved?: FetchedAsset["collection"],
+    refreshed?: FetchedAsset["collection"]
+) {
+    if (!refreshed) return saved;
+    const savedName = saved?.name?.trim();
+    const name = refreshed.name?.trim();
+    const keepSaved = !!savedName && (!name || SLUG.test(name));
+    return {
+        ...saved,
+        ...presentFields(refreshed),
+        name: keepSaved ? savedName : name || savedName,
+    };
+}
+
 /** Metadata-only responses omit attribution; omission is not an ownership change. */
 export function mergeArtworkMetadata<T extends FetchedAsset>(
     saved: T,
@@ -35,6 +57,9 @@ export function mergeArtworkMetadata<T extends FetchedAsset>(
     return {
         ...saved,
         ...refreshed,
+        // An empty refreshed title keeps the saved one.
+        name: refreshed.name?.trim() ? refreshed.name : saved.name,
+        collection: mergeCollection(saved.collection, refreshed.collection),
         owner: mergeAccount(saved.owner, refreshed.owner),
         creator: mergeAccount(saved.creator, refreshed.creator),
         ownerships:

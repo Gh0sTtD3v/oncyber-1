@@ -21,8 +21,8 @@ export const lobbyTokens = {
         metaSoft: "#9ba4b2",
     },
     glass: {
-        fallback: "#2a2622",
-        tint: "rgba(42, 38, 34, 0.6)",
+        fallback: "#282624",
+        tint: "rgba(40, 38, 36, 0.6)",
         sheen: "linear-gradient(135deg, #ffffff0e, #ffffff02 38%, transparent 62%, #bddbff08)",
         blur: 8,
         panelBlur: 4,
@@ -57,12 +57,12 @@ export const lobbyTokens = {
      */
     nameTag: {
         ink: base.color.ink,
-        fill: "#2a2622b3",
+        fill: "#282624b3",
         border: base.color.line.soft,
         /** The pill's 1.5 px rim as the DOM draws it (speech bubbles). */
         rim: "#ffffff4d",
         shadow: "0 1px 6px #00000052",
-        photoFill: "#3a3530",
+        photoFill: "#383532",
         /** Text height in world metres, before the screen clamp below. */
         fontMetres: 0.081,
         /** Far tags keep shrinking to here, so distance reads. */
@@ -79,17 +79,17 @@ export const lobbyTokens = {
         radius: base.radius.control,
         /** The dock's buttons are circles (Rayan, 2026-12-02). */
         dockRadius: "50%",
-        background: "#2a2622a6",
-        hover: "#3a3530bf",
-        pressed: "#46403ad9",
-        dockPressed: "#46403ad9",
+        background: "#282624a6",
+        hover: "#383532bf",
+        pressed: "#43403dd9",
+        dockPressed: "#43403dd9",
         border: base.color.line.soft,
         hoverBorder: "#ffffff2b",
         pressedBorder: "#ffffff38",
         dockPressedBorder: "#ffffff45",
-        tooltip: "#2a2622f2",
-        chip: "#2a2622b3",
-        notice: "#2a2622e6",
+        tooltip: "#282624f2",
+        chip: "#282624b3",
+        notice: "#282624e6",
     },
     panel: {
         width: 656,

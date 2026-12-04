@@ -38,7 +38,7 @@ export default function useArtworkInfoBulle({
             ? "NullAddress"
             : shortName(
                   artwork?.owner?.user?.username || artwork?.owner?.address
-              ) || "NullAddress";
+              ) || null;
 
     const ownerImg =
         artwork?.owner?.user?.profile_img_url || "/images/opensea-black.png";

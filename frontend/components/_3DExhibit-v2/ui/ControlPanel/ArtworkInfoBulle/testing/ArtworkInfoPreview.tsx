@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import { ArtworkInfoDesktop } from "@components/modals/ArtworkInfo/D/Desktop";
 import { ArtworkContext } from "@components/modals/ArtworkInfo/D/ArtworkContext";
@@ -6,6 +6,7 @@ import { NftBuyContext } from "@components/context/NftBuyContext";
 import { WorldContext } from "@components/_3DExhibit-v2/context/WorldProvider";
 import BasicArtworkInfoBulle from "../Basic";
 import HelperArtworkInfoBulle from "../Helper";
+import { useLeavingArtwork } from "../bulleMotion";
 
 const background = "/landing-build/gallery-previews/wolfgang-n2-gpt.webp";
 const image = "/landing-build/gallery-previews/white-cube-gpt.webp";
@@ -104,15 +105,51 @@ const history = [
 ];
 
 /**
+ * `?cycle=1`: the look moves like a visitor's: onto an artwork, across to
+ * another, then away, over and over, to watch the bubble come and go.
+ */
+const CYCLE: { art: "artwork" | "upload" | null; ms: number }[] = [
+    { art: null, ms: 900 },
+    { art: "artwork", ms: 2200 },
+    { art: "upload", ms: 2200 },
+    { art: null, ms: 1200 },
+];
+function useCycle(enabled: boolean) {
+    const [step, setStep] = useState(0);
+    useEffect(() => {
+        if (!enabled) return;
+        const next = setTimeout(
+            () => setStep((s) => (s + 1) % CYCLE.length),
+            CYCLE[step].ms
+        );
+        return () => clearTimeout(next);
+    }, [enabled, step]);
+    return CYCLE[step].art;
+}
+
+/**
  * Development-only visual fixture for the in-space artwork UI: the bulle shown
  * while looking at an artwork and the details overlay opened with E. Sample
- * metadata, inert actions. `?view=bulle|details&bulle=basic|helper`.
+ * metadata, inert actions. `?view=bulle|details&bulle=basic|helper`, plus `&cycle=1` (above).
  */
 export default function ArtworkInfoPreview() {
     const { query } = useRouter();
     const view = query.view === "bulle" ? "bulle" : "details";
     const isUpload = query.asset === "upload";
-    const shown: any = isUpload ? upload : artwork;
+    const cycling = query.cycle === "1";
+    const looked = useCycle(cycling);
+    const bulle = useLeavingArtwork(
+        !cycling
+            ? isUpload
+                ? upload
+                : artwork
+            : looked === "upload"
+            ? upload
+            : looked === "artwork"
+            ? artwork
+            : null
+    );
+    const shown: any = bulle.artwork || (isUpload ? upload : artwork);
     const [open, setOpen] = useState(true);
     const noop = async () => {};
     const info = {
@@ -160,7 +197,7 @@ export default function ArtworkInfoPreview() {
                         {view === "details" && open && (
                             <ArtworkInfoDesktop toggle={setOpen} />
                         )}
-                        {view === "bulle" && (
+                        {view === "bulle" && bulle.artwork && (
                             <div
                                 style={{
                                     position: "absolute",
@@ -177,6 +214,7 @@ export default function ArtworkInfoPreview() {
                                         isPlaying
                                         showArtworkInfo={false}
                                         selectedMode={null}
+                                        leaving={bulle.leaving}
                                     />
                                 ) : (
                                     <BasicArtworkInfoBulle
@@ -185,6 +223,7 @@ export default function ArtworkInfoPreview() {
                                         toggleArtworkInfo={() => {}}
                                         isPlaying
                                         showArtworkInfo={false}
+                                        leaving={bulle.leaving}
                                     />
                                 )}
                             </div>
