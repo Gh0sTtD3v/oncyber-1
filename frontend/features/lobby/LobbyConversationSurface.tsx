@@ -88,6 +88,21 @@ const LobbyConversationSurface = styled.div`
             max-height: 32vh;
         }
     }
+    /* An upright phone's lobby dock spans the width between the chat lines
+       and the composer, so the lines end above it. */
+    @media (max-width: 680px) and (orientation: portrait) {
+        &:not([data-entered]) .chat-log {
+            margin-bottom: calc(
+                min(
+                        ${lobby.control.dockPhoneMax}px,
+                        calc(
+                            (100vw - 32px - 5 * ${lobby.control.dockPhoneGap}px) /
+                                6
+                        )
+                    ) + 20px
+            );
+        }
+    }
 `;
 
 export default LobbyConversationSurface;
