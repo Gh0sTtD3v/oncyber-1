@@ -29,6 +29,7 @@ import {
 } from "../advancedMotion";
 import { createMotionInertia } from "../motionInertia";
 import { createProceduralRig } from "../proceduralRig";
+import { createFootsteps, type Footsteps } from "../footsteps";
 import * as THREE from "three/webgpu";
 import { VRMLoaderPlugin } from "@pixiv/three-vrm";
 import { disposeAvatarGraph } from "./avatarResources";
@@ -166,6 +167,14 @@ interface ModernAvatarLoader {
 
 type RawClip = Parameters<typeof THREE.AnimationClip.parse>[0];
 type ClipLibrary = Record<string, RawClip>;
+
+/**
+ * Feet planted on footprints and stepped between them (footsteps.ts) for
+ * live avatars; `?steps=0` shows the clip-driven legs instead.
+ */
+const FOOTSTEPS =
+    typeof window === "undefined" ||
+    new URLSearchParams(window.location.search).get("steps") !== "0";
 
 /** Use the current native Square; the bundled OCman is an offline fallback. */
 export const DEFAULT_LOBBY_AVATAR_URL = catalogue.square.url;
@@ -406,6 +415,7 @@ async function parseAvatar(url: string): Promise<LobbyAvatar> {
     let samplingTravel = false;
     let travelPreparation: Promise<void> | undefined;
     let procedural: ReturnType<typeof createProceduralRig>;
+    let footsteps: Footsteps | null = null;
     let inertia: ReturnType<typeof createMotionInertia>;
     let sampledPose: LobbyLocomotionPose | undefined;
     const nativeMotion: LobbyMotionInput = {
@@ -1053,6 +1063,15 @@ async function parseAvatar(url: string): Promise<LobbyAvatar> {
         lookup as unknown as Parameters<typeof createProceduralRig>[2],
         motionClips
     );
+    if (FOOTSTEPS)
+        try {
+            footsteps = createFootsteps(THREE, root, lookup, (name) =>
+                actions.get(name)?.getClip()
+            );
+        } catch (error) {
+            console.warn("Footsteps unavailable for this avatar", error);
+            footsteps = null;
+        }
     const normalizedNodes = new Set<THREE.Object3D>();
     for (const action of actions.values())
         for (const track of action.getClip().tracks) {
@@ -1110,6 +1129,7 @@ async function parseAvatar(url: string): Promise<LobbyAvatar> {
             );
             procedural.restore();
             inertia.restore();
+            footsteps?.restore();
             if (flashActive) {
                 const action = actions.get(FLASH_ANIMATION_NAME);
                 const hold = FLASH_HOLD_TIME_MS / 1000;
@@ -1187,11 +1207,15 @@ async function parseAvatar(url: string): Promise<LobbyAvatar> {
                     ? `${sampledPose.primary.name}:${sampledPose.secondary.name}`
                     : undefined
             );
-            procedural.update(
-                step,
-                semantic && !returningEmote ? nativeMotion : undefined,
-                sampledPose
-            );
+            const stepping =
+                !!footsteps &&
+                footsteps.update(step, detailed ? nativeMotion : undefined);
+            if (!stepping)
+                procedural.update(
+                    step,
+                    semantic && !returningEmote ? nativeMotion : undefined,
+                    sampledPose
+                );
             vrm.update(step);
         },
         async playEmote(name) {
