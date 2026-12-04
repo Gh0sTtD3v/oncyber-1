@@ -46,6 +46,7 @@ import type { LobbyTravelView } from "./lobbyJourneyProtocol";
 import { createTravelPreviewWorld } from "./testing/createTravelPreviewWorld";
 import type { LobbyMotionInput } from "./locomotion";
 import { SpeechBubbles } from "./speechBubbles";
+import { cameraDistanceScale } from "@components/_3DExhibit-v2/three/camera/phoneCameraDistance";
 import {
     WORLD_TRAVEL_HANDOFF_MS,
     easeWorldTravelHandoff,
@@ -327,8 +328,8 @@ export function createLobbyScene(backend: LobbySceneBackend) {
                 camera.rotation.set(pitch, yaw, 0, "YXZ");
                 camera.position.set(
                     position.x,
-                    LOOK_HEIGHT - Math.sin(pitch) * 5,
-                    position.z + Math.cos(pitch) * 5
+                    LOOK_HEIGHT - Math.sin(pitch) * 5 * cameraDistanceScale(),
+                    position.z + Math.cos(pitch) * 5 * cameraDistanceScale()
                 );
                 // MSAA alone resolves in linear HDR and still reads jagged on
                 // avatar outlines, so supersample on top of it: 2x on 1x
@@ -2567,7 +2568,8 @@ export function createLobbyScene(backend: LobbySceneBackend) {
                         (reducedMotion.matches ? 1 : 1 - Math.exp(-7 * delta));
                     const distance =
                         (5 + entrance * 1.5 - flashMix * 1.6) *
-                        (1 - 0.3 * portalCameraMix);
+                        (1 - 0.3 * portalCameraMix) *
+                        cameraDistanceScale();
                     const horizontalDistance = Math.cos(pitch) * distance;
                     camera.position.set(
                         displayPosition.x + Math.sin(yaw) * horizontalDistance,
