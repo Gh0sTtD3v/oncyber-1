@@ -83,9 +83,9 @@ export const FOOTSTEP_TUNING = {
      * where the feet face at pivotFrom m/s or faster: then the legs come
      * round with the body, turning at up to pivotYawRate.
      */
-    pivotAway: 0.6,
+    pivotAway: 1.2,
     pivotRamp: 0.6,
-    pivotFrom: 0.5,
+    pivotFrom: 0.3,
     /** A turn-around lets go once the body moves the new way this fast. */
     aroundRelease: 0.25,
     pivotYawRate: 14,
@@ -481,6 +481,19 @@ export function createFootsteps(
             }
         }
         const all = [...fr.left, ...fr.right];
+        // the longest time either foot is off the ground, in frames
+        const longestOff = (pl: (f: any) => boolean) =>
+            Math.max(
+                ...SIDES.map((s) => {
+                    let best = 0,
+                        run = 0;
+                    for (let f = 0; f < 2 * N; f++) {
+                        run = pl(fr[s][f % N]) ? 0 : run + 1;
+                        best = Math.max(best, Math.min(run, N));
+                    }
+                    return best;
+                })
+            );
         const minLift = Math.min(...all.map((f) => f.lift));
         const minH = Math.min(...all.map((f) => f.h));
         const minLow = {
@@ -489,11 +502,32 @@ export function createFootsteps(
         };
         // Walking feet go flat; running feet only touch with the heel or the
         // ball, so there contact is "the lowest point is on the ground".
-        const planted =
+        let planted =
             name === "WALK"
                 ? (f: any) =>
                       f.lift - minLift < 0.012 && Math.abs(f.pitch) < 0.09
                 : (f: any) => f.low - minLow[f.s as Side] < 0.025;
+        // Some avatars never come that flat in their walk (it read as a
+        // swing of nearly the whole cycle: every step in slow motion). A
+        // planted foot is then one that is level and sliding back under
+        // the body, loosened until the stance takes a walk's share.
+        if (name === "WALK" && longestOff(planted) > 0.75 * N) {
+            for (const sd of SIDES)
+                fr[sd].forEach(
+                    (f, i) => (f.dfw = fr[sd][(i + 1) % N].fw - f.fw)
+                );
+            const minOf = {
+                left: Math.min(...fr.left.map((f) => f.lift)),
+                right: Math.min(...fr.right.map((f) => f.lift)),
+            };
+            const slide = (tol: number) => (f: any) =>
+                Math.abs(f.pitch) < 0.09 * tol &&
+                f.dfw < 0 &&
+                f.lift - minOf[f.s as Side] < 0.15;
+            let tol = 1;
+            while (tol < 8 && longestOff(slide(tol)) > 0.6 * N) tol *= 1.1;
+            planted = slide(tol);
+        }
         const vs: number[] = [];
         for (const s of SIDES)
             for (let f = 1; f < N; f++)
@@ -1853,7 +1887,7 @@ export function createFootsteps(
             return weight;
         },
         debug() {
-            return { ctl, footFace, feet, aroundAt, simTime };
+            return { ctl, footFace, feet, aroundAt, simTime, GAITS };
         },
         feet() {
             const out: any = {};

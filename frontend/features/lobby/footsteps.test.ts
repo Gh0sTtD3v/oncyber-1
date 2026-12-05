@@ -4,12 +4,12 @@ import { join } from "path";
 import mixamoRigMap from "@components/_3DExhibit-v2/three/factory/player/instanceavatarvrm/baker/rigmap";
 import { decodeCC0LocomotionPack } from "./cc0LocomotionPack";
 import { createFootsteps } from "./footsteps";
-import type { LobbyMotionInput } from "./locomotion";
+import { sanitizeLobbyAnimation, type LobbyMotionInput } from "./locomotion";
 import { advanceVelocity } from "../../../multiplayer/protocol/movement";
 
 // A normalized humanoid (identity rest, facing +z like a VRM 1 model) with
 // the lobby's own clips on it, as the avatar adapter retargets them.
-function avatar(k = 1) {
+function avatar(k = 1, flatHips = false) {
     const root = new THREE.Group();
     const bones: Record<string, THREE.Object3D> = {};
     const add = (
@@ -53,9 +53,16 @@ function avatar(k = 1) {
     const raw = decodeCC0LocomotionPack(
         pack.buffer.slice(pack.byteOffset, pack.byteOffset + pack.byteLength)
     ).clips as Record<string, any>;
+    const restY = (
+        THREE.AnimationClip.parse(raw.IDLE).tracks.find(
+            (t) => t.name === "mixamorigHips.position"
+        ) as THREE.KeyframeTrack
+    ).values[1];
     const clipFor = (name: string) => {
         if (!raw[name]) return undefined;
-        const clip = THREE.AnimationClip.parse(raw[name]);
+        const clip = THREE.AnimationClip.parse(
+            sanitizeLobbyAnimation(raw[name], name) as any
+        );
         const tracks: THREE.KeyframeTrack[] = [];
         for (const track of clip.tracks) {
             const [source, property] = track.name.split(".");
@@ -74,8 +81,13 @@ function avatar(k = 1) {
                     new THREE.VectorKeyframeTrack(
                         `${bone.name}.position`,
                         track.times as any,
+                        // the clip's own hips (bob and sway), at this size
                         Array.from(track.values, (v, i) =>
-                            i % 3 === 1 ? 0.95 * k : 0
+                            flatHips
+                                ? i % 3 === 1
+                                    ? 0.95 * k
+                                    : 0
+                                : (v * 0.95 * k) / restY
                         )
                     )
                 );
@@ -208,6 +220,14 @@ function legWatch(a: ReturnType<typeof avatar>, k = 1) {
         const v = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
         return Math.atan2(v.x, v.z);
     };
+    // each foot's toe-out while standing: "beside" is judged in the frame
+    // the foot faces, not the way its toes point
+    const toeOut: Record<string, number> = {};
+    for (const s of ["left", "right"])
+        toeOut[s] =
+            yawOf(
+                a.bones[`${s}Foot`].getWorldQuaternion(new THREE.Quaternion())
+            ) - yawOf(a.bones.hips.getWorldQuaternion(new THREE.Quaternion()));
     const check = () => {
         const prints = a.steps.feet();
         for (const [swing, stand, sign] of [
@@ -230,11 +250,12 @@ function legWatch(a: ReturnType<typeof avatar>, k = 1) {
                 );
             }
             if (prints[swing].planted || !prints[stand].planted) continue;
-            const yaw = yawOf(
-                a.bones[`${stand}Foot`].getWorldQuaternion(
-                    new THREE.Quaternion()
-                )
-            );
+            const yaw =
+                yawOf(
+                    a.bones[`${stand}Foot`].getWorldQuaternion(
+                        new THREE.Quaternion()
+                    )
+                ) - toeOut[stand];
             const f = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
             const leftOf = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
             const rel = at(`${swing}Foot`)
@@ -280,7 +301,9 @@ function legWatch(a: ReturnType<typeof avatar>, k = 1) {
                     a.bones[`${s}Foot`].getWorldQuaternion(
                         new THREE.Quaternion()
                     )
-                ) - hips;
+                ) -
+                toeOut[s] -
+                hips;
             out.twist = Math.max(
                 out.twist,
                 Math.abs(Math.atan2(Math.sin(d), Math.cos(d)))
@@ -522,3 +545,19 @@ test.each([
         }
     }
 );
+
+// Some avatars' walks never come quite flat (here: hips held still, so the
+// standing foot rises at both ends of its stance). The walk must still read
+// as a walk, not a swing of nearly the whole cycle (every step in slow
+// motion, the feet trailing far behind).
+test.each([
+    ["hips that move", false],
+    ["hips held still", true],
+])("reads a walk's swing with %s", (_, flat) => {
+    const a = avatar(1, flat);
+    const walk = a.steps.debug().GAITS.WALK;
+    for (const s of ["left", "right"]) {
+        expect(walk.feet[s].dur / walk.T).toBeGreaterThan(0.3);
+        expect(walk.feet[s].dur / walk.T).toBeLessThan(0.65);
+    }
+});
