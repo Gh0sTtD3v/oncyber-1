@@ -21,6 +21,7 @@ import {
 import * as THREE from "three";
 import { createProceduralRig } from "@features/lobby/proceduralRig";
 import { createMotionInertia } from "@features/lobby/motionInertia";
+import { createFootsteps, footstepsEnabled } from "@features/lobby/footsteps";
 
 const PREFIX = "@lobby/";
 // The lobby clock expects metres per second for a 1.8 m avatar. Space avatars
@@ -99,6 +100,9 @@ export function createNativeLobbyMotion(
     let detail:
         | {
               rig: ReturnType<typeof createProceduralRig>;
+              // Feet planted on footprints and stepped between them, as in
+              // the lobby; null when this avatar can't take them.
+              steps: ReturnType<typeof createFootsteps>;
               inertia: ReturnType<typeof createMotionInertia>;
               root: any;
           }
@@ -111,6 +115,7 @@ export function createNativeLobbyMotion(
     const restoreDetail = () => {
         detail?.rig.restore();
         detail?.inertia.restore();
+        detail?.steps?.restore();
     };
     return {
         restore() {
@@ -286,6 +291,8 @@ export function createNativeLobbyMotion(
             if (!sampled) {
                 detail?.inertia.reset();
                 detail?.rig.reset();
+                // hand back to the mixer's pose
+                detail?.steps?.update(step, undefined);
                 return;
             }
             const bone = (name: string) =>
@@ -303,8 +310,21 @@ export function createNativeLobbyMotion(
                         );
                         if (node) nodes.add(node);
                     }
+                let steps: ReturnType<typeof createFootsteps> = null;
+                if (footstepsEnabled())
+                    try {
+                        steps = createFootsteps(THREE, root, bone, (name) =>
+                            actions()?.[PREFIX + name]?.getClip()
+                        );
+                    } catch (error) {
+                        console.warn(
+                            "Footsteps unavailable for this avatar",
+                            error
+                        );
+                    }
                 detail = {
                     root,
+                    steps,
                     rig: createProceduralRig(THREE, root, bone, metadata),
                     inertia: createMotionInertia(
                         THREE,
@@ -321,7 +341,10 @@ export function createNativeLobbyMotion(
                     ? `${sampled.primary.name}:${sampled.secondary.name}`
                     : undefined
             );
-            detail.rig.update(step, input, sampled);
+            const stepping =
+                !!detail.steps &&
+                detail.steps.update(step, detailed ? input : undefined);
+            if (!stepping) detail.rig.update(step, input, sampled);
         },
         release() {
             restoreDetail();

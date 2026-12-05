@@ -79,6 +79,20 @@ export const FOOTSTEP_TUNING = {
     moveLead: 0.6,
     moveYawRate: 3.5,
     /**
+     * ...unless the travel is pivotAway (rad, over pivotRamp) or more from
+     * where the feet face at pivotFrom m/s or faster: then the legs come
+     * round with the body, turning at up to pivotYawRate.
+     */
+    pivotAway: 0.6,
+    pivotRamp: 0.6,
+    pivotFrom: 0.5,
+    /** A turn-around lets go once the body moves the new way this fast. */
+    aroundRelease: 0.25,
+    pivotYawRate: 14,
+    /** Past this much of it no flight, and a swing lands within pivotLand s. */
+    pivotFlight: 0.3,
+    pivotLand: 0.14,
+    /**
      * Leg length (hip to ankle) the distances here were tuned on. Every
      * avatar is measured in units that give its leg this length, so a short
      * avatar takes short steps (and runs at a quicker cadence).
@@ -94,6 +108,18 @@ export const FOOTSTEP_TUNING = {
     /** Seconds to hand the body over between the mixer and this layer. */
     fade: 0.25,
 };
+
+/** Footsteps are on unless the page asks for the clip-driven legs (`?steps=0`). */
+export function footstepsEnabled() {
+    try {
+        return (
+            typeof window === "undefined" ||
+            new URLSearchParams(window.location.search).get("steps") !== "0"
+        );
+    } catch {
+        return true;
+    }
+}
 
 export interface Footsteps {
     /** Put back what the mixer does not animate, before it samples. */
@@ -808,7 +834,7 @@ export function createFootsteps(
         // The lobby keeps moving while the feet come round (its movement
         // doesn't wait): once the body truly goes the new way, it is a
         // backpedal into a turn, not a turn on the spot.
-        if (ctl.turnSign && ctl.moving && ctl.vel.length() > 0.6) {
+        if (ctl.turnSign && ctl.moving && ctl.vel.length() > P.aroundRelease) {
             const away = Math.abs(
                 wrapAngle(yawOfDir(ctl.vel.x, ctl.vel.z) - footFace)
             );
@@ -816,7 +842,12 @@ export function createFootsteps(
         }
         let left = turnLeft();
         let around = Math.abs(left) > P.turnSplit;
-        if (around && ctl.moving && ctl.vel.length() > 0.6 && !ctl.turnSign) {
+        if (
+            around &&
+            ctl.moving &&
+            ctl.vel.length() > P.aroundRelease &&
+            !ctl.turnSign
+        ) {
             around = false;
             left = wrapAngle(ctl.goal - footFace);
         }
@@ -853,15 +884,54 @@ export function createFootsteps(
         // legs never wind past each other (a 90 degree cut takes two or three
         // steps, W then A included).
         const lead = !around && spd > 0.3;
+        // Travelling far from where the feet face at speed (the lobby turns
+        // the travel round in a few frames, faster than feet can step) the
+        // legs come round with the body, skidding, as the clip would: a
+        // stretched leg left behind reads as splits and tangles.
+        const rev = lead ? reversal(spd) : 0;
+        const leadMax = lerp(P.moveLead, Math.PI / 2, rev);
         if (lead) {
             const d = wrapAngle(ctl.yawTarget - footFace);
-            if (Math.abs(d) > P.moveLead)
-                ctl.yawTarget = footFace + Math.sign(d) * P.moveLead;
+            if (Math.abs(d) > leadMax)
+                ctl.yawTarget = footFace + Math.sign(d) * leadMax;
         }
         // The body's facing: the root's, eased the way the feet can follow.
         let dy = wrapAngle(ctl.yawTarget - ctl.yaw) * damp(P.yawHalf, dt);
-        if (lead) dy = clamp(dy, -P.moveYawRate * dt, P.moveYawRate * dt);
+        const rate = lerp(P.moveYawRate, P.pivotYawRate, rev);
+        if (lead) dy = clamp(dy, -rate * dt, rate * dt);
         ctl.yaw += dy;
+        if (rev > 0) carryFeet(dy * rev);
+    }
+    /** How much the body travels away from where its feet face (0 to 1). */
+    function reversal(spd: number) {
+        if (spd < P.pivotFrom) return 0;
+        const away = Math.abs(
+            wrapAngle(yawOfDir(ctl.vel.x, ctl.vel.z) - footFace)
+        );
+        return (
+            smooth(clamp((away - P.pivotAway) / P.pivotRamp, 0, 1)) *
+            clamp((spd - P.pivotFrom) / 0.6, 0, 1)
+        );
+    }
+    /** Turn both feet (planted and in the air) round the body by a. */
+    function carryFeet(a: number) {
+        const turn = (v: any) => {
+            const d = v.clone().sub(ctl.pos).setY(0).applyAxisAngle(UP, a);
+            v.x = ctl.pos.x + d.x;
+            v.z = ctl.pos.z + d.z;
+        };
+        for (const s of SIDES) {
+            const f = feet[s];
+            turn(f.F);
+            f.yaw += a;
+            if (f.swing) {
+                turn(f.swing.from);
+                turn(f.swing.to);
+                f.swing.fromYaw += a;
+                f.swing.toYaw += a;
+            }
+        }
+        footFace += a;
     }
     function predict(tau: number) {
         const speed = ctl.vel.length();
@@ -1086,11 +1156,26 @@ export function createFootsteps(
     function overReach(s: Side) {
         const hip = ctl.pos.clone().add(fromBody(REST[s].side, 0, ctl.yaw));
         const d = Math.hypot(feet[s].F.x - hip.x, feet[s].F.z - hip.z);
+        return Math.max(0, d - P.maxReach * reachOf(s));
+    }
+    /** How far out a foot can stand from under its hip. */
+    function reachOf(s: Side) {
         // with the hips at most maxDrop lower than the pose holds them
         const v = hipH - P.maxDrop * legLen + LEG[s].F.y;
         const L = legLen * P.reach;
-        const reach = v < L ? Math.sqrt(L * L - v * v) : 0;
-        return Math.max(0, d - P.maxReach * reach);
+        return v < L ? Math.sqrt(L * L - v * v) : 0;
+    }
+    /** Keep a landing within reach of where the hip will be. */
+    function withinReach(s: Side, sw: any) {
+        const pc = predict(sw.T * (1 - sw.u));
+        const hip = pc.pos.clone().add(fromBody(REST[s].side, 0, pc.yaw));
+        const d = sw.to.clone().sub(hip).setY(0);
+        const most = P.maxReach * reachOf(s);
+        if (d.length() > most) {
+            d.setLength(most);
+            sw.to.x = hip.x + d.x;
+            sw.to.z = hip.z + d.z;
+        }
     }
     function plan(dt: number) {
         const speed = ctl.vel.length();
@@ -1110,6 +1195,12 @@ export function createFootsteps(
                 const T = G.fs[s] / G.rate(speed);
                 if (T < sw.T) sw.T = lerp(sw.T, T, damp(0.08, dt));
             }
+            // ...and a foot in the air comes down soon (one that lifted at
+            // a walk's pace would fly on for half a second).
+            if (sw.moving && reversal(speed) > P.pivotFlight) {
+                const rest = (1 - sw.u) * sw.T;
+                if (rest > P.pivotLand) sw.T = sw.u * sw.T + P.pivotLand;
+            }
             if (sw.u < P.retargetUntil) {
                 const pc = predict(sw.T * (1 - sw.u));
                 const tgt = constrain(
@@ -1121,6 +1212,7 @@ export function createFootsteps(
                 sw.toYaw += wrapAngle(tgt.yaw - sw.toYaw) * k;
                 sw.moving = sw.moving || moving;
             }
+            withinReach(s, sw);
         }
         if (moving) {
             if (swinging.length === 0) {
@@ -1151,6 +1243,9 @@ export function createFootsteps(
                         : "right";
                 }
                 void lateralStart;
+                // a foot left too far behind goes first, whatever the order
+                const o = other(s);
+                if (overReach(o) > Math.max(0, overReach(s))) s = o;
                 startSwing(s, true, speedRatio);
             } else if (swinging.length === 1) {
                 // gait overlap from the clip: the next foot lifts on time
@@ -1173,8 +1268,12 @@ export function createFootsteps(
                     runWOf(speed) === 0
                         ? -ob.fwd
                         : Math.max(-ob.fwd, Math.hypot(ob.fwd, ob.side) - 0.3);
+                // Reversing at speed: no flight, the next foot waits for
+                // this one to land.
                 if (
-                    (sw.u * W.dur >= lead && speed > 0.6) ||
+                    (sw.u * W.dur >= lead &&
+                        speed > 0.6 &&
+                        reversal(speed) < P.pivotFlight) ||
                     (sw.u > 0.45 && behind > P.maxBehind) ||
                     (sw.u > 0.2 && overReach(o) > 0) ||
                     overReach(o) > 0.06 * legLen

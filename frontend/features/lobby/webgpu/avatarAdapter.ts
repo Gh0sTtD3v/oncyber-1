@@ -29,7 +29,11 @@ import {
 } from "../advancedMotion";
 import { createMotionInertia } from "../motionInertia";
 import { createProceduralRig } from "../proceduralRig";
-import { createFootsteps, type Footsteps } from "../footsteps";
+import {
+    createFootsteps,
+    footstepsEnabled,
+    type Footsteps,
+} from "../footsteps";
 import * as THREE from "three/webgpu";
 import { VRMLoaderPlugin } from "@pixiv/three-vrm";
 import { disposeAvatarGraph } from "./avatarResources";
@@ -172,9 +176,7 @@ type ClipLibrary = Record<string, RawClip>;
  * Feet planted on footprints and stepped between them (footsteps.ts) for
  * live avatars; `?steps=0` shows the clip-driven legs instead.
  */
-const FOOTSTEPS =
-    typeof window === "undefined" ||
-    new URLSearchParams(window.location.search).get("steps") !== "0";
+const FOOTSTEPS = footstepsEnabled();
 
 /** Use the current native Square; the bundled OCman is an offline fallback. */
 export const DEFAULT_LOBBY_AVATAR_URL = catalogue.square.url;
