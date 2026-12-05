@@ -50,6 +50,7 @@ const mockDisposed: any[] = [];
 const mockPlayed: string[] = [];
 let mockAvatarKind = "rigid";
 let mockClipDuration = 1;
+let mockMetaVersion = "0";
 
 jest.mock("@pixiv/three-vrm", () => ({
     VRMLoaderPlugin: class {
@@ -131,6 +132,7 @@ jest.mock("three/examples/jsm/loaders/GLTFLoader.js", () => ({
             mesh.name = "Mask_pfp";
             const vrm = {
                 scene,
+                meta: { metaVersion: mockMetaVersion },
                 springBoneManager:
                     mockAvatarKind === "spring"
                         ? { joints: new Set([{}]) }
@@ -287,6 +289,20 @@ test("saved builtins and scale survive resolution; guests use Summer and account
     });
     expect(old.scale).toBe(1);
     expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("VRM 1.0 avatars turn to face the lobby's -Z, like VRM 0.x ones", async () => {
+    const vrm0 = await adapter.createAvatar("/facing-vrm0.vrm");
+    expect(vrm0.root.children[0].rotation.y).toBe(0);
+    mockMetaVersion = "1";
+    try {
+        const vrm1 = await adapter.createAvatar("/facing-vrm1.vrm");
+        expect(vrm1.root.children[0].rotation.y).toBeCloseTo(Math.PI);
+        vrm1.dispose();
+    } finally {
+        mockMetaVersion = "0";
+    }
+    vrm0.dispose();
 });
 
 test("custom avatar metadata stays outside the modern renderer graph", async () => {

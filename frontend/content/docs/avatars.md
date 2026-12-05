@@ -12,7 +12,9 @@ own, or wear one you own as an NFT. Your choice is saved to your account.
 
 To add a built-in avatar, add an entry to
 `frontend/components/_3DExhibit-v2/three/factory/player/vrms.json` and try it
-in the lobby picker: walk, jump and run a few emotes.
+in the lobby picker: walk, jump and run a few emotes. A model kept in this
+repository goes in `frontend/public/models/`, with a row for it in that
+folder's `LICENSE.md`.
 
 :::details How avatars work
 

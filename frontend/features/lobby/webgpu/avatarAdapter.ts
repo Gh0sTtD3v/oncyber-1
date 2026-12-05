@@ -295,6 +295,11 @@ function animationName(value: string | number) {
         : "IDLE";
 }
 
+/** VRM 0.x faces -Z; VRM 1.0 faces +Z. */
+export function isVrm0(vrm: Pick<ModernVRM, "meta">) {
+    return vrm.meta?.metaVersion === "0";
+}
+
 let referenceRig: THREE.Object3D | undefined;
 
 /** Same native Mixamo retargeting, using only the modern Three constructors. */
@@ -386,6 +391,10 @@ async function parseAvatar(url: string): Promise<LobbyAvatar> {
     const root = new THREE.Group();
     root.name = "oncyber-lobby-avatar";
     root.add(vrm.scene);
+    // The lobby rig faces local -Z, as VRM 0.x models do. VRM 1.0 models face
+    // +Z, so turn them around once here, the way spaces do in the player
+    // wrapper; everything below (bakes, IK, turns) works in root space.
+    if (!isVrm0(vrm)) vrm.scene.rotation.y = Math.PI;
     vrm.scene.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(vrm.scene);
     const rawHeight = bounds.max.y - bounds.min.y;

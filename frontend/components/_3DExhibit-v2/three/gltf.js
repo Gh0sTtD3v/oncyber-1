@@ -31,7 +31,9 @@ import {
 
     CURRENT_USER,
 
-    IS_MOBILE
+    IS_MOBILE,
+
+    DEFAULT_VRM
 
 } from '@3constants'
 
@@ -46,6 +48,7 @@ import Mix from '@3utils/math/mix'
 import VrmApi from "@api/vrm/_api"
 
 import VRMCompressedCache from '@3utils/vrmcompressedcache.js'
+import { capSceneTextures } from './utils/capSceneTextures.js'
 import { loadBakerAnimations } from './factory/player/instanceavatarvrm/baker/animationData.js'
 import { BASE_URL } from "@utils/gcloud/uploader";
 
@@ -110,7 +113,13 @@ class GLTF {
 	            const ISVRM = ext == 'vrm'
 
 	            // Desktop always uses the original avatar; only mobile consumes compressed URLs.
-	            if((ISGLB || ISVRM) && COMPRESSED_SUPPORT && IS_MOBILE )  {
+	            // A phone's own avatar (asked for as original, or the visitor's own
+	            // VRM) loads the original: the compressed copy squashes every
+	            // texture to 256px (Rayan, 2026-12-04). Its textures are capped
+	            // at 1024px after load instead.
+	            const OWN_AVATAR = current.original === true || ( !!DEFAULT_VRM && url === DEFAULT_VRM )
+
+	            if((ISGLB || ISVRM) && COMPRESSED_SUPPORT && IS_MOBILE && !OWN_AVATAR )  {
 
 	            	if( VRMCompressedCache.get(url) == null ) {
 
@@ -188,6 +197,15 @@ class GLTF {
 
 								VRMUtils.removeUnnecessaryVertices( res.scene )
 
+								if( IS_MOBILE && OWN_AVATAR ) {
+
+									const capped = await capSceneTextures( res.scene, 1024 )
+
+									res.userData.textureCap = capped
+
+									console.info( "own avatar textures (original, capped at 1024px)", capped )
+								}
+
 								if( res.datas?.isHighQuality == false ) {
 
 									VRMUtils.combineSkeletons( res.scene )
@@ -226,6 +244,16 @@ class GLTF {
 
 		        			}
 
+
+		        			// How more pool copies of this avatar load: the
+		        			// same file and texture cap as this first one.
+		        			res.poolSource = {
+		        				url,
+		        				originalUrl: current.url,
+		        				textureCap: IS_MOBILE && OWN_AVATAR ? 1024 : 0,
+		        			}
+
+		        			res.fullTextures = url === current.url
 
 		        			if( res.datas?.isHighQuality ) {
 
@@ -340,14 +368,31 @@ class GLTF {
 
 	}
 
-	async cloneVRM( name, model = null ){
+	async cloneVRM( name, model = null, { original = false } = {} ){
 
 
 		var res = model;
 
 		if( model == null ) {
 
-			res = await Loader.loadGLTF( name )
+			// A copy loads what the first copy loaded (on phones, the
+			// compressed file for other visitors), unless your own avatar
+			// asks for the original. Phone originals are capped at 1024px.
+			const source = this[name]?.poolSource
+			const wantsOriginal = original && IS_MOBILE
+			const url = wantsOriginal
+				? source?.originalUrl ?? name
+				: source?.url ?? name
+			const textureCap = wantsOriginal ? 1024 : source?.textureCap ?? 0
+
+			res = await Loader.loadGLTF( url )
+
+			res.fullTextures = !source || url === source.originalUrl
+
+			if( textureCap > 0 ) {
+
+				await capSceneTextures( res.scene, textureCap )
+			}
 		}
 
 		res.userData.vrmExpressionManager  = null 
@@ -432,11 +477,18 @@ class GLTF {
 		return availablePool
 	}
 
-	async requestPool( name ) {
+	/**
+	 * A free copy of an avatar, or a new one. `original` is your own
+	 * avatar: on phones it skips copies made from the compressed file
+	 * (another visitor may have loaded it first) and loads the original.
+	 */
+	async requestPool( name, { original = false } = {} ) {
 
 		let availablePool = null
 
 		this._isPooling[name] = true
+
+		const needsFull = original && IS_MOBILE
 
 		if( this[name] != null && this[name].pool ) {
 
@@ -448,7 +500,7 @@ class GLTF {
 
 			while( i < pool.length ) {
 
-				if( pool[i].scene.poolUsed == false ) {
+				if( pool[i].scene.poolUsed == false && ( !needsFull || pool[i].fullTextures !== false ) ) {
 
 					res = pool[i]
 
@@ -473,7 +525,7 @@ class GLTF {
 		if ( availablePool == false ) {
 
 
-			availablePool = await this.cloneVRM( name )
+			availablePool = await this.cloneVRM( name, null, { original } )
 
 		}
 
