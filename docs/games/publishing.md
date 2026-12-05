@@ -39,16 +39,23 @@ stands in for a saved login.
 
 The site decides with `GAMES_PUBLISHING`:
 
-| Value         | Meaning                                      |
-| ------------- | -------------------------------------------- |
-| unset         | Off. On the development server it is `open`. |
-| `open`        | Any signed-in account.                       |
-| `id1,id2,...` | Only these account ids.                      |
+| Value           | Meaning                       |
+| --------------- | ----------------------------- |
+| unset or `open` | Any signed-in account.        |
+| `id1,id2,...`   | Only these account ids.       |
+| `off`           | Nobody but the site's admins. |
+
+The site's admins (`frontend/utils/siteAdmins.ts`) may always publish,
+whatever the value. A published game is unlisted whoever publishes it: it
+runs at its link and is shown on no list until a person at Oncyber lists it
+(see "What the site keeps" below).
 
 Registered games are served only where game pages are
-(`gamesPreviewEnabled()`), like every other game. With publishing off,
-every call below is refused, the upload address answers 404, and the games
-already registered have no page and no served files.
+(`gamesPreviewEnabled()`), like every other game. Where game pages are
+hidden, every call below is refused, the upload address answers 404, and
+the games already registered have no page and no served files. `off` stops
+new games from anyone but an admin; games already published stay up (to
+take one down, `GAMES_DISABLED`).
 
 ## Signing in
 
@@ -549,7 +556,8 @@ run these.
     touches `games/`: releases there are kept.
 
 6. **Switch it on.** On the server: `GAMES_PREVIEW=1`, `GAMES_PUBLISHING`
-   (start with a list of account ids), the bucket's name as above, and no
+   if anyone but any signed-in account is to publish (a list of account
+   ids, or `off` for admins only), the bucket's name as above, and no
    `GAMES_RELEASES_DIR`. `begin` then answers with mode `storage`.
 7. **Try it once**, with the command, as "Not verified" below asks:
    publish a small game, open its page, send a file again to an address

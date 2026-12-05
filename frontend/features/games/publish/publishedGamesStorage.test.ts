@@ -1021,15 +1021,20 @@ describe("the page and the releases route", () => {
         ).toBe(200);
     });
 
-    test("the kill switch, publishing off, or no bucket any more: not served", async () => {
+    test("the kill switch, hidden game pages, or no bucket any more: not served", async () => {
         const { release } = await publish("user-a", "my-game");
         const status = async () =>
             (await fetchRelease(["my-game", release, "index.html"])).status;
         process.env.GAMES_DISABLED = `my-game@${release}`;
         expect(await status()).toBe(404);
         delete process.env.GAMES_DISABLED;
+        // Publishing off stops new games; those published stay up.
         process.env.GAMES_PUBLISHING = "off";
+        expect(await status()).toBe(200);
+        const preview = process.env.GAMES_PREVIEW;
+        delete process.env.GAMES_PREVIEW;
         expect(await status()).toBe(404);
+        process.env.GAMES_PREVIEW = preview;
         process.env.GAMES_PUBLISHING = "open";
         process.env.GAMES_PUBLISHING_STORAGE = "off";
         expect(await status()).toBe(404);

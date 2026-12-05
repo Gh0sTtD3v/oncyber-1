@@ -36,6 +36,7 @@ import {
 } from "./publishedGamesServer";
 import { publishedGameHoldsLink } from "../gameSlugServer";
 import { searchUrl } from "@utils/siteUrl";
+import { ADMINS } from "@utils/siteAdmins";
 import GamePublishService from "../../../pages/api/_v2/gamePublish/index";
 import uploadRoute, {
     config as uploadConfig,
@@ -663,21 +664,36 @@ describe("the procedures", () => {
         expect(opts("mine").schema.safeParse(undefined).success).toBe(true);
     });
 
-    test("publishing off: nothing answers", async () => {
+    test("nothing set: anyone signed in publishes", async () => {
         delete process.env.GAMES_PUBLISHING;
+        const begun = await call("begin", "user-a", inputFor("my-game"));
+        expect(begun.upload.mode).toBe("site");
+        expect(await call("mine", "user-a")).toEqual([]);
+    });
+
+    test("publishing off: only the site's admins", async () => {
+        process.env.GAMES_PUBLISHING = "off";
+        await expect(
+            call("begin", "user-a", inputFor("my-game"))
+        ).rejects.toThrow(/may not publish/);
+        expect(memoryDocs.size).toBe(0);
+        const begun = await call("begin", ADMINS[0], inputFor("my-game"));
+        expect(begun.upload.mode).toBe("site");
+    });
+
+    test("where game pages are hidden, nothing answers", async () => {
+        process.env.GAMES_PUBLISHING = "open";
+        delete process.env.GAMES_PREVIEW;
         for (const [name, input] of [
             ["begin", inputFor("my-game")],
             ["finish", { uploadId: "x".repeat(24) }],
             ["mine", undefined],
             ["unpublish", { id: "my-game" }],
         ] as const)
-            await expect(call(name, "user-a", input)).rejects.toThrow(
-                "Not found"
-            );
-        // And where game pages are hidden.
-        process.env.GAMES_PUBLISHING = "open";
-        delete process.env.GAMES_PREVIEW;
-        await expect(call("mine", "user-a")).rejects.toThrow("Not found");
+            for (const who of ["user-a", ADMINS[0]])
+                await expect(call(name, who, input)).rejects.toThrow(
+                    "Not found"
+                );
         expect(memoryDocs.size).toBe(0);
     });
 
@@ -851,7 +867,7 @@ describe("the upload route", () => {
         expect(
             (await put([uploadId, "index.html"], text, bearer("user-a"))).status
         ).toBe(403);
-        delete process.env.GAMES_PUBLISHING;
+        delete process.env.GAMES_PREVIEW;
         expect(
             (await put([uploadId, "index.html"], text, bearer("user-a"))).status
         ).toBe(404);
@@ -987,16 +1003,16 @@ describe("the page and the releases route", () => {
         ).toBe(200);
     });
 
-    test("publishing off, or game pages hidden: registered games are not served", async () => {
+    test("publishing off stops new games, not those published; hidden game pages hide them", async () => {
         const { release } = await publish("user-a", "my-game");
-        delete process.env.GAMES_PUBLISHING;
+        process.env.GAMES_PUBLISHING = "off";
         forgetPublishedGames();
-        expect(await page("my-game")).toEqual({ notFound: true });
+        expect((await page("my-game")).props).toBeTruthy();
         expect(
             (await fetchRelease(["my-game", release, "index.html"])).status
-        ).toBe(404);
-        process.env.GAMES_PUBLISHING = "open";
+        ).toBe(200);
         delete process.env.GAMES_PREVIEW;
+        forgetPublishedGames();
         expect(await page("my-game")).toEqual({ notFound: true });
         expect(
             (await fetchRelease(["my-game", release, "index.html"])).status
