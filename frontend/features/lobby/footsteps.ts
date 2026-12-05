@@ -83,9 +83,11 @@ export const FOOTSTEP_TUNING = {
      * where the feet face at pivotFrom m/s or faster: then the legs come
      * round with the body, turning at up to pivotYawRate.
      */
-    pivotAway: 1.2,
+    pivotAway: 0.6,
     pivotRamp: 0.6,
-    pivotFrom: 0.3,
+    pivotFrom: 0.5,
+    /** ...and only once a reversal began: travel or wish this far (rad) from the feet. */
+    pivotLatch: 1.9,
     /** A turn-around lets go once the body moves the new way this fast. */
     aroundRelease: 0.25,
     pivotYawRate: 14,
@@ -785,6 +787,7 @@ export function createFootsteps(
         idleT = 0,
         leanS = 0,
         lastYaw = 0,
+        reversing = false,
         hipDrop = 0,
         weight = 0,
         live = false,
@@ -957,6 +960,22 @@ export function createFootsteps(
         // legs never wind past each other (a 90 degree cut takes two or three
         // steps, W then A included).
         const lead = !around && spd > 0.3;
+        // A reversal (not a cut to the side): the travel or the wish is
+        // nearly behind the feet. It lasts until the feet have come round.
+        {
+            const awayT =
+                spd > 0.05
+                    ? Math.abs(
+                          wrapAngle(yawOfDir(ctl.vel.x, ctl.vel.z) - footFace)
+                      )
+                    : 0;
+            const awayG = ctl.moving
+                ? Math.abs(wrapAngle(ctl.goal - footFace))
+                : 0;
+            if (Math.max(awayT, awayG) > P.pivotLatch) reversing = true;
+            else if (reversing && (awayT < P.pivotAway || spd < P.pivotFrom))
+                reversing = false;
+        }
         // Travelling far from where the feet face at speed (the lobby turns
         // the travel round in a few frames, faster than feet can step) the
         // legs come round with the body, skidding, as the clip would: a
@@ -977,7 +996,7 @@ export function createFootsteps(
     }
     /** How much the body travels away from where its feet face (0 to 1). */
     function reversal(spd: number) {
-        if (spd < P.pivotFrom) return 0;
+        if (spd < P.pivotFrom || !reversing) return 0;
         const away = Math.abs(
             wrapAngle(yawOfDir(ctl.vel.x, ctl.vel.z) - footFace)
         );
