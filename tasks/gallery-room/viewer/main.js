@@ -267,7 +267,7 @@ for (const group of gltf.scene.children) {
         }
         const key = o.material.name;
         const def = room.materials[key];
-        o.material = key === "light" ? lightSurface(def) : surface(def);
+        o.material = def.emission ? lightSurface(def) : surface(def);
         if (name === "collision") colliders.push(o);
     });
 }

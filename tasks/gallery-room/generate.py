@@ -59,6 +59,31 @@ class Parts:
 
     def __init__(self):
         self.meshes = {}
+        self.smooth = set()
+
+    def poly(self, group, mat, points):
+        """Any flat polygon, wound so it faces the viewer it should face."""
+        self.meshes.setdefault((group, mat), []).append([Vector(p) for p in points])
+
+    def sphere(self, group, mat, centre, r, segments=28, rings=18):
+        """A smooth UV sphere (bubble sculptures)."""
+        c = Vector(centre)
+        pt = lambda i, j: c + r * v3(
+            math.sin(math.pi * j / rings) * math.cos(2 * math.pi * i / segments),
+            math.cos(math.pi * j / rings),
+            math.sin(math.pi * j / rings) * math.sin(2 * math.pi * i / segments),
+        )
+        for j in range(rings):
+            for i in range(segments):
+                a, b = pt(i, j), pt(i + 1, j)
+                cc, d = pt(i + 1, j + 1), pt(i, j + 1)
+                quad = [a, b, cc, d] if 0 < j < rings - 1 else ([a, cc, d] if j == 0 else [a, b, cc])
+                # wind outwards
+                n = (quad[1] - quad[0]).cross(quad[2] - quad[0])
+                if n.dot(quad[0] - c) < 0:
+                    quad.reverse()
+                self.meshes.setdefault((group, mat), []).append(quad)
+        self.smooth.add((group, mat))
 
     def rect(self, group, mat, centre, u, v):
         """A rectangle centre +- u +- v; it faces u x v."""
@@ -87,7 +112,8 @@ class Parts:
             bm = bmesh.new()
             for quad in quads:
                 verts = [bm.verts.new(B(p)) for p in quad]
-                bm.faces.new(verts)
+                face = bm.faces.new(verts)
+                face.smooth = (group, mat) in self.smooth
             bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
             detail_uv(bm)
             bm.to_mesh(mesh)
@@ -134,14 +160,17 @@ def build(spec):
         "west": ((-W / 2, D / 2), (-W / 2, -D / 2), (1, 0, 0)),
         "east": ((W / 2, -D / 2), (W / 2, D / 2), (-1, 0, 0)),
     }
+    wall_cfg = spec.get("walls", {})
     for name, (a, b, n) in walls.items():
         mid = ((a[0] + b[0]) / 2, H / 2, (a[1] + b[1]) / 2)
         u = ((b[0] - a[0]) / 2, 0, (b[1] - a[1]) / 2)
         P.rect("collision", "wall", mid, u, (0, H / 2, 0))
-        # skirting
         length = math.hypot(b[0] - a[0], b[1] - a[1])
         yaw = math.atan2(n[0], n[2])
-        P.box("display", "trim", (mid[0] + n[0] * 0.008, 0.06, mid[2] + n[2] * 0.008), (length, 0.12, 0.016), yaw)
+        if wall_cfg.get("kind") == "curtain":
+            curtain(P, wall_cfg, a, b, n, H)
+        elif spec.get("skirting", True):
+            P.box("display", "trim", (mid[0] + n[0] * 0.008, 0.06, mid[2] + n[2] * 0.008), (length, 0.12, 0.016), yaw)
 
     ceiling = spec.get("ceiling", {"kind": "panels"})
     lights = build_ceiling(P, spec, ceiling, W, D, H)
@@ -189,8 +218,110 @@ def build(spec):
         for s in (-1, 1):
             P.box("collision", "metal", c + X * s * 0.75 + v3(0, 0.2, 0), (0.06, 0.4, 0.44), yaw)
 
+    for cluster in spec.get("sculptures", []):
+        sculpture(P, cluster)
+
     slots = art_slots(spec, hang_list)
+    if wall_cfg.get("kind") == "curtain":
+        # works hang on plaster panels standing proud of the curtain
+        out = wall_cfg.get("gap", 0.1) + wall_cfg.get("depth", 0.14) + 0.04
+        pad = wall_cfg.get("panel_pad", [0.3, 0.35])
+        for s_ in slots:
+            yaw = s_["yaw"]
+            n = v3(math.sin(yaw), 0, math.cos(yaw))
+            p = Vector(s_["position"]) + n * out
+            w, h = s_["size"]
+            ph = h + 2 * pad[1]
+            P.box("collision", "panel", (p.x, p.y - h / 2 - pad[1] + ph / 2, p.z), (w + 2 * pad[0], ph, 0.06), yaw)
+            q = p + n * 0.035
+            s_["position"] = [q.x, q.y, q.z]
+    lights += fixtures(P, spec, slots, H)
     return P, lights, slots
+
+
+def curtain(P, cfg, a, b, n, H):
+    """Pleated curtain hung just off a wall, floor to near the ceiling."""
+    a, b, n = Vector((a[0], 0, a[1])), Vector((b[0], 0, b[1])), Vector(n)
+    L = (b - a).length
+    d = (b - a) / L
+    pleat, depth, gap = cfg.get("pleat", 0.22), cfg.get("depth", 0.14), cfg.get("gap", 0.1)
+    top = H - cfg.get("top", 0.12)
+    steps = max(8, int(L / pleat * 8))
+    pts = []
+    for i in range(steps + 1):
+        t = L * i / steps
+        o = gap + depth * (0.5 - 0.5 * math.cos(2 * math.pi * t / pleat))
+        pts.append(a + d * t + n * o)
+    for i in range(steps):
+        p0, p1 = pts[i], pts[i + 1]
+        quad = [p0, p1, p1 + v3(0, top, 0), p0 + v3(0, top, 0)]
+        P.meshes.setdefault(("display", cfg.get("material", "curtain")), []).append(quad)
+    P.smooth.add(("display", cfg.get("material", "curtain")))
+    # track along the top
+    yaw = math.atan2(n.x, n.z)
+    mid = (a + b) / 2 + n * (gap + depth / 2)
+    P.box("display", cfg.get("track", "trim"), (mid.x, top + 0.03, mid.z), (L, 0.06, depth + 0.06), yaw)
+
+
+def sculpture(P, c):
+    """A cluster of soft spheres, some resting on others, seeded."""
+    import random
+
+    rnd = random.Random(c.get("seed", 1))
+    mats = c.get("materials", ["sphere"])
+    lo, hi = c.get("size", [0.15, 0.8])
+    placed = []
+    for i in range(c.get("count", 12)):
+        r = lo + (hi - lo) * rnd.random() ** 1.8
+        if placed and rnd.random() < c.get("stack", 0.3):
+            base = rnd.choice(placed)
+            ang = rnd.random() * 2 * math.pi
+            tilt = 0.5 + 0.5 * rnd.random()
+            dirv = v3(math.cos(ang) * math.sin(tilt), math.cos(tilt), math.sin(ang) * math.sin(tilt))
+            centre = base[0] + dirv * (base[1] + r * 0.8)
+        else:
+            ang, dist = rnd.random() * 2 * math.pi, c.get("radius", 1.5) * math.sqrt(rnd.random())
+            centre = v3(c["x"] + math.cos(ang) * dist, r * 0.96, c["z"] + math.sin(ang) * dist)
+        placed.append((centre, r))
+        P.sphere("collision", mats[i % len(mats)], centre, r)
+
+
+def fixtures(P, spec, slots, H):
+    """Light fittings that are geometry: downlights, coves, wall washers over each work."""
+    lights = []
+    ceiling = spec.get("ceiling", {})
+    cove = ceiling.get("cove")
+    if cove:
+        W, D = spec["size"]["width"], spec["size"]["depth"]
+        band, y = cove.get("band", 0.05), H - cove.get("below", 0.04)
+        for (cx, cz, ux, uz, nx, nz) in [(0, -D / 2, W / 2, 0, 0, 1), (0, D / 2, -W / 2, 0, 0, -1), (-W / 2, 0, 0, -D / 2, 1, 0), (W / 2, 0, 0, D / 2, -1, 0)]:
+            P.rect("display", cove.get("material", "cove"), (cx + nx * 0.012, y, cz + nz * 0.012), (ux, 0, uz), (0, band / 2, 0))
+    dl = ceiling.get("downlights")
+    if dl:
+        W, D = spec["size"]["width"], spec["size"]["depth"]
+        sp = dl.get("spacing", 2.4)
+        nx, nz = max(1, int(W / sp)), max(1, int(D / sp))
+        for i in range(nx):
+            for j in range(nz):
+                x = -W / 2 + W * (i + 0.5) / nx
+                z = -D / 2 + D * (j + 0.5) / nz
+                r = dl.get("size", 0.08)
+                P.rect("display", dl.get("material", "downlight"), (x, H - 0.004, z), (r, 0, 0), (0, 0, r))
+                lights.append(("spot", (x, H - 0.03, z), (x, 0, z), dl))
+    sp = spec.get("spots", {})
+    if sp.get("kind") == "washer":
+        for s_ in slots:
+            yaw = s_["yaw"]
+            n = v3(math.sin(yaw), 0, math.cos(yaw))
+            p = Vector(s_["position"])
+            w, h = s_["size"]
+            bar = sp.get("bar", 0.9) * w
+            y = p.y + h / 2 + sp.get("above", 0.4)
+            c = p + n * sp.get("out", 0.09)
+            P.box("display", sp.get("housing", "trim"), (c.x, y + 0.02, c.z), (bar + 0.04, 0.035, sp.get("out", 0.09) * 2), yaw)
+            P.rect("display", sp.get("material", "washer"), (c.x, y, c.z), (math.cos(yaw) * bar / 2, 0, -math.sin(yaw) * bar / 2), (n.x * 0.04, 0, n.z * 0.04))
+            lights.append(("area", (c.x, y - 0.02, c.z), (p.x, p.y - h * 0.2, p.z), dict(sp, width=bar)))
+    return lights
 
 
 def build_ceiling(P, spec, cfg, W, D, H):
@@ -209,6 +340,22 @@ def build_ceiling(P, spec, cfg, W, D, H):
                 for s in (-1, 1):
                     P.box("display", "metal", (x + s * (pw / 2 + 0.02), H - 0.02, z), (0.04, 0.04, pd + 0.08))
                     P.box("display", "metal", (x, H - 0.02, z + s * (pd / 2 + 0.02)), (pw, 0.04, 0.04))
+    elif kind == "flat":
+        P.rect("display", "ceiling", (0, H, 0), (W / 2, 0, 0), (0, 0, D / 2))
+    elif kind == "lightbox":
+        # one luminous ceiling behind a grid of thin mullions
+        cell, m = cfg.get("cell", 1.2), cfg.get("mullion", 0.05)
+        P.rect("display", "light", (0, H + 0.12, 0), (W / 2, 0, 0), (0, 0, D / 2))
+        nx, nz = max(1, round(W / cell)), max(1, round(D / cell))
+        for i in range(nx + 1):
+            x = -W / 2 + W * i / nx
+            P.box("display", cfg.get("frame", "mullion"), (x, H + 0.04, 0), (m, 0.16, D))
+        for j in range(nz + 1):
+            z = -D / 2 + D * j / nz
+            P.box("display", cfg.get("frame", "mullion"), (0, H + 0.04, z), (W, 0.16, m))
+        # the walls carry on up to the luminous plane
+        for (cx, cz, ux, uz) in [(0, -D / 2, W / 2, 0), (0, D / 2, -W / 2, 0), (-W / 2, 0, 0, -D / 2), (W / 2, 0, 0, D / 2)]:
+            P.rect("display", "ceiling", (cx, H + 0.06, cz), (ux, 0, uz), (0, 0.06, 0))
     elif kind == "skylight":
         sw, sd = cfg.get("opening", [W * 0.5, D * 0.6])
         well = cfg.get("well", 0.8)
@@ -273,6 +420,11 @@ def make_materials(spec, library):
         bsdf = mat.node_tree.nodes["Principled BSDF"]
         bsdf.inputs["Base Color"].default_value = (*albedo(m, library), 1)
         bsdf.inputs["Roughness"].default_value = m.get("roughness", 0.7)
+        em = m.get("emission")
+        if isinstance(em, dict):
+            col = hex_linear(em["color"]) if em.get("color") else kelvin_rgb(em.get("warmth", 4000))
+            bsdf.inputs["Emission Color"].default_value = (*col, 1)
+            bsdf.inputs["Emission Strength"].default_value = em.get("strength", 10)
         # metals bake as their colour: light that bounces off them still counts
         out[name] = mat
     c = spec.get("ceiling", {})
@@ -307,6 +459,30 @@ def add_spots(spec, slots, H):
         bpy.context.scene.collection.objects.link(obj)
         obj.location = B(src)
         direction = Vector(B((x, y, z))) - Vector(B(src))
+        obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+
+
+def add_fixture_lights(lights):
+    """Real lights behind the glowing fittings, so the bake gets clean, shaped light."""
+    for kind, src, target, cfg in lights:
+        col = kelvin_rgb(cfg.get("warmth", 3000)) if not cfg.get("color") else hex_linear(cfg["color"])
+        if kind == "spot":
+            light = bpy.data.lights.new("downlight", "SPOT")
+            light.spot_size = math.radians(cfg.get("angle", 100))
+            light.spot_blend = 0.8
+            light.shadow_soft_size = cfg.get("soft", 0.06)
+        else:
+            light = bpy.data.lights.new("washer", "AREA")
+            light.shape = "RECTANGLE"
+            light.size = cfg.get("width", 1.0)
+            light.size_y = 0.04
+            light.spread = math.radians(cfg.get("spread", 120))
+        light.energy = cfg.get("power", 40)
+        light.color = col
+        obj = bpy.data.objects.new(light.name, light)
+        bpy.context.scene.collection.objects.link(obj)
+        obj.location = B(src)
+        direction = Vector(B(target)) - Vector(B(src))
         obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
 
@@ -438,6 +614,21 @@ def render_probe(spec, path, samples=128):
     bpy.data.objects.remove(cam)
 
 
+def web_materials(spec):
+    """room.json's materials: emissive ones carry their colour and strength."""
+    out = {}
+    for name, m in spec["materials"].items():
+        em = m.get("emission")
+        if isinstance(em, dict):
+            col = hex_linear(em["color"]) if em.get("color") else kelvin_rgb(em.get("warmth", 4000))
+            out[name] = {"emission": col, "strength": em.get("strength", 10) * em.get("web", 1)}
+        else:
+            out[name] = m
+    c = spec.get("ceiling", {})
+    out["light"] = {"emission": kelvin_rgb(c.get("warmth", 4500)), "strength": c.get("strength", 8)}
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("spec")
@@ -456,11 +647,13 @@ def main():
     world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0
     bpy.context.scene.world = world
 
-    P, _, slots = build(spec)
+    P, lights, slots = build(spec)
     library = json.loads(Path(args.library).read_text()) if Path(args.library).exists() else {}
     mats = make_materials(spec, library)
     groups = P.build(mats)
-    add_spots(spec, slots, spec["size"]["height"])
+    if spec.get("spots", {}).get("kind", "spot") == "spot":
+        add_spots(spec, slots, spec["size"]["height"])
+    add_fixture_lights(lights)
     baked = [o for objs in groups.values() for o in objs]
     lightmap_uvs(baked, args.size)
     bake(baked, args.size, args.samples, out / "light.exr")
@@ -482,7 +675,7 @@ def main():
     W, D, H = spec["size"]["width"], spec["size"]["depth"], spec["size"]["height"]
     room = {
         "name": spec["name"],
-        "materials": spec["materials"] | {"light": {"emission": kelvin_rgb(spec.get("ceiling", {}).get("warmth", 4500)), "strength": spec.get("ceiling", {}).get("strength", 8)}},
+        "materials": web_materials(spec),
         "slots": slots,
         "spawn": spec.get("spawn", {"x": 0, "z": D / 2 - 1.5, "yaw": 0}),
         "probe": {"low": [-W / 2, 0, -D / 2], "high": [W / 2, H, D / 2], "eye": [0, 1.6, 0]},

@@ -114,6 +114,34 @@ export function withBakedRoom(destination, room) {
     }
 }
 
+/**
+ * Hangs a space's flat works (images, videos) on the generated room's slots,
+ * in their saved order; works that are not flat, or beyond the last slot,
+ * stay out. Returns a new artworks map; the saved one is not touched.
+ * @param { Record<string, any> } artworks
+ * @param { { position: number[], yaw: number, size: number[] }[] } slots
+ */
+export function hangOnSlots(artworks = {}, slots = []) {
+    /** @type { Record<string, any> } */
+    const out = {}
+    let next = 0
+    for (const [id, item] of Object.entries(artworks)) {
+        const mime = String(item?.data?.mime_type || '')
+        if (!item?.data || mime.startsWith('cyber/') || mime.startsWith('model/')) continue
+        const slot = slots[next++]
+        if (!slot) break
+        const [x, y, z] = slot.position
+        out[id] = {
+            ...item,
+            position: { x, y, z },
+            rotation: { _x: 0, _y: slot.yaw, _z: 0, _order: 'XYZ' },
+            scale: { x: 1, y: 1, z: 1 },
+            data: { ...item.data, scale: Math.max(slot.size[0], slot.size[1]) },
+        }
+    }
+    return out
+}
+
 /** @param { string } url */
 async function loadRgbmPixels(url) {
     const response = await fetch(url)
@@ -298,7 +326,7 @@ export async function applyBakedRoom(scene, room, { detail = true } = {}) {
         if (!def) return
         let material = made.get(key)
         if (!material) {
-            material = key === 'light' ? lightSurface(def) : surface(def)
+            material = def.emission ? lightSurface(def) : surface(def)
             // Keep the file's sidedness: ceiling panels face up, seen from below.
             material.side = mesh.material.side
             made.set(key, material)

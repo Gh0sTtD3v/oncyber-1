@@ -85,6 +85,7 @@ import { Experience } from "@uitypes/experience";
 import { RoomParameters, Spline } from "@uitypes/roomParameters";
 import {
     bakedRoomSlug,
+    hangOnSlots,
     loadBakedRoomInfo,
     withBakedRoom,
 } from "@3utils/bakedRoom";
@@ -478,7 +479,13 @@ export function Scene3D_Child({
                     const baked = await loadBakedRoomInfo(bakedSlug).catch(
                         (err) => (console.error(err), null)
                     );
-                    if (baked) destination = withBakedRoom(destination, baked);
+                    if (baked) {
+                        destination = withBakedRoom(destination, baked);
+                        initExhibit.artworks = hangOnSlots(
+                            initExhibit.artworks,
+                            baked.slots
+                        );
+                    }
                 }
                 return { destination, portalData, cinematic };
             });

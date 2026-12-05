@@ -1,7 +1,7 @@
 jest.mock('three/webgpu', () => ({}))
 jest.mock('three/tsl', () => ({}))
 
-import { bakedRoomSlug, decodeRgbm, withBakedRoom } from './bakedRoom'
+import { bakedRoomSlug, decodeRgbm, hangOnSlots, withBakedRoom } from './bakedRoom'
 
 describe('bakedRoomSlug', () => {
     it('reads a plain slug', () => {
@@ -43,5 +43,28 @@ describe('decodeRgbm', () => {
         expect(out[0]).toBe(0)
         expect(out[4]).toBeCloseTo((128 / 255) * 16)
         expect(out[7]).toBe(1)
+    })
+})
+
+describe('hangOnSlots', () => {
+    const slots = [
+        { position: [1, 1.6, -5], yaw: 0, size: [1.3, 1.3] },
+        { position: [-5, 1.6, 0], yaw: Math.PI / 2, size: [1.3, 1.3] },
+    ]
+    const artworks = {
+        a: { data: { mime_type: 'image/png', scale: 3 }, position: { x: 40, y: 2, z: 9 } },
+        t: { data: { mime_type: 'cyber/text', text: 'hi' }, position: { x: 0, y: 0, z: 0 } },
+        b: { data: { mime_type: 'video/mp4' }, position: { x: 0, y: 0, z: 0 } },
+        c: { data: { mime_type: 'image/jpeg' }, position: { x: 0, y: 0, z: 0 } },
+    }
+    const hung = hangOnSlots(artworks, slots)
+    it('hangs flat works in order on the slots', () => {
+        expect(Object.keys(hung)).toEqual(['a', 'b'])
+        expect(hung.a.position).toEqual({ x: 1, y: 1.6, z: -5 })
+        expect(hung.b.rotation._y).toBeCloseTo(Math.PI / 2)
+        expect(hung.a.data.scale).toBe(1.3)
+    })
+    it('leaves the saved works alone', () => {
+        expect(artworks.a.position.x).toBe(40)
     })
 })
