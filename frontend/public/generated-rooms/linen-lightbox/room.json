@@ -1,5 +1,5 @@
 {
- "version": 3,
+ "version": 4,
  "name": "Linen lightbox",
  "materials": {
   "floor": {
@@ -33,9 +33,9 @@
    "roughness": 0.9
   },
   "mullion": {
-   "layer": "metal_plate",
+   "layer": null,
    "color": "#c9cbc7",
-   "contrast": 0.2,
+   "contrast": 0.0,
    "roughness": 0.35,
    "metallic": 1
   },

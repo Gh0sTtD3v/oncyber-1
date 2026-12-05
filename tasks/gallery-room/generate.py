@@ -350,10 +350,10 @@ def build_ceiling(P, spec, cfg, W, D, H):
         nx, nz = max(1, round(W / cell)), max(1, round(D / cell))
         for i in range(nx + 1):
             x = -W / 2 + W * i / nx
-            P.box("display", cfg.get("frame", "mullion"), (x, H + 0.04, 0), (m, 0.16, D))
+            P.box("collision", cfg.get("frame", "mullion"), (x, H + 0.04, 0), (m, 0.16, D))
         for j in range(nz + 1):
             z = -D / 2 + D * j / nz
-            P.box("display", cfg.get("frame", "mullion"), (0, H + 0.04, z), (W, 0.16, m))
+            P.box("collision", cfg.get("frame", "mullion"), (0, H + 0.04, z), (W, 0.16, m))
         # the walls carry on up to the luminous plane
         for (cx, cz, ux, uz) in [(0, -D / 2, W / 2, 0), (0, D / 2, -W / 2, 0), (-W / 2, 0, 0, -D / 2), (W / 2, 0, 0, D / 2)]:
             P.rect("collision", "ceiling", (cx, H + 0.06, cz), (ux, 0, uz), (0, 0.06, 0))
