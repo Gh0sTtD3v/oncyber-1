@@ -1,3 +1,4 @@
+import styled from "styled-components";
 import { useEffect, useRef, useState } from "react";
 import {
     groupGameCredits,
@@ -81,26 +82,20 @@ export default function GameCredits({
 
     return (
         <>
-            <GameChip
+            <CreditsChip
                 aria-haspopup="dialog"
                 aria-expanded={open}
                 // A page overlay (docs/games/safe-area.md): the game keeps
-                // its HUD clear of the band along the bottom edge.
+                // its HUD clear of the band along the edge it sits on, the
+                // bottom, or the top on a phone.
                 data-game-overlay="credits"
-                data-game-overlay-edge="bottom"
                 onClick={() => {
                     document.exitPointerLock?.();
                     setOpen(true);
                 }}
-                style={{
-                    position: "absolute",
-                    // Bottom right: the development tools badge owns the left.
-                    right: 12,
-                    bottom: 10,
-                }}
             >
                 Credits
-            </GameChip>
+            </CreditsChip>
             {open && (
                 <GameScrim
                     // Covers the frame, so it reserves no band.
@@ -223,3 +218,17 @@ export default function GameCredits({
         </>
     );
 }
+
+/**
+ * Bottom right: the development tools badge owns the left. On a phone the
+ * dock spans the bottom, so the chip sits under the header instead.
+ */
+const CreditsChip = styled(GameChip)`
+    position: absolute;
+    right: 12px;
+    bottom: 10px;
+    @media (max-width: 680px) {
+        top: calc(env(safe-area-inset-top) + 72px);
+        bottom: auto;
+    }
+`;
