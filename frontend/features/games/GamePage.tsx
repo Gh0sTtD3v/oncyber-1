@@ -22,6 +22,7 @@ import { accountIdentity } from "../frame/accountIdentity";
 import { GameRoom, type GamePose, type GameRoomState } from "./room/gameRoom";
 import type { GameEntry } from "./catalog";
 import GameCredits from "./interface/GameCredits";
+import { useGameDockPanels } from "./interface/useGameDockPanels";
 import {
     committedFrame,
     frameBase,
@@ -233,6 +234,8 @@ export default function GamePage({
     });
     // Enter is the page's key for chat (docs/games/keys-focus.md).
     const [chatOpen, setChatOpen] = useState(false);
+    // More can put the chat away, as in a space.
+    const [chatShown, setChatShown] = useState(true);
     const [draft, setDraft] = useState("");
     const chatInput = useRef<HTMLInputElement>(null);
     // The page's sound setting, for the dock's button.
@@ -635,6 +638,13 @@ export default function GamePage({
     const voiceLive = roomState?.voiceState === "live";
     const connected = roomState?.status === "connected";
     const backToGame = () => frame.current?.focus();
+    const dockPanels = useGameDockPanels({
+        chat:
+            ready && !error && roomLabel
+                ? { shown: chatShown, setShown: setChatShown }
+                : undefined,
+        onClosed: backToGame,
+    });
     const messages = social.state?.messages ?? [];
     const talking = social.state?.talking ?? [];
     // The dock, as a space has it (features/content-host/ExperienceShell):
@@ -682,9 +692,11 @@ export default function GamePage({
                 backToGame();
             },
         },
+        // Search worlds and More, as a space has them.
+        ...dockPanels.actions,
     ];
     const chat =
-        ready && !error && roomLabel
+        ready && !error && roomLabel && chatShown
             ? {
                   open: chatOpen,
                   onToggle: () => setChatOpen((open) => !open),
@@ -752,7 +764,7 @@ export default function GamePage({
             )}
             {departure.offer}
             {!departure.leaving && (
-                <PhoneDock>
+                <PhoneDock data-dock-panel={dockPanels.panel || undefined}>
                     <ExperienceShell
                         title={gameName}
                         onExit={() => leave.current()}
@@ -790,7 +802,9 @@ export default function GamePage({
                                 ? { message: roomState.voiceError }
                                 : undefined
                         }
-                    />
+                    >
+                        {ready && !error && dockPanels.node}
+                    </ExperienceShell>
                 </PhoneDock>
             )}
             {ready && !error && (
@@ -844,4 +858,10 @@ export default function GamePage({
 const PhoneDock = styled.div`
     display: contents;
     ${phoneDockStyles}
+    /* Search owns the bottom of the screen, as in a space. */
+    &[data-dock-panel="search"] .experience-dock,
+    &[data-dock-panel="search"] .experience-chat {
+        visibility: hidden;
+        pointer-events: none;
+    }
 `;

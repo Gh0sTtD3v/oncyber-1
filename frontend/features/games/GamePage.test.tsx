@@ -39,6 +39,9 @@ jest.mock("@features/content-host/ExperienceShell", () => ({
     __esModule: true,
     default: () => null,
 }));
+jest.mock("./interface/useGameDockPanels", () => ({
+    useGameDockPanels: () => ({ panel: null, actions: [], node: null }),
+}));
 jest.mock("@features/worlds/WorldStars", () => ({
     WorldStars: ({ phase }: { phase: string }) => (
         <div data-machine="world-stars" data-state={phase} />
