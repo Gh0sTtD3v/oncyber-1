@@ -1124,6 +1124,7 @@ export function styleFigure(
     if (hair) hair.material = materials.hair;
     const count = (mesh: THREE.Mesh) => mesh.geometry.index.count / 3;
     const levels = createFigureLevels({ body, face, ink });
+    let scalpMeasured: ReturnType<typeof headScalp> | undefined;
     return {
         form,
         style,
@@ -1160,6 +1161,20 @@ export function styleFigure(
          * its expressions are played through the VRM it was loaded as.
          */
         face: motion,
+        /**
+         * The skin of its head, measured to grow hair on, and the number
+         * of the bone that carries it (null for a figure with no head or
+         * eyes). Measured when first asked for, as the head is then.
+         */
+        scalp: () =>
+            (scalpMeasured ??= headScalp(
+                vrm,
+                body,
+                face,
+                isSkin,
+                forwardZ,
+                measured.leftSign
+            )),
         /** Triangles in the whole figure. */
         triangles:
             count(body) + count(face) + count(ink) + (hair ? count(hair) : 0),
@@ -1188,12 +1203,11 @@ export function styleFigure(
 }
 
 /**
- * A cut grown on a figure's head: one mesh on the figure's skeleton,
- * every vertex of it the head's bone's, so it goes wherever the head
- * does.
+ * The skin of a figure's head, measured to grow hair on (see `scalpOf`),
+ * and the number of the bone that carries it: null for a figure with no
+ * head or eyes.
  */
-function hairOn(
-    cut: HairCut,
+function headScalp(
     vrm: Vrm,
     body: THREE.SkinnedMesh,
     face: THREE.SkinnedMesh,
@@ -1254,6 +1268,26 @@ function hairOn(
     );
     const carried = body.skeleton.bones.indexOf(head as THREE.Bone);
     if (carried < 0) return null;
+    return { scalp, carried };
+}
+
+/**
+ * A cut grown on a figure's head: one mesh on the figure's skeleton,
+ * every vertex of it the head's bone's, so it goes wherever the head
+ * does.
+ */
+function hairOn(
+    cut: HairCut,
+    vrm: Vrm,
+    body: THREE.SkinnedMesh,
+    face: THREE.SkinnedMesh,
+    isSkin: (vertex: number) => boolean,
+    forwardZ: number,
+    leftSign: number
+) {
+    const measured = headScalp(vrm, body, face, isSkin, forwardZ, leftSign);
+    if (!measured) return null;
+    const { scalp, carried } = measured;
     // Its locks are laid on the head once; the mesh is made of them as
     // fine as each view needs, and kept.
     const laid = layLocks(locksOf(cut), scalp);

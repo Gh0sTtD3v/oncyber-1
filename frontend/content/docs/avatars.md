@@ -251,6 +251,34 @@ style and an outfit. The parts it is made from are shared.
     `compare` takes `--cut`, and its views `ear`, `ear-front`,
     `ear-back` and `nape` look closely at the hair round an ear and
     on the neck.
+-   **Strand hair.** A figure can also wear hair as strands, one per
+    follicle (`figure/strands/`), as strand reconstructions of hair from
+    a photo export it. `wearStrands(figure, { groom })` reads a groom from
+    a `.data` or `.hair` file (`readStrandFile`, then `toGroom`, which
+    gives every strand the same number of places, 16 unless asked, and
+    puts the strands in an order of no place). It is set on the figure's
+    head by its roots: an ellipsoid fitted to them stands for the other
+    head's scalp, each root goes to the same place on the figure's, and
+    its strand is stretched as the two heads differ along each axis and
+    kept off the skin. Without a groom one is grown on the head (16,000
+    strands combed from a whorl at the crown, cut in ragged locks; a
+    stand-in until there is a real one). The groom is carried by the head
+    bone. It is drawn as one draw: a ribbon turned to the camera per
+    strand, made on the graphics card from a float texture of the places,
+    lit along the hair with a soft sheen, darker deep in the hair. Further
+    off, the first strands are drawn wider and the rest not at all, and
+    strands are drawn with fewer places, so the hair covers the head as
+    before. Tips thinner than a pixel are drawn a pixel wide on some
+    strands and not on others, so the hair stays opaque and needs no
+    sorting. Counts for the grown groom through the lobby's camera at
+    1080p: 1.5 m 171,500 triangles, 3.3 m 78,000, 6 m 42,900, 10 m 8,600,
+    20 m 2,600, and about 228,000 close up; the hair file avatars wear is
+    under 6,000. So it is for a close look at one avatar, not for crowds.
+    To draw it: `cd tasks/avatar-figure && npm run strands`. Its
+    options: `--groom file.data` reads a reconstruction's groom,
+    `--hair file` draws the hair file instead, `--renderer webgpu`
+    draws through WebGPU, and `--export groom.data` writes the grown
+    groom out in the reconstruction's frame.
 -   **Two forms of a figure.** `styleFigure` makes a figure in one of two
     forms. The _full_ form keeps every expression, played as a VRM's
     are: for a figure seen close, such as a visitor's own. The _basic_
