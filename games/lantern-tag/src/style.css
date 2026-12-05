@@ -158,8 +158,10 @@ body.leaving .layer,
 body.leaving .oncyber-controls {
     display: none !important;
 }
-/* The runtime's touch controls show where the visitor walks. */
+/* The runtime's touch controls show where the visitor walks. The round-over
+   card has buttons of its own, which the controls would cover on a phone. */
 body[data-screen="boot"] .oncyber-controls,
-body[data-screen="title"] .oncyber-controls {
+body[data-screen="title"] .oncyber-controls,
+body[data-screen="results"] .oncyber-controls {
     display: none;
 }

@@ -22,6 +22,7 @@ import {
     type PartyVerdict,
     type ResultReport,
 } from "./resultTrust";
+import { aboveDockBottom } from "@features/content-host/experienceChrome";
 import { gameChrome } from "../interface/gameChrome";
 import { GameGlass, GameMark } from "../interface/gameControls";
 
@@ -276,7 +277,9 @@ export function useGameResults(options: {
             style={{
                 position: "absolute",
                 left: "50%",
-                bottom: 28,
+                // Above the dock, where the page's notices sit: at the
+                // bottom edge it covered the dock's buttons.
+                bottom: aboveDockBottom,
                 transform: "translateX(-50%)",
                 minWidth: 260,
                 maxWidth: "min(92vw, 420px)",

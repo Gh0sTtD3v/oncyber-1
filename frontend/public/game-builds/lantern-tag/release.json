@@ -2,17 +2,17 @@
   "version": 1,
   "game": "lantern-tag",
   "name": "Lantern Tag",
-  "release": "7028b01a4d2f32f6",
-  "publishedAt": "2026-12-05T23:28:56.370Z",
+  "release": "197eed0b5669485d",
+  "publishedAt": "2026-12-05T23:57:15.257Z",
   "check": {
     "status": "passed",
-    "checkedAt": "2026-12-05T23:28:56.362Z",
+    "checkedAt": "2026-12-05T23:57:15.250Z",
     "backend": "webgl2",
     "frames": {
       "count": 180,
-      "medianMs": 49.9,
+      "medianMs": 50,
       "p95Ms": 66.7,
-      "worstMs": 66.8
+      "worstMs": 83.4
     }
   },
   "files": [
@@ -42,14 +42,14 @@
       "sha256": "8478b5b6d6b74e7d3082b89f6417321d8d1dc0307f2b30d4484bb11b441696a1"
     },
     {
-      "path": "assets/index-C6ap00Er.css",
-      "bytes": 16723,
-      "sha256": "f3cdbedc86bd29d558ca6f9d78ea1d7f1ead4d9c767264e9ff09224f7eb48041"
-    },
-    {
-      "path": "assets/index-D1s5sA_D.js",
+      "path": "assets/index-CLNSmrLJ.js",
       "bytes": 1108005,
       "sha256": "82b46ded365af714a565a4d492203d4ca2f8249ea71acbc08933b2e8435957b5"
+    },
+    {
+      "path": "assets/index-D7x5Ft-y.css",
+      "bytes": 16767,
+      "sha256": "d5439cdd9b90e13a561d4d621ff671994d95d3069d117bb5bdacdaf9a20e0dca"
     },
     {
       "path": "credits.json",
@@ -59,7 +59,7 @@
     {
       "path": "index.html",
       "bytes": 4556,
-      "sha256": "4d5caf0a0b69b291ea5dd150a004b84749faf970765748793dcbb1bd065025a4"
+      "sha256": "942da5ed536b91313ef2f6346fa580b89fa265c542240d20c5ea453a4df3b498"
     },
     {
       "path": "licenses/SpaceGrotesk-OFL-1.1.txt",

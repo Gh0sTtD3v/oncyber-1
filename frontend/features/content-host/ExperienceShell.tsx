@@ -19,6 +19,7 @@ import { useIsWorldDocument } from "@features/worlds/worldDocument";
 import { useWorldDock } from "@features/worlds/useWorldDock";
 import { isTypingTarget } from "@features/games/contract/gameInput";
 import {
+    aboveDockBottom,
     experienceControl,
     experienceDockControl,
     experienceDockLabel,
@@ -665,7 +666,7 @@ function ExperienceChat({
 export const ExperiencePanel = styled.section`
     position: absolute;
     z-index: 6;
-    bottom: max(82px, calc(env(safe-area-inset-bottom) + 74px));
+    bottom: ${aboveDockBottom};
     left: 50%;
     transform: translateX(-50%);
     width: 390px;
@@ -866,7 +867,7 @@ const Shell = styled.div`
         position: absolute;
         z-index: 7;
         left: 50%;
-        bottom: max(82px, calc(env(safe-area-inset-bottom) + 74px));
+        bottom: ${aboveDockBottom};
         transform: translateX(-50%);
         width: max-content;
         max-width: min(390px, calc(100% - 32px));

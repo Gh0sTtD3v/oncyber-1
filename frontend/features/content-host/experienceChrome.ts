@@ -20,6 +20,13 @@ export const nativeChatBottom =
     "max(20px, calc(env(safe-area-inset-bottom) + 8px))";
 
 /**
+ * Just above the dock, where an open panel, a notice and a game's result
+ * sit (their bottom): never on the dock's buttons.
+ */
+export const aboveDockBottom =
+    "max(82px, calc(env(safe-area-inset-bottom) + 74px))";
+
+/**
  * A dock button on a phone held upright: six share the width between the
  * gutters, each up to the phone size.
  */
