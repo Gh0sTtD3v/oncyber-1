@@ -481,6 +481,12 @@ export function Scene3D_Child({
                     );
                     if (baked) {
                         destination = withBakedRoom(destination, baked);
+                        // The avatar code reads the space's own size first;
+                        // a room in metres needs a person's height.
+                        initExhibit.params = {
+                            ...initExhibit.params,
+                            avatarSize: destination.avatarSize,
+                        };
                         initExhibit.artworks = hangOnSlots(
                             initExhibit.artworks,
                             baked.slots
