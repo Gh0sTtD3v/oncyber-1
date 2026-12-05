@@ -275,11 +275,12 @@ export function buildLipTrack(rest, open, verts, mouth = MOUTH) {
  * mesh moves: for each run, LIP_GRID samples of x, y, z, in metres, from
  * the figure's left corner (-x) to its right. Their mouth is scaled to
  * the figure's by its width at rest. `mirror` as the face lab's.
+ * `opening: false` leaves out how far the lips part (see below).
  */
 export function lipCurves(
     points,
     rest,
-    { mirror = true, gain = 1, depth = 0.5, mouth = MOUTH } = {}
+    { mirror = true, gain = 1, depth = 0.5, mouth = MOUTH, opening = true } = {}
 ) {
     const side = mirror ? 1 : -1;
     const x = (p, k) => p[k * 3];
@@ -300,6 +301,17 @@ export function lipCurves(
                 ],
             }))
             .sort((a, b) => a.u - b.u);
+        if (!opening) {
+            // Without the opening: how far the lip's middle moved up or
+            // down is taken off, most in the middle and none at the
+            // corners, as an opening jaw moves it. The figure's own
+            // open shape carries that, with its teeth and jaw.
+            const middles = knots.filter((k) => Math.abs(k.u) < 0.35);
+            const lift =
+                middles.reduce((sum, k) => sum + k.d[1], 0) /
+                Math.max(1, middles.length);
+            for (const k of knots) k.d[1] -= lift * Math.max(0, 1 - k.u * k.u);
+        }
         let j = 0;
         for (let g = 0; g < LIP_GRID; g++) {
             const u = (g / (LIP_GRID - 1)) * 2 - 1;

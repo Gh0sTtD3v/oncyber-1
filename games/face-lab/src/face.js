@@ -15,6 +15,8 @@ const avg = (a, b) => (a + b) / 2;
  */
 export const TUNING = {
     blink: [0.22, 0.6],
+    /** One eye shut this much more than the other is a wink. */
+    wink: [0.15, 0.38],
     wide: [0.08, 0.5],
     squint: [0.2, 0.7],
     /** A squint with no smile: how far each lid closes the eye. */
@@ -150,8 +152,14 @@ export function faceMorphs(shapes, { mirror = true, baseline = null } = {}) {
     const R = mirror ? "Left" : "Right";
     const t = TUNING;
 
-    const blinkL = ramp(raw(`eyeBlink${L}`), ...t.blink);
-    const blinkR = ramp(raw(`eyeBlink${R}`), ...t.blink);
+    // A wink: one eye shut well past the other. The tracker reads the
+    // open eye as half shut with it (the cheek rises), so that one opens.
+    const shutL = raw(`eyeBlink${L}`);
+    const shutR = raw(`eyeBlink${R}`);
+    const winkL = ramp(shutL - shutR, ...t.wink);
+    const winkR = ramp(shutR - shutL, ...t.wink);
+    const blinkL = Math.max(winkL, ramp(shutL, ...t.blink) * (1 - winkR));
+    const blinkR = Math.max(winkR, ramp(shutR, ...t.blink) * (1 - winkL));
     const wide = ramp(avg(s("eyeWideLeft"), s("eyeWideRight")), ...t.wide);
     const squintL = ramp(s(`eyeSquint${L}`), ...t.squint);
     const squintR = ramp(s(`eyeSquint${R}`), ...t.squint);
@@ -193,8 +201,8 @@ export function faceMorphs(shapes, { mirror = true, baseline = null } = {}) {
     const joyR = Math.min(1, squintR * smile * 1.4);
     // A squint without a smile narrows the eye: the lower lid up (the
     // happy eye's curve, a little of it) and the upper lid down.
-    const narrowL = squintL * (1 - smile);
-    const narrowR = squintR * (1 - smile);
+    const narrowL = squintL * (1 - smile) * (1 - winkR);
+    const narrowR = squintR * (1 - smile) * (1 - winkL);
     // Open vowels share the gap: a round mouth is O, a narrow one U, a
     // wide one E, the rest A.
     const round = Math.max(funnel, pucker * 0.6);

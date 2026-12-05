@@ -23,6 +23,7 @@ import { connectMedia } from "@oncyber/game-runtime/media";
 import {
     WRITTEN,
     withRest,
+    OPENING,
     REST,
     TUNING,
     conjugate,
@@ -134,6 +135,10 @@ function lipRig(face) {
         rest,
         shapes,
         track: buildLipTrack(rest, morph("MTH_A"), shapes.verts),
+        /** The open shape's slot: the GPU keeps it, it parts the lips. */
+        openSlot: Object.entries(dictionary).find(([key]) =>
+            key.endsWith("Fcl_MTH_A")
+        )?.[1],
         all,
         base,
         cancel: new Float32Array(base.length),
@@ -146,13 +151,17 @@ function followLips(lips, face, mirror) {
     morphSum(
         lips.cancel,
         lips.shapes.verts,
-        lips.all.map((array, slot) => [array, influences[slot]])
+        lips.all.map((array, slot) => [
+            array,
+            slot === lips.openSlot ? 0 : influences[slot],
+        ])
     );
     for (let i = 0; i < lips.cancel.length; i++) lips.cancel[i] -= lips.base[i];
     const curves = lipCurves(face.lipPoints, face.lipRest, {
         mirror,
         gain: TUNING.lipGain,
         depth: TUNING.lipDepth,
+        opening: false,
     });
     trackLips(
         lips.positions.array,
@@ -433,7 +442,18 @@ export default function createGame(context) {
         // The figure's own update first: it sets its expressions' morphs,
         // which the face lab's then replace.
         vrm.update(seconds);
+        lipsFollowed = !!reading?.lips && !!face.lipRest && !!face.lipPoints;
         const shown = withRest(face.morphs);
+        // Following the visitor's lips, the figure's own A alone parts
+        // them (with its teeth and jaw); the other open shapes would shape
+        // the mouth twice. Their share of the opening goes to A.
+        if (lipsFollowed) {
+            shown.MTH_A = Math.min(
+                1,
+                OPENING.reduce((sum, name) => sum + (shown[name] ?? 0), 0)
+            );
+            for (const name of OPENING) if (name !== "MTH_A") shown[name] = 0;
+        }
         for (const { mesh, index } of slots)
             for (const name of WRITTEN)
                 if (name in index)
@@ -441,7 +461,6 @@ export default function createGame(context) {
         // The lips, one side at a time, under the figure's own shapes.
         // With the visitor's lip outline, their own lips; otherwise the
         // shapes, one side at a time.
-        lipsFollowed = !!reading?.lips && !!face.lipRest && !!face.lipPoints;
         for (const lips of lipRigList) {
             if (lipsFollowed) followLips(lips, face, settings.mirror);
             else

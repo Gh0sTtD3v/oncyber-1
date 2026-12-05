@@ -316,3 +316,16 @@ test("the lips' rest keeps to a neutral mouth, not to an expression", async () =
         readInto(state, { shapes: {}, matrix, lips: lips(-0.97) });
     assert.ok(Math.abs(state.lipRest[1] + 0.97) < 0.001, `${state.lipRest[1]}`);
 });
+
+test("a wink shuts one eye, though the tracker half shuts the other", () => {
+    // MediaPipe's Left is the visitor's; mirrored, it is the figure's R.
+    const wink = faceMorphs({
+        eyeBlinkLeft: 0.75,
+        eyeBlinkRight: 0.4,
+        eyeSquintRight: 0.5,
+    });
+    assert.ok(wink.EYE_Close_R > 0.9, `${wink.EYE_Close_R}`);
+    assert.ok(wink.EYE_Close_L < 0.15, `${wink.EYE_Close_L}`);
+    const both = faceMorphs({ eyeBlinkLeft: 0.85, eyeBlinkRight: 0.8 });
+    assert.ok(both.EYE_Close_L > 0.9 && both.EYE_Close_R > 0.9);
+});
