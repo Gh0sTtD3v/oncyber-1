@@ -16,6 +16,10 @@
     },
     "network": ["cyber.mypinata.cloud"],
     "format": "match",
+    "live": {
+        "entry": "src/game.js",
+        "shared": ["three", "@pixiv/three-vrm"]
+    },
     "devices": ["desktop", "phone", "gamepad"],
     "avatars": {
         "others": "avatar",

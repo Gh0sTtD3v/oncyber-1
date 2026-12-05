@@ -3,14 +3,12 @@ import GameLiveService from "@api/gameLive/_api";
 import { GAME_MESSAGE_PREFIX, readGameMessage } from "../contract/gameContract";
 import { gameChrome } from "../interface/gameChrome";
 import { LIVE_PULL_MS, liveEditingAllowed } from "./gameLive";
-
-/** What the frame said about the last draft it was handed (runtime live.ts). */
-interface LiveStatus {
-    version: string;
-    state: "applied" | "failed" | "rolled-back";
-    ms: number;
-    error?: string;
-}
+import {
+    NOTICE_OPEN_MS,
+    liveNotice,
+    type NoticeDraft,
+    type NoticeSwap,
+} from "./liveNotice";
 
 /**
  * Live editing on this page (docs/games/live.md): with `?live`, on a site
@@ -20,7 +18,13 @@ interface LiveStatus {
  * loads again (a reload, a crash) is handed the newest draft when it greets
  * the page.
  *
- * Returns the status pill to draw, or null when the page is not live.
+ * As a draft lands, a notice says what changed (the pusher's note and the
+ * files) and how the swap went; the page also tells the site, so the
+ * command that pushed it can say so too (`oncyber live`). A draft that ran
+ * folds to one line after a few seconds; one that failed stays open with
+ * its error.
+ *
+ * Returns the notice to draw, or null when the page is not live.
  */
 export function useGameLive(options: {
     game: string;
@@ -32,11 +36,10 @@ export function useGameLive(options: {
     const latest = useRef(options);
     latest.current = options;
     const [live, setLive] = useState(false);
-    const [draft, setDraft] = useState<{ version: number; at: number } | null>(
-        null
-    );
-    const [status, setStatus] = useState<LiveStatus | null>(null);
+    const [draft, setDraft] = useState<NoticeDraft | null>(null);
+    const [status, setStatus] = useState<NoticeSwap | null>(null);
     const [problem, setProblem] = useState("");
+    const [folded, setFolded] = useState(false);
     useEffect(() => {
         setLive(
             liveEditingAllowed() &&
@@ -73,7 +76,18 @@ export function useGameLive(options: {
                 const next = await GameLiveService.pull({ game, after });
                 setProblem("");
                 if (!next) return;
-                setDraft({ version: next.version, at: next.at });
+                setDraft((was) =>
+                    was?.version === next.version &&
+                    was.note === next.note &&
+                    was.files?.join() === next.files?.join()
+                        ? was
+                        : {
+                              version: next.version,
+                              at: next.at,
+                              note: next.note,
+                              files: next.files,
+                          }
+                );
                 if (next.url) {
                     version = next.version;
                     url = next.url;
@@ -103,18 +117,31 @@ export function useGameLive(options: {
             }
             if (kind === "live-status") {
                 const data = event.data;
-                setStatus({
+                const swap: NoticeSwap = {
                     version: String(data.version ?? ""),
                     state:
                         data.state === "applied" || data.state === "rolled-back"
                             ? data.state
                             : "failed",
-                    ms: Number(data.ms) || 0,
+                    ms: Math.round(Number(data.ms) || 0),
                     error:
                         typeof data.error === "string"
                             ? data.error.slice(0, 2000)
                             : undefined,
-                });
+                };
+                setStatus(swap);
+                // The command that pushed it waits to hear (oncyber live).
+                const reported = Number(swap.version);
+                if (Number.isInteger(reported) && reported > 0)
+                    GameLiveService.report({
+                        game,
+                        version: reported,
+                        state: swap.state,
+                        ms: swap.ms,
+                        ...(swap.error ? { error: swap.error } : {}),
+                    }).catch(() => {
+                        // The page still says it; only the command misses it.
+                    });
             }
         };
         window.addEventListener("message", receive);
@@ -125,57 +152,88 @@ export function useGameLive(options: {
         };
     }, [live, game]);
 
+    // A new draft, or a new word on it, opens the notice again; one that
+    // ran folds after a while, one that failed stays open.
+    const notice = liveNotice({ draft, swap: status, problem });
+    useEffect(() => {
+        setFolded(false);
+        if (notice.tone !== "good") return;
+        const timer = setTimeout(() => setFolded(true), NOTICE_OPEN_MS);
+        return () => clearTimeout(timer);
+    }, [notice.title, notice.note, notice.files, notice.tone]);
+
     if (!live) return null;
-    const failed = status && status.state !== "applied";
-    const line = problem
-        ? problem
-        : !draft
-        ? "Live: waiting for a draft"
-        : status && status.version === String(draft.version)
-        ? status.state === "applied"
-            ? `Live: draft ${status.version} in ${status.ms} ms`
-            : `Live: draft ${status.version} ${
-                  status.state === "rolled-back" ? "rolled back" : "failed"
-              }; the last good one runs`
-        : `Live: draft ${draft.version} arriving`;
+    const open = !folded;
+    const edge =
+        notice.tone === "bad"
+            ? gameChrome.color.error
+            : notice.tone === "good"
+            ? gameChrome.color.good
+            : gameChrome.color.line;
     return (
         <div
             role="status"
             aria-live="polite"
             data-game-overlay="live"
             data-game-overlay-edge="bottom"
+            data-live-tone={notice.tone}
             style={{
                 position: "fixed",
                 left: 16,
                 bottom: 16,
-                maxWidth: "min(560px, calc(100vw - 32px))",
-                padding: "8px 14px",
-                borderRadius: gameChrome.radius.pill,
+                maxWidth: "min(420px, calc(100vw - 32px))",
+                padding: open ? "10px 14px 12px" : "8px 14px",
+                borderRadius: open
+                    ? gameChrome.radius.panel
+                    : gameChrome.radius.pill,
                 background: gameChrome.color.panel,
                 backdropFilter: `blur(${gameChrome.blur}px)`,
                 color: gameChrome.color.ink,
                 font: gameChrome.font.note,
                 fontFamily: gameChrome.family,
-                border: `1px solid ${
-                    failed || problem
-                        ? gameChrome.color.error
-                        : gameChrome.color.line
-                }`,
+                border: `1px solid ${edge}`,
+                transition: `border-radius ${gameChrome.motion.fade}, padding ${gameChrome.motion.fade}`,
                 pointerEvents: "none",
                 zIndex: 30,
             }}
         >
-            <div>{line}</div>
-            {failed && status?.error && (
+            <div style={{ font: gameChrome.font.note }}>{notice.title}</div>
+            {open && notice.note && (
+                <div
+                    data-live-note
+                    style={{
+                        marginTop: 6,
+                        font: gameChrome.font.text,
+                        color: gameChrome.color.ink,
+                    }}
+                >
+                    {notice.note}
+                </div>
+            )}
+            {open && notice.files && (
+                <div
+                    data-live-files
+                    style={{
+                        marginTop: 4,
+                        color: gameChrome.color.muted,
+                        overflowWrap: "anywhere",
+                    }}
+                >
+                    Changed: {notice.files}
+                </div>
+            )}
+            {open && notice.error && (
                 <pre
                     style={{
                         margin: "6px 0 0",
                         whiteSpace: "pre-wrap",
                         font: "inherit",
                         color: gameChrome.color.muted,
+                        maxHeight: 160,
+                        overflow: "hidden",
                     }}
                 >
-                    {status.error}
+                    {notice.error}
                 </pre>
             )}
         </div>

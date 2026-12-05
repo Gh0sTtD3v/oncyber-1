@@ -11,10 +11,11 @@ import {
 import { pullLiveDraft } from "@utils/firestore/gameLive";
 
 /**
- * The signed-in account's newest draft of a game, for its own open live
- * page (docs/games/live.md): its version, and when it is newer than
- * `after`, the address its frame loads it from. Null when the account has
- * pushed none.
+ * The signed-in account's newest draft of a game (docs/games/live.md): its
+ * version, what changed (note, files) and how the open page's swap went
+ * (status), and when it is newer than `after`, the address its frame loads
+ * it from. The open live page asks for the address; the command that
+ * pushed asks for the status. Null when the account has pushed none.
  */
 export const pull = proc({
     auth: true,
@@ -32,8 +33,9 @@ export const pull = proc({
             throw new Error("Unknown game");
         const draft = await pullLiveDraft(game, this.userId, after);
         if (!draft) return null;
-        const { version, at } = draft;
-        if (!draft.code) return { version, at };
+        const { code, ...about } = draft;
+        if (!code) return about;
+        const { version } = draft;
         const token = liveToken(
             {
                 game,
@@ -43,7 +45,7 @@ export const pull = proc({
             },
             process.env.SECRET_JWT_KEY ?? ""
         );
-        return { version, at, url: liveDraftUrl(game, token) };
+        return { ...about, url: liveDraftUrl(game, token) };
     },
 });
 

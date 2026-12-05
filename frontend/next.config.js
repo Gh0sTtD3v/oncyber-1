@@ -113,6 +113,9 @@ const GAMES_BRANCHES = [
     "claude/loving-wozniak-rpwrgv",
     // The games-dev catch-up with main; remove when it merges.
     "claude/project-thread-e57q1r",
+    // TEMP: the agent devex pass (oncyber live, login --code); remove when
+    // it merges.
+    "claude/project-thread-2d1kr7",
 ];
 
 /** @type {import('next').NextConfig} */

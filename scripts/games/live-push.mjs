@@ -14,11 +14,21 @@
 // The login is the `oncyber` command's: ONCYBER_SESSION_TOKEN, else the
 // one `oncyber login` saved for that site. It is sent in the
 // Authorization header only.
-import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import {
+    existsSync,
+    mkdirSync,
+    readFileSync,
+    readdirSync,
+    statSync,
+    writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { baseUrl, sessionToken } from "../../games/cli/lib/auth.mjs";
+import { gameOut, gameSource } from "./layout.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -101,23 +111,112 @@ function sharedPlugin(names) {
 }
 
 /**
- * Build the game's draft. With `onBundle`, keeps watching and calls it with
- * each new bundle; without, resolves with the one bundle.
+ * The deployed build's copy of a file, by its bytes: a build names a file
+ * `assets/<name>-<hash><ext>`, so an unchanged file is found there by
+ * name, extension and content. Null when the build has no such file.
  */
-export async function bundleDraft(id, { onBundle, onError } = {}) {
-    const dir = join(repo, "games", id);
+export function deployedCopy(file, built) {
+    const folder = join(built, "assets");
+    if (!existsSync(folder)) return null;
+    const bytes = readFileSync(file);
+    const name = basename(file, extname(file));
+    for (const entry of readdirSync(folder)) {
+        if (extname(entry) !== extname(file) || !entry.startsWith(`${name}-`))
+            continue;
+        const path = join(folder, entry);
+        if (statSync(path).size !== bytes.length) continue;
+        if (readFileSync(path).equals(bytes)) return `assets/${entry}`;
+    }
+    return null;
+}
+
+/**
+ * A library build (which a draft is) inlines every `?url` file as a data
+ * address, whatever its size: a WebAssembly decoder alone would fill the
+ * draft. A file bigger than ASSET_INLINE_MAX is read from the deployed
+ * build instead, where an unchanged file sits under the same name.
+ */
+function deployedAssetsPlugin({ built, assets, deployed, warn }) {
+    return {
+        name: "oncyber-live-assets",
+        enforce: "pre",
+        load(id) {
+            if (!id.endsWith("?url")) return;
+            const file = id.slice(0, -"?url".length);
+            if (!existsSync(file) || statSync(file).size <= ASSET_INLINE_MAX)
+                return;
+            const copy = deployedCopy(file, built);
+            if (!copy || !deployed(copy)) {
+                warn(file);
+                return;
+            }
+            return `export default ${JSON.stringify(assets + copy)};`;
+        },
+    };
+}
+
+/** A short hash of each of the game's own modules in a bundle, by path. */
+export function moduleHashes(chunk, dir) {
+    const hashes = {};
+    for (const [id, module] of Object.entries(chunk.modules ?? {})) {
+        // Shared modules and other generated ones are no file of the game.
+        if (id.startsWith("\0")) continue;
+        const path = relative(dir, id.split("?")[0]).split("\\").join("/");
+        // The game's own files only: not the SDK, not node_modules.
+        if (!path || path.startsWith("..") || path.includes("node_modules"))
+            continue;
+        hashes[path] = createHash("sha256")
+            .update(module.code ?? "")
+            .digest("hex")
+            .slice(0, 16);
+    }
+    return hashes;
+}
+
+/** The game's files that changed between two bundles' module hashes. */
+export function changedFiles(before, after) {
+    if (!before) return [];
+    return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+        .filter((path) => before[path] !== after[path])
+        .sort();
+}
+
+/**
+ * Build the game's draft. With `onBundle`, keeps watching and calls it with
+ * each new bundle; without, resolves with the one bundle. Each bundle is
+ * `{ code, modules }`: the module, and a hash of each of the game's own
+ * files in it, to say which changed (changedFiles).
+ *
+ * `dir` is the game's folder (games/<id>/ here, else ./ for the `oncyber`
+ * command); `assets` is the address its deployed build's files are read
+ * from, and `deployed` says whether a file is there.
+ */
+export async function bundleDraft(
+    id,
+    {
+        onBundle,
+        onError,
+        dir = gameSource(repo, id),
+        assets = `/game-builds/${id}/`,
+        built = gameOut(repo, id),
+        deployed = (file) => existsSync(join(built, file)),
+    } = {}
+) {
     const manifest = JSON.parse(readFileSync(join(dir, "game.json"), "utf8"));
     const { entry, shared } = liveSettings(manifest);
     if (!existsSync(join(dir, entry)))
         throw new Error(
-            `games/${id}/${entry} does not exist: set live.entry in game.json to the module whose default export is the game's factory`
+            `${entry} does not exist in the game: set live.entry in game.json to the module whose default export is the game's factory`
+        );
+    if (!existsSync(join(dir, "node_modules/vite/dist/node/index.js")))
+        throw new Error(
+            "the game's packages are not installed: run npm install"
         );
     const vite = await import(
         pathToFileURL(join(dir, "node_modules/vite/dist/node/index.js")).href
     );
     // A game's vite.config.js resolves its aliases from the working folder.
     process.chdir(dir);
-    const builds = join(repo, "frontend/public/game-builds", id);
     const missing = new Set();
     let last = null;
     const capture = {
@@ -128,42 +227,63 @@ export async function bundleDraft(id, { onBundle, onError } = {}) {
             );
             if (!chunk) return;
             // A library build keeps its whitespace; a draft needs none.
-            last = (
-                await vite.transformWithEsbuild(chunk.code, "draft.js", {
-                    minify: true,
-                    format: "esm",
-                    legalComments: "none",
-                })
-            ).code;
+            last = {
+                code: (
+                    await vite.transformWithEsbuild(chunk.code, "draft.js", {
+                        minify: true,
+                        format: "esm",
+                        legalComments: "none",
+                    })
+                ).code,
+                modules: moduleHashes(chunk, dir),
+            };
             onBundle?.(last);
         },
     };
-    const built = await vite.build({
+    const watcher = await vite.build({
         root: dir,
         configFile: join(dir, "vite.config.js"),
         logLevel: "warn",
         mode: "production",
         define: { "process.env.NODE_ENV": JSON.stringify("production") },
-        plugins: [sharedPlugin(shared), capture],
-        experimental: {
-            renderBuiltUrl(file) {
-                if (!existsSync(join(builds, file)) && !missing.has(file)) {
+        plugins: [
+            sharedPlugin(shared),
+            deployedAssetsPlugin({
+                built,
+                assets,
+                deployed,
+                warn: (file) => {
+                    if (missing.has(file)) return;
                     missing.add(file);
                     console.warn(
-                        `live: ${file} is not in the deployed build of ${id}: publish the game to add a new asset`
+                        `live: ${relative(
+                            dir,
+                            file
+                        )} is not in the published build of ${id}, so the draft carries it whole: publish the game to send it once`
+                    );
+                },
+            }),
+            capture,
+        ],
+        experimental: {
+            renderBuiltUrl(file) {
+                if (!deployed(file) && !missing.has(file)) {
+                    missing.add(file);
+                    console.warn(
+                        `live: ${file} is not in the published build of ${id}: publish the game to add a new file (a draft carries code, and files up to ${ASSET_INLINE_MAX} bytes)`
                     );
                 }
-                return `/game-builds/${id}/${file}`;
+                return `${assets}${file}`;
             },
         },
         build: {
             write: false,
             // Watching, Vite writes the bundle all the same: into a folder
-            // of its own, never beside the game's committed build.
+            // of its own, never beside the game's build.
             outDir: join(tmpdir(), `oncyber-live-${id}`),
             emptyOutDir: false,
             // Small files inline; larger ones are read from the game's
-            // deployed build, where an unchanged file has the same name.
+            // deployed build (deployedAssetsPlugin, renderBuiltUrl).
             assetsInlineLimit: ASSET_INLINE_MAX,
             cssCodeSplit: false,
             sourcemap: false,
@@ -181,39 +301,25 @@ export async function bundleDraft(id, { onBundle, onError } = {}) {
         },
     });
     if (onBundle) {
-        built.on("event", (event) => {
+        watcher.on("event", (event) => {
             if (event.type === "ERROR") onError?.(event.error);
             event.result?.close?.();
         });
-        return built;
+        return watcher;
     }
-    if (!last) throw new Error(`the build of games/${id} wrote no module`);
+    if (!last) throw new Error(`the build of ${id} wrote no module`);
     return last;
 }
 
-/** Send one draft. Resolves with the site's `{ version }`. */
-export async function pushDraft({
-    site,
-    token,
-    game,
-    code,
-    fetch = globalThis.fetch,
-}) {
-    if (code.length > DRAFT_MAX)
-        throw new Error(
-            `the draft is ${code.length} characters; the site keeps at most ${DRAFT_MAX}. Share large modules from the host (live.shared)`
-        );
+/** One call to the site's live service. Resolves with its value. */
+async function liveCall({ site, token, method, params, fetch }) {
     const response = await fetch(`${site}/api/_v2/gameLive`, {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({
-            type: "method",
-            method: "push",
-            params: [{ game, code }],
-        }),
+        body: JSON.stringify({ type: "method", method, params: [params] }),
     });
     let data = null;
     try {
@@ -229,8 +335,223 @@ export async function pushDraft({
     throw new Error(
         response.status === 401 || /unauthori[sz]ed/i.test(why)
             ? `${site} did not accept the login: run \`oncyber login\` with ONCYBER_BASE_URL=${site}, or set ONCYBER_SESSION_TOKEN`
-            : `${site} refused the draft: ${why}`
+            : `${site} refused the ${
+                  method === "push" ? "draft" : "request"
+              }: ${why}`
     );
+}
+
+/** Send one draft. Resolves with the site's `{ version }`. */
+export async function pushDraft({
+    site,
+    token,
+    game,
+    code,
+    note,
+    files,
+    fetch = globalThis.fetch,
+}) {
+    if (code.length > DRAFT_MAX)
+        throw new Error(
+            `the draft is ${code.length} characters; the site keeps at most ${DRAFT_MAX}. Share large modules from the host (live.shared)`
+        );
+    return liveCall({
+        site,
+        token,
+        fetch,
+        method: "push",
+        params: {
+            game,
+            code,
+            ...(note ? { note } : {}),
+            ...(files?.length ? { files } : {}),
+        },
+    });
+}
+
+/**
+ * Wait for the open live page to say how its swap of `version` went.
+ * Resolves with the status, or null when no page said so in time (none is
+ * open, or its game's host does not run LiveSession).
+ */
+export async function waitForSwap({
+    site,
+    token,
+    game,
+    version,
+    timeoutMs = 30_000,
+    everyMs = 1000,
+    fetch = globalThis.fetch,
+    sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
+}) {
+    const until = Date.now() + timeoutMs;
+    while (Date.now() < until) {
+        const draft = await liveCall({
+            site,
+            token,
+            fetch,
+            method: "pull",
+            // The code is not wanted here, only what is known about it.
+            params: { game, after: version },
+        });
+        if (draft?.version > version) return null; // a newer one was sent
+        if (draft?.status?.version === version) return draft.status;
+        await sleep(everyMs);
+    }
+    return null;
+}
+
+/** The subject of the newest commit, when the game is in a git checkout. */
+export function commitSubject(dir) {
+    try {
+        return execFileSync("git", ["log", "-1", "--format=%H %s"], {
+            cwd: dir,
+            stdio: ["ignore", "pipe", "ignore"],
+        })
+            .toString()
+            .trim();
+    } catch {
+        return "";
+    }
+}
+
+/**
+ * The note a draft carries: the one given, else the newest commit's
+ * subject when a commit was made since the draft before, else none.
+ */
+export function draftNote({ given, commit, lastCommit }) {
+    if (typeof given === "string" && given.trim()) return given.trim();
+    if (!commit || commit === lastCommit) return undefined;
+    return commit.slice(commit.indexOf(" ") + 1) || undefined;
+}
+
+/** What the last draft sent from here was, for the next one's changes. */
+const memoryPath = (dir) => join(dir, ".oncyber", "live.json");
+
+export function readMemory(dir) {
+    try {
+        return JSON.parse(readFileSync(memoryPath(dir), "utf8"));
+    } catch {
+        return {};
+    }
+}
+
+export function writeMemory(dir, memory) {
+    mkdirSync(dirname(memoryPath(dir)), { recursive: true });
+    writeFileSync(memoryPath(dir), JSON.stringify(memory, null, 2) + "\n");
+}
+
+/** A swap's result as one line for the terminal. */
+export function swapLine(status) {
+    if (!status) return null;
+    if (status.state === "applied")
+        return `live: draft ${status.version} is running in the open page (swapped in ${status.ms} ms)`;
+    return `live: draft ${status.version} ${
+        status.state === "rolled-back" ? "was rolled back" : "failed"
+    } in the open page; the last good version runs.\n${status.error ?? ""}`;
+}
+
+/**
+ * Push drafts of the game in `dir`: on every save, or once (`once`). The
+ * `oncyber live` command and `pnpm games:live --push` both run this.
+ * Resolves with the exit code for `once` (0 sent and running, 1 not).
+ */
+export async function liveDrafts({
+    id,
+    dir,
+    site,
+    token,
+    once = false,
+    note,
+    waitMs = 30_000,
+    assets,
+    built,
+    deployed,
+    log = console.log,
+    error = console.error,
+    bundle = bundleDraft,
+    fetch = globalThis.fetch,
+    commitOf = commitSubject,
+}) {
+    const memory = readMemory(dir);
+    let last = memory.modules ?? null;
+    let lastCommit = memory.commit ?? "";
+    const page = `${site}/games/${id}?live`;
+    const send = async ({ code, modules }) => {
+        const commit = commitOf(dir);
+        const files = changedFiles(last, modules);
+        const said = draftNote({
+            given: note,
+            commit,
+            lastCommit,
+        });
+        const started = Date.now();
+        try {
+            const { version } = await pushDraft({
+                site,
+                token,
+                game: id,
+                code,
+                note: said,
+                files,
+                fetch,
+            });
+            last = modules;
+            lastCommit = commit;
+            // A note given on the command line is for the first draft only.
+            note = undefined;
+            writeMemory(dir, { site, version, commit, modules });
+            log(
+                `live: draft ${version} of ${id} sent (${Math.round(
+                    code.length / 1024
+                )} kB, ${Date.now() - started} ms)${said ? `: ${said}` : ""}${
+                    files.length ? `\n      changed: ${files.join(", ")}` : ""
+                }`
+            );
+            if (!once) return 0;
+            const status = await waitForSwap({
+                site,
+                token,
+                game: id,
+                version,
+                timeoutMs: waitMs,
+                fetch,
+            });
+            if (!status) {
+                log(
+                    `live: no open page has run draft ${version} yet. Open ${page} signed in as the same account; it swaps in the newest draft. (The game's host must run LiveSession: \`oncyber docs live\`.)`
+                );
+                return 2;
+            }
+            (status.state === "applied" ? log : error)(swapLine(status));
+            return status.state === "applied" ? 0 : 1;
+        } catch (failure) {
+            error(`live: ${failure.message}`);
+            return 1;
+        }
+    };
+    if (once) return send(await bundle(id, { dir, assets, built, deployed }));
+    let sending = Promise.resolve();
+    await bundle(id, {
+        dir,
+        assets,
+        built,
+        deployed,
+        onBundle: (bundle) => {
+            sending = sending.then(() => send(bundle));
+        },
+        onError: (failure) =>
+            error(`live: the build failed: ${failure.message}`),
+    });
+    log(
+        [
+            "",
+            `live: pushing drafts of ${id} to ${site} as you save`,
+            `      open ${page} signed in as the same account`,
+            "",
+        ].join("\n")
+    );
+    return 0;
 }
 
 export async function runPush(id, argv) {
@@ -248,43 +569,13 @@ export async function runPush(id, argv) {
         console.log(
             `live: no login for ${site}; sending without one (oncyber login, or ONCYBER_SESSION_TOKEN)`
         );
-    const send = async (code) => {
-        const started = Date.now();
-        try {
-            const { version } = await pushDraft({
-                site,
-                token,
-                game: id,
-                code,
-            });
-            console.log(
-                `live: draft ${version} of ${id} sent (${Math.round(
-                    code.length / 1024
-                )} kB, ${Date.now() - started} ms)`
-            );
-        } catch (error) {
-            console.error(`live: ${error.message}`);
-            if (argv.includes("--once")) process.exitCode = 1;
-        }
-    };
-    if (argv.includes("--once")) {
-        await send(await bundleDraft(id));
-        return;
-    }
-    let sending = Promise.resolve();
-    await bundleDraft(id, {
-        onBundle: (code) => {
-            sending = sending.then(() => send(code));
-        },
-        onError: (error) =>
-            console.error(`live: the build failed: ${error.message}`),
+    const code = await liveDrafts({
+        id,
+        dir: gameSource(repo, id),
+        site,
+        token,
+        once: argv.includes("--once"),
+        note: value("note"),
     });
-    console.log(
-        [
-            "",
-            `live: pushing drafts of ${id} to ${site} as you save`,
-            `      open ${site}/games/${id}?live signed in as the same account`,
-            "",
-        ].join("\n")
-    );
+    if (argv.includes("--once")) process.exitCode = code;
 }

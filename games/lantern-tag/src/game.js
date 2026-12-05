@@ -22,6 +22,7 @@ import {
     updateCamera,
 } from "@oncyber/kit-locomotion";
 import { describeArrival } from "@oncyber/game-runtime/arrival";
+import { kept } from "@oncyber/game-runtime/live";
 import { matchAuthority } from "@oncyber/game-runtime/roster";
 import manifest from "../game.json";
 import { createMatch } from "./match.js";
@@ -41,9 +42,14 @@ import { createBearer, createWorld } from "./world.js";
  * What the host and the game hand each other outside the lifecycle, as Ace
  * does: the host sets `link` (the party link), `pose` (send the visitor's
  * pose to the room) and `config` before the game is made; the game sets
- * the rest.
+ * the rest. Kept for the frame (`kept`), so a live draft of this file
+ * (`oncyber live`, docs/games/live.md) talks to the same host.
  */
-export const bridge = { link: null, pose: null, config: {} };
+export const bridge = kept("bridge", () => ({
+    link: null,
+    pose: null,
+    config: {},
+}));
 
 const HEIGHT = 1.75;
 // Where a visitor stands on arrival: beside the well, with the camera in
@@ -259,10 +265,14 @@ export default function createGame(context) {
                         ? "Join the round in progress"
                         : "Your party, the same lanterns";
                 item.append(body, meta);
-                item.addEventListener("click", () => {
-                    state.focus = index;
-                    start(format.id);
-                });
+                item.addEventListener(
+                    "click",
+                    () => {
+                        state.focus = index;
+                        start(format.id);
+                    },
+                    { signal }
+                );
                 return item;
             })
         );
@@ -692,26 +702,50 @@ export default function createGame(context) {
         // Changing avatar: the page's picker (the host's `connectAvatar`).
         // No page, no picker, no button.
         $("#avatar").hidden = !bridge.changeAvatar;
-        $("#avatar").addEventListener("click", () => bridge.changeAvatar?.());
-        $("#title-go").addEventListener("click", () => goArrival(null));
-        $("#start").addEventListener("click", () => {
-            if (state.screen === "arrival") openMenu();
+        // Each listener lives as long as this version of the game: a live
+        // draft swaps in a new one, and the old one's must not answer.
+        $("#avatar").addEventListener("click", () => bridge.changeAvatar?.(), {
+            signal,
         });
-        $("#menu-back").addEventListener("click", () => setScreen("arrival"));
-        $("#menu-go").addEventListener("click", () => {
-            if (state.options.length) start(state.options[state.focus].id);
+        $("#title-go").addEventListener("click", () => goArrival(null), {
+            signal,
         });
-        $("#leave-round").addEventListener("click", () => {
-            if (state.screen === "match") leaveRound();
+        $("#start").addEventListener(
+            "click",
+            () => {
+                if (state.screen === "arrival") openMenu();
+            },
+            { signal }
+        );
+        $("#menu-back").addEventListener("click", () => setScreen("arrival"), {
+            signal,
         });
-        $("#results-done").addEventListener("click", () => {
-            match.clear();
-            setScreen("arrival");
-        });
+        $("#menu-go").addEventListener(
+            "click",
+            () => {
+                if (state.options.length) start(state.options[state.focus].id);
+            },
+            { signal }
+        );
+        $("#leave-round").addEventListener(
+            "click",
+            () => {
+                if (state.screen === "match") leaveRound();
+            },
+            { signal }
+        );
+        $("#results-done").addEventListener(
+            "click",
+            () => {
+                match.clear();
+                setScreen("arrival");
+            },
+            { signal }
+        );
         const lobby = () =>
             services.call("travel", "lobby", null, signal).catch(() => {});
         for (const id of ["lobby", "title-lobby", "results-lobby"])
-            $(`#${id}`).addEventListener("click", lobby);
+            $(`#${id}`).addEventListener("click", lobby, { signal });
 
         if (state.came === "lobby") goArrival(continuity.arrival.view);
         else if (config.autoplay) {
@@ -773,12 +807,35 @@ export default function createGame(context) {
     bridge.soloMatch = () => state.screen === "match" && !match.versus;
     bridge.away = (hidden) => match.away(hidden);
 
+    // What a pause keeps, and what a live draft (docs/games/live.md) is
+    // handed from the version before it: where the visitor stands and
+    // looks. A draft starts the round over; the visitor keeps their place.
     function suspend() {
-        return { screen: state.screen };
+        const { x, z, rotation } = walker.state;
+        return {
+            screen: state.screen,
+            at: { x, z, rotation },
+            yaw: follow.yaw,
+        };
     }
-    function restore() {
-        // Nothing moved while suspended: the round, the walker and the
-        // camera are all still in memory.
+    function restore(saved) {
+        // A pause: nothing moved, the round, the walker and the camera are
+        // all still in memory.
+        const at = saved?.at;
+        if (!at || (at.x === walker.state.x && at.z === walker.state.z)) return;
+        // A new version of the game, made from a draft: past the title the
+        // visitor had already left, standing where they stood, looking
+        // where they looked.
+        if (state.screen === "title" && saved.screen !== "title")
+            goArrival(null);
+        if (state.screen !== "arrival") return;
+        walker.place({ x: at.x, z: at.z, rotation: at.rotation });
+        follow = createFollowCamera({
+            yaw: Number.isFinite(saved.yaw) ? saved.yaw : follow.yaw,
+            scale: walker.scale,
+        });
+        placePlayer(walker.state);
+        placeCamera();
     }
 
     function inputPaused(paused) {

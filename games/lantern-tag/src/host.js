@@ -3,12 +3,21 @@
 // controls and the gamepad to the actions game.json declares, and is the
 // game's one way to the Oncyber page: identity, the visit (arrival and
 // trip), the party's room, results, sound, the safe areas, loading and
-// pausing, and the way back to the lobby. Each helper is the runtime's;
-// the docs are under docs/games/.
-import { GAME_MESSAGE_PREFIX, RuntimeSession } from "@oncyber/game-runtime";
+// pausing, and the way back to the lobby. It also takes live drafts
+// (`oncyber live`, docs/games/live.md): a new version of src/game.js swaps
+// in without reloading. Each helper is the runtime's; the docs are under
+// docs/games/.
+import * as THREE from "three";
+import * as VRM from "@pixiv/three-vrm";
+import { GAME_MESSAGE_PREFIX } from "@oncyber/game-runtime";
 import { connectGameAudio } from "@oncyber/game-runtime/audio-browser";
 import { exposeInspect } from "@oncyber/game-runtime/bot";
 import { postCheckReport, runCheck } from "@oncyber/game-runtime/check";
+import {
+    LiveSession,
+    connectLive,
+    shareModules,
+} from "@oncyber/game-runtime/live";
 import { createDeparture } from "@oncyber/game-runtime/departure";
 import { deviceAct } from "@oncyber/game-runtime/device-check";
 import { bindDeviceControls } from "@oncyber/game-runtime/device-controls";
@@ -38,6 +47,10 @@ import createGame, { bridge } from "./game.js";
 import "@oncyber/game-ui/fonts.css";
 import "@oncyber/game-ui/oncyber-ui.css";
 import "./style.css";
+
+// One copy of each for every version of the game: a live draft carries
+// none of its own (game.json "live.shared").
+shareModules({ three: THREE, "@pixiv/three-vrm": VRM });
 
 const params = new URLSearchParams(location.search);
 const canvas = document.querySelector("#stage");
@@ -230,7 +243,10 @@ async function start() {
                 ? 0.3
                 : Math.min(window.devicePixelRatio || 1, 2),
     };
-    const session = new RuntimeSession(createGame, {
+    // Live drafts: the page hands one over, the session swaps it in and
+    // says how that went (docs/games/live.md). With no page, none come.
+    const drafts = connectLive({ swap: (...args) => session.swap(...args) });
+    const session = new LiveSession(createGame, {
         manifest: manifest.runtime,
         graphics,
         services: {
@@ -243,6 +259,11 @@ async function start() {
         onProgress: (value, label) => loading.progress(value, label),
         audio: sound,
         now: () => performance.now(),
+        onSwap: (swap) => {
+            drafts.report(swap);
+            if (swap.state !== "applied")
+                console.error("[lantern-tag] draft", swap.version, swap.error);
+        },
     });
     // The host owns the clock. It stops while a check plays its scenario
     // and between staging a lobby arrival and the lobby letting go.

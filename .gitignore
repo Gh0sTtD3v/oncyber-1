@@ -84,3 +84,4 @@ frontend/public/fonts/licensed/
 
 # local game releases (pnpm games:publish with the local backend)
 .games-releases/
+games/*/.oncyber/
