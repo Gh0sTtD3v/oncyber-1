@@ -1,0 +1,5 @@
+# CC0 sources, the built material library and generated rooms are rebuilt, not committed
+cc0/
+library/
+out/
+bundle/

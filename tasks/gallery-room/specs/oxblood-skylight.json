@@ -1,0 +1,68 @@
+{
+    "name": "Oxblood skylight room",
+    "description": "A tall, square room with deep oxblood walls, a herringbone oak floor and one big skylight; warm picture lights over every work.",
+    "seed": 11,
+    "size": { "width": 12, "depth": 12, "height": 5.2 },
+    "materials": {
+        "floor": {
+            "layer": "herringbone_parquet",
+            "contrast": 1,
+            "roughness": 0.4,
+            "coat": 0.35
+        },
+        "wall": {
+            "layer": "painted_plaster_wall",
+            "color": "#6e2a26",
+            "contrast": 0.5,
+            "roughness": 0.9
+        },
+        "ceiling": {
+            "layer": "white_plaster_02",
+            "color": "#efece6",
+            "contrast": 0.3,
+            "roughness": 0.9
+        },
+        "trim": {
+            "layer": "painted_plaster_wall",
+            "color": "#3e1714",
+            "contrast": 0.3,
+            "roughness": 0.6
+        },
+        "bench": {
+            "layer": "velour_velvet",
+            "color": "#1f3b35",
+            "contrast": 0.8,
+            "roughness": 0.8
+        },
+        "metal": {
+            "layer": "metal_plate",
+            "color": "#b08d57",
+            "contrast": 0.2,
+            "roughness": 0.3,
+            "metallic": 1
+        }
+    },
+    "ceiling": {
+        "kind": "skylight",
+        "opening": [6, 6],
+        "well": 1.0,
+        "strength": 6,
+        "warmth": 6200
+    },
+    "partitions": [],
+    "benches": [
+        { "x": -1.6, "z": 0.6, "rotation": 90 },
+        { "x": 1.6, "z": 0.6, "rotation": 90 }
+    ],
+    "door": { "wall": "south", "offset": 0, "width": 1.4, "height": 2.6 },
+    "art": {
+        "width": 1.4,
+        "height": 1.6,
+        "gap": 1.3,
+        "centre": 1.75,
+        "margin": 1.0
+    },
+    "spots": { "warmth": 2900, "power": 260, "angle": 36, "reach": 1.6 },
+    "spawn": { "x": 0, "z": 4.6, "yaw": 0 },
+    "exposure": 1.0
+}

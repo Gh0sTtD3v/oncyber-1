@@ -1,0 +1,102 @@
+{
+    "name": "Sage hall",
+    "description": "A quiet sage-green gallery with a pale terrazzo floor, a long white light ceiling and two oak benches.",
+    "seed": 7,
+    "size": {
+        "width": 11,
+        "depth": 17,
+        "height": 4.2
+    },
+    "materials": {
+        "floor": {
+            "layer": "terrazzo_tiles",
+            "color": "#c9c6bc",
+            "contrast": 0.9,
+            "roughness": 0.35,
+            "coat": 0.6
+        },
+        "wall": {
+            "layer": "painted_plaster_wall",
+            "color": "#8fa58a",
+            "contrast": 0.5,
+            "roughness": 0.85
+        },
+        "ceiling": {
+            "layer": "white_plaster_02",
+            "color": "#ecebe6",
+            "contrast": 0.3,
+            "roughness": 0.9
+        },
+        "trim": {
+            "layer": "painted_plaster_wall",
+            "color": "#5f7559",
+            "contrast": 0.4,
+            "roughness": 0.6
+        },
+        "bench": {
+            "layer": "white_oak_veneer",
+            "contrast": 1.0,
+            "roughness": 0.45
+        },
+        "metal": {
+            "layer": "metal_plate",
+            "color": "#2a2b2c",
+            "contrast": 0.2,
+            "roughness": 0.4,
+            "metallic": 1
+        }
+    },
+    "ceiling": {
+        "kind": "panels",
+        "rows": 6,
+        "columns": 3,
+        "panel": [2.2, 1.8],
+        "strength": 2.6,
+        "warmth": 4300
+    },
+    "partitions": [
+        {
+            "x": 0,
+            "z": -1.5,
+            "length": 4.5,
+            "rotation": 0
+        }
+    ],
+    "benches": [
+        {
+            "x": 0,
+            "z": 3.6,
+            "rotation": 0
+        },
+        {
+            "x": 0,
+            "z": -5.6,
+            "rotation": 0
+        }
+    ],
+    "door": {
+        "wall": "south",
+        "offset": 0,
+        "width": 1.3,
+        "height": 2.4
+    },
+    "art": {
+        "width": 1.3,
+        "height": 1.3,
+        "gap": 1.1,
+        "centre": 1.6,
+        "margin": 0.9
+    },
+    "spawn": {
+        "x": 0,
+        "z": 6.6,
+        "yaw": 0
+    },
+    "exposure": 0.85,
+    "spots": {
+        "warmth": 3100,
+        "power": 320,
+        "angle": 40,
+        "reach": 1.5
+    }
+}
