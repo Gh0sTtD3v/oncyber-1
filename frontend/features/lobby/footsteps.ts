@@ -772,6 +772,28 @@ export function createFootsteps(
             return null;
         }
     })();
+    if (trace)
+        (trace as any).info = {
+            legLen,
+            gaits: Object.fromEntries(
+                Object.values(GAITS).map((g: any) => [
+                    g.name,
+                    {
+                        T: g.T,
+                        v: g.v,
+                        swing: [g.feet.left.dur, g.feet.right.dur],
+                    },
+                ])
+            ),
+            hips: Object.fromEntries(
+                Object.entries(clips).map(([n, c]) => {
+                    const ys: number[] = [];
+                    for (let f = 0; f < c.n; f++) ys.push(c.hp[f * 3 + 1]);
+                    return [n, [Math.min(...ys), Math.max(...ys)]];
+                })
+            ),
+            restHipsY: restHips.y,
+        };
     const hipShift = V();
     const prevPos = V();
     const gwS: GaitWeights = { WALK: 1, RUN: 0, SPRINT: 0 };
