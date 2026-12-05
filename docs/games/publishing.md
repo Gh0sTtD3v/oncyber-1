@@ -12,28 +12,40 @@ Games kept in this repository still publish with `pnpm games:publish`
 
 ## The loop
 
+During the games beta, games are published to the beta site, a preview of
+the `games-dev` branch; oncyber.io does not take games yet. `--site beta`
+on a command that talks to the site points it there.
+
 ```sh
 oncyber new my-game          # a working starter game in ./my-game
 cd my-game && npm install
 oncyber dev                  # the game alone, on a local port
-oncyber check                # the same checks as pnpm games:check
-oncyber login                # opens the browser; saves a token
-oncyber publish              # build, check, upload; prints the game's link
-oncyber games                # what this account has published
+oncyber check                # builds, then the same checks as pnpm games:check
+oncyber login --site beta    # opens the browser; saves a token for that site
+oncyber publish --site beta  # build, check, upload; prints the game's link
+oncyber live --site beta     # drafts into your open ?live page (live.md)
+oncyber games --site beta    # what this account has published
 oncyber health my-game       # how it starts and runs for real visitors, by device
 oncyber link my-game sky-run # also at /sky-run, when the name is free
 oncyber link my-game --clear # give the name up; /games/my-game stays
 oncyber unpublish my-game    # take it down
 ```
 
+`publish` right after a passing `check` sends that build without building
+and checking again, as long as no source file changed since; `--fresh`
+always does both.
+
 The check also prints the scene profile, and `publish` repeats its
 warnings after the link: what the build makes a visitor wait for and draw,
 with what to change ([scene-profile.md](scene-profile.md)). They do not stop
 a publish.
 
-`ONCYBER_BASE_URL` chooses the site (default `https://oncyber.io`;
-`http://localhost:13000` for a development server). `ONCYBER_SESSION_TOKEN`
-stands in for a saved login.
+`--site` chooses the site for one run: `beta`, `local`
+(`http://localhost:13000`, a development server), `oncyber` or a URL.
+`ONCYBER_BASE_URL` does the same for every run (default
+`https://oncyber.io`). `ONCYBER_SESSION_TOKEN` stands in for a saved login.
+A site that does not take games, or a preview behind its host's sign-in,
+gets a message that says so and what to do, not a raw error.
 
 ## Who may publish
 
@@ -63,6 +75,14 @@ The command uses the existing sign-in for terminal tools: it opens
 `/cli-auth`, the signed-in visitor authorises, and the command exchanges the
 code for a session token (`pages/api/_v2/cli/authorize.ts`, `exchange.ts`).
 The token is saved to `~/.oncyber/credentials.json` with mode 600.
+
+Where no browser on this machine can reach the person (a cloud sandbox,
+SSH), `oncyber login --code` prints a `/cli-auth?challenge=...` link and
+exits. The person opens it, signs in, authorises, and gets a short code;
+`oncyber login --code <code>` exchanges it together with a verifier that
+never left this machine, so the code is useless anywhere else and may pass
+through a chat. The pending sign-in is kept in
+`~/.oncyber/pending-login.json` for a day.
 
 ## The calls
 

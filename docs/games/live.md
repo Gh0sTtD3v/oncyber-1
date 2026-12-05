@@ -14,19 +14,42 @@ page. It works on two kinds of site:
 ## On a deployed site: drafts
 
 ```sh
-oncyber login                                   # once, for that site (ONCYBER_BASE_URL)
-pnpm games:live <id> --push --site https://<the site>
+oncyber publish --site beta                 # once: drafts are of a published game
+oncyber live --site beta --note "what changed"
 ```
 
 Then open `https://<the site>/games/<id>?live`, signed in as the same
-account. Each time you save, the game's live entry is bundled and sent as
-your draft; the page fetches it within a second, and the game swaps to it.
-A pill in the corner says which draft runs, or why the last one did not.
-`--once` sends one draft and exits (for an agent that pushes after each
-change). Drafts are per account: nobody else sees yours, and the game's
-release is unchanged until you publish it ([publishing.md](publishing.md)).
-This works for a game in the repository's catalog and for a game published
-from outside it with `oncyber publish`, for the account that published it.
+account (an agent gives its person this link). Each time you save, the
+game's live entry is bundled and sent as your draft with a note and the
+list of source files that changed since the last one; the page fetches it
+within a second, and the game swaps to it. A notice at the top of the page
+says what arrived and how it went: "Draft 4 arriving", then "Draft 4 is
+live (86 ms)" with the note and "Changed: src/world.js, src/round.js", or
+"Draft 4 was rolled back: the last good one runs" with the error. A
+running draft's notice folds into a small pill after eight seconds; a
+rolled-back one stays open.
+
+The note is `--note`, or else the subject of the last commit when it is
+new since the previous draft. Write it for the person watching ("lanterns
+fade twice as fast"), not as a commit message. Notes are cut at 280
+characters, the file list at 30 files.
+
+The command waits for the page's answer and prints it: the draft runs, or
+it was rolled back and why. `--once` sends one draft and exits 0 when it
+runs, 1 when it was rolled back and 2 when no page answered in time
+(`--wait <seconds>`, default 20), so an agent knows whether its change
+works in the real page. The page reports each swap back to the site
+(`gameLive.report`); the next `pull` carries it.
+
+Drafts are per account: nobody else sees yours, and the game's release is
+unchanged until you publish it ([publishing.md](publishing.md)). This works
+for a game published with `oncyber publish`, for the account that
+published it, and for a game in the repository's catalog
+(`pnpm games:live <id> --push --site https://<the site> [--note "..."]`).
+
+Files a game imports with `?url` (models, textures, sounds) are not put
+into the draft: a draft names the copy the release already serves, so a
+draft stays small. Publish again after adding or changing such a file.
 
 ### What a game needs
 
@@ -79,6 +102,9 @@ waiting replaces an older one. The page hears `live-status`: `applied`,
 | ---- | ------------- | -------------------------------------------------------- |
 | page | `live-code`   | `{ version, url }`: a draft's address on the page's site |
 | game | `live-status` | `{ version, state, ms, error? }`: how the swap went      |
+
+The note and the changed files never reach the frame: the page keeps
+them for its notice.
 
 A draft's address is `/api/games/live/<game>/<token>.js` on the page's own
 site, signed for its account and version and good for 15 minutes, so the

@@ -6,14 +6,16 @@
 > which helper does each thing, so the game fits Oncyber: visitors arrive
 > from the lobby as themselves, with their friends, still talking.
 
-Paths are from the repository root. Read this page, then
-`docs/games/good-game.md` (the rules and the checks). Open the page for an
-area only when you use that area.
+Read this page, then `docs/games/good-game.md` (the rules and the checks).
+Open the page for an area only when you use that area. A page named
+`docs/games/<name>.md` here is `oncyber docs <name>` in a terminal, and
+https://github.com/oncyberio/oncyber/blob/games-dev/docs/games/<name>.md on
+the web.
 
 ## How a game fits
 
--   **The game** draws its world and runs its rules. It lives in
-    `games/<id>/` and builds to static files.
+-   **The game** draws its world and runs its rules. It is a folder of its
+    own that builds to static files.
 -   **The page** around it is Oncyber's. It owns the visitor's identity and
     avatar, their party, chat, voice, sound volume, the menu, saved data and
     the way back to the lobby. A game never rebuilds any of these; it asks
@@ -21,109 +23,73 @@ area only when you use that area.
 -   **The frame** is sandboxed (`allow-scripts allow-pointer-lock`, opaque
     origin): no cookies, no storage, no forms, no popups, no microphone, and
     only the network hosts the game declares in `game.json` → `network`.
--   **The SDK** is `games/runtime/src/` (imported as
-    `@oncyber/game-runtime/<module>`) plus optional kits in
-    `games/kits/`: `avatar`, `locomotion`, `physics`, `ui`, `look`.
+-   **The SDK** is the lifecycle runtime (`@oncyber/game-runtime/<module>`,
+    source in `games/runtime/src/`) plus optional kits in `games/kits/`:
+    `avatar`, `locomotion`, `physics`, `ui`, `look`. The `oncyber` command
+    carries all of it; a game imports it by name and bundles it.
 
 ## Start
 
-There are two places to build a game, with the same SDK, kits and checks.
-
-### Outside the repository: the `oncyber` command
-
-For a game on your own machine, published to Oncyber by its link
-(`docs/games/publishing.md`). The command is the package in `games/cli/`.
-It is not on npm; `games/cli/README.md` says how to install it from a
-tarball.
+The `oncyber` command (npm package `oncyber`, Node 22.18 or newer) makes,
+checks, publishes and live-edits a game on your own machine or in a cloud
+sandbox. During the games beta, games are published to the beta site:
+`--site beta` on every command that talks to the site.
 
 ```sh
-oncyber new <id> --name "Game Name"   # a working starter game in ./<id>
+npx oncyber@latest new <id> --name "Game Name"  # a working starter game in ./<id>
 cd <id> && npm install
-oncyber docs                          # this page; `oncyber docs party` prints docs/games/party.md
-oncyber dev                           # the game alone, on its own port
-oncyber check                         # done is this exiting 0
-oncyber login                         # once: opens the browser, saves a token
-oncyber publish                       # build, check, upload; prints the game's link
-oncyber health                        # after people have played: how it runs for them
+npm install --save-dev playwright && npx playwright install chromium   # once: the check's browser
+npx oncyber docs                 # this page; `oncyber docs party` prints docs/games/party.md
+npx oncyber dev                  # the game alone, on a local port
+npx oncyber check                # builds, then checks; done is this exiting 0
+npx oncyber login --site beta    # once; --code where no browser can reach you
+npx oncyber publish --site beta  # build, check, upload; prints the game's link
+npx oncyber live --site beta --once --note "what changed"   # a draft into your open page
+npx oncyber health --site beta   # after people have played: how it runs for them
 ```
 
 Know before you start:
 
--   The starter is a small, complete contract game (Lantern Tag, renamed)
-    that passes `oncyber check` as created. Rewrite its `BRIEF.md` for your
-    game first, then change the world, the rules and the party's match where
-    the source says `STARTER:`.
--   The game is the current folder. Where this page says `games/<id>/`, read
-    your game's folder; the build is `dist/`, the check's report is
-    `.oncyber/check.json` and its screenshots are in `.check/`.
--   Where this page says `pnpm games:check <id>`, run `oncyber check`; for
-    `pnpm games:publish <id>`, `oncyber publish`.
--   The game's `vite.config.js` is `oncyberGame()` from `oncyber/vite`, which
-    maps the SDK and the kits.
--   A passing check also prints a scene profile: what arrives before the
-    first frame, the triangles and draw calls a frame draws, how many times
-    it draws the scene, its textures, the phone's canvas. A number over its
+-   The starter is a small, complete game (Lantern Tag, renamed) that
+    passes `oncyber check` as created and takes live drafts. Rewrite its
+    `BRIEF.md` for your game first, then change the world (`src/world.js`),
+    the rules (`src/round.js`) and the party's match (`src/match.js`), where
+    the source says `STARTER:`. Its `src/host.js` connects the game to the
+    page in the order below: keep it.
+-   Signing in: `oncyber login` opens a browser and waits on this machine.
+    An agent the person's browser cannot reach (a cloud sandbox, SSH) runs
+    `oncyber login --code`, gives the person the link it prints, and runs
+    `oncyber login --code <code>` with the code they bring back. The code
+    is worthless on any other machine, so it can pass through a chat.
+-   `oncyber check` builds first, so it always checks the code as it is
+    (`--no-build` checks `dist/` as it is). The report is
+    `.oncyber/check.json` and its screenshots are in `.check/`: look at
+    them. A passing check also prints a scene profile; a number over its
     budget is a `warning SCENE_...` line that says what to change
-    (`docs/games/scene-profile.md`). Warnings do not block a publish; work
-    them down anyway, because each budget is where real visits get slow.
--   Publishing is not the end. The check ran on your machine;
-    `oncyber health` says how the game starts and runs on visitors'
-    machines, for each kind of device, and what that asks for, as findings
-    like the check's (`docs/games/field-health.md`, "Reading it back"). It
-    exits 1 while the release on show has something to fix: fix it,
-    publish again, read it again.
--   A published game is unlisted: it runs at its link with the visitor's
-    avatar, party, chat and voice, and is not shown in the lobby.
-
-### In the repository
-
-```sh
-pnpm games:new <id> --name "Game Name"   # creates games/<id>/ and lists it
-# fill in games/<id>/BRIEF.md             # the check fails while a section says TODO
-npm --prefix games/<id> install
-npm --prefix games/<id> run dev          # the game alone, on its own port
-pnpm games:build <id>                    # build only, to try it in the site's page
-pnpm games:check <id>                    # done is this exiting 0
-pnpm games:publish <id>                  # build, check, write frontend/public/game-builds/<id>/
-```
-
-Know before you start:
-
--   Alias the SDK and the kits in the game's `vite.config.js`, as
-    `games/lantern-tag/vite.config.js` does.
--   `games:new` copies Lantern Tag (`games/lantern-tag/`), renamed: the
-    same small contract game `oncyber new` starts from (host, game, party
-    match, sound, every kit). Rewrite its `BRIEF.md` first, then change the
-    world, the rules and the party's match (`src/world.js`, `src/round.js`,
-    `src/match.js`). `games/ace/` is the full worked example. Bloom Garden
-    (`games/garden/`) predates the contract and still speaks a prefix of its
-    own: do not copy from it.
--   A build (`pnpm games:build <id>`, or `npm run build` in the game)
-    clears its `check.json` and `release.json`; finish with
-    `pnpm games:publish <id>`.
--   A game's address is `/games/<id>`, and also `/<slug>` once it has a
-    slug (3 to 40 lowercase letters and digits, words joined by single
-    dashes; one name among the site's pages, spaces and games). A game in
-    this repository declares it as `page.slug` in `game.json` and runs
-    `pnpm games:catalog`; a game published with the command claims it with
-    `oncyber link <id> <slug>` and gives it up with
-    `oncyber link <id> --clear`. Links a game builds itself use
-    `/games/<id>`, which always answers.
--   The site's page for a game is `/games/<id>`. The build is served from
-    `/game-builds/<id>/`, never from under `/games/`: a build's folder there
-    would be served in the page's place. Use relative URLs in the game
-    (`base: "./"`), so the build runs from any address.
--   A build is committed, so it can fall behind its source. Every build
-    writes `games/<id>/build.json` (what it was built from), and
-    `pnpm games:test` fails when the runtime, a kit the game uses or the
-    game's own files changed after it (`scripts/games/build-record.mjs`).
-    After changing any of them, run `pnpm games:publish <id>` again.
--   Commit `games/<id>/` (with its `build.json`) and
-    `frontend/public/game-builds/<id>/`. Format with Prettier (four spaces, 80
-    columns).
-
-In both places the checks run a real browser. On a machine with no GPU set
-`GAMES_CHECK_TIMEOUT_S=600`.
+    (`docs/games/scene-profile.md`). Warnings do not block a publish.
+-   `oncyber publish` right after a passing check sends that build without
+    checking the same code again; after any edit it builds and checks.
+    A published game is unlisted: it runs at its link with the visitor's
+    avatar, party, chat and voice, and is not shown in the lobby
+    (`docs/games/publishing.md`).
+-   Once published, change it live: open `<site>/games/<id>?live` signed in
+    as the same account (give your person the link), then
+    `oncyber live --once --note "<what changed, for a person>"` after each
+    change. The page swaps the new code in within a second, keeps the
+    visitor's place, and shows the note and the files that changed; the
+    command waits and says whether the page runs it, or prints the error
+    of the version it rolled back. Without `--once` it sends a draft on
+    every save. Drafts are yours alone until you publish
+    (`docs/games/live.md`).
+-   Publishing is not the end. `oncyber health` says how the game starts
+    and runs on visitors' machines, by device, as findings like the
+    check's (`docs/games/field-health.md`, "Reading it back"). It exits 1
+    while the release on show has something to fix.
+-   The checks run a real browser. On a machine with no GPU set
+    `GAMES_CHECK_TIMEOUT_S=600`.
+-   Fuller examples than the starter live in the repository's `games/`
+    folder on the `games-dev` branch: `games/ace/` (a whole tennis game),
+    `games/crane-valley/` (flight, `docs/games/painterly-flight.md`).
 
 ## Required of every game
 
@@ -386,10 +352,14 @@ Page: `docs/games/media.md`.
 ### Live editing
 
 Run the factory through `LiveSession` (`@oncyber/game-runtime/live`) and
-call `connectLive(session)` in the host; then `pnpm games:live <id> --push
---site <url>` sends each saved version to your open `/games/<id>?live`
-page, which swaps it in without reloading. `kept(key, make)` holds what
-every version reuses. Page: `docs/games/live.md`.
+call `connectLive(session)` in the host, as the starter does. Once the game
+is published, open `<site>/games/<id>?live` signed in as its owner and run
+`oncyber live --note "<what changed>"`: each saved version is swapped into
+that page without reloading, and the page shows the note and the changed
+files to whoever is watching. `kept(key, make)` holds what every version
+reuses; `suspend` and `restore` carry the player's place across a swap.
+In this repository: `pnpm games:live <id> --push --site <url>`.
+Page: `docs/games/live.md`.
 
 ### Results and the leaderboard
 
@@ -485,10 +455,42 @@ done:
     looks wrong. A stage can pass with the avatar drawn wrongly.
 -   Say in your report what no person has looked at or played.
 
+## In this repository
+
+Contributors to Oncyber build the repository's own games in `games/<id>/`
+with the same SDK, kits and checks, through `pnpm`:
+
+```sh
+pnpm games:new <id> --name "Game Name"   # creates games/<id>/ and lists it
+npm --prefix games/<id> install
+npm --prefix games/<id> run dev          # the game alone, on its own port
+pnpm games:check <id>                    # done is this exiting 0
+pnpm games:publish <id>                  # build, check, write frontend/public/game-builds/<id>/
+pnpm games:live <id> --push --site <url> # live drafts, as `oncyber live`
+pnpm games:score <id>                    # each stage, pass or fail
+```
+
+-   Alias the SDK and the kits in the game's `vite.config.js`, as
+    `games/lantern-tag/vite.config.js` does. Bloom Garden (`games/garden/`)
+    predates the contract: do not copy from it.
+-   A game's address is `/games/<id>`, and also `/<slug>` once it has one
+    (3 to 40 lowercase letters and digits, words joined by single dashes).
+    A game here declares it as `page.slug` in `game.json` and runs
+    `pnpm games:catalog`; a published one claims it with
+    `oncyber link <id> <slug>`. The build is served from
+    `/game-builds/<id>/`, never from under `/games/`; use relative URLs
+    (`base: "./"`).
+-   A build is committed, so it can fall behind its source:
+    `games/<id>/build.json` records what it was built from, and
+    `pnpm games:test` fails when the runtime, a kit the game uses or the
+    game's own files changed after it (`scripts/games/build-record.mjs`).
+    After changing any of them, run `pnpm games:publish <id>` again, and
+    commit `games/<id>/` and `frontend/public/game-builds/<id>/`.
+
 ## Done
 
-In the repository: `pnpm games:check <id>` exits 0, `pnpm games:publish <id>`
-has written the build, and both folders are committed. `pnpm games:score <id>`
-prints each stage. Outside it: `oncyber check` exits 0 and `oncyber publish`
-has printed the game's link. Where every rule and finding code is explained:
-`docs/games/good-game.md`.
+`oncyber check` exits 0, `oncyber publish --site beta` has printed the
+game's link, and you have told your person what nobody has looked at or
+played yet. In the repository: `pnpm games:check <id>` exits 0 and
+`pnpm games:publish <id>` has written the build, both folders committed.
+Where every rule and finding code is explained: `docs/games/good-game.md`.

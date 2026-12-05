@@ -11,20 +11,14 @@ the command's half.
 
 ## Install
 
-The package is **not on npm**. Until a person publishes it there, install it
-from a tarball made from a checkout of the repository:
-
 ```sh
-cd games/cli && npm pack            # writes oncyber-<version>.tgz
+npx oncyber@latest new my-game --name "My Game"   # or: npm install -g oncyber
 ```
 
-Then, in the folder your games will live in:
-
-```sh
-npm init -y
-npm install /path/to/oncyber-<version>.tgz
-npx oncyber --help                  # or add node_modules/.bin to PATH
-```
+A new game names this package as a dev dependency, so inside a game's
+folder `npx oncyber` runs the version the game was made with. From a
+checkout of the repository, `cd games/cli && npm pack` makes a tarball of
+the version there.
 
 It needs Node 22.18 or newer. `oncyber check` and `oncyber publish` also
 need Playwright with a Chromium, which the package does not install:
@@ -37,42 +31,48 @@ npm install --save-dev playwright && npx playwright install chromium
 
 ## The loop
 
+During the games beta, games are published to the beta site: add
+`--site beta` to every command that talks to the site (`login`, `publish`,
+`live`, `games`, `health`, `link`, `unpublish`).
+
 ```sh
 oncyber new my-game --name "My Game"   # a working starter game in ./my-game
 cd my-game && npm install
 oncyber docs                 # how a game fits Oncyber; `oncyber docs --list`
 oncyber dev                  # the game alone, on a local port
-oncyber check                # the same checks as the repository's pnpm games:check
-oncyber login                # opens the browser; saves a token
-oncyber publish              # build, check, upload; prints the game's link
-oncyber games                # what this account has published
+oncyber check                # builds, then the repository's pnpm games:check
+oncyber login --site beta    # opens the browser; --code where none can reach you
+oncyber publish --site beta  # build, check, upload; prints the game's link
+oncyber live --site beta --note "faster lanterns"   # drafts into your open ?live page
+oncyber games --site beta    # what this account has published
 oncyber health my-game       # how it starts and runs for real visitors, by device
 oncyber link my-game sky-run # also at /sky-run, when the name is free
 oncyber unpublish my-game    # take it down
 ```
 
-| Command                       | What it does                                                                                                                                                                                              |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `new <id> [--name "Name"]`    | Writes the starter into `./<id>`: a small, complete game (walk a courtyard, catch lanterns, alone or with a party) that passes `check` as created. The id is 3 to 32 lowercase letters, digits or dashes. |
-| `dev [-- <vite arguments>]`   | `npm run dev` in the game's folder.                                                                                                                                                                       |
-| `build`                       | `npm run build`: the game to `./dist`.                                                                                                                                                                    |
-| `check [--video] [--headed]`  | Runs every stage of the check on `./dist` in a real browser. Exits 0 when the game passes. The report is `.oncyber/check.json`, the screenshots are in `.check/`. Prints the scene profile too.           |
-| `login`, `logout`             | Sign in through the site's `/cli-auth` page. The token is saved to `~/.oncyber/credentials.json` (mode 600) with the site it is for, and is only ever sent to that site.                                  |
-| `publish [--video]`           | Builds, checks, and only when the check passes sends the release to the site: `begin`, each file with its SHA-256, `finish`. Prints the game's link. The game is unlisted. Repeats the check's warnings.  |
-| `games [--json]`              | The account's games: id, title, status, release, date, link.                                                                                                                                              |
-| `unpublish <id>`              | Takes a game down. The id stays the owner's.                                                                                                                                                              |
-| `link <id> <slug>`            | Gives a published game the address `/<slug>` beside `/games/<id>`, when no page, space or other game has the name. `link <id> --clear` gives it up.                                                       |
-| `docs [topic]`, `docs --list` | Prints the guide (`games/llms.txt`), or a page of `docs/games/` by name: `oncyber docs party`.                                                                                                            |
+| Command                                     | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `new <id> [--name "Name"]`                  | Writes the starter into `./<id>`: a small, complete game (walk a courtyard, catch lanterns, alone or with a party) that passes `check` as created. The id is 3 to 32 lowercase letters, digits or dashes.                                                                                                                                                                                                                                                   |
+| `dev [-- <vite arguments>]`                 | `npm run dev` in the game's folder.                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `build`                                     | `npm run build`: the game to `./dist`.                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `check [--no-build] [--video] [--headed]`   | Builds, then runs every stage of the check on `./dist` in a real browser (`--no-build` checks `./dist` as it is). Exits 0 when the game passes. The report is `.oncyber/check.json`, the screenshots are in `.check/`. Prints the scene profile too.                                                                                                                                                                                                        |
+| `login [--code [code]]`, `logout`           | Sign in through the site's `/cli-auth` page. Without a flag it opens a browser and waits on this machine. `--code` prints a link for a person to open anywhere and exits; `--code <code>` finishes with the code they bring back (good for a day, on this machine only). The token is saved to `~/.oncyber/credentials.json` (mode 600) with the site it is for, and is only ever sent to that site.                                                        |
+| `publish [--fresh] [--video]`               | Builds, checks, and only when the check passes sends the release to the site: `begin`, each file with its SHA-256, `finish`. Right after a passing `check` with no source changed since, it sends that build without checking again (`--fresh` always rebuilds and checks). Prints the game's link. The game is unlisted. Repeats the check's warnings.                                                                                                     |
+| `live [--once] [--note "..."] [--wait <s>]` | Sends the game's source to its open `<site>/games/<id>?live` page (signed in as the owner) as a draft on every save; the page swaps it in without reloading and shows the note and the changed files. Waits for the page's answer: running, or rolled back with the error. `--once` sends one draft and exits 0 when it runs, 1 when rolled back, 2 when no page answered. The note defaults to the last commit's subject. The game must be published once. |
+| `games [--json]`                            | The account's games: id, title, status, release, date, link.                                                                                                                                                                                                                                                                                                                                                                                                |
+| `unpublish <id>`                            | Takes a game down. The id stays the owner's.                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `link <id> <slug>`                          | Gives a published game the address `/<slug>` beside `/games/<id>`, when no page, space or other game has the name. `link <id> --clear` gives it up.                                                                                                                                                                                                                                                                                                         |
+| `docs [topic]`, `docs --list`               | Prints the guide (`games/llms.txt`), or a page of `docs/games/` by name: `oncyber docs party`.                                                                                                                                                                                                                                                                                                                                                              |
 
 ## Environment
 
-| Variable                | Meaning                                                                                                |
-| ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| `ONCYBER_BASE_URL`      | The site. Default `https://oncyber.io`; `http://localhost:13000` for a development server.             |
-| `ONCYBER_SESSION_TOKEN` | A session token, used in place of a saved login.                                                       |
-| `GAMES_CHECK_TIMEOUT_S` | How long the check waits for the game's report. Default 180; set 600 or more on a machine with no GPU. |
-| `GAMES_CHECK_VIDEO=1`   | The same as `check --video`: record the bot's run to `.check/bot.webm`.                                |
-| `PW_CHANNEL`            | `chrome` to check in an installed Chrome.                                                              |
+| Variable                | Meaning                                                                                                  |
+| ----------------------- | -------------------------------------------------------------------------------------------------------- |
+| `ONCYBER_BASE_URL`      | The site. Default `https://oncyber.io`; `--site` sets it for one run and takes `beta`, `local` or a URL. |
+| `ONCYBER_SESSION_TOKEN` | A session token, used in place of a saved login.                                                         |
+| `GAMES_CHECK_TIMEOUT_S` | How long the check waits for the game's report. Default 180; set 600 or more on a machine with no GPU.   |
+| `GAMES_CHECK_VIDEO=1`   | The same as `check --video`: record the bot's run to `.check/bot.webm`.                                  |
+| `PW_CHANNEL`            | `chrome` to check in an installed Chrome.                                                                |
 
 ## A game's folder
 
@@ -93,9 +93,9 @@ my-game/
 `@oncyber/game-ui` and `@oncyber/figure` (the procedural figure) to the source this package carries, and builds to
 `./dist` with relative URLs. Pass your own Vite settings as its argument.
 
-A new game's `package.json` names this package by where it is installed
-(`"oncyber": "file:..."`), because it is not on npm. Change that line if you
-move the game.
+A new game's `package.json` names this package by version
+(`"oncyber": "^<version>"`); made from a checkout, it names the checkout
+(`"file:..."`) instead.
 
 ## What works outside the repository, and what does not
 

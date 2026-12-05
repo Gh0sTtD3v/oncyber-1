@@ -10,8 +10,9 @@ npm install
 oncyber dev        # the game alone: add ?arrive, ?party=3 or ?round=20 to the address
 npm test           # the rules and the party's match, without a browser
 oncyber check      # every check a published game is held to; done is this exiting 0
-oncyber login      # once
-oncyber publish    # build, check, upload; prints the game's link
+oncyber login --site beta     # once (--code where no browser can reach you)
+oncyber publish --site beta   # build, check, upload; prints the game's link
+oncyber live --site beta --note "what changed"   # live drafts into your open ?live page
 ```
 
 Read first: `oncyber docs` (how a game fits Oncyber, what is required, the
