@@ -1,5 +1,5 @@
 {
- "version": 2,
+ "version": 3,
  "name": "Rose wing",
  "materials": {
   "floor": {
@@ -366,7 +366,7 @@
    0
   ]
  },
- "exposure": 0.9,
+ "exposure": 1.25,
  "lightmap": {
   "file": "light.rgbm.png",
   "hdr": "light.exr",

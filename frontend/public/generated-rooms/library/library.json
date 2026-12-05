@@ -189,5 +189,49 @@
    "license": "CC0 1.0",
    "source": "https://polyhaven.com/a/grey_plaster"
   }
+ },
+ "rough_linen": {
+  "name": "Rough Linen",
+  "tile": [
+   0.271,
+   0.271
+  ],
+  "mean": [
+   0.2868,
+   0.4099,
+   0.6152
+  ],
+  "roughness": 0.718,
+  "normal": true,
+  "credit": {
+   "authors": [
+    "colormass",
+    "Rico Cilliers"
+   ],
+   "license": "CC0 1.0",
+   "source": "https://polyhaven.com/a/rough_linen"
+  }
+ },
+ "wool_boucle": {
+  "name": "Wool Boucle",
+  "tile": [
+   0.315,
+   0.39
+  ],
+  "mean": [
+   0.2442,
+   0.206,
+   0.1658
+  ],
+  "roughness": 0.657,
+  "normal": true,
+  "credit": {
+   "authors": [
+    "colormass",
+    "Rico Cilliers"
+   ],
+   "license": "CC0 1.0",
+   "source": "https://polyhaven.com/a/wool_boucle"
+  }
  }
 }
