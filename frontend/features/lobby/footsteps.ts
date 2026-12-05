@@ -131,6 +131,11 @@ export interface Footsteps {
      * should show as it is (in the air, emotes, crowd quality).
      */
     update(dt: number, motion?: LobbyMotionInput): boolean;
+    /**
+     * Stand afresh where the body is on the next update, as after a gap
+     * with no updates (the avatar hidden while it moved on).
+     */
+    reset(): void;
     /** How much of the visible pose is this layer's (0 to 1). */
     readonly weight: number;
     /** Each footprint (in the parent's metres) and whether it is planted. */
@@ -1890,6 +1895,7 @@ export function createFootsteps(
         ctl.turn = 0;
         ctl.rootYaw = ctl.yaw = ctl.yawTarget = ctl.goal = yaw;
         ctl.turnSign = 0;
+        reversing = false;
         footFace = yaw;
         hipShift.set(0, 0, 0);
         hipDrop = 0;
@@ -1906,7 +1912,7 @@ export function createFootsteps(
             return weight;
         },
         debug() {
-            return { ctl, footFace, feet, aroundAt, simTime, GAITS };
+            return { ctl, footFace, feet, aroundAt, simTime, GAITS, reversing };
         },
         feet() {
             const out: any = {};
@@ -1925,6 +1931,9 @@ export function createFootsteps(
             nodes.forEach((b, i) => {
                 if (!animated.has(i)) b.quaternion.copy(restQ[i]);
             });
+        },
+        reset() {
+            live = false;
         },
         update(dt, motion) {
             const want = !!motion && motion.grounded !== false;

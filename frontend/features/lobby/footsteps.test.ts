@@ -561,3 +561,16 @@ test.each([
         expect(walk.feet[s].dur / walk.T).toBeLessThan(0.65);
     }
 });
+
+test("after a gap with no updates it stands where the body is", () => {
+    const a = avatar();
+    drive(a, 1, { x: 0, z: 2 });
+    // hidden while it slid along a wall: no updates
+    a.world.position.x += 1;
+    a.world.updateMatrixWorld(true);
+    a.steps.reset();
+    drive(a, 2 / 60, { x: 0, z: 0 });
+    const body = a.world.position;
+    for (const foot of feetOf(a.bones))
+        expect(Math.hypot(foot.x - body.x, foot.z - body.z)).toBeLessThan(0.4);
+});

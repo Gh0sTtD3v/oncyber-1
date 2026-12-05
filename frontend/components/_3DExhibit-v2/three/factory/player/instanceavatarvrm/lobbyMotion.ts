@@ -108,6 +108,9 @@ export function createNativeLobbyMotion(
           }
         | undefined;
     let sampled: LobbyLocomotionPose | undefined;
+    // When afterMixer last ran: a hidden avatar isn't updated, and its
+    // feet must not resume from where it was hidden.
+    let lastDetailAt = 0;
     const reducedMotion =
         typeof globalThis.matchMedia === "function"
             ? globalThis.matchMedia("(prefers-reduced-motion: reduce)")
@@ -288,6 +291,9 @@ export function createNativeLobbyMotion(
                 restoreDetail();
                 detail = undefined;
             }
+            const now = globalThis.performance?.now?.() ?? 0;
+            if (now - lastDetailAt > 250) detail?.steps?.reset();
+            lastDetailAt = now;
             if (!sampled) {
                 detail?.inertia.reset();
                 detail?.rig.reset();
