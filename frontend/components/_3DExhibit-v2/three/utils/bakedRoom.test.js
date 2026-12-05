@@ -52,9 +52,9 @@ describe('hangOnSlots', () => {
         { position: [-5, 1.6, 0], yaw: Math.PI / 2, size: [1.3, 1.3] },
     ]
     const artworks = {
-        a: { data: { mime_type: 'image/png', scale: 3 }, position: { x: 40, y: 2, z: 9 } },
+        a: { data: { mime_type: 'image/png', scale: 3, dimensions: [2000, 1000] }, position: { x: 40, y: 2, z: 9 } },
         t: { data: { mime_type: 'cyber/text', text: 'hi' }, position: { x: 0, y: 0, z: 0 } },
-        b: { data: { mime_type: 'video/mp4' }, position: { x: 0, y: 0, z: 0 } },
+        b: { data: { mime_type: 'video/mp4', videoDimensions: [500, 1000], metric: 'inch' }, position: { x: 0, y: 0, z: 0 } },
         c: { data: { mime_type: 'image/jpeg' }, position: { x: 0, y: 0, z: 0 } },
     }
     const hung = hangOnSlots(artworks, slots)
@@ -62,7 +62,15 @@ describe('hangOnSlots', () => {
         expect(Object.keys(hung)).toEqual(['a', 'b'])
         expect(hung.a.position).toEqual({ x: 1, y: 1.6, z: -5 })
         expect(hung.b.rotation._y).toBeCloseTo(Math.PI / 2)
-        expect(hung.a.data.scale).toBe(1.3)
+    })
+    it('fits each work inside its slot in metres', () => {
+        // Wide: the slot's width. Tall: the slot's height.
+        expect(hung.a.data.size).toBe(130)
+        expect(hung.a.data.dimensions).toEqual([130, 65])
+        expect(hung.b.data.size).toBe(65)
+        expect(hung.b.data.metric).toBeUndefined()
+        expect(hung.a.data.scale).toBe(1)
+        expect(withBakedRoom({}, { base: '/x' }).artworkScale).toBe(100)
     })
     it('leaves the saved works alone', () => {
         expect(artworks.a.position.x).toBe(40)

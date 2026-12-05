@@ -47,6 +47,8 @@ import { METER_AVATAR_SIZE } from './avatarHeight'
 const SAFE_SLUG = /^[a-z0-9-]{1,64}$/
 
 /** Where the generated rooms are served from. */
+const SLOT_UNITS_PER_METRE = 100
+
 export const BAKED_ROOMS_BASE = '/generated-rooms'
 
 /**
@@ -98,6 +100,9 @@ export function withBakedRoom(destination, room) {
         scale: 1,
         // Slots are unit quads scaled to the work's size in metres.
         placeholderSize: [1, 1, 0.04],
+        // A work's width is data.size / artworkScale: hangOnSlots sets size
+        // in centimetres so works come out in metres.
+        artworkScale: SLOT_UNITS_PER_METRE,
         initialPlayerPosition: { x: spawn.x ?? 0, y: 0, z: spawn.z ?? 0 },
         initialPlayerRotation: { x: 0, y: ((spawn.yaw ?? 0) * Math.PI) / 180, z: 0 },
         roomSpawnPosition: undefined,
@@ -136,10 +141,37 @@ export function hangOnSlots(artworks = {}, slots = []) {
             position: { x, y, z },
             rotation: { _x: 0, _y: slot.yaw, _z: 0, _order: 'XYZ' },
             scale: { x: 1, y: 1, z: 1 },
-            data: { ...item.data, scale: Math.max(slot.size[0], slot.size[1]) },
+            data: fitToSlot(item.data, slot.size),
         }
     }
     return out
+}
+
+/**
+ * The work's own proportions inside the slot's width and height. The engine
+ * sizes a work as data.size / artworkScale wide, so size is in slot units.
+ * @param { Record<string, any> } data
+ * @param { number[] } size slot width and height in metres
+ */
+function fitToSlot(data, [slotWidth, slotHeight]) {
+    const [w, h] = data.dimensions || data.videoDimensions || [1, 1]
+    const aspect = w > 0 && h > 0 ? h / w : 1
+    const width = Math.min(slotWidth, slotHeight / aspect)
+    const units = SLOT_UNITS_PER_METRE
+    const fitted = {
+        ...data,
+        size: Math.round(width * units),
+        scale: 1,
+        metric: undefined,
+    }
+    // The loading placeholder reads dimensions / artworkScale directly.
+    if (data.dimensions) {
+        fitted.dimensions = [width * units, width * aspect * units]
+    }
+    if (data.videoDimensions) {
+        fitted.videoDimensions = [width * units, width * aspect * units]
+    }
+    return fitted
 }
 
 /** @param { string } url */
