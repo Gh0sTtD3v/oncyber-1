@@ -677,7 +677,9 @@ def main():
         "name": spec["name"],
         "materials": web_materials(spec),
         "slots": slots,
-        "spawn": spec.get("spawn", {"x": 0, "z": D / 2 - 1.5, "yaw": 0}),
+        # The follow camera sits up to ~6 m behind the visitor and the avatar
+        # fades when it is pulled closer than ~2 m: leave room behind spawn.
+        "spawn": spec.get("spawn", {"x": 0, "z": max(0.0, D / 2 - 5.0), "yaw": 0}),
         "probe": {"low": [-W / 2, 0, -D / 2], "high": [W / 2, H, D / 2], "eye": [0, 1.6, 0]},
         "exposure": spec.get("exposure", 1.0),
         "lightmap": {"file": "light.rgbm.png", "hdr": "light.exr", "rgbm": 16, "size": args.size, "samples": args.samples},

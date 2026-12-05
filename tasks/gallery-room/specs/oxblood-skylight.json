@@ -63,6 +63,6 @@
         "margin": 1.0
     },
     "spots": { "warmth": 2900, "power": 260, "angle": 36, "reach": 1.6 },
-    "spawn": { "x": 0, "z": 4.6, "yaw": 0 },
+    "spawn": { "x": 0, "z": 1.0, "yaw": 0 },
     "exposure": 1.0
 }
