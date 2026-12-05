@@ -1,7 +1,7 @@
 import { passwordRefusalMessage } from "@components/_3DExhibit-v2/utils/gating";
 import { goToExperience } from "@utils/experienceNavigation";
 import { requestLobbyPartyTravel } from "@utils/lobbyDestinationBridge";
-import { lobbyTokens as lobby } from "@styles/tokens";
+import { phoneDockStyles } from "./phoneDock";
 import React, { useEffect, useRef, useState } from "react";
 import { useVrm } from "@components/context/VrmContext";
 import { worldDocument } from "@features/worlds/worldDocument";
@@ -880,105 +880,13 @@ const NativeChromeFrame = styled.div`
         right: max(24px, env(safe-area-inset-right));
         transform: none;
     }
+    ${phoneDockStyles}
     @media (max-width: 680px) {
-        .experience-dock {
-            left: 50%;
-            right: auto;
-            width: max-content;
-            max-width: calc(100vw - 32px);
-            transform: translateX(-50%);
-            display: flex;
-            justify-content: center;
-            gap: 8px;
-            pointer-events: none;
-            transition: left 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
-                transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
-        }
-        .experience-dock-item {
-            flex: 0 0 ${lobby.control.dockTouchSize}px;
-            pointer-events: auto;
-            transition: opacity 160ms ease, transform 200ms ease, visibility 0s;
-        }
-        .experience-dock-item[aria-hidden="true"] {
-            opacity: 0;
-            visibility: hidden;
-            pointer-events: none;
-            transform: translateX(12px) scale(0.94);
-            transition: opacity 120ms ease, transform 200ms ease,
-                visibility 0s 120ms;
-        }
-        .experience-dock-item > button {
-            width: ${lobby.control.dockTouchSize}px;
-            height: ${lobby.control.dockTouchSize}px;
-        }
-        &[data-phone-chat-open] .experience-dock {
-            left: max(16px, env(safe-area-inset-left));
-            transform: none;
-            justify-content: flex-start;
-        }
-        .experience-badge {
-            right: 2px;
-            bottom: -6px;
-        }
-        .experience-tooltip {
-            display: none;
-        }
         &[data-compact-controls] #native-more-options,
         &[data-compact-controls] [data-native-utility-panel] {
             left: 50%;
             right: auto;
             transform: translateX(-50%);
-        }
-    }
-    /* A phone held upright: the dock spans the screen between its gutters
-       and its buttons grow to share it. With the chat open the dock steps
-       aside at its own size, as before. */
-    @media (max-width: 680px) and (orientation: portrait) {
-        &:not([data-phone-chat-open]) .experience-dock {
-            width: calc(
-                100vw - 32px - env(safe-area-inset-left) -
-                    env(safe-area-inset-right)
-            );
-            max-width: none;
-            gap: ${lobby.control.dockPhoneGap}px;
-        }
-        &:not([data-phone-chat-open]) .experience-dock-item {
-            flex: 1 1 0;
-            min-width: 0;
-            display: flex;
-            justify-content: center;
-        }
-        &:not([data-phone-chat-open]) .experience-dock-item > button {
-            width: 100%;
-            height: auto;
-            max-width: ${lobby.control.dockPhoneMax}px;
-            aspect-ratio: 1;
-        }
-        &:not([data-phone-chat-open])
-            .experience-dock-item
-            > button
-            .experience-icon {
-            /* The icon sets its box inline; the mask size is a percentage. */
-            width: ${lobby.control.dockPhoneIcon}px !important;
-            height: ${lobby.control.dockPhoneIcon}px !important;
-        }
-    }
-    @media (max-width: 360px) {
-        .experience-dock {
-            gap: 4px;
-        }
-        &:not([data-phone-chat-open]) .experience-dock {
-            gap: 8px;
-        }
-        &[data-phone-chat-open] .experience-dock {
-            gap: 8px;
-        }
-    }
-    @media (prefers-reduced-motion: reduce) {
-        .experience-dock,
-        .experience-dock-item,
-        .experience-dock-item[aria-hidden="true"] {
-            transition: none;
         }
     }
     @media (min-width: 681px) {

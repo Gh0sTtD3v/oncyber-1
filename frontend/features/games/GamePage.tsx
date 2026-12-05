@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react";
+import styled from "styled-components";
 import { fromFrame } from "../frame/frameOrigin";
 import {
     CONTENT_PERMISSIONS,
@@ -48,6 +49,7 @@ import {
 } from "./contract/gameContract";
 import { useGameSocial } from "./social/useGameSocial";
 import ExperienceShell from "@features/content-host/ExperienceShell";
+import { phoneDockStyles } from "@features/content-host/phoneDock";
 import { WorldStars } from "@features/worlds/WorldStars";
 import { GAME_CHAT_ATTRIBUTE } from "./contract/gameInput";
 import GameInputLayer from "./interface/GameInputLayer";
@@ -750,42 +752,46 @@ export default function GamePage({
             )}
             {departure.offer}
             {!departure.leaving && (
-                <ExperienceShell
-                    title={gameName}
-                    onExit={() => leave.current()}
-                    onBack={() => leave.current()}
-                    status={
-                        error
-                            ? "Could not load"
-                            : loading.phase === "loading"
-                            ? "Loading…"
-                            : undefined
-                    }
-                    connection={
-                        roomLabel
-                            ? {
-                                  state: connected
-                                      ? "connected"
-                                      : roomState?.status === "error"
-                                      ? "offline"
-                                      : "connecting",
-                                  count: roomState?.players ?? 0,
-                                  label: connected
-                                      ? `${roomState.players} ${
-                                            party ? "in your party" : crowdLabel
-                                        }`
-                                      : undefined,
-                              }
-                            : undefined
-                    }
-                    actions={ready && !error ? actions : []}
-                    chat={chat}
-                    notice={
-                        roomState?.voiceError && ready && !error
-                            ? { message: roomState.voiceError }
-                            : undefined
-                    }
-                />
+                <PhoneDock>
+                    <ExperienceShell
+                        title={gameName}
+                        onExit={() => leave.current()}
+                        onBack={() => leave.current()}
+                        status={
+                            error
+                                ? "Could not load"
+                                : loading.phase === "loading"
+                                ? "Loading…"
+                                : undefined
+                        }
+                        connection={
+                            roomLabel
+                                ? {
+                                      state: connected
+                                          ? "connected"
+                                          : roomState?.status === "error"
+                                          ? "offline"
+                                          : "connecting",
+                                      count: roomState?.players ?? 0,
+                                      label: connected
+                                          ? `${roomState.players} ${
+                                                party
+                                                    ? "in your party"
+                                                    : crowdLabel
+                                            }`
+                                          : undefined,
+                                  }
+                                : undefined
+                        }
+                        actions={ready && !error ? actions : []}
+                        chat={chat}
+                        notice={
+                            roomState?.voiceError && ready && !error
+                                ? { message: roomState.voiceError }
+                                : undefined
+                        }
+                    />
+                </PhoneDock>
             )}
             {ready && !error && (
                 <GameCredits
@@ -833,3 +839,9 @@ export default function GamePage({
         </main>
     );
 }
+
+/** The dock over a game, on a phone, as over a space (phoneDock.ts). */
+const PhoneDock = styled.div`
+    display: contents;
+    ${phoneDockStyles}
+`;
