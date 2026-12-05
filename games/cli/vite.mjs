@@ -4,12 +4,14 @@
 //   import { oncyberGame } from "oncyber/vite";
 //   export default oncyberGame();
 //
-// It maps the SDK's names (@oncyber/game-runtime/*, @oncyber/avatar-kit,
-// @oncyber/kit-locomotion, @oncyber/kit-physics, @oncyber/game-ui,
-// @oncyber/figure) to the source this package
-// carries, which the game bundles, and builds to ./dist with relative URLs
-// so the build runs from any release address. Pass your own Vite settings
-// to add to these: oncyberGame({ plugins: [...] }).
+// It maps every name the SDK's packages export (@oncyber/game-runtime/*,
+// @oncyber/avatar-kit, @oncyber/kit-locomotion, @oncyber/kit-physics,
+// @oncyber/kit-look, @oncyber/game-ui, @oncyber/figure) to the source this
+// package carries, which the game bundles, and builds to ./dist with
+// relative URLs so the build runs from any release address. Pass your own
+// Vite settings to add to these: oncyberGame({ plugins: [...] }).
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { SDK } from "./lib/paths.mjs";
 
 const runtime = `${SDK}/games/runtime/src`;
@@ -17,51 +19,48 @@ const kits = `${SDK}/games/kits`;
 // The procedural figure the site's avatars are made with.
 const figure = `${SDK}/frontend/features/procedural-avatar/figure`;
 
+/**
+ * The SDK's packages: each one's import name and its folder. The names a
+ * package exports come from its own package.json, so a kit that gains an
+ * export is importable from a game with no change here.
+ */
+export const SDK_PACKAGES = [
+    ["@oncyber/game-runtime", "games/runtime"],
+    ["@oncyber/avatar-kit", "games/kits/avatar"],
+    ["@oncyber/kit-locomotion", "games/kits/locomotion"],
+    ["@oncyber/kit-physics", "games/kits/physics"],
+    ["@oncyber/kit-look", "games/kits/look"],
+    ["@oncyber/game-ui", "games/kits/ui"],
+];
+
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
+/** Every `exports` entry of one package, as exact aliases. */
+function exportAliases(name, folder) {
+    const manifest = join(SDK, folder, "package.json");
+    if (!existsSync(manifest)) return [];
+    const { exports = {} } = JSON.parse(readFileSync(manifest, "utf8"));
+    return Object.entries(exports)
+        .filter(([, target]) => typeof target === "string")
+        .map(([path, target]) => ({
+            find: new RegExp(`^${escape(name + path.slice(1))}$`),
+            replacement: join(SDK, folder, target),
+        }));
+}
+
 /** The SDK's import names, as Vite aliases. */
 export const sdkAliases = () => [
-    // Three modules whose file is not named as they are imported.
-    {
-        find: /^@oncyber\/game-runtime\/keys-browser$/,
-        replacement: `${runtime}/keysBrowser.ts`,
-    },
-    {
-        find: /^@oncyber\/game-runtime\/device-controls$/,
-        replacement: `${runtime}/deviceControls.ts`,
-    },
-    {
-        find: /^@oncyber\/game-runtime\/device-check$/,
-        replacement: `${runtime}/deviceCheck.ts`,
-    },
+    ...SDK_PACKAGES.flatMap(([name, folder]) => exportAliases(name, folder)),
+    // A runtime module not (yet) in its exports: the file of that name.
     {
         find: /^@oncyber\/game-runtime\/(.+)$/,
         replacement: `${runtime}/$1.ts`,
     },
-    { find: /^@oncyber\/game-runtime$/, replacement: `${runtime}/index.ts` },
-    {
-        find: /^@oncyber\/kit-locomotion$/,
-        replacement: `${kits}/locomotion/src/index.ts`,
-    },
-    {
-        find: /^@oncyber\/kit-physics\/(world|three|follow|link)$/,
-        replacement: `${kits}/physics/src/$1.ts`,
-    },
-    {
-        find: /^@oncyber\/kit-physics$/,
-        replacement: `${kits}/physics/src/index.ts`,
-    },
+    // The UI kit's stylesheets and fonts, by path.
     { find: /^@oncyber\/game-ui\/(.*)$/, replacement: `${kits}/ui/$1` },
-    { find: /^@oncyber\/game-ui$/, replacement: `${kits}/ui/src/index.ts` },
-    {
-        find: /^@oncyber\/avatar-kit\/page$/,
-        replacement: `${kits}/avatar/src/page.ts`,
-    },
     {
         find: /^@oncyber\/avatar-kit\/motion\/(.*)$/,
         replacement: `${kits}/avatar/motion/$1`,
-    },
-    {
-        find: /^@oncyber\/avatar-kit$/,
-        replacement: `${kits}/avatar/src/index.ts`,
     },
     { find: /^@oncyber\/figure$/, replacement: `${figure}/index.ts` },
 ];
@@ -122,7 +121,9 @@ export function oncyberGame(extra = {}) {
                     "@oncyber/avatar-kit",
                     "@oncyber/kit-locomotion",
                     "@oncyber/kit-physics",
+                    "@oncyber/kit-look",
                     "@oncyber/game-ui",
+                    "@oncyber/figure",
                     // Finds its wasm beside its own modules, which the dev
                     // server's pre-bundle would move away from it.
                     "tumble.js",

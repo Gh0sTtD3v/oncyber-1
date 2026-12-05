@@ -6,19 +6,26 @@ import { COMMANDS, HELP, UsageError, parseArgs } from "./args.mjs";
 import {
     baseUrl,
     credentialsPath,
+    finishCodeLogin,
     forgetCredentials,
     login,
+    startCodeLogin,
     sessionToken,
 } from "./auth.mjs";
 import { OUTSIDE_NOTE, readTopic, topics } from "./docs.mjs";
-import { PACKAGE } from "./paths.mjs";
+import { pathToFileURL } from "node:url";
+import { PACKAGE, sdk } from "./paths.mjs";
 import { readProject } from "./project.mjs";
 import { healthLines, needsWork } from "./health.mjs";
 import {
     gameHealth,
     linkGame,
     listGames,
+    passedCheckStands,
     publishGame,
+    readPublished,
+    releaseFiles,
+    rememberPublished,
     readAdvice,
     unpublishGame,
 } from "./publish.mjs";
@@ -64,20 +71,72 @@ const commands = {
             name: typeof flags.name === "string" ? flags.name : id,
         });
         const at = relative(cwd, target) || ".";
+        // The check needs a browser: say so now, not after the first build.
+        const browser = hasPlaywright({ dir: target })
+            ? ""
+            : `
+  npm install --save-dev playwright && npx playwright install chromium
+                        once: the check runs the game in a real browser`;
         console.log(`${at}/ created: the starter game, ${files.length} files. It passes \`oncyber check\` as it is. Next:
-  cd ${at} && npm install
+  cd ${at} && npm install${browser}
   oncyber docs          how a game fits Oncyber, and the helper for each thing
   oncyber dev           the game alone, on a local port
   Rewrite BRIEF.md for your game, then change src/world.js (the world),
   src/round.js (the rules) and src/match.js (the party's match).
-  oncyber check         done is this exiting 0
-  oncyber login && oncyber publish`);
+  oncyber check         builds, then checks; done is this exiting 0
+  oncyber login --site beta    once (--code where no browser reaches you)
+  oncyber publish --site beta  build, check, upload; prints the game's link
+  oncyber live --site beta     your drafts, live in your open game page`);
     },
     dev: ({ rest }, { cwd }) => npmRun(readProject(cwd), "dev", rest),
     build: (_, { cwd }) => npmRun(readProject(cwd), "build"),
-    check: ({ flags }, { cwd }) => check(readProject(cwd), flags),
-    async login(_, { env }) {
+    // The check holds the code as it is now: it builds first, so an edit
+    // since the last build is never passed on an old one.
+    async check({ flags }, { cwd }) {
+        const project = readProject(cwd);
+        if (!flags["no-build"]) {
+            const built = await npmRun(project, "build");
+            if (built !== 0) {
+                console.error(
+                    "oncyber: the build failed (above); nothing was checked"
+                );
+                return 1;
+            }
+        }
+        // The card's picture too, so a publish right after can send this
+        // build as it is (passedCheckStands).
+        return check(project, { ...flags, thumbnail: true });
+    },
+    async login({ args: [code], flags }, { env }) {
         const connection = createSite({ baseUrl: baseUrl(env) });
+        if (code !== undefined && !flags.code)
+            throw new UsageError(`usage: oncyber ${COMMANDS.login.usage}`);
+        if (flags.code && code === undefined) {
+            const link = startCodeLogin({ site: connection.baseUrl });
+            console.log(`Open this link, sign in and approve (it waits a day):
+
+  ${link}
+
+The page shows a code. Then run:
+
+  oncyber login --code <code>
+
+An agent: give the link to your person and ask them for the code. The code
+is only good on this machine, so it is safe to paste in a chat.`);
+            return;
+        }
+        if (flags.code) {
+            const { userId, path } = await finishCodeLogin({
+                site: connection.baseUrl,
+                code,
+                rpc: (service, method, input) =>
+                    connection.rpc(service, method, input, { auth: false }),
+            });
+            console.log(
+                `Signed in to ${connection.baseUrl} as ${userId}. Saved to ${path}`
+            );
+            return;
+        }
         const { userId, path } = await login({
             site: connection.baseUrl,
             rpc: (service, method, input) =>
@@ -98,23 +157,40 @@ const commands = {
         const project = readProject(cwd);
         // Before the minutes of building and checking, not after.
         const connection = requireLogin(env);
-        const built = await npmRun(project, "build");
-        if (built !== 0) {
-            console.error("oncyber: the build failed; nothing published");
-            return 1;
-        }
-        // The card's picture is taken again from this build.
-        const checked = await check(project, { ...flags, thumbnail: true });
-        if (checked !== 0) {
-            console.error(
-                "oncyber: the check failed (its findings are above, and in .oncyber/check.json); nothing published"
+        // A check that passed on this very build, with nothing changed
+        // since, stands: no need to build and check the same code again.
+        if (!flags.fresh && (await passedCheckStands(project)))
+            console.log(
+                "oncyber: the last check passed on this build and nothing changed since; publishing it (--fresh builds and checks again)"
             );
-            return 1;
+        else {
+            const built = await npmRun(project, "build");
+            if (built !== 0) {
+                console.error("oncyber: the build failed; nothing published");
+                return 1;
+            }
+            // The card's picture is taken again from this build.
+            const checked = await check(project, {
+                ...flags,
+                thumbnail: true,
+            });
+            if (checked !== 0) {
+                console.error(
+                    "oncyber: the check failed (its findings are above, and in .oncyber/check.json); nothing published"
+                );
+                return 1;
+            }
         }
         const published = await publishGame({
             project,
             site: connection,
             log: console.log,
+        });
+        await rememberPublished(project, {
+            site: connection.baseUrl,
+            release: published.release,
+        }).catch(() => {
+            // Only `oncyber live` reads it, and it can ask the site.
         });
         console.log(
             `${project.id}: published release ${published.release} (${
@@ -135,6 +211,44 @@ const commands = {
         console.log(
             `Once people have played: \`oncyber health ${project.id}\` says how it starts and runs for them, by device.`
         );
+    },
+    // Drafts of the game's code into its open page, without publishing:
+    // docs/games/live.md.
+    async live({ flags }, { cwd, env }) {
+        const project = readProject(cwd);
+        const connection = requireLogin(env);
+        const { liveDrafts } = await import(
+            pathToFileURL(sdk("scripts/games/live-push.mjs")).href
+        );
+        // A draft carries the code; bigger files are read from the release
+        // the game was last published as.
+        let published = readPublished(project);
+        if (published?.site !== connection.baseUrl) {
+            const mine = (await listGames(connection)) ?? [];
+            const game = mine.find((one) => one.id === project.id);
+            if (!game?.release) {
+                console.error(
+                    `oncyber: ${project.id} is not published on ${connection.baseUrl}. Live drafts swap code into a published game: run \`oncyber publish\` once, then \`oncyber live\``
+                );
+                return 1;
+            }
+            published = { site: connection.baseUrl, release: game.release };
+        }
+        const shipped = published.files ? new Set(published.files) : null;
+        const wait = Number(flags.wait ?? 30);
+        return liveDrafts({
+            id: project.id,
+            dir: project.dir,
+            site: connection.baseUrl,
+            token: connection.token,
+            once: Boolean(flags.once),
+            note: typeof flags.note === "string" ? flags.note : undefined,
+            waitMs: Number.isFinite(wait) ? Math.max(0, wait) * 1000 : 30_000,
+            assets: releaseFiles(project.id, published.release),
+            built: project.out,
+            // Unknown when the files were not recorded here: say nothing.
+            deployed: (file) => !shipped || shipped.has(file),
+        });
     },
     async games({ flags }, { env }) {
         const connection = requireLogin(env);
@@ -224,5 +338,8 @@ export async function main(
     }
     if (parsed.command === "help") return void console.log(HELP);
     if (parsed.command === "version") return void console.log(version());
+    // --site <url|name> is ONCYBER_BASE_URL for this run.
+    if (typeof parsed.flags.site === "string")
+        env = { ...env, ONCYBER_BASE_URL: parsed.flags.site };
     return (await commands[parsed.command](parsed, { cwd, env })) ?? 0;
 }

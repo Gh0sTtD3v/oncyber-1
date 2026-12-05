@@ -14,7 +14,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { PACKAGE, sdk } from "./paths.mjs";
+import { PACKAGE, PACKED, sdk } from "./paths.mjs";
 import { idProblem } from "./project.mjs";
 
 /** The contract's id (docs/games/publishing.md), starting with a letter. */
@@ -86,11 +86,17 @@ const fill = (text, { id, name }) =>
     text.split("%ID%").join(id).split("%NAME%").join(name);
 
 /**
- * How a new game's package.json names this package. It is not on npm, so
- * the game points at where this copy is installed: a short relative path
- * when it is nearby (a parent folder's node_modules), else the full one.
+ * How a new game's package.json names this package. Installed from npm, by
+ * its version range, so the game installs anywhere (another machine, CI, a
+ * clone): never by the folder it happens to sit in now, which may be npx's
+ * cache. Run from a checkout of the repository, the game points at the
+ * checkout: a short relative path when it is nearby, else the full one.
  */
-export function packageSpec(target) {
+export function packageSpec(
+    target,
+    { packed = PACKED, version = packageVersion() } = {}
+) {
+    if (packed) return `^${version}`;
     const near = relative(resolve(target), PACKAGE).split("\\").join("/");
     return `file:${
         near && near.split("/").filter((part) => part === "..").length <= 3
@@ -98,6 +104,9 @@ export function packageSpec(target) {
             : PACKAGE
     }`;
 }
+
+const packageVersion = () =>
+    JSON.parse(readFileSync(join(PACKAGE, "package.json"), "utf8")).version;
 
 /** What `name` may be: it is written into HTML, JSON and Markdown as is. */
 export function starterProblem({ id, name }) {
@@ -121,7 +130,8 @@ export function starterProblem({ id, name }) {
  *   overlay?: string, pkg?: string }} options
  *   `template` is Lantern Tag's folder, `overlay` the files kept in
  *   starter/, `pkg` the dependency the game's package.json names for this
- *   package (a version once it is on npm; until then a `file:` path).
+ *   package (its version range when installed, a `file:` path from a
+ *   checkout).
  * @returns {{ target: string, files: string[] }}
  */
 export function createStarter({

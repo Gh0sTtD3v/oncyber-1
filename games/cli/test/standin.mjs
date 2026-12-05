@@ -55,6 +55,8 @@ export async function createStandin({
         uploads: new Map(),
         releases: new Map(),
         requests: [],
+        /** Live drafts: `<game>/<account>` to { version, at, code, note, files, status }. */
+        drafts: new Map(),
         /** Mode `storage`: every request the storage server got. */
         storageRequests: [],
         /** Mode `storage`: what each signed address was made for. */
@@ -340,6 +342,67 @@ export async function createStandin({
         const bytes = await body(req);
         state.requests.push({ method: req.method, path: url.pathname });
         try {
+            // Live drafts (docs/games/live.md): a published game's owner
+            // pushes, their page pulls and reports how the swap went.
+            if (req.method === "POST" && url.pathname === "/api/_v2/gameLive") {
+                const { method, params } = JSON.parse(bytes);
+                const header = req.headers.authorization ?? "";
+                const account = header.startsWith("Bearer ")
+                    ? tokens[header.slice(7)]
+                    : null;
+                if (!account)
+                    return json(res, 401, {
+                        type: "Error",
+                        error: "Unauthorized",
+                    });
+                const input = params?.[0] ?? {};
+                const game = state.games.get(input.game);
+                if (!game || game.owner !== account)
+                    return json(res, 500, {
+                        type: "Error",
+                        error: "Unknown game",
+                    });
+                const key = `${input.game}/${account}`;
+                const draft = state.drafts.get(key);
+                if (method === "push") {
+                    const next = {
+                        version: (draft?.version ?? 0) + 1,
+                        at: Date.now(),
+                        code: input.code,
+                        ...(input.note ? { note: input.note } : {}),
+                        ...(input.files?.length ? { files: input.files } : {}),
+                    };
+                    state.drafts.set(key, next);
+                    return json(res, 200, {
+                        type: "Success",
+                        value: { version: next.version, at: next.at },
+                    });
+                }
+                if (method === "pull") {
+                    if (!draft)
+                        return json(res, 200, { type: "Success", value: null });
+                    const { code, ...about } = draft;
+                    return json(res, 200, {
+                        type: "Success",
+                        value:
+                            draft.version > input.after
+                                ? {
+                                      ...about,
+                                      url: `/draft/${draft.version}.js`,
+                                  }
+                                : about,
+                    });
+                }
+                if (method === "report") {
+                    const kept = draft?.version === input.version;
+                    if (kept) draft.status = { ...input, at: Date.now() };
+                    return json(res, 200, { type: "Success", value: { kept } });
+                }
+                return json(res, 500, {
+                    type: "Error",
+                    error: `Invalid Method ${method}`,
+                });
+            }
             if (req.method === "POST" && url.pathname === "/api/_v2/cli") {
                 const { method, params } = JSON.parse(bytes);
                 const token = codes[params?.[0]?.code];

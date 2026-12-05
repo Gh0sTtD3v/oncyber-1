@@ -7,6 +7,7 @@ import {
     mkdtempSync,
     readFileSync,
     rmSync,
+    utimesSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +18,7 @@ import {
     describeRelease,
     linkGame,
     listGames,
+    passedCheckStands,
     publishGame,
     unpublishGame,
 } from "../lib/publish.mjs";
@@ -230,7 +232,7 @@ test("publishing not enabled on this site, or not for this account", async () =>
             }),
             (error) =>
                 error.code === "PUBLISHING_OFF" &&
-                /not enabled on this site/.test(error.message)
+                /does not take games.*--site beta/.test(error.message)
         );
         assert.equal(off.state.games.size, 0);
         await assert.rejects(
@@ -454,4 +456,66 @@ test("mine is called with no input, as the contract writes it", async () => {
     assert.deepEqual(bodies, [
         { type: "method", method: "mine", params: [], token: "test-token" },
     ]);
+});
+
+test("a passing check stands for publishing until a file of the game changes", async () => {
+    const project = await game("stands");
+    // The fixture's check is from the past; the files were written now.
+    const checked = join(project.reports, "check.json");
+    const report = JSON.parse(readFileSync(checked, "utf8"));
+    writeFileSync(join(project.dir, "game.json"), "{}");
+    const past = new Date(Date.now() - 60_000);
+    utimesSync(join(project.dir, "game.json"), past, past);
+    // Checked a few seconds ago; anything written now is after it.
+    const checkedAt = new Date(Date.now() - 5000).toISOString();
+    writeFileSync(checked, JSON.stringify({ ...report, checkedAt }));
+    assert.equal(await passedCheckStands(project), true);
+
+    // An edit after the check: build and check again.
+    mkdirSync(join(project.dir, "src"), { recursive: true });
+    writeFileSync(join(project.dir, "src/round.js"), "export {}");
+    assert.equal(await passedCheckStands(project), false);
+    rmSync(join(project.dir, "src"), { recursive: true });
+    assert.equal(await passedCheckStands(project), true);
+
+    // A failed check, or one on another build, never stands.
+    writeFileSync(
+        checked,
+        JSON.stringify({
+            ...report,
+            status: "failed",
+            checkedAt: new Date().toISOString(),
+        })
+    );
+    assert.equal(await passedCheckStands(project), false);
+    writeFileSync(
+        checked,
+        JSON.stringify({
+            ...report,
+            hosted: { release: "0000000000000000" },
+            checkedAt,
+        })
+    );
+    assert.equal(await passedCheckStands(project), false);
+});
+
+test("a site behind Vercel's own login is said to be that, not a failed sign-in", async () => {
+    const site = createSite({
+        baseUrl: "https://preview.example.test",
+        token: "t",
+        fetch: async () =>
+            new Response(
+                "<html>Authentication Required ... vercel.com/sso</html>",
+                {
+                    status: 401,
+                    headers: { server: "Vercel" },
+                }
+            ),
+    });
+    await assert.rejects(
+        () => listGames(site),
+        (error) =>
+            error.code === "SITE_PROTECTED" &&
+            /behind Vercel's own login/.test(error.message)
+    );
 });

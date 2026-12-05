@@ -91,3 +91,51 @@ test("a game's config: relative URLs, ./dist, and the game's own settings added"
     assert.equal(own.server.port, 5000);
     assert.ok(own.server.fs.allow.length >= 2);
 });
+
+test("every name an SDK package exports resolves to a file", async () => {
+    const { SDK_PACKAGES } = await import("../vite.mjs");
+    let count = 0;
+    for (const [name, folder] of SDK_PACKAGES) {
+        const { exports = {} } = JSON.parse(
+            readFileSync(join(repo, folder, "package.json"), "utf8")
+        );
+        for (const [path, target] of Object.entries(exports)) {
+            if (typeof target !== "string") continue;
+            // Clips with no recorded licence are left out of the package.
+            if (path.startsWith("./motion/")) continue;
+            const imported = name + path.slice(1);
+            const file = mapped(imported);
+            assert.ok(file && existsSync(file), `${imported} -> ${file}`);
+            count++;
+        }
+    }
+    assert.ok(count >= 40, `only ${count} exports`);
+});
+
+test("every SDK import the guide and the docs show resolves", () => {
+    const pages = [
+        join(repo, "games/llms.txt"),
+        ...readdirSync(join(repo, "docs/games")).map((file) =>
+            join(repo, "docs/games", file)
+        ),
+    ];
+    const names = new Set(
+        pages.flatMap((page) =>
+            [
+                ...readFileSync(page, "utf8").matchAll(
+                    /from\s+["'](@oncyber\/[^"']+)["']|import\s+["'](@oncyber\/[^"']+)["']/g
+                ),
+            ]
+                .map((match) => (match[1] ?? match[2]).split("?")[0])
+                // Clips with no recorded licence are left out of the package.
+                .filter(
+                    (name) => !name.startsWith("@oncyber/avatar-kit/motion/")
+                )
+        )
+    );
+    assert.ok(names.size >= 15, `only ${names.size} imports`);
+    for (const name of names) {
+        const file = mapped(name);
+        assert.ok(file && existsSync(file), `${name} -> ${file}`);
+    }
+});

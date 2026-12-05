@@ -4,7 +4,7 @@
 // this machine with a single-use code, and the code is exchanged for a
 // session token (docs/games/publishing.md, "Signing in").
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
     chmodSync,
     existsSync,
@@ -19,9 +19,26 @@ import { dirname, join } from "node:path";
 
 export const DEFAULT_BASE_URL = "https://oncyber.io";
 
+/**
+ * Sites known by name, for `--site <name>` or ONCYBER_BASE_URL=<name>.
+ * During the games beta, games are published to the games preview, not to
+ * oncyber.io, which shows no games yet.
+ */
+export const NAMED_SITES = {
+    beta: "https://oncyber-git-games-dev-oncyber.vercel.app",
+    oncyber: DEFAULT_BASE_URL,
+    local: "http://localhost:13000",
+};
+
+/** Where games are published during the beta (NAMED_SITES.beta). */
+export const BETA_SITE = NAMED_SITES.beta;
+
 /** The site this run talks to: ONCYBER_BASE_URL, without a trailing slash. */
 export function baseUrl(env = process.env) {
-    const value = env.ONCYBER_BASE_URL || DEFAULT_BASE_URL;
+    const given = env.ONCYBER_BASE_URL || DEFAULT_BASE_URL;
+    const value = Object.hasOwn(NAMED_SITES, given)
+        ? NAMED_SITES[given]
+        : given;
     let url;
     try {
         url = new URL(value);
@@ -177,6 +194,9 @@ export async function login({
         onListening(url) {
             log(`Opening ${url}`);
             log("If no browser opens, open that address yourself.");
+            log(
+                "No browser can reach this terminal (a coding agent in the cloud, SSH)? Stop this and run `oncyber login --code`."
+            );
             open(url);
         },
     });
@@ -184,5 +204,100 @@ export async function login({
     if (typeof token !== "string" || !token)
         throw new Error("the site answered the sign-in without a token");
     saveCredentials({ token, userId, baseUrl: site }, path);
+    return { userId, path };
+}
+
+// ---------------------------------------------------------------------------
+// Signing in where no browser can reach this terminal: `oncyber login --code`.
+//
+// A coding agent in the cloud, or a machine over SSH, cannot be called back
+// on localhost. The terminal prints a link instead; the person opens it,
+// approves, and carries the code it shows back to the terminal (or to the
+// agent, in a chat). The link names a challenge, the SHA-256 of a secret
+// that stays on this machine, and the site trades the code for a session
+// only together with that secret (frontend/pages/api/_v2/cli/exchange.ts).
+// Seen by anyone else, the code is worth nothing.
+
+export const challengeOf = (verifier) =>
+    createHash("sha256").update(verifier).digest("base64url");
+
+/**
+ * How long a printed link can wait for its person: an agent may hand it
+ * over and hear back hours later. The code itself lasts five minutes.
+ */
+export const PENDING_LOGIN_MS = 24 * 60 * 60 * 1000;
+
+export const pendingLoginPath = (home = homedir()) =>
+    join(home, ".oncyber", "pending-login.json");
+
+/** The link to open for a sign-in by code. */
+export function codeLoginLink(site, challenge) {
+    const link = new URL("/cli-auth", site);
+    link.searchParams.set("challenge", challenge);
+    return link.toString();
+}
+
+/** Start a sign-in by code: keeps the secret here, returns the link. */
+export function startCodeLogin({
+    site,
+    path = pendingLoginPath(),
+    now = Date.now(),
+}) {
+    const verifier = randomBytes(32).toString("base64url");
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    writeFileSync(
+        path,
+        JSON.stringify({ verifier, baseUrl: site, startedAt: now }) + "\n",
+        { mode: 0o600 }
+    );
+    chmodSync(path, 0o600);
+    return codeLoginLink(site, challengeOf(verifier));
+}
+
+/**
+ * The secret a code belongs to, or why there is none: the sign-in must
+ * have been started here, for this site, not long ago.
+ */
+export function pendingCodeLogin(saved, site, now = Date.now()) {
+    if (!saved?.verifier)
+        return {
+            error: "no sign-in was started here. Run `oncyber login --code` first: it prints the link to open",
+        };
+    if (saved.baseUrl !== site)
+        return {
+            error: `the sign-in started here was for ${saved.baseUrl}, not ${site}. Run \`oncyber login --code\` again`,
+        };
+    if (now - saved.startedAt > PENDING_LOGIN_MS)
+        return {
+            error: "that sign-in is more than a day old. Run `oncyber login --code` again",
+        };
+    return { verifier: saved.verifier };
+}
+
+/** Finish a sign-in by code. Returns `{ userId, path }`. */
+export async function finishCodeLogin({
+    site,
+    code,
+    rpc,
+    pending = pendingLoginPath(),
+    path = credentialsPath(),
+    now = Date.now(),
+}) {
+    let saved = null;
+    try {
+        saved = JSON.parse(readFileSync(pending, "utf8"));
+    } catch {
+        // None started: said below.
+    }
+    const found = pendingCodeLogin(saved, site, now);
+    if (found.error) throw new Error(found.error);
+    const { token, userId } = await rpc("cli", "exchange", {
+        code: code.trim(),
+        verifier: found.verifier,
+    });
+    if (typeof token !== "string" || !token)
+        throw new Error("the site answered the sign-in without a token");
+    saveCredentials({ token, userId, baseUrl: site }, path);
+    rmSync(pending, { force: true });
     return { userId, path };
 }

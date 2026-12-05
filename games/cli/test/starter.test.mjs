@@ -172,7 +172,16 @@ test("an id or a name that would not survive is refused, and nothing is overwrit
     assert.ok(!existsSync(join(dir, "Bad")));
 });
 
-test("a new game names this package by where it is installed", () => {
+test("installed from npm, a new game names this package by its version", () => {
+    // Never by a folder: npx's cache, or node_modules here, is gone on
+    // another machine, in CI or after a clone.
+    assert.equal(
+        packageSpec("/tmp/anywhere/game", { packed: true, version: "0.2.0" }),
+        "^0.2.0"
+    );
+});
+
+test("from a checkout, a new game names this package by where it is", () => {
     assert.match(
         packageSpec(join(repo, "games/some-game")),
         /^file:\.\.\/cli$/

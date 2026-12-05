@@ -3,7 +3,14 @@
 // entry come from the same code the repository's `pnpm games:publish` and
 // `pnpm games:catalog` use.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    readFileSync,
+    readdirSync,
+    statSync,
+    writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { sdk } from "./paths.mjs";
@@ -108,6 +115,51 @@ export function readCheck({ reports }, release) {
             "the build changed after it was checked: run `oncyber check` again"
         );
     return { status: "passed", checkedAt: report.checkedAt, release };
+}
+
+/** Not the game's source: what is built, installed or reported. */
+const NOT_SOURCE = new Set([
+    "node_modules",
+    "dist",
+    ".oncyber",
+    ".check",
+    ".git",
+    ".device.log",
+]);
+
+/** The newest change to the game's own files, ms since the epoch. */
+export function newestSourceChange(dir) {
+    let newest = 0;
+    const walk = (folder) => {
+        for (const entry of readdirSync(folder, { withFileTypes: true })) {
+            if (NOT_SOURCE.has(entry.name)) continue;
+            const path = join(folder, entry.name);
+            if (entry.isDirectory()) walk(path);
+            else newest = Math.max(newest, statSync(path).mtimeMs);
+        }
+    };
+    walk(dir);
+    return newest;
+}
+
+/**
+ * Whether the last check still stands for the game as it is: it passed,
+ * on the build in ./dist (with the card's picture), and no file of the
+ * game changed after it. Then publishing sends that build as it is,
+ * instead of building and checking the same code again.
+ */
+export async function passedCheckStands(project) {
+    try {
+        const report = JSON.parse(
+            readFileSync(join(project.reports, "check.json"), "utf8")
+        );
+        if (report.status !== "passed") return false;
+        const { release, thumbnail } = await describeRelease(project);
+        if (!thumbnail || report.hosted?.release !== release) return false;
+        return newestSourceChange(project.dir) < Date.parse(report.checkedAt);
+    } catch {
+        return false;
+    }
 }
 
 /**
@@ -373,3 +425,34 @@ export const linkGame = (site, id, slug) =>
 /** Take a game down. Only its owner can. */
 export const unpublishGame = (site, id) =>
     site.rpc("gamePublish", "unpublish", { id });
+
+/**
+ * What was published from here, for `oncyber live`: a draft reads the
+ * files it does not carry (larger assets) from that release.
+ */
+export const publishedPath = ({ reports }) => join(reports, "published.json");
+
+export async function rememberPublished(project, { site, release }) {
+    const { files } = await describeRelease(project);
+    mkdirSync(project.reports, { recursive: true });
+    writeFileSync(
+        publishedPath(project),
+        JSON.stringify(
+            { site, release, files: files.map((file) => file.path) },
+            null,
+            2
+        ) + "\n"
+    );
+}
+
+export function readPublished(project) {
+    try {
+        return JSON.parse(readFileSync(publishedPath(project), "utf8"));
+    } catch {
+        return null;
+    }
+}
+
+/** Where a hosted release's files are served on its site. */
+export const releaseFiles = (id, release) =>
+    `/api/games/releases/${id}/${release}/`;

@@ -1,6 +1,15 @@
 // Talking to the site: its RPC procedures and the upload address
 // (docs/games/publishing.md, "The calls").
 
+/** Whether an answer is Vercel's own login page, not the site's. */
+export function vercelGate(response, text = "") {
+    return (
+        (response.status === 401 || response.status === 403) &&
+        (/vercel/i.test(response.headers?.get?.("server") ?? "") ||
+            /vercel\.com\/sso|Authentication Required/i.test(text))
+    );
+}
+
 export class SiteError extends Error {
     constructor(message, { status = 0, code = "SITE" } = {}) {
         super(message);
@@ -13,8 +22,16 @@ const NOT_SIGNED_IN =
     "not signed in. Run `oncyber login`, or set ONCYBER_SESSION_TOKEN";
 
 /** What a refusal most likely means, said so a person can act on it. */
-export function explain(message, { status, method }) {
+export function explain(message, { status, method, site, gate }) {
     const text = String(message);
+    // A Vercel deployment behind its own login answers before the site does.
+    if (gate)
+        return {
+            code: "SITE_PROTECTED",
+            message: `${
+                site ?? "the site"
+            } is behind Vercel's own login, so the command cannot reach Oncyber there. The site's owner turns off deployment protection for it`,
+        };
     if (status === 401 || /^unauthori[sz]ed$/i.test(text))
         return {
             code: "NOT_SIGNED_IN",
@@ -31,11 +48,11 @@ export function explain(message, { status, method }) {
     )
         return {
             code: "PUBLISHING_OFF",
-            message: `publishing games is not enabled on this site${
+            message: `${site ?? "this site"} does not take games${
                 status === 404 || /^not found\.?$|invalid method/i.test(text)
                     ? ""
                     : ` (${text})`
-            }. The site turns it on with GAMES_PUBLISHING`,
+            }. During the games beta, publish to the beta site: add \`--site beta\` (sign in there too: \`oncyber login --site beta\`)`,
         };
     if (/not (allowed|permitted)|may not publish|forbidden/i.test(text))
         return {
@@ -96,10 +113,14 @@ export function createSite({
                 }),
             });
             let data = null;
+            let text = "";
+            // A copy to read as text when the answer is no JSON: an error
+            // page from something in front of the site (vercelGate).
+            const copy = response.clone?.();
             try {
                 data = await response.json();
             } catch {
-                // Not JSON: an error page from something in front of the site.
+                text = (await copy?.text().catch(() => "")) ?? "";
             }
             if (data?.type === "Success") return data.value;
             const raw =
@@ -110,6 +131,8 @@ export function createSite({
                 // A 404 with no RPC answer: the site has no such service.
                 status: data && response.status === 404 ? 0 : response.status,
                 method: `${service}.${method}`,
+                site: baseUrl,
+                gate: !data && vercelGate(response, text),
             });
             throw new SiteError(message, { status: response.status, code });
         },
