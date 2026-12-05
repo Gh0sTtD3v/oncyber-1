@@ -51,6 +51,8 @@ import {
 import { useGameSocial } from "./social/useGameSocial";
 import ExperienceShell from "@features/content-host/ExperienceShell";
 import { phoneDockStyles } from "@features/content-host/phoneDock";
+import { nativePhoneControlsQuery } from "@features/content-host/experienceChrome";
+import { useMediaQuery } from "@components/hooks/useMediaQuery";
 import { WorldStars } from "@features/worlds/WorldStars";
 import { GAME_CHAT_ATTRIBUTE } from "./contract/gameInput";
 import GameInputLayer from "./interface/GameInputLayer";
@@ -638,9 +640,11 @@ export default function GamePage({
     const voiceLive = roomState?.voiceState === "live";
     const connected = roomState?.status === "connected";
     const backToGame = () => frame.current?.focus();
+    // On a phone the chat is a dock button already (ExperienceShell).
+    const phone = useMediaQuery(nativePhoneControlsQuery);
     const dockPanels = useGameDockPanels({
         chat:
-            ready && !error && roomLabel
+            ready && !error && roomLabel && !phone
                 ? { shown: chatShown, setShown: setChatShown }
                 : undefined,
         onClosed: backToGame,
@@ -696,7 +700,7 @@ export default function GamePage({
         ...dockPanels.actions,
     ];
     const chat =
-        ready && !error && roomLabel && chatShown
+        ready && !error && roomLabel && (chatShown || phone)
             ? {
                   open: chatOpen,
                   onToggle: () => setChatOpen((open) => !open),
