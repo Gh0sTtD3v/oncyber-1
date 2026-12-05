@@ -83,6 +83,11 @@ import Events from "@3events";
 import { useWorld } from "../hooks/useWorld";
 import { Experience } from "@uitypes/experience";
 import { RoomParameters, Spline } from "@uitypes/roomParameters";
+import {
+    bakedRoomSlug,
+    loadBakedRoomInfo,
+    withBakedRoom,
+} from "@3utils/bakedRoom";
 import { getExhibitByCustomLink } from "@utils/csr";
 
 async function getExhibitData(slug) {
@@ -466,6 +471,15 @@ export function Scene3D_Child({
                     deepClone(DefaultRoomParameters),
                     deepClone(destination)
                 );
+                // ?genroom=<slug>: this space's works in a generated room.
+                const bakedSlug =
+                    editMode || isUploader ? null : bakedRoomSlug();
+                if (bakedSlug) {
+                    const baked = await loadBakedRoomInfo(bakedSlug).catch(
+                        (err) => (console.error(err), null)
+                    );
+                    if (baked) destination = withBakedRoom(destination, baked);
+                }
                 return { destination, portalData, cinematic };
             });
             void sceneInputsReady.catch(() => {});

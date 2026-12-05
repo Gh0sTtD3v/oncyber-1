@@ -56,6 +56,8 @@ export interface RoomParameters {
      * uploads defaulted to metres: visitors keep their own size there.
      */
     avatarSize?: number;
+    /** A generated room with baked light (?genroom, utils/bakedRoom.js). */
+    bakedRoom?: any;
     nonFungible?: boolean;
     near: number;
     far: number;

@@ -7,6 +7,7 @@ import { prepareRoomTextureUpgrade } from '@3utils/roomTextureUpgradeController'
 import { loadRoomModel } from '@3utils/loadRoomModel'
 import { streamedRoomUrl, selectRoomModelSource, publishRoomModelSource, classicRoomModelOptions, roomModelFallbacks } from '@3utils/roomModelSource'
 import { createStreamedRoom } from '@3utils/streamedRoom'
+import { applyBakedRoom } from '@3utils/bakedRoom'
 
 import { EDIT_MODE, ERROR_CODES, GPU_TIER } from '@3constants'
 
@@ -154,6 +155,12 @@ class ClassicSpaceFactory extends SpaceFactoryAbstract {
                     publishRoomModelSource(modelSource)
                 }
                 textureUpgrade = streamed ? streamed.controller : prepareRoomTextureUpgrade(opts, modelSource, res.scene)
+
+                // A generated room brings its own baked light and reflections.
+                const bakedRoom = opts.roomParameters?.bakedRoom
+                if (bakedRoom && !EDIT_MODE && !UPLOADER_MODE) {
+                    await applyBakedRoom(res.scene, bakedRoom, { detail: !IS_MOBILE }).catch((err) => console.error('baked room', err))
+                }
 
                  // add debug if there is
                 this.addDebug( res )

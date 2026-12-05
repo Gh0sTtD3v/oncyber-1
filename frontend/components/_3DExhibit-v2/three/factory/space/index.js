@@ -58,12 +58,16 @@ class SpaceFactory extends SpaceFactoryAbstract {
 
         const isNewUpload = opts.roomParameters.uPath?.fileURL != null
 
-        overrideRoomParameters(opts);
+        // A generated room (?genroom) replaces the space's own room whole:
+        // its sky and kit pieces (terrain, walls) stay out.
+        const baked = opts.roomParameters.bakedRoom != null
+
+        if (!baked) overrideRoomParameters(opts);
 
         /** @type { SpaceData } */
         let spaceData;
 
-        let kitbashData = opts.exhibit.kitbash || {}
+        let kitbashData = baked ? {} : opts.exhibit.kitbash || {}
 
         let kit = opts.roomParameters.slug
 

@@ -1,0 +1,151 @@
+{
+ "herringbone_parquet": {
+  "name": "Herringbone Parquet",
+  "tile": [
+   3.4,
+   3.4
+  ],
+  "mean": [
+   0.2952,
+   0.1637,
+   0.0754
+  ],
+  "roughness": 0.098,
+  "normal": true,
+  "credit": {
+   "authors": [
+    "Jenelle van Heerden",
+    "Sergej Majboroda"
+   ],
+   "license": "CC0 1.0",
+   "source": "https://polyhaven.com/a/herringbone_parquet"
+  }
+ },
+ "metal_plate": {
+  "name": "Metal Plate",
+  "tile": [
+   0.5,
+   0.5
+  ],
+  "mean": [
+   0.0495,
+   0.034,
+   0.0125
+  ],
+  "roughness": 0.589,
+  "normal": true,
+  "credit": {
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "license": "CC0 1.0",
+   "source": "https://polyhaven.com/a/metal_plate"
+  }
+ },
+ "painted_plaster_wall": {
+  "name": "Painted Plaster Wall",
+  "tile": [
+   2.0,
+   2.0
+  ],
+  "mean": [
+   0.4074,
+   0.3661,
+   0.3507
+  ],
+  "roughness": 0.919,
+  "normal": true,
+  "credit": {
+   "authors": [
+    "Amal Kumar"
+   ],
+   "license": "CC0 1.0",
+   "source": "https://polyhaven.com/a/painted_plaster_wall"
+  }
+ },
+ "terrazzo_tiles": {
+  "name": "Terrazzo Tiles",
+  "tile": [
+   2.0,
+   2.0
+  ],
+  "mean": [
+   0.2564,
+   0.1601,
+   0.1022
+  ],
+  "roughness": 0.283,
+  "normal": true,
+  "credit": {
+   "authors": [
+    "Amal Kumar"
+   ],
+   "license": "CC0 1.0",
+   "source": "https://polyhaven.com/a/terrazzo_tiles"
+  }
+ },
+ "velour_velvet": {
+  "name": "Velour Velvet",
+  "tile": [
+   0.284,
+   0.273
+  ],
+  "mean": [
+   0.4216,
+   0.027,
+   0.0639
+  ],
+  "roughness": 0.726,
+  "normal": true,
+  "credit": {
+   "authors": [
+    "colormass",
+    "Rico Cilliers"
+   ],
+   "license": "CC0 1.0",
+   "source": "https://polyhaven.com/a/velour_velvet"
+  }
+ },
+ "white_oak_veneer": {
+  "name": "White Oak Veneer",
+  "tile": [
+   0.5,
+   0.5
+  ],
+  "mean": [
+   0.2801,
+   0.1925,
+   0.1242
+  ],
+  "roughness": 0.733,
+  "normal": true,
+  "credit": {
+   "authors": [
+    "Jenelle van Heerden"
+   ],
+   "license": "CC0 1.0",
+   "source": "https://polyhaven.com/a/white_oak_veneer"
+  }
+ },
+ "white_plaster_02": {
+  "name": "White Plaster 02",
+  "tile": [
+   1.0,
+   1.0
+  ],
+  "mean": [
+   0.2733,
+   0.2477,
+   0.1999
+  ],
+  "roughness": 0.907,
+  "normal": true,
+  "credit": {
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "license": "CC0 1.0",
+   "source": "https://polyhaven.com/a/white_plaster_02"
+  }
+ }
+}

@@ -477,7 +477,7 @@ def main():
     for o in bpy.data.objects:
         if o.type == "LIGHT":
             bpy.data.objects.remove(o)
-    bpy.ops.export_scene.gltf(filepath=str(out / "room.glb"), export_format="GLB", export_yup=True, export_texcoords=True, export_normals=True, export_materials="EXPORT")
+    bpy.ops.export_scene.gltf(filepath=str(out / "room.glb"), export_format="GLB", export_yup=True, export_texcoords=True, export_normals=True, export_materials="EXPORT", export_image_format="NONE")  # materials by name only: the web side builds them from room.json
 
     W, D, H = spec["size"]["width"], spec["size"]["depth"], spec["size"]["height"]
     room = {
