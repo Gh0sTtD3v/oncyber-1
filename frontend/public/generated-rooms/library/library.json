@@ -147,5 +147,47 @@
    "license": "CC0 1.0",
    "source": "https://polyhaven.com/a/white_plaster_02"
   }
+ },
+ "dirty_carpet": {
+  "name": "Dirty Carpet",
+  "tile": [
+   0.6,
+   0.6
+  ],
+  "mean": [
+   0.0396,
+   0.0318,
+   0.0208
+  ],
+  "roughness": 0.813,
+  "normal": true,
+  "credit": {
+   "authors": [
+    "Rohit Seervi"
+   ],
+   "license": "CC0 1.0",
+   "source": "https://polyhaven.com/a/dirty_carpet"
+  }
+ },
+ "grey_plaster": {
+  "name": "Grey Plaster",
+  "tile": [
+   1.0,
+   1.0
+  ],
+  "mean": [
+   0.2691,
+   0.2469,
+   0.1845
+  ],
+  "roughness": 0.769,
+  "normal": true,
+  "credit": {
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "license": "CC0 1.0",
+   "source": "https://polyhaven.com/a/grey_plaster"
+  }
  }
 }

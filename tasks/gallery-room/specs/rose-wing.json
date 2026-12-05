@@ -1,0 +1,182 @@
+{
+    "name": "Rose wing",
+    "description": "A wide, low room in one rose colour from carpet to ceiling, glowing coves where the walls meet the ceiling, a glowing wall-washer over every work and soft bubble sculptures gathered on the carpet.",
+    "seed": 7,
+    "size": {
+        "width": 16,
+        "depth": 20,
+        "height": 3.0
+    },
+    "materials": {
+        "floor": {
+            "layer": "dirty_carpet",
+            "color": "#7d2149",
+            "contrast": 0.5,
+            "roughness": 0.95
+        },
+        "wall": {
+            "layer": "grey_plaster",
+            "color": "#b8668f",
+            "contrast": 0.15,
+            "roughness": 0.85
+        },
+        "ceiling": {
+            "layer": "white_plaster_02",
+            "color": "#a7567f",
+            "contrast": 0.1,
+            "roughness": 0.9
+        },
+        "trim": {
+            "layer": "white_plaster_02",
+            "color": "#c9799f",
+            "contrast": 0.05,
+            "roughness": 0.6
+        },
+        "metal": {
+            "layer": "metal_plate",
+            "color": "#d9b8c8",
+            "contrast": 0.2,
+            "roughness": 0.3,
+            "metallic": 1
+        },
+        "sphere_a": {
+            "layer": "white_plaster_02",
+            "color": "#cf5f8e",
+            "contrast": 0.04,
+            "roughness": 0.65
+        },
+        "sphere_b": {
+            "layer": "white_plaster_02",
+            "color": "#b24a79",
+            "contrast": 0.04,
+            "roughness": 0.7
+        },
+        "sphere_c": {
+            "layer": "white_plaster_02",
+            "color": "#e38bb1",
+            "contrast": 0.04,
+            "roughness": 0.45
+        },
+        "sphere_d": {
+            "layer": "white_plaster_02",
+            "color": "#9b3c69",
+            "contrast": 0.04,
+            "roughness": 0.7
+        },
+        "cove": {
+            "emission": {
+                "color": "#ffd9ea",
+                "strength": 14
+            }
+        },
+        "downlight": {
+            "emission": {
+                "warmth": 3400,
+                "strength": 60
+            }
+        },
+        "washer": {
+            "emission": {
+                "color": "#ffe6f1",
+                "strength": 22
+            }
+        }
+    },
+    "ceiling": {
+        "kind": "flat",
+        "strength": 0,
+        "cove": {
+            "material": "cove",
+            "band": 0.05,
+            "below": 0.05
+        },
+        "downlights": {
+            "material": "downlight",
+            "spacing": 3.4,
+            "size": 0.07,
+            "power": 90,
+            "angle": 115,
+            "warmth": 3300
+        }
+    },
+    "partitions": [],
+    "benches": [],
+    "door": {
+        "wall": "south",
+        "offset": 0,
+        "width": 1.0,
+        "height": 2.15
+    },
+    "art": {
+        "width": 1.2,
+        "height": 1.4,
+        "gap": 1.7,
+        "centre": 1.45,
+        "margin": 1.4
+    },
+    "spots": {
+        "kind": "washer",
+        "material": "washer",
+        "housing": "trim",
+        "bar": 0.9,
+        "above": 0.32,
+        "out": 0.1,
+        "power": 120,
+        "color": "#ffe1ee",
+        "spread": 110
+    },
+    "sculptures": [
+        {
+            "x": 0,
+            "z": -2.5,
+            "radius": 2.2,
+            "count": 15,
+            "seed": 3,
+            "size": [0.18, 0.8],
+            "stack": 0.3,
+            "materials": ["sphere_a", "sphere_b", "sphere_c", "sphere_d"]
+        },
+        {
+            "x": -4.6,
+            "z": 3.6,
+            "radius": 1.3,
+            "count": 8,
+            "seed": 5,
+            "size": [0.15, 0.65],
+            "materials": ["sphere_c", "sphere_a", "sphere_d"]
+        },
+        {
+            "x": 4.4,
+            "z": 3.0,
+            "radius": 1.5,
+            "count": 9,
+            "seed": 8,
+            "size": [0.15, 0.7],
+            "materials": ["sphere_b", "sphere_c", "sphere_a"]
+        },
+        {
+            "x": -4.2,
+            "z": -7.0,
+            "radius": 1.2,
+            "count": 6,
+            "seed": 11,
+            "size": [0.15, 0.55],
+            "materials": ["sphere_d", "sphere_a"]
+        },
+        {
+            "x": 4.4,
+            "z": -7.2,
+            "radius": 1.2,
+            "count": 7,
+            "seed": 13,
+            "size": [0.15, 0.6],
+            "materials": ["sphere_a", "sphere_c"]
+        }
+    ],
+    "spawn": {
+        "x": 0,
+        "z": 5.0,
+        "yaw": 0
+    },
+    "exposure": 0.9
+}
