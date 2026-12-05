@@ -27,6 +27,8 @@ export const report = proc({
             .string()
             .max(LIVE_ERROR_MAX * 2)
             .optional(),
+        // Lines and columns in the draft's module (liveWhere keeps pairs).
+        where: z.array(z.number()).max(64).optional(),
     }),
 
     async handler(input) {

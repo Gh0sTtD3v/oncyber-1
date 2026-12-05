@@ -1,5 +1,5 @@
 // The game in the current folder.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
 /** The id a game is published under (docs/games/publishing.md). */
@@ -19,6 +19,24 @@ export function idProblem(id) {
 
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 
+/** The folders right under `dir` that hold a game (a game.json), at most 3. */
+function gamesBelow(dir) {
+    try {
+        return readdirSync(dir, { withFileTypes: true })
+            .filter(
+                (entry) =>
+                    entry.isDirectory() &&
+                    !entry.name.startsWith(".") &&
+                    entry.name !== "node_modules" &&
+                    existsSync(join(dir, entry.name, "game.json"))
+            )
+            .map((entry) => entry.name)
+            .slice(0, 3);
+    } catch {
+        return [];
+    }
+}
+
 /**
  * @param {string} [dir] the game's folder, default the current one
  * @returns {{ dir: string, id: string, out: string, reports: string, manifest: object }}
@@ -26,10 +44,18 @@ const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 export function readProject(dir = process.cwd()) {
     dir = resolve(dir);
     const manifestPath = join(dir, "game.json");
-    if (!existsSync(manifestPath))
+    if (!existsSync(manifestPath)) {
+        // A shell that starts each command where it began is one folder
+        // up from the game it just made: name the folder to go to.
+        const games = gamesBelow(dir);
         throw new Error(
-            "no game.json here. Run this in a game's folder, or make one with `oncyber new <id>`"
+            games.length
+                ? `no game.json here. The game is one folder down: run this in ${games
+                      .map((name) => `./${name}`)
+                      .join(" or ")} (\`cd ${games[0]}\` first)`
+                : "no game.json here. Run this in a game's folder, or make one with `npx oncyber new <id>`"
         );
+    }
     let manifest;
     try {
         manifest = readJson(manifestPath);

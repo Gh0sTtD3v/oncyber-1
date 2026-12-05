@@ -29,6 +29,9 @@ import { basename, dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { baseUrl, sessionToken } from "../../games/cli/lib/auth.mjs";
 import { gameOut, gameSource } from "./layout.mjs";
+import { originalPlace } from "./source-map.mjs";
+
+export { originalPlace };
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -182,10 +185,35 @@ export function changedFiles(before, after) {
 }
 
 /**
+ * The places an error was thrown, as the game's author reads them:
+ * `src/world.js:83:5` for each of the draft's frames (`where`: lines and
+ * columns of the bundle, innermost first) that came from a file. The
+ * game's own files first; with none, the innermost one whatever it is.
+ */
+export function sourcePlaces(where, map, { dir, root = dir } = {}) {
+    if (!Array.isArray(where) || !map) return [];
+    const places = [];
+    for (let at = 0; at + 1 < where.length; at += 2) {
+        const place = originalPlace(map, where[at], where[at + 1]);
+        if (!place) continue;
+        const file = resolve(root, place.source.split("?")[0]);
+        const path = relative(dir, file).split("\\").join("/");
+        places.push({
+            own: !path.startsWith("..") && !path.includes("node_modules/"),
+            text: `${path}:${place.line}:${place.column}`,
+        });
+    }
+    const own = places.filter((place) => place.own);
+    return (own.length ? own : places.slice(0, 1)).map((place) => place.text);
+}
+
+/**
  * Build the game's draft. With `onBundle`, keeps watching and calls it with
  * each new bundle; without, resolves with the one bundle. Each bundle is
- * `{ code, modules }`: the module, and a hash of each of the game's own
- * files in it, to say which changed (changedFiles).
+ * `{ code, modules, map, root }`: the module, a hash of each of the game's
+ * own files in it, to say which changed (changedFiles), and its source map
+ * with the folder its sources are named from, to say where an error in it
+ * was thrown (sourcePlaces). The map stays here: a draft carries code only.
  *
  * `dir` is the game's folder (games/<id>/ here, else ./ for the `oncyber`
  * command); `assets` is the address its deployed build's files are read
@@ -227,19 +255,28 @@ export async function bundleDraft(
             );
             if (!chunk) return;
             // A library build keeps its whitespace; a draft needs none.
+            const small = await vite.transformWithEsbuild(
+                chunk.code,
+                "draft.js",
+                {
+                    minify: true,
+                    format: "esm",
+                    legalComments: "none",
+                    sourcemap: true,
+                },
+                chunk.map ?? undefined
+            );
             last = {
-                code: (
-                    await vite.transformWithEsbuild(chunk.code, "draft.js", {
-                        minify: true,
-                        format: "esm",
-                        legalComments: "none",
-                    })
-                ).code,
+                // No pointer to a map: it is never sent.
+                code: small.code.replace(/\n\/\/# sourceMappingURL=.*\s*$/, ""),
                 modules: moduleHashes(chunk, dir),
+                map: small.map ?? null,
+                root: outDir,
             };
             onBundle?.(last);
         },
     };
+    const outDir = join(tmpdir(), `oncyber-live-${id}`);
     const watcher = await vite.build({
         root: dir,
         configFile: join(dir, "vite.config.js"),
@@ -280,13 +317,14 @@ export async function bundleDraft(
             write: false,
             // Watching, Vite writes the bundle all the same: into a folder
             // of its own, never beside the game's build.
-            outDir: join(tmpdir(), `oncyber-live-${id}`),
+            outDir,
             emptyOutDir: false,
             // Small files inline; larger ones are read from the game's
             // deployed build (deployedAssetsPlugin, renderBuiltUrl).
             assetsInlineLimit: ASSET_INLINE_MAX,
             cssCodeSplit: false,
-            sourcemap: false,
+            // Kept here, to turn a failed draft's place into a file and a line.
+            sourcemap: "hidden",
             minify: "esbuild",
             reportCompressedSize: false,
             lib: {
@@ -334,7 +372,7 @@ async function liveCall({ site, token, method, params, fetch }) {
             : `the site answered ${response.status}`;
     throw new Error(
         response.status === 401 || /unauthori[sz]ed/i.test(why)
-            ? `${site} did not accept the login: run \`oncyber login\` with ONCYBER_BASE_URL=${site}, or set ONCYBER_SESSION_TOKEN`
+            ? `${site} did not accept the login (it may have expired): run \`npx oncyber login --site ${site}\`, or set ONCYBER_SESSION_TOKEN`
             : `${site} refused the ${
                   method === "push" ? "draft" : "request"
               }: ${why}`
@@ -383,6 +421,7 @@ export async function waitForSwap({
     everyMs = 1000,
     fetch = globalThis.fetch,
     sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
+    onNewer,
 }) {
     const until = Date.now() + timeoutMs;
     while (Date.now() < until) {
@@ -394,7 +433,10 @@ export async function waitForSwap({
             // The code is not wanted here, only what is known about it.
             params: { game, after: version },
         });
-        if (draft?.version > version) return null; // a newer one was sent
+        if (draft?.version > version) {
+            onNewer?.();
+            return null; // a newer one was sent
+        }
         if (draft?.status?.version === version) return draft.status;
         await sleep(everyMs);
     }
@@ -441,20 +483,30 @@ export function writeMemory(dir, memory) {
     writeFileSync(memoryPath(dir), JSON.stringify(memory, null, 2) + "\n");
 }
 
-/** A swap's result as one line for the terminal. */
-export function swapLine(status) {
+/**
+ * A swap's result for the terminal: one line when it runs; the error and
+ * where it was thrown (`places`, from sourcePlaces) when it does not.
+ */
+export function swapLine(status, places = []) {
     if (!status) return null;
     if (status.state === "applied")
         return `live: draft ${status.version} is running in the open page (swapped in ${status.ms} ms)`;
-    return `live: draft ${status.version} ${
-        status.state === "rolled-back" ? "was rolled back" : "failed"
-    } in the open page; the last good version runs.\n${status.error ?? ""}`;
+    return [
+        `live: draft ${status.version} ${
+            status.state === "rolled-back" ? "was rolled back" : "failed"
+        } in the open page; the last good version runs.`,
+        status.error ?? "",
+        ...places.map((place) => `    at ${place}`),
+    ]
+        .filter(Boolean)
+        .join("\n");
 }
 
 /**
  * Push drafts of the game in `dir`: on every save, or once (`once`). The
  * `oncyber live` command and `pnpm games:live --push` both run this.
  * Resolves with the exit code for `once` (0 sent and running, 1 not).
+ * The open page is asked how each draft went every `everyMs`, for `waitMs`.
  */
 export async function liveDrafts({
     id,
@@ -464,6 +516,7 @@ export async function liveDrafts({
     once = false,
     note,
     waitMs = 30_000,
+    everyMs = 1000,
     assets,
     built,
     deployed,
@@ -477,7 +530,8 @@ export async function liveDrafts({
     let last = memory.modules ?? null;
     let lastCommit = memory.commit ?? "";
     const page = `${site}/games/${id}?live`;
-    const send = async ({ code, modules }) => {
+    let reminded = false;
+    const send = async ({ code, modules, map, root }) => {
         const commit = commitOf(dir);
         const files = changedFiles(last, modules);
         const said = draftNote({
@@ -508,23 +562,41 @@ export async function liveDrafts({
                     files.length ? `\n      changed: ${files.join(", ")}` : ""
                 }`
             );
-            if (!once) return 0;
-            const status = await waitForSwap({
+            // How the open page took it: awaited when one draft is sent,
+            // said when it comes while drafts are sent on every save.
+            let newer = false;
+            const heard = waitForSwap({
                 site,
                 token,
                 game: id,
                 version,
                 timeoutMs: waitMs,
+                everyMs,
                 fetch,
-            });
-            if (!status) {
-                log(
-                    `live: no open page has run draft ${version} yet. Open ${page} signed in as the same account; it swaps in the newest draft. (The game's host must run LiveSession: \`oncyber docs live\`.)`
+                onNewer: () => (newer = true),
+            }).then((status) => {
+                if (!status) {
+                    // Passed by a newer draft: that one is the news.
+                    if (newer || (reminded && !once)) return 2;
+                    reminded = true;
+                    log(
+                        `live: no open page has run draft ${version} yet. Open ${page} signed in as the same account; it swaps in the newest draft. (The game's host must run LiveSession: \`npx oncyber docs live\`.)`
+                    );
+                    return 2;
+                }
+                (status.state === "applied" ? log : error)(
+                    swapLine(
+                        status,
+                        sourcePlaces(status.where, map, { dir, root })
+                    )
                 );
-                return 2;
-            }
-            (status.state === "applied" ? log : error)(swapLine(status));
-            return status.state === "applied" ? 0 : 1;
+                return status.state === "applied" ? 0 : 1;
+            });
+            if (once) return await heard;
+            heard.catch(() => {
+                // The draft was sent; only its news is missed.
+            });
+            return 0;
         } catch (failure) {
             error(`live: ${failure.message}`);
             return 1;
@@ -567,7 +639,7 @@ export async function runPush(id, argv) {
     const token = sessionToken({ env, site });
     if (!token)
         console.log(
-            `live: no login for ${site}; sending without one (oncyber login, or ONCYBER_SESSION_TOKEN)`
+            `live: no login for ${site}; sending without one (\`npx oncyber login --site ${site}\`, or ONCYBER_SESSION_TOKEN)`
         );
     const code = await liveDrafts({
         id,

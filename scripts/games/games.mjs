@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
+import { availableParallelism } from "node:os";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,6 +50,8 @@ import { hostedReleaseStage } from "./releases/stage.mjs";
 import { publishRelease, releaseTarget } from "./releases/publish.mjs";
 import { RELEASE_REPORTS } from "./releases/storage.mjs";
 import { gameOut, gameReports, gameSource, shown, standalone } from "./layout.mjs";
+import { FIRST_VISIT, OWN_VISIT, STAGE_PAGE, checkJobs, failedLines as failedStageLines, firstOf, launchProblem, onlyStages, slots, stageLine } from "./stages.mjs";
+import { silentGame, thrownFinding, thrownIn, thrownLines, thrownPlaces } from "./thrown.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const [command, id, ...flags] = process.argv.slice(2);
@@ -59,12 +62,27 @@ const video = flags.includes("--video") || process.env.GAMES_CHECK_VIDEO === "1"
 const lobbyUrl = flags.includes("--lobby") ? flags[flags.indexOf("--lobby") + 1] : null;
 
 if (!["check", "publish"].includes(command) || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(id ?? "")) {
-    console.error("usage: games.mjs check|publish <id> [--headed] [--video] [--lobby <url>]");
+    console.error("usage: games.mjs check|publish <id> [--headed] [--video] [--only <stages>] [--lobby <url>]");
     process.exit(2);
 }
+// --only <stage,...>: a few stages alone, in seconds, to try a fix. Not a check: nothing is written, and a publish still needs every stage. The first visit's stages (boot to departure) run together, as "first" or by any of their names (stages.mjs).
+const asked = flags.includes("--only") ? onlyStages(flags[flags.indexOf("--only") + 1]) : null;
+if (asked && (asked.error || command === "publish")) {
+    console.error(`games: ${command === "publish" ? "a publish runs every stage; --only is for check" : asked.error}`);
+    process.exit(2);
+}
+const only = asked?.stages ?? null;
+/** How its author reads one of those pages. */
+const pageOf = (stageName) => (standalone() ? `npx oncyber docs ${STAGE_PAGE[stageName]}` : `docs/games/${STAGE_PAGE[stageName]}.md`);
+/** The command that runs this check, as its author types it. */
+const again = standalone() ? "npx oncyber check" : `pnpm games:check ${id}`;
+/** What the game threw in the first visit, when it did: nothing after that is run (thrown.mjs). */
+let thrown = null;
+/** True when the stage runs: every stage, or the ones --only names; none once the game threw. */
+const wants = (name) => !thrown && (!only || only.has(name));
 // A game in a folder of its own (the `oncyber` command) is checked where it is: layout.mjs.
 const outside = standalone();
-if (outside && command === "publish") fail("a game outside the repository publishes with `oncyber publish`");
+if (outside && command === "publish") fail("a game outside the repository publishes with `npx oncyber publish`");
 const source = gameSource(root, id);
 const out = gameOut(root, id);
 const reports = gameReports(root, id);
@@ -86,6 +104,26 @@ const served = servedLog();
 function fail(message) {
     console.error(`games: ${message}`);
     process.exit(1);
+}
+
+// A check takes minutes. One line per stage as it ends, on stderr, so a person or an agent watching sees it move and can stop at the first failure. The summary and every finding still come at the end, on stdout.
+const checkStarted = Date.now();
+/** How each stage ended, by name: what a failed check says to run again. */
+const ended = new Map();
+function told(name, status = "done", detail = "") {
+    ended.set(name, status);
+    console.error(stageLine((Date.now() - checkStarted) / 1000, name, status, detail));
+}
+// How many stages run at once after the first visit (stages.mjs).
+const jobs = checkJobs({ headed, env: process.env, cores: availableParallelism() });
+/** After a failed run: the stages that failed, where their rules are, and how to run them alone. */
+const failedLines = () => failedStageLines(ended, { pageOf, again });
+/** Run one stage and say how it ended: `read` turns its result into `{ status, detail }`. */
+async function stage(name, run, read = (result) => ({ status: result?.status, detail: firstOf(result?.findings) })) {
+    const result = await run();
+    const { status, detail } = read(result) ?? {};
+    told(name, status, detail);
+    return result;
 }
 
 function listFiles(dir) {
@@ -214,87 +252,218 @@ async function check() {
     }
     const server = await serve();
     const errors = [], pageErrors = [];
+    // How long the last one took here, so whoever runs it (an agent's shell has a time limit) knows what to allow.
+    const lastSeconds = (() => {
+        try {
+            return JSON.parse(readFileSync(join(reports, "check.json"), "utf8")).seconds ?? null;
+        } catch {
+            return null;
+        }
+    })();
+    console.error(only ? `${id}: ${["static", ...only].join(", ")} only, on ${shown(root, out)}. Not a check: a publish needs every stage.` : `${id}: checking ${shown(root, out)} in a real browser (${scan.files} files, ${(scan.bytes / 1048576).toFixed(1)} MiB). ${lastSeconds ? `The last check here took ${lastSeconds} s` : "A minute or two; longer on a machine with no GPU"}. Each stage is named as it ends.`);
+    told("static", scan.findings.length ? "failed" : "passed", firstOf(scan.findings));
     // Every browser the check opens is watched for requests to hosts the game didn't declare (docs/games/trust.md).
     const launch = async () => network.patrol(await chromium.launch({ headless: !headed, channel: process.env.PW_CHANNEL || undefined, args: ["--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] }));
-    const browser = await launch();
+    // The first browser: one that will not start is said in words, with what to run (stages.mjs), not as Playwright's banner in a stack trace.
+    const browser = await launch().catch((error) => {
+        const problem = launchProblem(error, { channel: process.env.PW_CHANNEL || "" });
+        if (!problem) throw error;
+        server.close?.();
+        return fail(problem);
+    });
     let report = null, gameError = null, readyAt = null, greeted = null, social = null, keys = null, safeArea = null, reported = null, devices = null, loading = null, locomotion = null, ui = { screens: [], warnings: [] }, listing = null, health = { findings: [], summary: null }, drawn = null, firstFrame = null;
+    let avatars = null, party = null, saved = null, hosted = null, processed = null;
     const started = Date.now();
     try {
-        const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-        page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 500)));
-        page.on("pageerror", (e) => {
-            errors.push(String(e.message).slice(0, 500));
-            pageErrors.push(String(e.message).slice(0, 500));
-        });
-        network.watch(page, server.address().port);
-        // Counts what the game draws, from before it loads (scene-profile.mjs).
-        await page.addInitScript(SCENE_PROBE);
-        await page.goto(`http://127.0.0.1:${server.address().port}/`);
-        // Software rendering (no GPU) can need longer: GAMES_CHECK_TIMEOUT_S.
-        const deadline = Date.now() + (Number(process.env.GAMES_CHECK_TIMEOUT_S) || 180) * 1000;
-        while (Date.now() < deadline && !report && !gameError && !(readyAt && !lifecycle)) {
-            await page.waitForTimeout(500);
-            ({ report, gameError, readyAt } = await page.evaluate(() => ({ report: window.__report ?? null, gameError: window.__gameError ?? null, readyAt: window.__readyAt ?? null })));
-        }
-        // A boot-only game: give it a few seconds of play for late errors.
-        if (!lifecycle && readyAt) {
-            await page.waitForTimeout(5000);
-            report = { status: "passed", backend: "unknown", bootMs: Math.round(readyAt), stages: [{ stage: "boot", status: "passed", ms: Math.round(readyAt) }], frames: null, inspect: null, bootOnly: true };
-        }
-        // The scene profile's reading, before the stages below resize and pause the game.
-        drawn = await readScene(page);
-        firstFrame = await page.evaluate(() => ({ at: window.__loading?.firstFrame?.at ?? null, origin: performance.timeOrigin })).catch(() => null);
-        greeted = await page.evaluate(() => window.__contract ?? null);
-        ui = await scanUiKit(page);
-        mkdirSync(join(source, ".check"), { recursive: true });
-        await page.screenshot({ path: join(source, ".check/screenshot.png") });
-        // The listing: its fields, and the card's thumbnail from this run (listing.mjs).
-        listing = await listingStage({ root: outside ? null : root, out, manifest, page, booted: report?.status === "passed" && !gameError, retake: command === "publish" || flags.includes("--thumbnail") });
-        // Sound (docs/games/sound.md), on the live game the scenario played in: the page's part of the sound channel, asserted on the output's facts.
-        if (report) await soundStage(page, report, { required: lifecycle && manifest.runtime.capabilities.includes("audio") });
-        // Loading and pausing (docs/games/loading-and-pausing.md), on the live game the scenario played in, before its trip back ends the visit.
-        if (report?.status === "passed") loading = await checkLoading(page, { manifest, required: lifecycle }).catch((error) => ({ status: "failed", findings: [{ code: "LOADING_CHECK_ERROR", message: String(error.message).slice(0, 300) }] }));
-        // Field health (docs/games/field-health.md), on the live game: an error thrown after ready reaches the page; a disabled game stays paused.
-        health = await checkHealth(page, { id, manifest, files, ready: Boolean(report || readyAt), prefix: greeted?.prefix });
-        // The trip back to the lobby (docs/games/departure.md), on the page the scenario played in: it ends that visit.
-        if (report && manifest.departure === "matched") report.stages.push(await checkDeparture({ page, browser, id, prefix: greeted?.prefix, title: manifest.name ?? id, shots: join(source, ".check"), lobbyUrl }));
-        // Results the scenario's visit posted, its departure included.
-        const posted = report ? await page.evaluate(() => window.__results ?? []) : [];
-        page.removeAllListeners();
-        await page.close();
-        // Every finished match reports exactly one result (docs/games/results.md): what that visit posted, then the match game.json says the check can finish, on a visit of its own.
-        if (report) {
-            const match = results.query ? await browser.newPage({ viewport: { width: 1280, height: 720 } }) : null;
-            if (match) await match.goto(`http://127.0.0.1:${server.address().port}/results`);
-            reported = await resultsStage(match, results, posted);
-            await match?.close();
-            if (reported.ran) {
-                report.stages.push(reported.stage);
-                if (reported.stage.status === "failed") report.status = "failed";
+        // The first visit: the scenario through the lifecycle, then sound, loading, health and the trip back on the same live game.
+        let posted = [];
+        if (wants("first")) {
+            const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+            page.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 500)));
+            page.on("pageerror", (e) => {
+                errors.push(String(e.message).slice(0, 500));
+                pageErrors.push(String(e.message).slice(0, 500));
+            });
+            network.watch(page, server.address().port);
+            // Counts what the game draws, from before it loads (scene-profile.mjs).
+            await page.addInitScript(SCENE_PROBE);
+            await page.goto(`http://127.0.0.1:${server.address().port}/`);
+            // Software rendering (no GPU) can need longer: GAMES_CHECK_TIMEOUT_S.
+            const deadline = Date.now() + (Number(process.env.GAMES_CHECK_TIMEOUT_S) || 180) * 1000;
+            while (Date.now() < deadline && !report && !gameError && !(readyAt && !lifecycle)) {
+                await page.waitForTimeout(500);
+                ({ report, gameError, readyAt } = await page.evaluate(() => ({ report: window.__report ?? null, gameError: window.__gameError ?? null, readyAt: window.__readyAt ?? null })));
             }
+            // A boot-only game: give it a few seconds of play for late errors.
+            if (!lifecycle && readyAt) {
+                await page.waitForTimeout(5000);
+                report = { status: "passed", backend: "unknown", bootMs: Math.round(readyAt), stages: [{ stage: "boot", status: "passed", ms: Math.round(readyAt) }], frames: null, inspect: null, bootOnly: true };
+            }
+            for (const ran of report?.stages ?? []) told(ran.stage, ran.status, ran.error ? String(ran.error).slice(0, 140) : ran.stage === "boot" ? `${report.bootMs} ms, ${report.backend}` : ran.stage === "frames" && report.frames ? `median ${report.frames.medianMs} ms` : "");
+            if (!report) told(gameError || !lifecycle ? "boot" : "scenario", "failed", gameError ? `the game reported an error: ${String(gameError).slice(0, 140)}` : `no report after ${Math.round((Date.now() - started) / 1000)} s`);
+            // A game that threw, or gave no report at all, fails every stage after this for that one reason, each after its own long wait: the check says it and stops (thrown.mjs). The picture below is the game at that moment.
+            thrown = thrownIn({ report, gameError, errors }) ?? (report ? null : silentGame({ seconds: Math.round((Date.now() - started) / 1000), lifecycle, errors }));
+            if (thrown) console.error(stageLine((Date.now() - checkStarted) / 1000, "the rest", "not run", thrown.stage === "silent" ? "the game gave no report" : "the game threw"));
+            // The scene profile's reading, before the stages below resize and pause the game.
+            drawn = await readScene(page);
+            firstFrame = await page.evaluate(() => ({ at: window.__loading?.firstFrame?.at ?? null, origin: performance.timeOrigin })).catch(() => null);
+            greeted = await page.evaluate(() => window.__contract ?? null);
+            ui = await scanUiKit(page);
+            mkdirSync(join(source, ".check"), { recursive: true });
+            await page.screenshot({ path: join(source, ".check/screenshot.png") });
+            // The listing: its fields, and the card's thumbnail from this run (listing.mjs).
+            if (!thrown) listing = await listingStage({ root: outside ? null : root, out, manifest, page, booted: report?.status === "passed" && !gameError, retake: command === "publish" || flags.includes("--thumbnail") });
+            // Sound (docs/games/sound.md), on the live game the scenario played in: the page's part of the sound channel, asserted on the output's facts.
+            if (report && !thrown) {
+                await soundStage(page, report, { required: lifecycle && manifest.runtime.capabilities.includes("audio") });
+                const sound = report.stages.at(-1);
+                told("sound", sound.status, sound.error ? String(sound.error).slice(0, 140) : "");
+            }
+            // Loading and pausing (docs/games/loading-and-pausing.md), on the live game the scenario played in, before its trip back ends the visit.
+            if (report?.status === "passed") loading = await stage("loading", () => checkLoading(page, { manifest, required: lifecycle }).catch((error) => ({ status: "failed", findings: [{ code: "LOADING_CHECK_ERROR", message: String(error.message).slice(0, 300) }] })));
+            // Field health (docs/games/field-health.md), on the live game: an error thrown after ready reaches the page; a disabled game stays paused.
+            if (!thrown) health = await stage("health", () => checkHealth(page, { id, manifest, files, ready: Boolean(report || readyAt), prefix: greeted?.prefix }), (result) => ({ status: result.findings.length ? "failed" : "passed", detail: firstOf(result.findings) }));
+            // The trip back to the lobby (docs/games/departure.md), on the page the scenario played in: it ends that visit.
+            if (report && !thrown && manifest.departure === "matched") report.stages.push(await stage("departure", () => checkDeparture({ page, browser, id, prefix: greeted?.prefix, title: manifest.name ?? id, shots: join(source, ".check"), lobbyUrl }), (result) => ({ status: result.status, detail: result.error ? String(result.error).slice(0, 140) : "" })));
+            // Results the scenario's visit posted, its departure included.
+            posted = report ? await page.evaluate(() => window.__results ?? []) : [];
+            page.removeAllListeners();
+            await page.close();
+        }
+        // Games that walk like the lobby (docs/games/locomotion.md): one more visit of the check page, straight in and alone, forward held for two seconds. A distance against the lobby's, so it is measured before the stages below share the machine.
+        if ((report || only) && wants("locomotion") && manifest.locomotion === "lobby") {
+            const walk = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+            await walk.goto(`http://127.0.0.1:${server.address().port}/locomotion`);
+            locomotion = await stage("locomotion", () => locomotionStage(walk, manifest), (result) => ({ status: result.status, detail: result.error ? String(result.error).slice(0, 140) : "" }));
+            await walk.close();
         }
         // Chat and voice: the page's, carried from the lobby (docs/games/voice-chat.md).
         scan.findings.push(...scanOwnVoice(out));
         // One loading experience, the page's (docs/games/loading-and-pausing.md).
         scan.findings.push(...scanOwnLoading(out, manifest));
-        social = await checkSocial({ id, out, browser, network });
+        // Every stage from here opens a visit of its own and waits on the game far more than on this machine (a round the bot plays, a party that forms), so they run side by side, `jobs` at a time, each in a browser of its own: on software rendering a browser draws all its pages on one thread. GAMES_CHECK_JOBS=1 runs them one by one.
+        const origin = `http://127.0.0.1:${server.address().port}`;
+        const side = slots(jobs);
+        /** A stage's visit in a browser of its own, when a place is free. */
+        const visit = (run, seconds) =>
+            side(async () => {
+                const own = await launch();
+                try {
+                    return await run(own);
+                } finally {
+                    await own.close();
+                }
+            }, seconds);
+        const running = [];
+        const also = (run) => running.push(run());
+        // The process stage: brief, offer, solo, bot, arrival, handoff, video. A recording is made alone, after the rest.
+        const processRun = () => stage("process", () => processStage({ id, root, manifest, chromium, headed, video, network }), (ran) => ({ status: ran.status, detail: firstOf(ran.findings) || (ran.checks ?? []).map((one) => one.id).join(", ") }));
+        if (!video && wants("process")) also(async () => (processed = await side(processRun, 32)));
+        // Every finished match reports exactly one result (docs/games/results.md): what that visit posted, then the match game.json says the check can finish, on a visit of its own.
+        if ((report || only) && wants("results"))
+            also(async () => {
+                reported = await visit(async (own) => {
+                    const match = results.query ? await own.newPage({ viewport: { width: 1280, height: 720 } }) : null;
+                    if (match) await match.goto(`${origin}/results`);
+                    return stage("results", () => resultsStage(match, results, posted), (result) => (result.ran ? { status: result.stage.status, detail: result.stage.error ? String(result.stage.error).slice(0, 140) : firstOf(result.findings) } : { status: "skipped", detail: "game.json names no match the check can finish" }));
+                });
+                if (reported.ran && report) {
+                    report.stages.push(reported.stage);
+                    if (reported.stage.status === "failed") report.status = "failed";
+                }
+            }, 23);
+        if (wants("social")) also(async () => (social = await visit((own) => stage("social", () => checkSocial({ id, out, browser: own, network }), (result) => ({ status: result?.status, detail: result?.error ? String(result.error).slice(0, 140) : "" })), 3)));
         // Keys and focus (docs/games/keys-focus.md): source scan, then typing in the page's chat during play.
-        keys = await runKeysCheck({ browser, origin: `http://127.0.0.1:${server.address().port}`, id, manifest, source });
-        scan.findings.push(...keys.findings);
+        if (wants("keys"))
+            also(async () => {
+                keys = await visit((own) => stage("keys", () => runKeysCheck({ browser: own, origin, id, manifest, source }), (result) => ({ status: result.findings.length ? "failed" : result.report?.status ?? "passed", detail: firstOf(result.findings) })), 8);
+                scan.findings.push(...keys.findings);
+            });
         // The HUD must stay clear of what the page floats over the game.
-        if (report && !gameError) safeArea = await checkSafeArea({ browser, origin: `http://127.0.0.1:${server.address().port}`, id, shots: join(source, ".check") });
+        if ((report || only) && !gameError && wants("safe-area")) also(async () => (safeArea = await visit((own) => stage("safe-area", () => checkSafeArea({ browser: own, origin, id, shots: join(source, ".check") })), 7)));
         // The same scenario on a phone and with a gamepad (docs/games/devices.md): one more visit of the check page each, the real controls pressed.
-        if (report) devices = await checkDevices({ browser, port: server.address().port, id, manifest, source, lifecycle, desktop: report });
-        // Games that walk like the lobby (docs/games/locomotion.md): one more visit of the check page, straight in and alone, forward held for two seconds.
-        if (report && manifest.locomotion === "lobby") {
-            const walk = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-            await walk.goto(`http://127.0.0.1:${server.address().port}/locomotion`);
-            locomotion = await locomotionStage(walk, manifest);
-            await walk.close();
-        }
+        if ((report || only) && wants("devices")) also(async () => (devices = await stage("devices", () => checkDevices({ browser, port: server.address().port, id, manifest, source, lifecycle, desktop: report ?? { status: "passed" }, each: (run) => visit(run, 24) }), (result) => ({ status: result.blocking.length ? "failed" : "passed", detail: firstOf(result.blocking) || (manifest.devices ?? []).join(", ") }))));
+        // Other people as their Oncyber avatars, and the arrival pose (docs/games/avatar-kit.md).
+        if (wants("avatars")) also(async () => (avatars = await side(() => stage("avatars", () => avatarStage({ id, manifest, source, out, chromium, headed, network })), 6)));
+        // What the game offers a party, and that a dropped member doesn't stop it.
+        if (wants("party")) also(async () => (party = await side(() => stage("party", () => partyCheck({ id, manifest, out, source, headed, network })), 12)));
+        // Saved data: save, reload, read back; then boot against old saves.
+        if (wants("saved")) also(async () => (saved = await side(() => stage("saved", () => runSavedDataStage({ id, manifest, out, launch, network }), (result) => ({ status: result.status, detail: firstOf(result.findings) || (result.keys ? `${result.keys} key(s)` : "the game saves nothing") })), 1)));
+        // The build must also work from a release address, not only this folder, under the same network policy.
+        if (wants("hosted")) also(async () => (hosted = await side(() => stage("hosted", () => hostedReleaseStage({ id, out, files, chromium, headed, network, reportUri: REPORT_PATH }), (result) => ({ status: result.findings.length ? "failed" : result.summary?.status ?? "passed", detail: firstOf(result.findings) })), 1)));
+        // All of them end, then the first that broke (not failed: threw) is the check's own error.
+        const settled = await Promise.allSettled(running);
+        const broke = settled.find((one) => one.status === "rejected");
+        if (broke) throw broke.reason;
+        if (video && wants("process")) processed = await processRun();
     } finally {
         await browser.close();
         server.close();
+    }
+    if (thrown) {
+        // The game threw: the one thing to fix, with its place in the author's files when the build left a source map (the `oncyber` command's builds do, in .oncyber/maps; else one beside the built file).
+        const readMap = (path) => {
+            for (const file of [join(reports, "maps", `.${path}.map`), join(out, `.${path}.map`)]) {
+                try {
+                    return JSON.parse(readFileSync(file, "utf8"));
+                } catch {
+                    // Not there: the next place.
+                }
+            }
+            return null;
+        };
+        const places = thrownPlaces(thrown.stack, { dir: source, out, served: `/game-builds/${id}`, readMap });
+        const result = {
+            version: 1,
+            game: id,
+            checkedAt: new Date().toISOString(),
+            // No `seconds`: this run stopped early, and the next one is told how long a whole check takes.
+            status: "failed",
+            scope: lifecycle ? "scenario" : "boot",
+            files: { count: scan.files, bytes: scan.bytes, largest: scan.largest },
+            // What it threw, and that the stages after it were not run.
+            thrown: { stage: thrown.stage, message: thrown.message, places },
+            findings: [...scan.findings, thrownFinding(thrown, places)],
+            warnings: [],
+            consoleErrors: errors.slice(0, 20),
+            run: report,
+        };
+        if (!only) {
+            mkdirSync(reports, { recursive: true });
+            writeFileSync(join(reports, "check.json"), JSON.stringify(result, null, 2) + "\n");
+        }
+        for (const finding of scan.findings) console.log(`  ${finding.code}: ${finding.message}`);
+        console.log(`  screenshot: ${shown(root, join(source, ".check/screenshot.png"))} (the game as it was then)`);
+        for (const line of thrownLines({ id, thrown, places, again, hint: outside })) console.log(line);
+        return { result, files };
+    }
+    if (only) {
+        // A few stages alone: what they found, said and not written. The report on disk stays the last whole check's.
+        const found = [
+            ...scan.findings,
+            ...(hosted?.findings ?? []),
+            ...(avatars?.findings ?? []),
+            ...(devices?.blocking ?? []),
+            ...(saved?.findings ?? []),
+            ...health.findings,
+            ...(gameError ? [{ code: "GAME_FAILED", message: gameError }] : []),
+            ...(reported?.findings ?? []),
+            ...(wants("first") && !report && !gameError ? [{ code: "CHECK_TIMEOUT", message: `no report after ${Math.round((Date.now() - started) / 1000)} s` }] : []),
+            ...(report?.stages ?? []).filter((s) => s.status === "failed" && s.stage !== "results").map((s) => ({ code: `STAGE_${s.stage.toUpperCase()}`, message: s.error ?? "failed" })),
+            ...(social?.status === "failed" ? [{ code: "STAGE_SOCIAL", message: social.error ?? "failed" }] : []),
+            ...(safeArea?.findings ?? []),
+            ...(party?.findings ?? []),
+            ...(loading?.findings ?? []),
+            ...(locomotion?.status === "failed" ? [{ code: "STAGE_LOCOMOTION", message: locomotion.error }] : []),
+            ...(processed?.findings ?? []),
+            ...network.findings(),
+        ];
+        const failed = found.length > 0 || [...ended.values()].includes("failed");
+        for (const line of devices?.lines ?? []) console.log(line);
+        for (const finding of found) console.log(`  ${finding.code}: ${finding.message}`);
+        if (failed) for (const line of failedLines()) console.log(line);
+        console.log(`${id}: ${["static", ...only].join(", ")} ${failed ? "failed" : "passed"} in ${Math.round((Date.now() - checkStarted) / 1000)} s. Not the whole check: \`${again}\` is what a publish needs.`);
+        return { result: { status: failed ? "failed" : "passed" }, files };
     }
     // The scene profile (docs/games/scene-profile.md): what arrives before the first frame and what a frame draws, with a warning for each number over its budget.
     const firstFrameMs = firstFrame?.at ?? (drawn?.firstDrawAt != null && firstFrame ? Math.round(drawn.timeOrigin + drawn.firstDrawAt - firstFrame.origin) : null);
@@ -303,18 +472,12 @@ async function check() {
     const entry = enterFindings({ id, contract: greeted, visit: contract.visit, report });
     scan.findings.push(...entry.findings);
     const warnings = [...contract.warnings, ...entry.warnings];
-    // Other people as their Oncyber avatars, and the arrival pose (docs/games/avatar-kit.md).
-    const avatars = await avatarStage({ id, manifest, source, out, chromium, headed, network });
-    // What the game offers a party, and that a dropped member doesn't stop it.
-    const party = await partyCheck({ id, manifest, out, source, headed, network });
-    // Saved data: save, reload, read back; then boot against old saves.
-    const saved = await runSavedDataStage({ id, manifest, out, launch, network });
-    // The build must also work from a release address, not only this folder, under the same network policy.
-    const hosted = await hostedReleaseStage({ id, out, files, chromium, headed, network, reportUri: REPORT_PATH });
     const result = {
         version: 1,
         game: id,
         checkedAt: new Date().toISOString(),
+        // How long the whole check took here, said before the next one (set once the last stage ends).
+        seconds: 0,
         status: report?.status === "passed" && report.stages.every((s) => s.status === "passed") && social?.status === "passed" && !gameError && !scan.findings.length && !(report.bootOnly && pageErrors.length) && safeArea?.status !== "failed" && avatars.status === "passed" && party.status !== "failed" && !devices?.blocking.length && loading?.status !== "failed" && locomotion?.status !== "failed" && saved.status === "passed" && !listing?.findings.length && !health.findings.length && !hosted.findings.length ? "passed" : "failed",
         // Boot only: the game doesn't implement the lifecycle, so no scenario ran.
         scope: lifecycle ? "scenario" : "boot",
@@ -363,14 +526,16 @@ async function check() {
         keys: keys?.report ?? null,
         ...(locomotion ? { locomotion } : {}),
     };
-    // The process stage, last: brief, offer, solo, bot, arrival, handoff, video.
-    result.process = await processStage({ id, root, manifest, chromium, headed, video, network });
+    // The process stage: brief, offer, solo, bot, arrival, handoff, video.
+    result.process = processed;
     result.findings.push(...result.process.findings);
+    result.warnings.push(...(result.process.warnings ?? []));
     if (result.process.status !== "passed") result.status = "failed";
     // The network (docs/games/trust.md), once every stage has run: the declaration, and any request any of them made to a host it doesn't list.
     result.network = network.summary();
     result.findings.push(...network.findings());
     if (network.findings().length) result.status = "failed";
+    result.seconds = Math.round((Date.now() - checkStarted) / 1000);
     mkdirSync(reports, { recursive: true });
     writeFileSync(join(reports, "check.json"), JSON.stringify(result, null, 2) + "\n");
     const f = report?.frames;
@@ -381,7 +546,6 @@ async function check() {
     for (const line of describeSafeArea(safeArea)) console.log(`  ${line}`);
     if (saved.keys) console.log(`  saved data: ${saved.status} · ${saved.keys} key(s), ${saved.runs.length} boots`);
     console.log(`  ${describeProcess(result.process)}`);
-    for (const finding of result.findings) console.log(`  ${finding.code}: ${finding.message}`);
     for (const warning of [...warnings, ...result.warnings]) console.log(`  warning ${warning.code}: ${warning.message}`);
     for (const line of devices?.lines ?? []) console.log(line);
     if (locomotion) console.log(`  locomotion: ${locomotion.status}` + (locomotion.metres != null ? ` · walked ${locomotion.metres} m in ${locomotion.seconds} s (the lobby: ${locomotion.lobbyMetres} m)` : ""));
@@ -389,6 +553,9 @@ async function check() {
     if (errors.length) console.log(`  ${errors.length} console error(s), first: ${errors[0]}`);
     for (const skip of avatars.skipped) console.log(`  avatars: ${skip.check} not checked: ${skip.why}`);
     console.log(`  report: ${shown(root, join(reports, "check.json"))} · screenshot: ${shown(root, join(source, ".check/screenshot.png"))}` + (result.process.video ? ` · video: ${result.process.video.path}` : ""));
+    // What stops it, last, where the end of a long output is read first: each finding, then the stages to run again after a fix.
+    for (const finding of result.findings) console.log(`  ${finding.code}: ${finding.message}`);
+    if (result.status !== "passed") for (const line of failedLines()) console.log(line);
     return { result, files };
 }
 

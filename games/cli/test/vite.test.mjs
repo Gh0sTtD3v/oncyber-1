@@ -1,11 +1,20 @@
 // The Vite settings a game gets from `oncyber/vite`: every SDK name a game
 // imports is mapped to a file that exists.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    readdirSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { oncyberGame, sdkAliases } from "../vite.mjs";
+import { MAPS_FOLDER, keepMaps, oncyberGame, sdkAliases } from "../vite.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -78,7 +87,7 @@ test("a game's config: relative URLs, ./dist, and the game's own settings added"
         build: { sourcemap: true },
         server: { port: 5000 },
     });
-    assert.deepEqual(own.plugins, [plugin]);
+    assert.equal(own.plugins.at(-1), plugin);
     assert.deepEqual(own.resolve.alias[0], { find: "@", replacement: "/src" });
     assert.equal(own.resolve.alias.length, sdkAliases().length + 1);
     assert.deepEqual(own.resolve.dedupe, [
@@ -90,6 +99,56 @@ test("a game's config: relative URLs, ./dist, and the game's own settings added"
     assert.equal(own.build.sourcemap, true);
     assert.equal(own.server.port, 5000);
     assert.ok(own.server.fs.allow.length >= 2);
+});
+
+test("a build keeps its source maps for the check, outside the build", () => {
+    const config = oncyberGame();
+    // The bundle does not point to its map, and the map is moved away.
+    assert.equal(config.build.sourcemap, "hidden");
+    assert.deepEqual(
+        config.plugins.map((plugin) => plugin.name),
+        ["oncyber:keep-maps"]
+    );
+    // The game's own plugins are added after it.
+    assert.deepEqual(
+        oncyberGame({ plugins: [{ name: "mine" }] }).plugins.map(
+            (plugin) => plugin.name
+        ),
+        ["oncyber:keep-maps", "mine"]
+    );
+
+    const root = mkdtempSync(join(tmpdir(), "oncyber-maps-"));
+    try {
+        const dist = join(root, "dist");
+        const built = () => {
+            mkdirSync(join(dist, "assets"), { recursive: true });
+            writeFileSync(join(dist, "index.html"), "<html>");
+            writeFileSync(join(dist, "assets/index-a.js"), "code");
+            writeFileSync(join(dist, "assets/index-a.js.map"), "{}");
+        };
+        const plugin = keepMaps();
+        built();
+        // A map left by the build before this one names a file that is gone.
+        mkdirSync(join(root, MAPS_FOLDER, "assets"), { recursive: true });
+        writeFileSync(join(root, MAPS_FOLDER, "assets/old.js.map"), "{}");
+        plugin.configResolved({ root, build: { sourcemap: "hidden" } });
+        plugin.writeBundle({ dir: dist });
+        assert.deepEqual(readdirSync(join(dist, "assets")), ["index-a.js"]);
+        assert.deepEqual(readdirSync(join(root, MAPS_FOLDER, "assets")), [
+            "index-a.js.map",
+        ]);
+        // A game that asked for source maps its own way keeps them where
+        // Vite wrote them.
+        rmSync(join(root, MAPS_FOLDER), { recursive: true });
+        built();
+        const own = keepMaps();
+        own.configResolved({ root, build: { sourcemap: true } });
+        own.writeBundle({ dir: dist });
+        assert.ok(existsSync(join(dist, "assets/index-a.js.map")));
+        assert.equal(existsSync(join(root, MAPS_FOLDER)), false);
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
 });
 
 test("every name an SDK package exports resolves to a file", async () => {

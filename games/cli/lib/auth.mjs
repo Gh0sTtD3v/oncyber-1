@@ -33,9 +33,8 @@ export const NAMED_SITES = {
 /** Where games are published during the beta (NAMED_SITES.beta). */
 export const BETA_SITE = NAMED_SITES.beta;
 
-/** The site this run talks to: ONCYBER_BASE_URL, without a trailing slash. */
-export function baseUrl(env = process.env) {
-    const given = env.ONCYBER_BASE_URL || DEFAULT_BASE_URL;
+/** A site named or written out, as its origin; `what` names it in an error. */
+function siteOrigin(given, what) {
     const value = Object.hasOwn(NAMED_SITES, given)
         ? NAMED_SITES[given]
         : given;
@@ -43,42 +42,177 @@ export function baseUrl(env = process.env) {
     try {
         url = new URL(value);
     } catch {
-        throw new Error(`ONCYBER_BASE_URL is not a URL: ${value}`);
+        throw new Error(
+            `${what} is not a URL: ${value} (a URL, or ${Object.keys(
+                NAMED_SITES
+            ).join(", ")})`
+        );
     }
     if (!["https:", "http:"].includes(url.protocol))
-        throw new Error(`ONCYBER_BASE_URL must be http or https: ${value}`);
+        throw new Error(`${what} must be http or https: ${value}`);
     return url.origin;
 }
 
-export const credentialsPath = (home = homedir()) =>
-    join(home, ".oncyber", "credentials.json");
+/**
+ * A site as a game's package.json keeps it: one of the names as it is,
+ * else the origin of the URL given. Throws when it is neither.
+ */
+export const siteToKeep = (given, what = "--site") =>
+    Object.hasOwn(NAMED_SITES, given) ? given : siteOrigin(given, what);
 
-/** The saved login, or null. */
-export function readCredentials(path = credentialsPath()) {
+/** The site this run talks to: ONCYBER_BASE_URL, without a trailing slash. */
+export function baseUrl(env = process.env) {
+    return siteOrigin(
+        env.ONCYBER_BASE_URL || DEFAULT_BASE_URL,
+        "ONCYBER_BASE_URL"
+    );
+}
+
+/** The name a site is known by (`beta`), else its address. */
+export const siteName = (site) =>
+    Object.keys(NAMED_SITES).find((name) => NAMED_SITES[name] === site) ?? site;
+
+/**
+ * The site a game's own package.json names: `"oncyber": { "site": "beta" }`
+ * (a name or a URL), or null. `oncyber new` writes it, so every command run
+ * in the game's folder talks to the same site with no flag.
+ */
+export function projectSite(cwd = process.cwd()) {
     try {
-        const saved = JSON.parse(readFileSync(path, "utf8"));
-        return typeof saved?.token === "string" && saved.token ? saved : null;
+        const named = JSON.parse(
+            readFileSync(join(cwd, "package.json"), "utf8")
+        )?.oncyber?.site;
+        return typeof named === "string" && named ? named : null;
     } catch {
         return null;
     }
 }
 
-/** Save a login where only this user can read it. */
-export function saveCredentials(
-    { token, userId, baseUrl: site },
-    path = credentialsPath()
-) {
+/**
+ * The site this run talks to, and what chose it, first of:
+ *
+ *   1. `--site` (`flag`), then ONCYBER_BASE_URL (`env`);
+ *   2. the game's package.json, `"oncyber": { "site": ... }` (`project`);
+ *   3. the site of the last sign-in on this machine (`login`);
+ *   4. https://oncyber.io (`default`).
+ *
+ * So a site is said once, where the game is made or at sign-in, and not
+ * again on every command.
+ *
+ * @returns {{ site: string, from: "flag" | "env" | "project" | "login" | "default", given?: string }}
+ */
+export function chosenSite({
+    env = process.env,
+    cwd = process.cwd(),
+    flag,
+    path = credentialsPath(),
+} = {}) {
+    if (typeof flag === "string" && flag)
+        return { site: siteOrigin(flag, "--site"), from: "flag", given: flag };
+    if (env.ONCYBER_BASE_URL)
+        return {
+            site: baseUrl(env),
+            from: "env",
+            given: env.ONCYBER_BASE_URL,
+        };
+    const named = projectSite(cwd);
+    if (named)
+        return {
+            site: siteOrigin(named, '"oncyber": { "site" } in package.json'),
+            from: "project",
+            given: named,
+        };
+    const last = readCredentials(path);
+    if (last?.baseUrl) return { site: last.baseUrl, from: "login" };
+    return { site: DEFAULT_BASE_URL, from: "default" };
+}
+
+export const credentialsPath = (home = homedir()) =>
+    join(home, ".oncyber", "credentials.json");
+
+/** The saved file as it is, or null. */
+function readStore(path) {
+    try {
+        const saved = JSON.parse(readFileSync(path, "utf8"));
+        return saved && typeof saved === "object" ? saved : null;
+    } catch {
+        return null;
+    }
+}
+
+const isLogin = (login) => typeof login?.token === "string" && !!login.token;
+
+/**
+ * Every saved login by its site. The file keeps one per site (`sites`), and
+ * the last one at its top level, where older versions of this command read
+ * it; a file written by one of those has only the top level.
+ */
+function savedLogins(path) {
+    const saved = readStore(path);
+    const logins = {};
+    if (saved?.sites && typeof saved.sites === "object")
+        for (const [site, login] of Object.entries(saved.sites))
+            if (isLogin(login))
+                logins[site] = { token: login.token, userId: login.userId };
+    // A login saved before the site was recorded counts for the default.
+    if (isLogin(saved)) {
+        const site = saved.baseUrl ?? DEFAULT_BASE_URL;
+        logins[site] ??= { token: saved.token, userId: saved.userId };
+    }
+    return logins;
+}
+
+/** The last sign-in on this machine: `{ token, userId, baseUrl }`, or null. */
+export function readCredentials(path = credentialsPath()) {
+    const saved = readStore(path);
+    return isLogin(saved)
+        ? { token: saved.token, userId: saved.userId, baseUrl: saved.baseUrl }
+        : null;
+}
+
+/** The saved login for `site`: `{ token, userId }`, or null. */
+export const savedLogin = (site, path = credentialsPath()) =>
+    savedLogins(path)[site] ?? null;
+
+/** The sites this machine has a saved login for. */
+export const savedSites = (path = credentialsPath()) =>
+    Object.keys(savedLogins(path));
+
+function writeStore(path, logins, last) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     writeFileSync(
         path,
-        JSON.stringify({ token, userId, baseUrl: site }, null, 2) + "\n",
+        JSON.stringify(
+            {
+                token: logins[last].token,
+                userId: logins[last].userId,
+                baseUrl: last,
+                sites: logins,
+            },
+            null,
+            2
+        ) + "\n",
         { mode: 0o600 }
     );
     // An existing file keeps its old mode through writeFileSync.
     chmodSync(path, 0o600);
+}
+
+/**
+ * Save a login where only this user can read it. Logins on other sites
+ * are kept: signing in to one site does not sign out of another.
+ */
+export function saveCredentials(
+    { token, userId, baseUrl: site },
+    path = credentialsPath()
+) {
+    const logins = savedLogins(path);
+    logins[site] = { token, userId };
+    writeStore(path, logins, site);
     return path;
 }
 
+/** Forget every saved login. True when there was one. */
 export function forgetCredentials(path = credentialsPath()) {
     const had = existsSync(path);
     rmSync(path, { force: true });
@@ -86,9 +220,24 @@ export function forgetCredentials(path = credentialsPath()) {
 }
 
 /**
- * The session token for `site`: ONCYBER_SESSION_TOKEN, else the saved login
- * when it was made on this same site. A token is never sent to a site it
- * was not issued by.
+ * Forget the saved login for `site` and keep the others. True when there
+ * was one.
+ */
+export function forgetLogin(site, path = credentialsPath()) {
+    const logins = savedLogins(path);
+    if (!logins[site]) return false;
+    const last = readCredentials(path)?.baseUrl;
+    delete logins[site];
+    const left = Object.keys(logins);
+    if (!left.length) rmSync(path, { force: true });
+    else writeStore(path, logins, left.includes(last) ? last : left.at(-1));
+    return true;
+}
+
+/**
+ * The session token for `site`: ONCYBER_SESSION_TOKEN, else the login
+ * saved for this same site. A token is never sent to a site it was not
+ * issued by.
  */
 export function sessionToken({
     env = process.env,
@@ -96,10 +245,7 @@ export function sessionToken({
     path = credentialsPath(),
 } = {}) {
     if (env.ONCYBER_SESSION_TOKEN) return env.ONCYBER_SESSION_TOKEN;
-    const saved = readCredentials(path);
-    if (!saved) return null;
-    // A login saved before the site was recorded counts for the default.
-    return (saved.baseUrl ?? DEFAULT_BASE_URL) === site ? saved.token : null;
+    return savedLogin(site, path)?.token ?? null;
 }
 
 function openBrowser(url) {
@@ -138,11 +284,14 @@ export const resultUrl = (site, ok) => {
     return url.toString();
 };
 
+/** How long `oncyber login` waits for the browser, said as it starts. */
+export const LOGIN_WAIT_MS = 5 * 60 * 1000;
+
 /**
  * Wait for the browser to come back with a code. Resolves with
  * `{ code }`; `onListening(url)` is called with the address to open.
  */
-export function waitForCode({ site, timeoutMs = 5 * 60 * 1000, onListening }) {
+export function waitForCode({ site, timeoutMs = LOGIN_WAIT_MS, onListening }) {
     const state = randomBytes(16).toString("hex");
     return new Promise((done, fail) => {
         const server = createServer((req, res) => {
@@ -164,7 +313,11 @@ export function waitForCode({ site, timeoutMs = 5 * 60 * 1000, onListening }) {
         });
         const timer = setTimeout(() => {
             server.close();
-            fail(new Error("sign-in timed out: no answer from the browser"));
+            fail(
+                new Error(
+                    "sign-in timed out: the browser never came back to this terminal. Run it again; where no browser can reach this terminal, add --code"
+                )
+            );
         }, timeoutMs);
         server.on("error", fail);
         server.listen(0, "127.0.0.1", () => {
@@ -179,14 +332,18 @@ export function waitForCode({ site, timeoutMs = 5 * 60 * 1000, onListening }) {
     });
 }
 
-/** `oncyber login`. Returns `{ userId, path }`. */
+/**
+ * `oncyber login`. Returns `{ userId, path }`. `again` is this command as
+ * it was run, for the hint that names its `--code` form.
+ */
 export async function login({
     site,
     rpc,
     log = console.log,
     open = openBrowser,
     path = credentialsPath(),
-    timeoutMs,
+    timeoutMs = LOGIN_WAIT_MS,
+    again = "npx oncyber login",
 }) {
     const { code } = await waitForCode({
         site,
@@ -195,7 +352,16 @@ export async function login({
             log(`Opening ${url}`);
             log("If no browser opens, open that address yourself.");
             log(
-                "No browser can reach this terminal (a coding agent in the cloud, SSH)? Stop this and run `oncyber login --code`."
+                `No browser can reach this terminal (a coding agent in the cloud, SSH)? Stop this and run \`${again} --code\`.`
+            );
+            // Said before the wait, so whoever runs this with a time limit
+            // (an agent's shell) knows how long it may sit silent.
+            log(
+                `Waiting for you to approve in the browser, ${
+                    timeoutMs >= 60_000
+                        ? `${Math.round(timeoutMs / 60_000)} minutes`
+                        : `${Math.ceil(timeoutMs / 1000)} seconds`
+                } at most...`
             );
             open(url);
         },
@@ -258,18 +424,27 @@ export function startCodeLogin({
  * The secret a code belongs to, or why there is none: the sign-in must
  * have been started here, for this site, not long ago.
  */
-export function pendingCodeLogin(saved, site, now = Date.now()) {
+export function pendingCodeLogin(
+    saved,
+    site,
+    now = Date.now(),
+    again = "npx oncyber login"
+) {
     if (!saved?.verifier)
         return {
-            error: "no sign-in was started here. Run `oncyber login --code` first: it prints the link to open",
+            error: `no sign-in was started here. Run \`${again} --code\` first: it prints the link to open`,
         };
     if (saved.baseUrl !== site)
         return {
-            error: `the sign-in started here was for ${saved.baseUrl}, not ${site}. Run \`oncyber login --code\` again`,
+            error: `the sign-in started here was for ${
+                saved.baseUrl
+            }, and this command talks to ${site}. Finish it there (\`npx oncyber login --site ${siteName(
+                saved.baseUrl
+            )} --code <code>\`), or start one for this site: \`${again} --code\``,
         };
     if (now - saved.startedAt > PENDING_LOGIN_MS)
         return {
-            error: "that sign-in is more than a day old. Run `oncyber login --code` again",
+            error: `that sign-in is more than a day old. Run \`${again} --code\` again`,
         };
     return { verifier: saved.verifier };
 }
@@ -282,6 +457,7 @@ export async function finishCodeLogin({
     pending = pendingLoginPath(),
     path = credentialsPath(),
     now = Date.now(),
+    again = "npx oncyber login",
 }) {
     let saved = null;
     try {
@@ -289,12 +465,23 @@ export async function finishCodeLogin({
     } catch {
         // None started: said below.
     }
-    const found = pendingCodeLogin(saved, site, now);
+    const found = pendingCodeLogin(saved, site, now, again);
     if (found.error) throw new Error(found.error);
-    const { token, userId } = await rpc("cli", "exchange", {
-        code: code.trim(),
-        verifier: found.verifier,
-    });
+    let answer;
+    try {
+        answer = await rpc("cli", "exchange", {
+            code: code.trim(),
+            verifier: found.verifier,
+        });
+    } catch (error) {
+        // The site's words for a code it does not know: say what to do.
+        if (!/invalid|already.used|expired/i.test(String(error?.message)))
+            throw error;
+        throw new Error(
+            `the site did not take that code: it is mistyped, already used, or older than five minutes. Open the same link again for a fresh code (the link is good for a day), or start over: \`${again} --code\` prints a new link`
+        );
+    }
+    const { token, userId } = answer ?? {};
     if (typeof token !== "string" || !token)
         throw new Error("the site answered the sign-in without a token");
     saveCredentials({ token, userId, baseUrl: site }, path);

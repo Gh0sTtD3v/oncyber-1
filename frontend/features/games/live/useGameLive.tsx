@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import styled from "styled-components";
 import GameLiveService from "@api/gameLive/_api";
 import { GAME_MESSAGE_PREFIX, readGameMessage } from "../contract/gameContract";
 import { gameChrome } from "../interface/gameChrome";
-import { LIVE_PULL_MS, liveEditingAllowed } from "./gameLive";
+import { GameChip, GameGlass } from "../interface/gameControls";
+import { CREDITS_CHIP } from "../interface/GameCredits";
+import { LIVE_PULL_MS, liveEditingAllowed, liveWhere } from "./gameLive";
 import {
-    NOTICE_OPEN_MS,
     liveNotice,
+    noticeOpenMs,
+    noticeOpens,
     type NoticeDraft,
     type NoticeSwap,
 } from "./liveNotice";
@@ -18,11 +22,11 @@ import {
  * loads again (a reload, a crash) is handed the newest draft when it greets
  * the page.
  *
- * As a draft lands, a notice says what changed (the pusher's note and the
- * files) and how the swap went; the page also tells the site, so the
- * command that pushed it can say so too (`oncyber live`). A draft that ran
- * folds to one line after a few seconds; one that failed stays open with
- * its error.
+ * A chip on the Credits row always says which draft runs. As a draft lands
+ * a card opens beside it with what changed (the pusher's note and the
+ * files) and how the swap went, then folds away; pressing the chip opens
+ * it again. The page also tells the site, so the command that pushed the
+ * draft can say so too (`oncyber live`).
  *
  * Returns the notice to draw, or null when the page is not live.
  */
@@ -39,7 +43,6 @@ export function useGameLive(options: {
     const [draft, setDraft] = useState<NoticeDraft | null>(null);
     const [status, setStatus] = useState<NoticeSwap | null>(null);
     const [problem, setProblem] = useState("");
-    const [folded, setFolded] = useState(false);
     useEffect(() => {
         setLive(
             liveEditingAllowed() &&
@@ -139,6 +142,11 @@ export function useGameLive(options: {
                         state: swap.state,
                         ms: swap.ms,
                         ...(swap.error ? { error: swap.error } : {}),
+                        // Where in the draft: the pusher's tool names the
+                        // file and line from its source map.
+                        ...(liveWhere(data.where)
+                            ? { where: liveWhere(data.where) }
+                            : {}),
                     }).catch(() => {
                         // The page still says it; only the command misses it.
                     });
@@ -152,90 +160,159 @@ export function useGameLive(options: {
         };
     }, [live, game]);
 
-    // A new draft, or a new word on it, opens the notice again; one that
-    // ran folds after a while, one that failed stays open.
+    // News of a draft opens the card; it folds by itself after a while, so
+    // nothing stays over the game. The chip opens and folds it too.
     const notice = liveNotice({ draft, swap: status, problem });
+    const [open, setOpen] = useState(false);
+    const folding = useRef<ReturnType<typeof setTimeout>>();
+    const cardId = useId();
     useEffect(() => {
-        setFolded(false);
-        if (notice.tone !== "good") return;
-        const timer = setTimeout(() => setFolded(true), NOTICE_OPEN_MS);
-        return () => clearTimeout(timer);
-    }, [notice.title, notice.note, notice.files, notice.tone]);
+        if (!noticeOpens(notice)) {
+            setOpen(false);
+            return;
+        }
+        setOpen(true);
+        folding.current = setTimeout(
+            () => setOpen(false),
+            noticeOpenMs(notice)
+        );
+        return () => clearTimeout(folding.current);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [notice.title, notice.note, notice.files, notice.error, notice.tone]);
 
     if (!live) return null;
-    const open = !folded;
-    const edge =
+    const dot =
         notice.tone === "bad"
             ? gameChrome.color.error
             : notice.tone === "good"
             ? gameChrome.color.good
-            : gameChrome.color.line;
+            : gameChrome.color.muted;
     return (
-        <div
-            role="status"
-            aria-live="polite"
-            data-game-overlay="live"
-            data-game-overlay-edge="bottom"
-            data-live-tone={notice.tone}
-            style={{
-                position: "fixed",
-                left: 16,
-                bottom: 16,
-                maxWidth: "min(420px, calc(100vw - 32px))",
-                padding: open ? "10px 14px 12px" : "8px 14px",
-                borderRadius: open
-                    ? gameChrome.radius.panel
-                    : gameChrome.radius.pill,
-                background: gameChrome.color.panel,
-                backdropFilter: `blur(${gameChrome.blur}px)`,
-                color: gameChrome.color.ink,
-                font: gameChrome.font.note,
-                fontFamily: gameChrome.family,
-                border: `1px solid ${edge}`,
-                transition: `border-radius ${gameChrome.motion.fade}, padding ${gameChrome.motion.fade}`,
-                pointerEvents: "none",
-                zIndex: 30,
-            }}
-        >
-            <div style={{ font: gameChrome.font.note }}>{notice.title}</div>
-            {open && notice.note && (
-                <div
-                    data-live-note
+        <>
+            <LiveChip
+                data-live-tone={notice.tone}
+                aria-expanded={open}
+                aria-controls={cardId}
+                title={notice.title}
+                onClick={(event) => {
+                    // The visitor's own choice now: no timer folds it.
+                    clearTimeout(folding.current);
+                    setOpen((was) => !was);
+                    // A press with a pointer leaves the keys with the game.
+                    if (event.detail > 0) latest.current.frame.current?.focus();
+                }}
+            >
+                <span
+                    aria-hidden
                     style={{
-                        marginTop: 6,
-                        font: gameChrome.font.text,
-                        color: gameChrome.color.ink,
+                        flex: "none",
+                        width: 8,
+                        height: 8,
+                        borderRadius: gameChrome.radius.pill,
+                        background: dot,
                     }}
-                >
-                    {notice.note}
-                </div>
-            )}
-            {open && notice.files && (
-                <div
-                    data-live-files
-                    style={{
-                        marginTop: 4,
-                        color: gameChrome.color.muted,
-                        overflowWrap: "anywhere",
-                    }}
-                >
-                    Changed: {notice.files}
-                </div>
-            )}
-            {open && notice.error && (
-                <pre
-                    style={{
-                        margin: "6px 0 0",
-                        whiteSpace: "pre-wrap",
-                        font: "inherit",
-                        color: gameChrome.color.muted,
-                        maxHeight: 160,
-                        overflow: "hidden",
-                    }}
-                >
-                    {notice.error}
-                </pre>
-            )}
-        </div>
+                />
+                <span data-live-title>{notice.title}</span>
+            </LiveChip>
+            <div id={cardId} role="status" aria-live="polite">
+                {open && (
+                    <LiveCard data-live-card data-live-tone={notice.tone}>
+                        {notice.note && (
+                            <div
+                                data-live-note
+                                style={{
+                                    font: gameChrome.font.text,
+                                    color: gameChrome.color.ink,
+                                }}
+                            >
+                                {notice.note}
+                            </div>
+                        )}
+                        {notice.files && (
+                            <div data-live-files>Changed: {notice.files}</div>
+                        )}
+                        {notice.error && (
+                            <pre
+                                data-live-error
+                                style={{
+                                    margin: 0,
+                                    whiteSpace: "pre-wrap",
+                                    font: "inherit",
+                                    maxHeight: 160,
+                                    overflow: "hidden",
+                                }}
+                            >
+                                {notice.error}
+                            </pre>
+                        )}
+                        {notice.hint && <div data-live-hint>{notice.hint}</div>}
+                    </LiveCard>
+                )}
+            </div>
+        </>
     );
 }
+
+const GAP = 8;
+
+/**
+ * The chip: on the Credits chip's row, the page's own band, so it never
+ * sits on the game. At the bottom right beside Credits, or, on a phone,
+ * under the header at the left with Credits at the right.
+ */
+const LiveChip = styled(GameChip)`
+    position: fixed;
+    right: ${CREDITS_CHIP.right + CREDITS_CHIP.width + GAP}px;
+    bottom: ${CREDITS_CHIP.bottom}px;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: min(
+        340px,
+        calc(100vw - ${CREDITS_CHIP.right * 2 + CREDITS_CHIP.width + GAP}px)
+    );
+    [data-live-title] {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    @media (max-width: 680px) {
+        top: calc(env(safe-area-inset-top) + ${CREDITS_CHIP.phoneTop}px);
+        right: auto;
+        bottom: auto;
+        left: ${CREDITS_CHIP.right}px;
+    }
+`;
+
+/**
+ * The card: the lobby's glass, opening from the chip over the game for as
+ * long as it has news. It is its developer's own, seen by nobody else, and
+ * reserves no band of the game: neither it nor the chip carries
+ * `data-game-overlay`, so a draft landing never moves the HUD it may be
+ * about. Nothing in it is pressed, and the game under it still is.
+ */
+const LiveCard = styled(GameGlass)`
+    position: fixed;
+    right: ${CREDITS_CHIP.right}px;
+    bottom: ${CREDITS_CHIP.bottom + 28 + GAP}px;
+    z-index: 30;
+    box-sizing: border-box;
+    display: grid;
+    gap: 4px;
+    max-width: min(380px, calc(100vw - ${CREDITS_CHIP.right * 2}px));
+    padding: 10px 14px 12px;
+    border-radius: ${gameChrome.radius.panel}px;
+    font: ${gameChrome.font.note};
+    color: ${gameChrome.color.muted};
+    overflow-wrap: anywhere;
+    pointer-events: none;
+    @media (max-width: 680px) {
+        top: calc(
+            env(safe-area-inset-top) + ${CREDITS_CHIP.phoneTop + 28 + GAP}px
+        );
+        right: ${CREDITS_CHIP.right}px;
+        bottom: auto;
+        left: ${CREDITS_CHIP.right}px;
+        max-width: none;
+    }
+`;

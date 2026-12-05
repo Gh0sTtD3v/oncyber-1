@@ -1,4 +1,14 @@
-import { filesLine, liveNotice } from "./liveNotice";
+import {
+    HINT_NO_DRAFT,
+    HINT_NO_NOTE,
+    HINT_PROBLEM,
+    NOTICE_ATTENTION_MS,
+    NOTICE_OPEN_MS,
+    filesLine,
+    liveNotice,
+    noticeOpenMs,
+    noticeOpens,
+} from "./liveNotice";
 
 const draft = {
     version: 7,
@@ -53,17 +63,54 @@ describe("the live page's notice", () => {
         });
     });
 
-    test("a draft with no note or files still has its title", () => {
+    test("a state with nothing to report says what to do next", () => {
         expect(
             liveNotice({ draft: { version: 1, at: 1 }, swap: null })
-        ).toEqual({ title: "Draft 1 arriving", tone: "waiting" });
-        expect(liveNotice({ draft: null, swap: null }).title).toMatch(
-            /waiting for a draft/
-        );
+        ).toEqual({
+            title: "Draft 1 arriving",
+            hint: HINT_NO_NOTE,
+            tone: "waiting",
+        });
+        expect(liveNotice({ draft: null, swap: null })).toEqual({
+            title: "Live: waiting for a draft",
+            hint: HINT_NO_DRAFT,
+            tone: "waiting",
+        });
         expect(liveNotice({ draft, swap: null, problem: "Sign in" })).toEqual({
             title: "Sign in",
+            hint: HINT_PROBLEM,
             tone: "bad",
         });
+        // A draft that says what changed needs no hint.
+        expect(liveNotice({ draft, swap: null }).hint).toBeUndefined();
+    });
+
+    test("the card opens by itself only on news of a draft", () => {
+        const arriving = liveNotice({ draft, swap: null });
+        const live = liveNotice({
+            draft,
+            swap: { version: "7", state: "applied", ms: 84 },
+        });
+        const failed = liveNotice({
+            draft: { version: 7, at: 1 },
+            swap: { version: "7", state: "failed", ms: 3, error: "boom" },
+        });
+        expect(noticeOpens(arriving)).toBe(true);
+        expect(noticeOpens(live)).toBe(true);
+        expect(noticeOpens(failed)).toBe(true);
+        expect(noticeOpens(liveNotice({ draft: null, swap: null }))).toBe(
+            false
+        );
+        expect(
+            noticeOpens(
+                liveNotice({ draft: { version: 1, at: 1 }, swap: null })
+            )
+        ).toBe(false);
+        // One that ran folds sooner than one that needs reading.
+        expect(noticeOpenMs(live)).toBe(NOTICE_OPEN_MS);
+        expect(noticeOpenMs(failed)).toBe(NOTICE_ATTENTION_MS);
+        expect(noticeOpenMs(arriving)).toBe(NOTICE_ATTENTION_MS);
+        expect(NOTICE_ATTENTION_MS).toBeGreaterThan(NOTICE_OPEN_MS);
     });
 
     test("names a few files, then how many more", () => {

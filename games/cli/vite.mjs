@@ -10,8 +10,15 @@
 // package carries, which the game bundles, and builds to ./dist with
 // relative URLs so the build runs from any release address. Pass your own
 // Vite settings to add to these: oncyberGame({ plugins: [...] }).
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import {
+    existsSync,
+    mkdirSync,
+    readdirSync,
+    readFileSync,
+    renameSync,
+    rmSync,
+} from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { SDK } from "./lib/paths.mjs";
 
 const runtime = `${SDK}/games/runtime/src`;
@@ -85,6 +92,51 @@ function merge(base, extra) {
     return merged;
 }
 
+/** Where a build's source maps are kept, in the game's folder. */
+export const MAPS_FOLDER = ".oncyber/maps";
+
+/**
+ * Keeps the build's source maps out of the build: after a build they are
+ * moved from `dist/` to `.oncyber/maps/`, under the same paths. The check
+ * reads them there to name the file and line of an error the game threw
+ * (scripts/games/thrown.mjs); they are never published, and the bundle
+ * does not point to them (`sourcemap: "hidden"`). A game that asks for
+ * source maps its own way (`build: { sourcemap: true }`) keeps them where
+ * Vite writes them.
+ */
+export function keepMaps() {
+    let root = process.cwd();
+    let hidden = false;
+    return {
+        name: "oncyber:keep-maps",
+        apply: "build",
+        configResolved(config) {
+            root = config.root;
+            hidden = config.build.sourcemap === "hidden";
+        },
+        writeBundle(options) {
+            if (!hidden || !options.dir) return;
+            const kept = join(root, MAPS_FOLDER);
+            // The last build's maps name files that are gone.
+            rmSync(kept, { recursive: true, force: true });
+            const walk = (folder) => {
+                for (const entry of readdirSync(folder, {
+                    withFileTypes: true,
+                })) {
+                    const path = join(folder, entry.name);
+                    if (entry.isDirectory()) walk(path);
+                    else if (entry.name.endsWith(".map")) {
+                        const to = join(kept, relative(options.dir, path));
+                        mkdirSync(dirname(to), { recursive: true });
+                        renameSync(path, to);
+                    }
+                }
+            };
+            walk(options.dir);
+        },
+    };
+}
+
 /** A game's Vite config. `extra` is added to it. */
 export function oncyberGame(extra = {}) {
     const { alias, ...resolveExtra } = extra.resolve ?? {};
@@ -134,7 +186,11 @@ export function oncyberGame(extra = {}) {
                 emptyOutDir: true,
                 assetsInlineLimit: 0,
                 chunkSizeWarningLimit: 1400,
+                // For the check, which names an error's file and line
+                // from it; kept out of the build (keepMaps).
+                sourcemap: "hidden",
             },
+            plugins: [keepMaps()],
         },
         { ...extra, resolve: resolveExtra }
     );

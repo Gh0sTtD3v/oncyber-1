@@ -1,23 +1,29 @@
 # %NAME%
 
-A game for Oncyber, created with `oncyber new %ID%`. As created it is the
-starter game: a night-time courtyard where lanterns light up and you walk to
-one to catch it before it fades. It passes `oncyber check` as it is; make it
-yours from there.
+A game for Oncyber, created with `npx oncyber new %ID%`. As created it is
+the starter game: a night-time courtyard where lanterns light up and you
+walk to one to catch it before it fades. It passes `npx oncyber check` as it
+is; make it yours from there.
 
 ```sh
 npm install
-oncyber dev        # the game alone: add ?arrive, ?party=3 or ?round=20 to the address
-npm test           # the rules and the party's match, without a browser
-oncyber check      # every check a published game is held to; done is this exiting 0
-oncyber login --site beta     # once (--code where no browser can reach you)
-oncyber publish --site beta   # build, check, upload; prints the game's link
-oncyber live --site beta --note "what changed"   # live drafts into your open ?live page
+npx oncyber dev        # the game alone: add ?arrive, ?party=3 or ?round=20 to the address
+npm test               # the rules and the party's match, without a browser
+npx oncyber check      # every check a published game is held to; done is this exiting 0
+npx oncyber check --only party   # one stage again after a fix, in seconds
+npx oncyber login      # once (add --code where no browser can reach you)
+npx oncyber publish    # build, check, upload; prints the game's link
+npx oncyber live --note "what changed"   # live drafts into your open ?live page
 ```
 
-Read first: `oncyber docs` (how a game fits Oncyber, what is required, the
-helper for each thing), then `oncyber docs good-game` (the rules and what
-each finding means). `oncyber docs --list` names every page.
+The commands talk to the site `package.json` names (`"oncyber": { "site":
+"beta" }`, the games beta site, where games are published for now), so none
+of them needs `--site`. `--site <url|beta|oncyber|local>` on a command talks
+to another one, and each site keeps its own login.
+
+Read first: `npx oncyber docs` (how a game fits Oncyber, what is required,
+the helper for each thing), then `npx oncyber docs good-game` (the rules and
+what each finding means). `npx oncyber docs --list` names every page.
 
 ## Where to change things
 
@@ -39,4 +45,5 @@ The build goes to `dist/`, the check's report to `.oncyber/check.json` and
 its screenshots to `.check/`. Look at the screenshots: a stage can pass with
 something drawn wrongly.
 
-The id the game is published under is `oncyber.id` in `package.json`.
+The id the game is published under is `oncyber.id` in `package.json`, and
+the site it is published to is `oncyber.site`.

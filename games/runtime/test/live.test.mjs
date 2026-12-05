@@ -2,7 +2,7 @@
 // state through the lifecycle, and bad code never stays.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { LiveSession } from "../src/live.ts";
+import { LiveSession, connectLive, draftFrames } from "../src/live.ts";
 
 const options = (swaps) => ({
     manifest: {
@@ -36,9 +36,10 @@ const version =
                 game.score += step;
             },
             suspend: () => ({ score: game.score }),
-            restore(state) {
+            restore(state, how) {
                 if (breaks === "restore") throw new Error(`${name} restore`);
                 game.score = state.score;
+                game.restores = [...(game.restores ?? []), how];
             },
             dispose() {
                 game.disposed = true;
@@ -84,6 +85,27 @@ test("a new version carries on from the running one's state", async () => {
     assert.equal(live.inspect().score, 25);
     assert.equal(versions[0].disposed, true);
     assert.equal(swaps[0].state, "applied");
+});
+
+test("a game is told whose state it restores: its own after a pause, another version's after a draft", async () => {
+    const swaps = [];
+    const live = await start(swaps);
+    // A pause: the same game, with everything still in memory.
+    await live.suspend();
+    await live.restore();
+    assert.deepEqual(versions[0].restores, [{ handed: false }]);
+    // A draft: a new game that has only just entered, even when the state
+    // it is handed is the same as the one it starts with.
+    live.swap(version("v1"), "1");
+    await settle(live);
+    assert.deepEqual(versions[1].restores, [{ handed: true }]);
+    // And a pause of that version is its own again.
+    await live.suspend();
+    await live.restore();
+    assert.deepEqual(versions[1].restores, [
+        { handed: true },
+        { handed: false },
+    ]);
 });
 
 test("a version that fails to start never runs; the old one carries on", async () => {
@@ -155,4 +177,55 @@ test("a kept value is made once and handed to every version", async () => {
     const two = kept("test-renderer", () => ({ n: ++made }));
     assert.equal(one, two);
     assert.equal(made, 1);
+});
+
+test("an error's frames in the draft are found by the draft's address, innermost first", () => {
+    const href = "https://site.example/api/games/live/yard/abc.def.js";
+    const chrome = [
+        "TypeError: Cannot read properties of undefined (reading 'enable')",
+        `    at buildWorld (${href}:1:20481)`,
+        `    at Object.prepare (${href}:1:99)`,
+        "    at RuntimeSession.prepare (https://site.example/api/games/releases/yard/r1/assets/index-1.js:40:7)",
+    ].join("\n");
+    assert.deepEqual(draftFrames(chrome, href), [1, 20481, 1, 99]);
+    const safari = `buildWorld@${href}:3:17\nprepare@${href}:9:2\n`;
+    assert.deepEqual(draftFrames(safari, href), [3, 17, 9, 2]);
+    // Nothing of the draft in the stack, or no stack: nothing said.
+    assert.deepEqual(draftFrames("Error: x\n    at host.js:1:1", href), []);
+    assert.deepEqual(draftFrames(undefined, href), []);
+    assert.deepEqual(draftFrames(chrome, undefined), []);
+});
+
+test("the page is told where in the draft a swap failed, and never the stack", async () => {
+    const href = "https://site.example/api/games/live/yard/token.js";
+    const sent = [];
+    const handlers = [];
+    const parent = {
+        postMessage: (data, origin) => sent.push({ data, origin }),
+    };
+    const win = {
+        parent,
+        location: new URL(
+            "https://site.example/api/games/releases/yard/r1/index.html"
+        ),
+        addEventListener: (_, handler) => handlers.push(handler),
+        removeEventListener() {},
+    };
+    const live = connectLive({ swap() {} }, win);
+    // No draft was loaded from an address yet: only the error is said.
+    live.report({
+        version: "4",
+        state: "rolled-back",
+        ms: 12,
+        error: "TypeError: x",
+        stack: `TypeError: x\n    at update (${href}:1:777)`,
+    });
+    assert.deepEqual(sent.at(-1).data, {
+        type: "oncyber:game:live-status",
+        version: "4",
+        state: "rolled-back",
+        ms: 12,
+        error: "TypeError: x",
+    });
+    assert.equal(sent.at(-1).origin, "https://site.example");
 });

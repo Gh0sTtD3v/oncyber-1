@@ -14,20 +14,32 @@ page. It works on two kinds of site:
 ## On a deployed site: drafts
 
 ```sh
-oncyber publish --site beta                 # once: drafts are of a published game
-oncyber live --site beta --note "what changed"
+npx oncyber publish                 # once: drafts are of a published game
+npx oncyber live --note "what changed"
 ```
 
 Then open `https://<the site>/games/<id>?live`, signed in as the same
 account (an agent gives its person this link). Each time you save, the
 game's live entry is bundled and sent as your draft with a note and the
 list of source files that changed since the last one; the page fetches it
-within a second, and the game swaps to it. A notice at the top of the page
-says what arrived and how it went: "Draft 4 arriving", then "Draft 4 is
-live (86 ms)" with the note and "Changed: src/world.js, src/round.js", or
-"Draft 4 was rolled back: the last good one runs" with the error. A
-running draft's notice folds into a small pill after eight seconds; a
-rolled-back one stays open.
+within a second, and the game swaps to it.
+
+The page says what arrived and how it went in two parts, both the
+developer's own and seen by nobody else:
+
+-   **A chip** on the Credits row (bottom right beside Credits; on a phone,
+    under the header at the left) always says which draft runs: "Live:
+    waiting for a draft", "Draft 4 arriving", "Draft 4 is live (86 ms)" or
+    "Draft 4 was rolled back: the last good one runs".
+-   **A card** opens from the chip when a draft lands, with the note,
+    "Changed: src/world.js, src/round.js", and the error of a draft that
+    did not run. It folds away by itself, after 8 seconds for a draft that
+    runs and 20 for one that failed, so nothing stays over the game.
+    Pressing the chip opens it again, and then it stays until pressed.
+
+Neither reserves a band of the game (no `data-game-overlay`), so a draft
+landing never moves the HUD it may be about, and the game under the card
+still takes every press.
 
 The note is `--note`, or else the subject of the last commit when it is
 new since the previous draft. Write it for the person watching ("lanterns
@@ -35,10 +47,21 @@ fade twice as fast"), not as a commit message. Notes are cut at 280
 characters, the file list at 30 files.
 
 The command waits for the page's answer and prints it: the draft runs, or
-it was rolled back and why. `--once` sends one draft and exits 0 when it
-runs, 1 when it was rolled back and 2 when no page answered in time
-(`--wait <seconds>`, default 20), so an agent knows whether its change
-works in the real page. The page reports each swap back to the site
+it was rolled back and why. A draft that threw is named by the place in
+your own source, not in the bundle:
+
+```
+live: draft 7 was rolled back in the open page; the last good version runs.
+TypeError: Cannot read properties of undefined (reading 'position')
+    at src/world.js:83:27
+    at src/game.js:647:17
+```
+
+`--once` sends one draft and exits 0 when it runs, 1 when it was rolled
+back and 2 when no page answered in time (`--wait <seconds>`, default 30),
+so an agent knows whether its change works in the real page. Without
+`--once` the command stays up, sends a draft on every save and prints how
+each one went. The page reports each swap back to the site
 (`gameLive.report`); the next `pull` carries it.
 
 Drafts are per account: nobody else sees yours, and the game's release is
@@ -82,13 +105,22 @@ draft stays small. Publish again after adding or changing such a file.
    tracker) come from `kept(key, make)`: made once for the frame, handed
    to every version after. A version's `dispose()` leaves kept values
    alone and only detaches what it added to them.
+5. A `restore(saved, how)` that puts the visitor back. A new version
+   starts from nothing but the state the old one saved, so `suspend()`
+   returns everything that says where the visitor is (the screen, the
+   round, their place), and `restore` rebuilds it when `how.handed` is
+   true. After a pause `how.handed` is false: the same instance still
+   holds everything, and there is nothing to rebuild. A game that ignores
+   a handed state sends its developer back to the start card on every
+   draft. See `restore` in `games/lantern-tag/src/game.js`.
 
 ### A swap
 
 1. The running version `suspend()`s; what it returns is the state.
 2. It is disposed, and the new version is made from the draft's factory.
 3. The new version `prepare()`s and `enter()`s with the visit's
-   continuity, then gets the state through `suspend()` and `restore()`.
+   continuity, then gets the state through `suspend()` and
+   `restore(state, { handed: true })`.
 4. It runs on trial for 20 frames.
 
 If any step of the new version throws, or a frame on trial does, the
@@ -98,13 +130,17 @@ waiting replaces an older one. The page hears `live-status`: `applied`,
 
 ### Messages
 
-| From | Kind          | Data                                                     |
-| ---- | ------------- | -------------------------------------------------------- |
-| page | `live-code`   | `{ version, url }`: a draft's address on the page's site |
-| game | `live-status` | `{ version, state, ms, error? }`: how the swap went      |
+| From | Kind          | Data                                                        |
+| ---- | ------------- | ----------------------------------------------------------- |
+| page | `live-code`   | `{ version, url }`: a draft's address on the page's site    |
+| game | `live-status` | `{ version, state, ms, error?, where? }`: how the swap went |
 
 The note and the changed files never reach the frame: the page keeps
-them for its notice.
+them for its notice. `where` is the place a failed draft threw, as line
+and column pairs of the draft's own module (`[83, 27, 647, 17]`, at most
+six frames). The frame never sends the stack itself; the page passes the
+numbers on, and the command that pushed the draft turns them into files
+and lines with the source map it kept.
 
 A draft's address is `/api/games/live/<game>/<token>.js` on the page's own
 site, signed for its account and version and good for 15 minutes, so the

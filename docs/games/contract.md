@@ -12,7 +12,11 @@ Overview of games: [../games.md](../games.md).
    factory returning `prepare`, `enter`, `update`, `suspend`, `restore`,
    `dispose` and `inspect` (`games/runtime/src/index.ts`). Don't run your own
    `requestAnimationFrame` loop or timers for gameplay: the host owns the
-   clock, so count time in `update(seconds)`.
+   clock, so count time in `update(seconds)`. `restore(saved, how)` is told
+   whose state it takes: `how.handed` is false after a pause (this
+   instance saved it and still holds everything) and true when another
+   version of the game saved it, as a live draft does
+   ([live.md](live.md)); only then is there anything to rebuild.
 2. **Read input from `context.input`, `context.pressed` and
    `context.deltas` only**, and declare every action in
    `game.json` → `runtime.input`. The host binds keys from the manifest and

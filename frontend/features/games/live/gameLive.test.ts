@@ -5,6 +5,8 @@ import {
     liveFiles,
     liveNote,
     liveStatus,
+    liveWhere,
+    LIVE_WHERE_FRAMES,
 } from "./gameLive";
 
 describe("what a live draft says about itself", () => {
@@ -62,5 +64,28 @@ describe("what a live draft says about itself", () => {
                 .error
         ).toHaveLength(LIVE_ERROR_MAX);
         expect(liveStatus({ version: 5, state: "weird" }).state).toBe("failed");
+    });
+
+    test("where a draft failed is kept as whole pairs of a line and a column", () => {
+        expect(liveWhere([1, 20481, 1, 99])).toEqual([1, 20481, 1, 99]);
+        // A half pair, a bad number and whatever follows them are dropped.
+        expect(liveWhere([3, 17, 9])).toEqual([3, 17]);
+        expect(liveWhere([3, 17, 0, 4, 8, 8])).toEqual([3, 17]);
+        expect(liveWhere([3, 17, "9", 2])).toEqual([3, 17]);
+        expect(liveWhere([1.5, 2])).toBeUndefined();
+        expect(liveWhere("1:2")).toBeUndefined();
+        expect(
+            liveWhere(Array.from({ length: 40 }, (_, i) => i + 1))
+        ).toHaveLength(LIVE_WHERE_FRAMES * 2);
+        // Only a swap that did not apply says where.
+        expect(
+            liveStatus(
+                { version: 6, state: "failed", error: "x", where: [2, 5] },
+                1
+            ).where
+        ).toEqual([2, 5]);
+        expect(
+            liveStatus({ version: 6, state: "applied", where: [2, 5] }, 1).where
+        ).toBeUndefined();
     });
 });

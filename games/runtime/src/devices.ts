@@ -283,17 +283,26 @@ export function describeDevices(
                 ", "
             )} with no gamepad binding`,
         });
-    if (layout.custom.length)
+    if (layout.custom.length) {
+        // Said with each binding, so the reader can tell a drag on the view
+        // (which a host binds itself, and the starter's does) from a typo.
+        const named = layout.custom
+            .slice(0, 6)
+            .map(
+                (action) =>
+                    `${action}: "${String(input[action]?.touch).slice(0, 24)}"`
+            );
         findings.push({
             code: "TOUCH_CUSTOM",
             message: `${
                 layout.custom.length
-            } action(s) name touch controls the runtime does not draw (${layout.custom
-                .slice(0, 6)
-                .join(", ")}${
+            } action(s) have a touch binding the runtime draws no control for (${named.join(
+                ", "
+            )}${
                 layout.custom.length > 6 ? ", ..." : ""
-            }); the game's UI page must provide them`,
+            }). Nothing to do when the game's host binds it itself, as the starter's src/host.js does for a drag on the view; the check does not try these, so try them on a phone`,
         });
+    }
     return {
         declared,
         findings,

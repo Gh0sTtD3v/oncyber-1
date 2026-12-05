@@ -12,6 +12,13 @@ export interface CheckStage {
     status: "passed" | "failed";
     ms: number;
     error?: string;
+    /**
+     * The game's own code threw and ended the session, as opposed to a step
+     * of the scenario not holding. `error` is then what it threw, by name.
+     */
+    threw?: boolean;
+    /** Where it threw: the error's stack as the browser wrote it. */
+    stack?: string;
 }
 export interface CheckReport {
     version: 1;
@@ -41,6 +48,19 @@ export async function sampleFrames(count: number, frame: () => Promise<number>) 
 
 const message = (error: unknown) => String((error as Error)?.message ?? error).slice(0, 500);
 
+/** What a game threw, as a person reads it: `ReferenceError: x is not defined`. */
+export function thrownMessage(error: unknown): string {
+    const name = (error as Error)?.name;
+    const text = message(error);
+    return typeof name === "string" && name && name !== "Error" && !text.startsWith(name) ? `${name}: ${text}` : text;
+}
+
+/** The first lines of an error's stack, or undefined when it has none. */
+export function thrownStack(error: unknown): string | undefined {
+    const stack = (error as Error)?.stack;
+    return typeof stack === "string" && stack ? stack.split("\n").slice(0, 12).join("\n").slice(0, 3000) : undefined;
+}
+
 /**
  * `session` must be entered. `frame` resolves on the next animation frame
  * with its timestamp; the host keeps ticking the session as usual while
@@ -67,7 +87,13 @@ export async function runCheck(options: {
             await run();
             stages.push({ stage, status: "passed", ms: Math.round(performance.now() - start) });
         } catch (error) {
-            stages.push({ stage, status: "failed", ms: Math.round(performance.now() - start), error: message(error) });
+            const ms = Math.round(performance.now() - start);
+            // The game's own code threw: the session is over, and what it
+            // threw (not what the step after it then ran into) is the news.
+            if (session.phase === "failed") {
+                const cause = session.failure ?? error;
+                stages.push({ stage, status: "failed", ms, error: thrownMessage(cause), threw: true, stack: thrownStack(cause) });
+            } else stages.push({ stage, status: "failed", ms, error: message(error) });
         }
     };
     if (stages[0].status === "passed") {
@@ -77,7 +103,8 @@ export async function runCheck(options: {
         await timed("scenario", () => runScenario(session, scenario, () => frame().then(() => undefined), options.act));
         if (stages[1].status === "passed") stages.push({ stage: "lifecycle", status: "passed", ms: 0 });
         options.pauseHostClock(false);
-        await timed("frames", async () => {
+        // Nothing to measure once the game threw: that stage says it all.
+        if (!stages.some((one) => one.threw)) await timed("frames", async () => {
             frames = await sampleFrames(options.frames ?? 180, frame);
             if (session.phase !== "entered") throw new Error(`RUNTIME_${session.phase.toUpperCase()}`);
         });

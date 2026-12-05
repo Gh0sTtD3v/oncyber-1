@@ -38,7 +38,7 @@ const listing = () => load("scripts/games/listing.mjs");
 export async function describeRelease({ id, out, manifest }) {
     if (!existsSync(join(out, "index.html")))
         throw new Error(
-            "no build here: dist/index.html is missing. Run `oncyber build`"
+            "no build here: dist/index.html is missing. Run `npx oncyber build`"
         );
     const { RELEASE_MANIFEST, listBuild, releaseId } = await storage();
     const { catalogEntry, GENERATED_THUMBNAIL } = await listing();
@@ -104,15 +104,17 @@ export async function describeRelease({ id, out, manifest }) {
 export function readCheck({ reports }, release) {
     const path = join(reports, "check.json");
     if (!existsSync(path))
-        throw new Error("the game has not been checked: run `oncyber check`");
+        throw new Error(
+            "the game has not been checked: run `npx oncyber check`"
+        );
     const report = JSON.parse(readFileSync(path, "utf8"));
     if (report.status !== "passed")
         throw new Error(
-            "the last check failed: run `oncyber check` and fix its findings"
+            "the last check failed: run `npx oncyber check` and fix its findings"
         );
     if (report.hosted?.release !== release)
         throw new Error(
-            "the build changed after it was checked: run `oncyber check` again"
+            "the build changed after it was checked: run `npx oncyber check` again"
         );
     return { status: "passed", checkedAt: report.checkedAt, release };
 }

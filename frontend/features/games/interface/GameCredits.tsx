@@ -223,12 +223,26 @@ export default function GameCredits({
  * Bottom right: the development tools badge owns the left. On a phone the
  * dock spans the bottom, so the chip sits under the header instead.
  */
+/**
+ * Where the Credits chip sits: the bottom right corner, or under the header
+ * on a phone (`phoneTop`, below the device's own inset), and how wide it
+ * is at least. What shares its row (the live chip, useGameLive.tsx) is
+ * placed from these.
+ */
+export const CREDITS_CHIP = {
+    right: 12,
+    bottom: 10,
+    phoneTop: 72,
+    width: 60,
+} as const;
+
 const CreditsChip = styled(GameChip)`
     position: absolute;
-    right: 12px;
-    bottom: 10px;
+    right: ${CREDITS_CHIP.right}px;
+    bottom: ${CREDITS_CHIP.bottom}px;
+    min-width: ${CREDITS_CHIP.width}px;
     @media (max-width: 680px) {
-        top: calc(env(safe-area-inset-top) + 72px);
+        top: calc(env(safe-area-inset-top) + ${CREDITS_CHIP.phoneTop}px);
         bottom: auto;
     }
 `;

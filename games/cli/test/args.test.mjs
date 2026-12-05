@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { COMMANDS, HELP, UsageError, parseArgs } from "../lib/args.mjs";
+import {
+    COMMANDS,
+    HELP,
+    UsageError,
+    commandHelp,
+    nearest,
+    parseArgs,
+    usageHint,
+} from "../lib/args.mjs";
 
 test("a command, its arguments and its flags", () => {
     assert.deepEqual(parseArgs(["new", "sky-run", "--name", "Sky Run"]), {
@@ -28,6 +36,33 @@ test("a command, its arguments and its flags", () => {
     assert.deepEqual(parseArgs(["docs", "party"]).args, ["party"]);
 });
 
+test("check --only names the stages to run alone; logout --all forgets every login", () => {
+    assert.deepEqual(parseArgs(["check", "--only", "party,keys"]).flags, {
+        only: "party,keys",
+    });
+    assert.deepEqual(
+        parseArgs(["check", "--only=devices", "--no-build"]).flags,
+        { only: "devices", "no-build": true }
+    );
+    assert.throws(() => parseArgs(["check", "--only"]), /--only needs a value/);
+    assert.throws(
+        () => parseArgs(["check", "--only", "--video"]),
+        /--only needs a value/
+    );
+    assert.throws(
+        () => parseArgs(["publish", "--only", "party"]),
+        /oncyber publish has no --only/
+    );
+    assert.deepEqual(parseArgs(["logout", "--all"]).flags, { all: true });
+    assert.deepEqual(parseArgs(["logout", "--site", "beta"]).flags, {
+        site: "beta",
+    });
+    // The help names both.
+    assert.match(HELP, /oncyber check --only <stages>/);
+    assert.match(HELP, /oncyber logout \[--all\]/);
+    assert.match(HELP, /npx oncyber <command>/);
+});
+
 test("what follows -- goes to the game's own dev server", () => {
     assert.deepEqual(parseArgs(["dev", "--", "--port", "5000"]), {
         command: "dev",
@@ -51,12 +86,18 @@ test("help and version, wherever they are asked", () => {
 });
 
 test("mistakes are usage errors, not guesses", () => {
-    assert.throws(() => parseArgs(["frob"]), /unknown command: frob/);
-    assert.throws(() => parseArgs(["new"]), /usage: oncyber new <id>/);
-    assert.throws(() => parseArgs(["new", "a", "b"]), /usage/);
-    assert.throws(() => parseArgs(["unpublish"]), /usage: oncyber unpublish/);
-    assert.throws(() => parseArgs(["link"]), /usage: oncyber link <id> <slug>/);
-    assert.throws(() => parseArgs(["check", "--fast"]), /has no --fast/);
+    assert.throws(() => parseArgs(["frob"]), /unknown command: frob$/);
+    assert.throws(() => parseArgs(["new"]), /oncyber new needs <id>/);
+    assert.throws(
+        () => parseArgs(["new", "a", "b"]),
+        /oncyber new takes at most 1 argument, and got: a b/
+    );
+    assert.throws(
+        () => parseArgs(["unpublish"]),
+        /oncyber unpublish needs <id>/
+    );
+    assert.throws(() => parseArgs(["link"]), /oncyber link needs <id>/);
+    assert.throws(() => parseArgs(["check", "--fast"]), /has no --fast$/);
     assert.throws(
         () => parseArgs(["new", "a", "--name"]),
         /--name needs a value/
@@ -66,7 +107,93 @@ test("mistakes are usage errors, not guesses", () => {
         /--name needs a value/
     );
     assert.throws(() => parseArgs(["check", "--video=1"]), /takes no value/);
-    assert.throws(() => parseArgs(["publish", "extra"]), /usage/);
+    assert.throws(
+        () => parseArgs(["publish", "extra"]),
+        /oncyber publish takes no arguments, and got: extra/
+    );
+    assert.throws(
+        () => parseArgs(["build", "--", "x"]),
+        /oncyber build takes nothing after --/
+    );
+});
+
+test("a slip of the keys is answered with the word it most likely meant", () => {
+    assert.equal(nearest("publsh", Object.keys(COMMANDS)), "publish");
+    assert.equal(nearest("chek", Object.keys(COMMANDS)), "check");
+    assert.equal(nearest("frobnicate", Object.keys(COMMANDS)), null);
+    assert.throws(
+        () => parseArgs(["publsh"]),
+        /unknown command: publsh\. Did you mean `publish`\?/
+    );
+    assert.throws(
+        () => parseArgs(["check", "--vido"]),
+        /oncyber check has no --vido\. Did you mean --video\?/
+    );
+    assert.throws(
+        () => parseArgs(["live", "--notes", "x"]),
+        /Did you mean --note\?/
+    );
+});
+
+test("after a mistake: that command's usage, never the whole help", () => {
+    const mistake = (argv) => {
+        try {
+            parseArgs(argv);
+        } catch (error) {
+            assert.ok(error instanceof UsageError);
+            return usageHint(error);
+        }
+        assert.fail(`${argv.join(" ")} was taken`);
+    };
+    assert.equal(
+        mistake(["check", "--fast"]),
+        [
+            "usage: npx oncyber check [--only <stages>] [--no-build] [--video] [--headed]",
+            "`npx oncyber check --help` says what each part does.",
+        ].join("\n")
+    );
+    // Not even the command was understood: the commands, in a line.
+    const unknown = mistake(["frob"]);
+    assert.equal(unknown.split("\n").length, 1);
+    for (const command of Object.keys(COMMANDS))
+        assert.ok(unknown.includes(command), command);
+    assert.match(unknown, /`npx oncyber --help` says what each does/);
+});
+
+test("--help after a command is that command's help", () => {
+    assert.deepEqual(parseArgs(["live", "--help"]).args, ["live"]);
+    assert.deepEqual(parseArgs(["help", "check"]).args, ["check"]);
+    assert.deepEqual(parseArgs(["--help"]).args, []);
+    const live = commandHelp("live");
+    assert.match(live, /^npx oncyber live \[--once\]/);
+    assert.match(live, /--once +send one draft and wait for the page/);
+    assert.match(live, /--wait <seconds> +how long to wait/);
+    assert.match(live, /More: `npx oncyber docs live`/);
+    // Every command says what it does, and every flag it shows is one it takes.
+    for (const [name, spec] of Object.entries(COMMANDS)) {
+        assert.ok(spec.about?.length > 20, name);
+        for (const flag of Object.keys(spec.help ?? {}))
+            assert.ok(Object.hasOwn(spec.flags, flag), `${name} --${flag}`);
+        // And every flag it takes is said, but the one the check keeps to itself.
+        for (const flag of Object.keys(spec.flags))
+            assert.ok(
+                flag === "thumbnail" || spec.help?.[flag],
+                `${name} --${flag} is not explained`
+            );
+    }
+});
+
+test("--site is taken on every command, and ignored where no site is reached", () => {
+    assert.deepEqual(parseArgs(["check", "--site", "beta"]).flags, {});
+    assert.deepEqual(parseArgs(["dev", "--site=local"]).flags, {});
+    assert.deepEqual(parseArgs(["docs", "party", "--site", "beta"]).args, [
+        "party",
+    ]);
+    assert.throws(() => parseArgs(["check", "--site"]), /--site needs a value/);
+    // A new game is told its site.
+    assert.deepEqual(parseArgs(["new", "sky-run", "--site", "local"]).flags, {
+        site: "local",
+    });
 });
 
 test("the help names every command", () => {

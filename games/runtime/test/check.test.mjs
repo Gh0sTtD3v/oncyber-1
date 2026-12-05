@@ -67,6 +67,39 @@ test("a failing assertion or a throwing update fails the check with the reason",
     assert.match(crashed.stages.find(x => x.stage === "scenario").error, /boom/);
 });
 
+test("a game that threw is told apart from a step that did not hold, with what it threw and where", async () => {
+    // A step of the scenario not holding: the game still runs.
+    const a = session(); await a.s.prepare(); await a.s.enter(continuity);
+    const failed = await runCheck({ session: a.s, backend: "test", bootMs: 1, frame, frames: 2, pauseHostClock() {},
+        scenario: { version: 1, steps: [{ type: "assert", key: "count", equals: 99 }] } });
+    const step = failed.stages.find(x => x.stage === "scenario");
+    assert.equal(step.threw, undefined);
+    assert.equal(step.stack, undefined);
+    assert.equal(a.s.failure, null);
+    // Frames are still measured: the game is alive.
+    assert.deepEqual(failed.stages.map(x => x.stage), ["boot", "scenario", "frames"]);
+
+    // The game's own code threw: its name and message, its stack, and nothing measured after it.
+    const b = session({ update: n => { if (n === 2) lanternGlow.intensity = 3; } });
+    await b.s.prepare(); await b.s.enter(continuity);
+    const crashed = await runCheck({ session: b.s, backend: "test", bootMs: 1, frame, frames: 2, pauseHostClock() {},
+        scenario: { version: 1, steps: [{ type: "wait", frames: 5 }] } });
+    const threw = crashed.stages.find(x => x.stage === "scenario");
+    assert.equal(threw.threw, true);
+    assert.equal(threw.error, "ReferenceError: lanternGlow is not defined");
+    assert.match(threw.stack, /^ReferenceError: lanternGlow is not defined\n\s+at .*check\.test\.mjs:\d+:\d+/);
+    assert.deepEqual(crashed.stages.map(x => x.stage), ["boot", "scenario"]);
+    assert.equal(b.s.phase, "failed");
+    assert.ok(b.s.failure instanceof ReferenceError);
+
+    // The first thing thrown is the one kept, whatever fails after it.
+    const c = session({ update: () => { throw new TypeError("first"); } });
+    await c.s.prepare(); await c.s.enter(continuity);
+    assert.throws(() => c.s.tick(1 / 60), /first/);
+    await assert.rejects(c.s.suspend(), /RUNTIME_/);
+    assert.equal(c.s.failure.message, "first");
+});
+
 test("a game that never entered fails at boot without running the scenario", async () => {
     const { s } = session();
     const report = await runCheck({ session: s, backend: "test", bootMs: 1, frame, pauseHostClock() { throw new Error("not reached"); },

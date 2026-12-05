@@ -38,7 +38,10 @@ of it (`scripts/games/loading-check.mjs`).
 
     - solo (alone, or against the computer): stop the clock and hold the
       state (`suspend()`), then continue from the same state (`restore()`).
-      Nothing may advance in between.
+      Nothing may advance in between, and nothing is rebuilt: after a
+      pause `restore(saved, how)` gets `how.handed` false, because the
+      same instance still holds the round. It is true only when a new
+      version takes the state over ([live.md](live.md)).
     - multiplayer (other people are in the match): never stop. Under a
       menu keep playing. In a hidden tab the browser stops animation
       frames, so keep simulating from the timer `pausing` runs (about once

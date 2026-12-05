@@ -19,7 +19,7 @@ export class SiteError extends Error {
 }
 
 const NOT_SIGNED_IN =
-    "not signed in. Run `oncyber login`, or set ONCYBER_SESSION_TOKEN";
+    "not signed in. Run `npx oncyber login`, or set ONCYBER_SESSION_TOKEN";
 
 /** What a refusal most likely means, said so a person can act on it. */
 export function explain(message, { status, method, site, gate }) {
@@ -36,7 +36,7 @@ export function explain(message, { status, method, site, gate }) {
         return {
             code: "NOT_SIGNED_IN",
             message:
-                "the site did not accept the login (it may have expired). Run `oncyber login`",
+                "the site did not accept the login (it may have expired). Run `npx oncyber login` again for this site",
         };
     if (
         status === 404 ||
@@ -52,7 +52,14 @@ export function explain(message, { status, method, site, gate }) {
                 status === 404 || /^not found\.?$|invalid method/i.test(text)
                     ? ""
                     : ` (${text})`
-            }. During the games beta, publish to the beta site: add \`--site beta\` (sign in there too: \`oncyber login --site beta\`)`,
+            }. During the games beta, games are published to the beta site: add \`--site beta\` to this command (sign in there first: \`npx oncyber login --site beta\`), or put "oncyber": { "site": "beta" } in the game's package.json so every command in its folder goes there`,
+        };
+    if (/is not a game this account has published/i.test(text))
+        return {
+            code: "NOT_PUBLISHED",
+            message: `${text.replace(/[.\s]+$/, "")} on ${
+                site ?? "this site"
+            }. \`npx oncyber games\` lists what it has; \`npx oncyber publish\` in the game's folder publishes this one`,
         };
     if (/not (allowed|permitted)|may not publish|forbidden/i.test(text))
         return {
@@ -89,7 +96,7 @@ export function createSite({
             throw new SiteError(
                 `cannot reach ${baseUrl}: ${
                     error?.cause?.message ?? error?.message ?? error
-                }. ONCYBER_BASE_URL chooses the site`,
+                }. \`--site <url|beta|oncyber|local>\` chooses the site`,
                 { code: "UNREACHABLE" }
             );
         }

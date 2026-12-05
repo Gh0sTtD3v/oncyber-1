@@ -234,6 +234,42 @@ number over its budget, with what to change
 (`docs/games/scene-profile.md`). Warnings never fail the check. Work
 them down all the same: each budget is where real visits get slow.
 
+While it runs, the check names each stage as it ends, with the seconds so
+far (`[ 41 s] party       passed`), so a quiet stretch is a stage still
+playing. After the first visit the stages run a few at a time, each in a
+browser of its own (`GAMES_CHECK_JOBS` says how many; 1 on a small
+machine). Findings come last, then the stages that failed and the page
+with their rules. To try a fix without the whole run, name the stages:
+
+```sh
+pnpm games:check <id> --only party,keys   # or: npx oncyber check --only party,keys
+```
+
+When the game itself throws while the check plays it, the check stops
+there. It prints what was thrown and where in your own source, and runs
+nothing else, because every stage after it would fail for that one reason,
+each after its own long wait:
+
+```
+moon-yard: failed. The game threw while the scenario played it:
+  ReferenceError: lanternGlow is not defined
+      at src/game.js:520:30
+      at src/host.js:421:13
+  Nothing after it was checked: every stage after it fails for this one reason.
+```
+
+The finding is `GAME_THREW`. A game that gives the check no report at all
+(its host never ran `runCheck()`, or a step of the scenario waits on
+something that never happens) is said the same way, as `GAME_SILENT`. The file and line
+come from the build's source map, which `oncyberGame()` keeps in
+`.oncyber/maps/`, out of the build and never published.
+
+The names are `first` (the first visit: `boot`, `scenario`, `lifecycle`,
+`frames`, `sound`, `loading`, `health`, `departure`; naming one runs them
+all), `locomotion`, `process`, `devices`, `results`, `party`, `keys`,
+`safe-area`, `avatars`, `social`, `hosted` and `saved`. A run with `--only`
+takes seconds, writes no report and is not done: done is the whole check.
+
 The stages, in the order they run. `pnpm games:score <id>` prints them as
 passed, failed or skipped from the last report (`check.json`). A stage a
 game has not asked for (no `departure`, `locomotion` or `saved` in
@@ -243,7 +279,7 @@ game has not asked for (no `departure`, `locomotion` or `saved` in
 | ------------------ | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | contract           | a listed game has the lifecycle and a scenario, and `enter()` got the visit staged                         | `CONTRACT_NO_LIFECYCLE`, `CONTRACT_NO_SCENARIO`, `CONTRACT_VERSION`, `CONTRACT_ENTER_*`, `SCENARIO_*`                                                | `docs/games/contract.md`            |
 | bundle             | the build is under 30 MiB with every declared file present                                                 | `BUNDLE_LARGE`, `ASSET_MISSING`, `ENTRY_MISSING`                                                                                                     | `docs/games.md`                     |
-| boot               | the game loads, says `ready` and is entered                                                                | `STAGE_BOOT`, `GAME_FAILED`, `CHECK_TIMEOUT`, `PAGE_ERROR`                                                                                           | `docs/games.md`                     |
+| boot               | the game loads, says `ready` and is entered                                                                | `STAGE_BOOT`, `GAME_THREW`, `GAME_SILENT`, `GAME_FAILED`, `PAGE_ERROR`                                                                               | `docs/games.md`                     |
 | scenario           | `scenario.json` plays through                                                                              | `STAGE_SCENARIO`                                                                                                                                     | `docs/games/contract.md`            |
 | lifecycle          | the game suspends and restores to the same state                                                           | `STAGE_LIFECYCLE`                                                                                                                                    | `docs/games/contract.md`            |
 | frames             | 180 frames are measured                                                                                    | `STAGE_FRAMES`                                                                                                                                       | `docs/games.md`                     |
@@ -269,7 +305,11 @@ game has not asked for (no `departure`, `locomotion` or `saved` in
 
 Menu screens that use none of the UI kit's classes are a warning
 (`UI_KIT_UNUSED`), as is a build that still greets in its own prefix
-(`CONTRACT_LEGACY_PREFIX`); warnings never block.
+(`CONTRACT_LEGACY_PREFIX`), and a brief that is still the starter's
+(`BRIEF_STARTER`: a game made with `oncyber new` starts with Lantern Tag's
+brief under a note; rewrite it and delete the note); warnings never block.
+`BRIEF_INSPECT` names the keys the brief promises that the game never
+reported, then the ones it did report: a renamed key is the usual cause.
 
 ## The project's measure
 

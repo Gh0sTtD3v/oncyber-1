@@ -137,12 +137,24 @@ export interface GameContext {
     /** The game's sound output (audio.ts), when the host has one. */
     audio?: RuntimeOptions["audio"];
 }
+/** How a game is restored: see `PortableGame.restore`. */
+export interface RestoreHow {
+    /** The snapshot was saved by another version of the game. */
+    handed: boolean;
+}
 export interface PortableGame {
     prepare(): Promise<void>;
     enter(continuity: Continuity): Promise<void> | void;
     update(seconds: number): void;
     suspend(): Promise<Json> | Json;
-    restore(snapshot: Json): Promise<void> | void;
+    /**
+     * Continue from what `suspend()` saved. `how.handed` says whose state
+     * it is: false after a pause, when this same game saved it and still
+     * has everything in memory; true when another version of the game
+     * saved it (a live draft, live.ts) and this one has only just entered,
+     * so the visitor's place has to be taken from the snapshot.
+     */
+    restore(snapshot: Json, how: RestoreHow): Promise<void> | void;
     dispose(): Promise<void> | void;
     /** Game-specific scenario assertions; independent host checks still always run. */
     inspect(): Record<string, Json>;
@@ -239,6 +251,13 @@ export class RuntimeSession {
     get savedState(): Json {
         return this.saved;
     }
+    /**
+     * What the game threw, when its own code ended the session (`phase` is
+     * "failed"): the first error of a lifecycle call or an `update()`. The
+     * check says it, with its place, in place of everything that fails
+     * after it (check.ts).
+     */
+    failure: unknown = null;
     /** While true the session takes no actions or deltas (docs/games/keys-focus.md). */
     inputPaused = false;
     setInputPaused(paused: boolean, reason = "page") {
@@ -389,8 +408,10 @@ export class RuntimeSession {
     }
     private serial(operation: () => Promise<void>): Promise<void> {
         const next = this.pending.then(operation);
-        this.pending = next.catch(() => {
-            if (this.phase !== "disposed") this.phase = "failed";
+        this.pending = next.catch((error) => {
+            if (this.phase === "disposed") return;
+            this.phase = "failed";
+            this.failure ??= error;
         });
         return next;
     }
@@ -453,7 +474,9 @@ export class RuntimeSession {
             if (snapshot !== undefined)
                 this.saved = compactJSON(snapshot, 65536);
             await this.bounded(() =>
-                this.game.restore(compactJSON(this.saved, 65536))
+                this.game.restore(compactJSON(this.saved, 65536), {
+                    handed: snapshot !== undefined,
+                })
             );
             this.phase = "entered";
             this.options.audio?.restore();
@@ -508,6 +531,7 @@ export class RuntimeSession {
             }
         } catch (error) {
             this.phase = "failed";
+            this.failure ??= error;
             this.lifetime.abort();
             throw error;
         }

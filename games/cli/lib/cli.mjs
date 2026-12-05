@@ -2,17 +2,27 @@
 // commands that talk to the site.
 import { readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { COMMANDS, HELP, UsageError, parseArgs } from "./args.mjs";
 import {
-    baseUrl,
+    HELP,
+    UsageError,
+    commandHelp,
+    parseArgs,
+    usageHint,
+} from "./args.mjs";
+import {
+    chosenSite,
     credentialsPath,
     finishCodeLogin,
     forgetCredentials,
+    forgetLogin,
     login,
-    startCodeLogin,
+    savedSites,
     sessionToken,
+    siteName,
+    startCodeLogin,
+    siteToKeep,
 } from "./auth.mjs";
-import { OUTSIDE_NOTE, readTopic, topics } from "./docs.mjs";
+import { OUTSIDE_NOTE, readTopic, topicList } from "./docs.mjs";
 import { pathToFileURL } from "node:url";
 import { PACKAGE, sdk } from "./paths.mjs";
 import { readProject } from "./project.mjs";
@@ -31,21 +41,70 @@ import {
 } from "./publish.mjs";
 import { PLAYWRIGHT_MISSING, hasPlaywright, npmRun, runCheck } from "./run.mjs";
 import { SiteError, createSite } from "./site.mjs";
-import { createStarter } from "./starter.mjs";
+import { STARTER_SITE, createStarter } from "./starter.mjs";
+
+/** What chose the site, said after a sign-in when it was not a flag. */
+function siteNote(context) {
+    const chosen = where(context);
+    return chosen.from === "project"
+        ? ' (the game\'s package.json names it: "oncyber": { "site" })'
+        : chosen.from === "flag"
+        ? " when no --site, ONCYBER_BASE_URL or package.json names another"
+        : "";
+}
 
 const version = () =>
     JSON.parse(readFileSync(join(PACKAGE, "package.json"), "utf8")).version;
 
-const site = (env) =>
-    createSite({ baseUrl: baseUrl(env), token: sessionToken({ env }) });
+/**
+ * The site this run talks to and what chose it (auth.mjs `chosenSite`):
+ * `--site`, ONCYBER_BASE_URL, the game's package.json, the last sign-in,
+ * then oncyber.io.
+ */
+const where = ({ env, cwd, siteFlag }) =>
+    chosenSite({ env, cwd, flag: siteFlag });
 
-function requireLogin(env) {
-    const connection = site(env);
-    if (!connection.token)
+/**
+ * `--site <as typed>` when a flag chose the site, so a command a message
+ * suggests reaches the same site as the one that printed it. Chosen any
+ * other way, the next command finds it the same way with no flag.
+ */
+const siteFlagText = (context) => {
+    const chosen = where(context);
+    return chosen.from === "flag" ? ` --site ${chosen.given}` : "";
+};
+
+/** How to sign in to the site this run talks to. */
+const loginCommand = (context) => `npx oncyber login${siteFlagText(context)}`;
+
+const site = (context) => {
+    const { site: origin } = where(context);
+    return createSite({
+        baseUrl: origin,
+        token: sessionToken({ env: context.env, site: origin }),
+    });
+};
+
+function requireLogin(context) {
+    const connection = site(context);
+    if (!connection.token) {
+        // Signed in somewhere else: the likeliest reason is the site.
+        const others = savedSites().filter((one) => one !== connection.baseUrl);
         throw new SiteError(
-            `not signed in to ${connection.baseUrl}. Run \`oncyber login\`, or set ONCYBER_SESSION_TOKEN`,
+            `not signed in to ${connection.baseUrl}. Run \`${loginCommand(
+                context
+            )}\` (add \`--code\` where no browser can reach this terminal), or set ONCYBER_SESSION_TOKEN.${
+                others.length
+                    ? ` This machine is signed in to ${others.join(
+                          " and "
+                      )}: \`--site ${siteName(
+                          others[0]
+                      )}\` on a command talks to it instead.`
+                    : ""
+            }`,
             { code: "NOT_SIGNED_IN" }
         );
+    }
     return connection;
 }
 
@@ -54,21 +113,28 @@ async function check(project, flags) {
         console.error(`oncyber: ${PLAYWRIGHT_MISSING}`);
         return 1;
     }
-    return runCheck(
-        project,
-        ["video", "headed", "thumbnail"]
+    return runCheck(project, [
+        ...["video", "headed", "thumbnail"]
             .filter((name) => flags[name])
-            .map((name) => `--${name}`)
-    );
+            .map((name) => `--${name}`),
+        // A few stages alone, to try a fix (scripts/games/games.mjs).
+        ...(typeof flags.only === "string" ? ["--only", flags.only] : []),
+    ]);
 }
 
 const commands = {
     async new({ args: [id], flags }, { cwd }) {
         const target = resolve(cwd, id);
+        // --site names the site the game's own commands talk to.
+        const site =
+            typeof flags.site === "string"
+                ? siteToKeep(flags.site)
+                : STARTER_SITE;
         const { files } = createStarter({
             target,
             id,
             name: typeof flags.name === "string" ? flags.name : id,
+            site,
         });
         const at = relative(cwd, target) || ".";
         // The check needs a browser: say so now, not after the first build.
@@ -77,16 +143,22 @@ const commands = {
             : `
   npm install --save-dev playwright && npx playwright install chromium
                         once: the check runs the game in a real browser`;
-        console.log(`${at}/ created: the starter game, ${files.length} files. It passes \`oncyber check\` as it is. Next:
+        console.log(`${at}/ created: the starter game, ${
+            files.length
+        } files. It passes \`npx oncyber check\` as it is. Next:
   cd ${at} && npm install${browser}
-  oncyber docs          how a game fits Oncyber, and the helper for each thing
-  oncyber dev           the game alone, on a local port
+  npx oncyber docs      how a game fits Oncyber, and the helper for each thing
+  npx oncyber dev       the game alone, on a local port
   Rewrite BRIEF.md for your game, then change src/world.js (the world),
   src/round.js (the rules) and src/match.js (the party's match).
-  oncyber check         builds, then checks; done is this exiting 0
-  oncyber login --site beta    once (--code where no browser reaches you)
-  oncyber publish --site beta  build, check, upload; prints the game's link
-  oncyber live --site beta     your drafts, live in your open game page`);
+  npx oncyber check     builds, then checks; done is this exiting 0
+  npx oncyber login     once (add --code where no browser reaches you)
+  npx oncyber publish   build, check, upload; prints the game's link
+  npx oncyber live      your drafts, live in your open game page
+The game's package.json names the site these talk to ("oncyber": { "site":
+"${site}" }${
+            site === STARTER_SITE ? ", the games beta" : ""
+        }), so none of them needs --site.`);
     },
     dev: ({ rest }, { cwd }) => npmRun(readProject(cwd), "dev", rest),
     build: (_, { cwd }) => npmRun(readProject(cwd), "build"),
@@ -94,6 +166,14 @@ const commands = {
     // since the last build is never passed on an old one.
     async check({ flags }, { cwd }) {
         const project = readProject(cwd);
+        // A stage named wrongly is said now, not after the build.
+        if (typeof flags.only === "string") {
+            const { onlyStages } = await import(
+                pathToFileURL(sdk("scripts/games/stages.mjs")).href
+            );
+            const asked = onlyStages(flags.only);
+            if (asked.error) throw new UsageError(asked.error, "check");
+        }
         if (!flags["no-build"]) {
             const built = await npmRun(project, "build");
             if (built !== 0) {
@@ -107,10 +187,11 @@ const commands = {
         // build as it is (passedCheckStands).
         return check(project, { ...flags, thumbnail: true });
     },
-    async login({ args: [code], flags }, { env }) {
-        const connection = createSite({ baseUrl: baseUrl(env) });
-        if (code !== undefined && !flags.code)
-            throw new UsageError(`usage: oncyber ${COMMANDS.login.usage}`);
+    async login({ args: [code], flags }, context) {
+        const connection = createSite({ baseUrl: where(context).site });
+        const again = loginCommand(context);
+        // `login <code>` is `login --code <code>`: the code is what matters.
+        if (code !== undefined) flags.code = true;
         if (flags.code && code === undefined) {
             const link = startCodeLogin({ site: connection.baseUrl });
             console.log(`Open this link, sign in and approve (it waits a day):
@@ -119,44 +200,71 @@ const commands = {
 
 The page shows a code. Then run:
 
-  oncyber login --code <code>
+  ${again} --code <code>
 
 An agent: give the link to your person and ask them for the code. The code
 is only good on this machine, so it is safe to paste in a chat.`);
             return;
         }
-        if (flags.code) {
-            const { userId, path } = await finishCodeLogin({
-                site: connection.baseUrl,
-                code,
-                rpc: (service, method, input) =>
-                    connection.rpc(service, method, input, { auth: false }),
-            });
+        const signedIn = ({ userId, path }) =>
             console.log(
-                `Signed in to ${connection.baseUrl} as ${userId}. Saved to ${path}`
+                `Signed in to ${
+                    connection.baseUrl
+                } as ${userId}. Saved to ${path}. Commands here now talk to that site${siteNote(
+                    context
+                )}.`
+            );
+        if (flags.code) {
+            signedIn(
+                await finishCodeLogin({
+                    site: connection.baseUrl,
+                    code,
+                    rpc: (service, method, input) =>
+                        connection.rpc(service, method, input, {
+                            auth: false,
+                        }),
+                    again,
+                })
             );
             return;
         }
-        const { userId, path } = await login({
-            site: connection.baseUrl,
-            rpc: (service, method, input) =>
-                connection.rpc(service, method, input, { auth: false }),
-        });
-        console.log(
-            `Signed in to ${connection.baseUrl} as ${userId}. Saved to ${path}`
+        signedIn(
+            await login({
+                site: connection.baseUrl,
+                rpc: (service, method, input) =>
+                    connection.rpc(service, method, input, { auth: false }),
+                again,
+            })
         );
     },
-    logout() {
+    // One site's login, the one this run talks to; --all forgets each.
+    logout({ flags }, context) {
+        if (flags.all)
+            return void console.log(
+                forgetCredentials()
+                    ? `Removed ${credentialsPath()}`
+                    : "No saved login."
+            );
+        const { site: origin } = where(context);
+        const left = () => {
+            const others = savedSites();
+            return others.length
+                ? ` Still signed in to ${others.join(
+                      " and "
+                  )} (\`npx oncyber logout --all\` forgets every login).`
+                : "";
+        };
         console.log(
-            forgetCredentials()
-                ? `Removed ${credentialsPath()}`
-                : "No saved login."
+            forgetLogin(origin)
+                ? `Signed out of ${origin}.${left()}`
+                : `No saved login for ${origin}.${left()}`
         );
     },
-    async publish({ flags }, { cwd, env }) {
+    async publish({ flags }, context) {
+        const { cwd } = context;
         const project = readProject(cwd);
         // Before the minutes of building and checking, not after.
-        const connection = requireLogin(env);
+        const connection = requireLogin(context);
         // A check that passed on this very build, with nothing changed
         // since, stands: no need to build and check the same code again.
         if (!flags.fresh && (await passedCheckStands(project)))
@@ -208,15 +316,28 @@ is only good on this machine, so it is safe to paste in a chat.`);
             for (const one of advice)
                 console.log(`  ${one.code}: ${one.message}`);
         }
+        // The fast loop from here: drafts into the open page, no publish.
         console.log(
-            `Once people have played: \`oncyber health ${project.id}\` says how it starts and runs for them, by device.`
+            `To change it from here without publishing: open ${
+                connection.baseUrl
+            }/games/${
+                project.id
+            }?live signed in as this account, then \`npx oncyber live${siteFlagText(
+                context
+            )} --once --note "what changed"\` after each change swaps it into that page.`
+        );
+        console.log(
+            `Once people have played: \`npx oncyber health${siteFlagText(
+                context
+            )}\` says how it starts and runs for them, by device.`
         );
     },
     // Drafts of the game's code into its open page, without publishing:
     // docs/games/live.md.
-    async live({ flags }, { cwd, env }) {
+    async live({ flags }, context) {
+        const { cwd } = context;
         const project = readProject(cwd);
-        const connection = requireLogin(env);
+        const connection = requireLogin(context);
         const { liveDrafts } = await import(
             pathToFileURL(sdk("scripts/games/live-push.mjs")).href
         );
@@ -228,7 +349,11 @@ is only good on this machine, so it is safe to paste in a chat.`);
             const game = mine.find((one) => one.id === project.id);
             if (!game?.release) {
                 console.error(
-                    `oncyber: ${project.id} is not published on ${connection.baseUrl}. Live drafts swap code into a published game: run \`oncyber publish\` once, then \`oncyber live\``
+                    `oncyber: ${project.id} is not published on ${
+                        connection.baseUrl
+                    }. Live drafts swap code into a published game: run \`npx oncyber publish${siteFlagText(
+                        context
+                    )}\` once, then this again`
                 );
                 return 1;
             }
@@ -250,8 +375,8 @@ is only good on this machine, so it is safe to paste in a chat.`);
             deployed: (file) => !shipped || shipped.has(file),
         });
     },
-    async games({ flags }, { env }) {
-        const connection = requireLogin(env);
+    async games({ flags }, context) {
+        const connection = requireLogin(context);
         const games = (await listGames(connection)) ?? [];
         if (flags.json) return void console.log(JSON.stringify(games, null, 2));
         if (!games.length)
@@ -276,9 +401,9 @@ is only good on this machine, so it is safe to paste in a chat.`);
             );
     },
     // In a game's folder the id is the game's own.
-    async health({ args: [given], flags }, { cwd, env }) {
-        const connection = requireLogin(env);
-        const id = given ?? readProject(cwd).id;
+    async health({ args: [given], flags }, context) {
+        const connection = requireLogin(context);
+        const id = given ?? readProject(context.cwd).id;
         const report = await gameHealth(connection, id);
         if (flags.json) console.log(JSON.stringify(report, null, 2));
         else console.log(healthLines(report, connection.baseUrl).join("\n"));
@@ -286,18 +411,23 @@ is only good on this machine, so it is safe to paste in a chat.`);
         // or an agent the way a failed check is.
         return needsWork(report) ? 1 : 0;
     },
-    async unpublish({ args: [id] }, { env }) {
-        const connection = requireLogin(env);
+    async unpublish({ args: [id] }, context) {
+        const connection = requireLogin(context);
         await unpublishGame(connection, id);
         console.log(
             `${id}: unpublished. Its page no longer loads; the id stays yours.`
         );
     },
-    async link({ args: [id, slug], flags }, { env }) {
+    async link({ args: [id, slug], flags }, context) {
         // One or the other: a slug to set, or --clear to give it up.
         if (Boolean(flags.clear) === (slug !== undefined))
-            throw new UsageError(`usage: oncyber ${COMMANDS.link.usage}`);
-        const connection = requireLogin(env);
+            throw new UsageError(
+                slug === undefined
+                    ? `oncyber link needs the address to give ${id} (\`npx oncyber link ${id} <slug>\`), or --clear to give its address up`
+                    : "oncyber link takes a slug or --clear, not both",
+                "link"
+            );
+        const connection = requireLogin(context);
         const linked = await linkGame(connection, id, slug ?? null);
         const address = new URL(
             linked?.url ?? `/games/${id}`,
@@ -311,8 +441,13 @@ is only good on this machine, so it is safe to paste in a chat.`);
     },
     docs({ args: [topic], flags }) {
         if (flags.list) {
-            for (const [name, file] of Object.entries(topics()))
-                console.log(`${name.padEnd(22)}${file}`);
+            for (const { name, title } of topicList())
+                console.log(`${name.padEnd(22)}${title}`);
+            console.log(
+                `\nRead one with \`npx oncyber docs <name>\`; with no name, the guide. The files, to search: ${sdk(
+                    "docs/games"
+                )}`
+            );
             return;
         }
         process.stdout.write(OUTSIDE_NOTE + readTopic(topic).text);
@@ -328,18 +463,54 @@ export async function main(
     argv,
     { cwd = process.cwd(), env = process.env } = {}
 ) {
-    let parsed;
     try {
-        parsed = parseArgs(argv);
+        const parsed = parseArgs(argv);
+        if (parsed.command === "help")
+            return void console.log(
+                parsed.args[0] ? commandHelp(parsed.args[0]) : HELP
+            );
+        if (parsed.command === "version") return void console.log(version());
+        // --site <url|name> chooses the site for this run, ahead of
+        // everything else that can (auth.mjs `chosenSite`).
+        const siteFlag =
+            typeof parsed.flags.site === "string"
+                ? parsed.flags.site
+                : undefined;
+        return (
+            (await commands[parsed.command](parsed, { cwd, env, siteFlag })) ??
+            0
+        );
     } catch (error) {
+        // A saved login the site no longer takes: the command that signs
+        // in to this site again, as it is typed here.
+        if (
+            error instanceof SiteError &&
+            error.code === "NOT_SIGNED_IN" &&
+            // The site answered: there was a login, and it was refused.
+            error.status
+        ) {
+            const context = { cwd, env, siteFlag: siteFlagOf(argv) };
+            throw new Error(
+                `${
+                    where(context).site
+                } did not accept the saved login (it may have expired). Run \`${loginCommand(
+                    context
+                )}\` again`
+            );
+        }
         if (!(error instanceof UsageError)) throw error;
-        console.error(`oncyber: ${error.message}\n\n${HELP}`);
+        // The mistake, then only what it takes to type it right: the
+        // whole help would push the one line that matters off the screen.
+        console.error(`oncyber: ${error.message}\n${usageHint(error)}`);
         return 2;
     }
-    if (parsed.command === "help") return void console.log(HELP);
-    if (parsed.command === "version") return void console.log(version());
-    // --site <url|name> is ONCYBER_BASE_URL for this run.
-    if (typeof parsed.flags.site === "string")
-        env = { ...env, ONCYBER_BASE_URL: parsed.flags.site };
-    return (await commands[parsed.command](parsed, { cwd, env })) ?? 0;
+}
+
+/** The value of --site in a command line, read without parsing the rest. */
+function siteFlagOf(argv) {
+    const at = argv.findIndex(
+        (word) => word === "--site" || word.startsWith("--site=")
+    );
+    if (at < 0) return undefined;
+    return argv[at].includes("=") ? argv[at].split(/=(.*)/s)[1] : argv[at + 1];
 }

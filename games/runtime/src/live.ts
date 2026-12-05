@@ -47,6 +47,15 @@ export interface LiveSwap {
     /** From the code arriving to the new version running. */
     ms: number;
     error?: string;
+    /**
+     * Where in the draft the error was thrown: lines and columns of the
+     * draft's module, innermost first, as `[line, column, line, column,
+     * ...]`. The tool that sent the draft turns them back into the game's
+     * own files and lines (`oncyber live`).
+     */
+    where?: number[];
+    /** The error's stack, as thrown: kept in the frame, never sent on. */
+    stack?: string;
 }
 
 const message = (error: unknown) =>
@@ -54,6 +63,36 @@ const message = (error: unknown) =>
         ? `${error.name}: ${error.message}`
         : String(error)
     ).slice(0, 2000);
+
+const stackOf = (error: unknown) =>
+    error instanceof Error && typeof error.stack === "string"
+        ? error.stack.slice(0, 8000)
+        : undefined;
+
+/** How many of the draft's frames are said of an error. */
+export const WHERE_FRAMES = 6;
+
+/**
+ * The frames of `stack` that are in the module at `href`, innermost first,
+ * as `[line, column, ...]`. Every browser ends a frame with the module's
+ * address, a line and a column.
+ */
+export function draftFrames(
+    stack: string | undefined,
+    href: string | undefined
+): number[] {
+    if (!stack || !href) return [];
+    const where: number[] = [];
+    let at = 0;
+    while (where.length < WHERE_FRAMES * 2) {
+        const found = stack.indexOf(href, at);
+        if (found < 0) break;
+        at = found + href.length;
+        const place = /^:(\d{1,7}):(\d{1,7})/.exec(stack.slice(at, at + 20));
+        if (place) where.push(Number(place[1]), Number(place[2]));
+    }
+    return where;
+}
 
 export class LiveSession {
     private current: RuntimeSession;
@@ -98,6 +137,10 @@ export class LiveSession {
     }
     get frames() {
         return this.current.frames;
+    }
+    /** What the running version threw, when its own code ended it. */
+    get failure(): unknown {
+        return this.current.failure;
     }
     get inputPaused() {
         return this.current.inputPaused;
@@ -254,6 +297,7 @@ export class LiveSession {
                 state: "failed",
                 ms: Date.now() - job.at,
                 error: message(error),
+                stack: stackOf(error),
             });
         }
     }
@@ -277,6 +321,7 @@ export class LiveSession {
             state: "rolled-back",
             ms: Date.now() - trial.at,
             error: message(error),
+            stack: stackOf(error),
         });
     }
 }
@@ -353,6 +398,8 @@ export function connectLive(
     const embedded = win.parent !== win;
     const origin = pageOrigin(win.location);
     let latest = "";
+    /** The address each draft was loaded from: where its frames are found. */
+    const loaded = new Map<string, string>();
     const post = (kind: string, data: object) => {
         if (embedded)
             win.parent.postMessage(
@@ -366,11 +413,17 @@ export function connectLive(
         const version = String(event.data.version ?? "").slice(0, 64);
         if (!version || version === latest) return;
         latest = version;
+        const url = String(event.data.url ?? "");
         try {
-            const factory = await importLiveModule(
-                String(event.data.url ?? ""),
-                origin
-            );
+            const factory = await importLiveModule(url, origin);
+            try {
+                loaded.set(version, new URL(url, origin).href);
+                // A few drafts' addresses are enough: a swap is told at once.
+                if (loaded.size > 8)
+                    loaded.delete(loaded.keys().next().value as string);
+            } catch {
+                // importLiveModule took it, so it parses.
+            }
             // A newer draft came while this one loaded: that one runs.
             if (version === latest) session.swap(factory, version);
         } catch (error) {
@@ -387,7 +440,9 @@ export function connectLive(
         embedded,
         /** Tell the page how a swap went: pass as the session's `onSwap`. */
         report(swap: LiveSwap) {
-            post("live-status", swap);
+            const { stack, ...told } = swap;
+            const where = draftFrames(stack, loaded.get(swap.version));
+            post("live-status", where.length ? { ...told, where } : told);
         },
         stop() {
             win.removeEventListener("message", receive);

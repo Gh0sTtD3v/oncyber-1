@@ -23,11 +23,11 @@ export function run(command, args, options = {}) {
 export function npmRun(project, script, rest = []) {
     if (!project.scripts[script])
         throw new Error(
-            `package.json has no "${script}" script. A game made with \`oncyber new\` has one`
+            `package.json has no "${script}" script. A game made with \`npx oncyber new <id>\` has one`
         );
     if (!existsSync(join(project.dir, "node_modules")))
         throw new Error(
-            "the game's packages are not installed: run npm install"
+            "the game's packages are not installed: run `npm install` in its folder first"
         );
     return run(
         "npm",

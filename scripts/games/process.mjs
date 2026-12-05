@@ -567,6 +567,43 @@ async function play({
 }
 
 /**
+ * The line `oncyber new` puts on top of the brief it writes: the starter's
+ * own, to be rewritten. While it is there the brief is not this game's yet.
+ */
+export const STARTER_BRIEF_MARK = "**Starter brief.**";
+
+/**
+ * Advice, never a failure: the starter passes as created, and a game made
+ * from it is told to write its own brief first, at every check and publish
+ * until it has.
+ */
+export function briefWarnings(brief) {
+    return typeof brief === "string" && brief.includes(STARTER_BRIEF_MARK)
+        ? [
+              {
+                  code: "BRIEF_STARTER",
+                  message:
+                      "BRIEF.md is still the starter's. Rewrite each section for your game, and delete the note on top, before you change the code: the check holds the game to what the brief says (`npx oncyber docs brief`)",
+              },
+          ]
+        : [];
+}
+
+/**
+ * What `BRIEF_INSPECT` says: the keys the brief promises and the game never
+ * reported, then the ones it did report, so the fix is one look away (a
+ * renamed key is the usual cause).
+ */
+export function briefInspectMessage(missing, seen) {
+    const reported = [...seen].sort();
+    return `BRIEF.md lists inspect() keys the game never reported: ${missing.join(
+        ", "
+    )}. The game reported: ${
+        reported.length ? reported.join(", ") : "nothing"
+    }. Name those under "## Inspect" in BRIEF.md, or return the missing ones from inspect()`;
+}
+
+/**
  * Run the stage for one built game. Returns
  * `{ status, checks: [{ id, rule, status, findings }], findings, video, log }`.
  * `video: true` (`--video`, or GAMES_CHECK_VIDEO=1) records the bot's run;
@@ -609,9 +646,7 @@ export async function processStage({
             if (missing.length)
                 findings.push({
                     code: "BRIEF_INSPECT",
-                    message: `BRIEF.md lists inspect() keys the game never reported: ${missing.join(
-                        ", "
-                    )}`,
+                    message: briefInspectMessage(missing, run.seen),
                 });
         }
     }
@@ -641,6 +676,7 @@ export async function processStage({
             : "failed",
         checks,
         findings,
+        warnings: briefWarnings(files.brief),
         video: run?.video ?? null,
         log: run?.log ?? [],
     };

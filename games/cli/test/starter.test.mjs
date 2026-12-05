@@ -74,7 +74,8 @@ test("the starter is named as asked, and speaks as itself", () => {
     assert.deepEqual(manifest.page, { crowdLabel: "in the courtyard" });
     const pkg = JSON.parse(read("package.json"));
     assert.equal(pkg.name, "sky-run");
-    assert.deepEqual(pkg.oncyber, { id: "sky-run" });
+    // Its id, and the site its commands talk to: the games beta.
+    assert.deepEqual(pkg.oncyber, { id: "sky-run", site: "beta" });
     assert.equal(pkg.scripts.build, "vite build");
     assert.match(pkg.devDependencies.oncyber, /^file:/);
     assert.ok(pkg.dependencies.three);
@@ -101,7 +102,7 @@ test("the config is a few lines, and the source says where to start", () => {
 });
 
 test("as created, the starter passes the brief, party, bot and contract checks", async () => {
-    const { readGameFiles, staticFindings } = await import(
+    const { briefWarnings, readGameFiles, staticFindings } = await import(
         join(repo, "scripts/games/process.mjs")
     );
     const { contractFindings } = await import(
@@ -124,6 +125,12 @@ test("as created, the starter passes the brief, party, bot and contract checks",
     });
     assert.deepEqual(contract.findings, []);
     assert.deepEqual(checkListing(manifest).findings, []);
+    // It passes, and is told to write its own brief: the check knows the
+    // starter's by the note `oncyber new` puts on top of it.
+    assert.deepEqual(
+        briefWarnings(read("BRIEF.md")).map((warning) => warning.code),
+        ["BRIEF_STARTER"]
+    );
 });
 
 test("the starter's own tests pass where it was created", () => {

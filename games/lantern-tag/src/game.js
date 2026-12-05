@@ -818,14 +818,15 @@ export default function createGame(context) {
             yaw: follow.yaw,
         };
     }
-    function restore(saved) {
-        // A pause: nothing moved, the round, the walker and the camera are
-        // all still in memory.
+    function restore(saved, how) {
+        // A pause: the round, the walker and the camera are all still in
+        // memory, as they were.
         const at = saved?.at;
-        if (!at || (at.x === walker.state.x && at.z === walker.state.z)) return;
+        if (!how?.handed || !at) return;
         // A new version of the game, made from a draft: past the title the
         // visitor had already left, standing where they stood, looking
-        // where they looked.
+        // where they looked. They may not have taken a step yet, so this
+        // goes by who saved the state, never by whether anything moved.
         if (state.screen === "title" && saved.screen !== "title")
             goArrival(null);
         if (state.screen !== "arrival") return;

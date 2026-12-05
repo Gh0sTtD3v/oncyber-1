@@ -17,6 +17,9 @@ import { contractFindings } from "../contract-check.mjs";
 import { createGame } from "../new.mjs";
 import {
     CHECKS,
+    STARTER_BRIEF_MARK,
+    briefInspectMessage,
+    briefWarnings,
     readGameFiles,
     runtimeModule,
     staticFindings,
@@ -53,6 +56,31 @@ test("every finding code the helpers can raise belongs to a check", async () => 
         /add\("([A-Z_]+)"/g
     ))
         assert.ok(owned.has(code), `${code} is not in CHECKS`);
+});
+
+test("a brief that promises keys the game never reported is told which ones it did report", () => {
+    const message = briefInspectMessage(
+        ["stars"],
+        ["screen", "lanterns", "arrival", "position"]
+    );
+    assert.match(message, /never reported: stars\./);
+    // Sorted, so the same game always reads the same.
+    assert.match(
+        message,
+        /The game reported: arrival, lanterns, position, screen\./
+    );
+    assert.match(message, /"## Inspect" in BRIEF\.md/);
+    assert.match(briefInspectMessage(["a"], []), /reported: nothing\./);
+});
+
+test("the starter's own brief is advice to rewrite it, never a failure", () => {
+    const [warning] = briefWarnings(
+        `# Brief\n\n> ${STARTER_BRIEF_MARK} This describes the starter.\n`
+    );
+    assert.equal(warning.code, "BRIEF_STARTER");
+    assert.match(warning.message, /npx oncyber docs brief/);
+    assert.deepEqual(briefWarnings("# Brief\n\n## Game\n\nMine.\n"), []);
+    assert.deepEqual(briefWarnings(null), []);
 });
 
 test("the in-app docs page is the repository page", () => {

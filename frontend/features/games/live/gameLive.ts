@@ -23,6 +23,8 @@ export const LIVE_FILES_MAX = 30;
 export const LIVE_FILE_MAX = 200;
 /** The error a page reports, at most. */
 export const LIVE_ERROR_MAX = 2000;
+/** How many of the draft's own stack frames a report names. */
+export const LIVE_WHERE_FRAMES = 6;
 
 /**
  * Where live editing runs: the same sites as dev frames (development and
@@ -38,6 +40,12 @@ export interface LiveStatus {
     /** How long the swap took, ms. */
     ms: number;
     error?: string;
+    /**
+     * Where in the draft's module the error was thrown, innermost first:
+     * `[line, column, line, column, ...]`. The tool that pushed the draft
+     * has its source map and says the file and line (`oncyber live`).
+     */
+    where?: number[];
     /** When the page said so, ms since the epoch. */
     at: number;
 }
@@ -91,6 +99,27 @@ export function liveFiles(files: unknown): string[] | undefined {
     return kept.length ? kept : undefined;
 }
 
+/** Places in a draft as kept: whole pairs of a line and a column. */
+export function liveWhere(where: unknown): number[] | undefined {
+    if (!Array.isArray(where)) return undefined;
+    const kept: number[] = [];
+    for (let i = 0; i + 1 < where.length; i += 2) {
+        const [line, column] = [where[i], where[i + 1]];
+        if (
+            !Number.isInteger(line) ||
+            !Number.isInteger(column) ||
+            line < 1 ||
+            column < 0 ||
+            line > 9_999_999 ||
+            column > 9_999_999
+        )
+            break;
+        kept.push(line, column);
+        if (kept.length >= LIVE_WHERE_FRAMES * 2) break;
+    }
+    return kept.length ? kept : undefined;
+}
+
 /** A page's report of a swap as kept. */
 export function liveStatus(
     report: {
@@ -98,6 +127,7 @@ export function liveStatus(
         state: string;
         ms?: number;
         error?: string;
+        where?: unknown;
     },
     at = Date.now()
 ): LiveStatus {
@@ -109,11 +139,13 @@ export function liveStatus(
         state === "applied" || typeof report.error !== "string"
             ? undefined
             : report.error.slice(0, LIVE_ERROR_MAX);
+    const where = state === "applied" ? undefined : liveWhere(report.where);
     return {
         version: report.version,
         state,
         ms: Math.max(0, Math.round(Number(report.ms) || 0)),
         ...(error ? { error } : {}),
+        ...(where ? { where } : {}),
         at,
     };
 }

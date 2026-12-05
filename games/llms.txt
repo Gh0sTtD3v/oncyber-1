@@ -12,6 +12,15 @@ Open the page for an area only when you use that area. A page named
 https://github.com/oncyberio/oncyber/blob/games-dev/docs/games/<name>.md on
 the web.
 
+Paths on this page are the repository's. In a game made with `oncyber new`
+the same files are on your disk, in the package:
+
+| A path on this page                            | In your game's folder                                 |
+| ---------------------------------------------- | ----------------------------------------------------- |
+| `games/lantern-tag/<file>` (the starter)       | `<file>`: your game is the starter, renamed           |
+| `games/runtime/`, `games/kits/`, `docs/games/` | the same path under `node_modules/oncyber/sdk/`       |
+| `games/ace/`, `games/crane-valley/`            | not on your disk: the repository's `games-dev` branch |
+
 ## How a game fits
 
 -   **The game** draws its world and runs its rules. It is a folder of its
@@ -32,20 +41,20 @@ the web.
 
 The `oncyber` command (npm package `oncyber`, Node 22.18 or newer) makes,
 checks, publishes and live-edits a game on your own machine or in a cloud
-sandbox. During the games beta, games are published to the beta site:
-`--site beta` on every command that talks to the site.
+sandbox. Run it as `npx oncyber <command>` in the game's folder: every
+command this page or the tool itself names runs as written.
 
 ```sh
 npx oncyber@latest new <id> --name "Game Name"  # a working starter game in ./<id>
 cd <id> && npm install
 npm install --save-dev playwright && npx playwright install chromium   # once: the check's browser
-npx oncyber docs                 # this page; `oncyber docs party` prints docs/games/party.md
+npx oncyber docs                 # this page; `npx oncyber docs party` prints docs/games/party.md
 npx oncyber dev                  # the game alone, on a local port
 npx oncyber check                # builds, then checks; done is this exiting 0
-npx oncyber login --site beta    # once; --code where no browser can reach you
-npx oncyber publish --site beta  # build, check, upload; prints the game's link
-npx oncyber live --site beta --once --note "what changed"   # a draft into your open page
-npx oncyber health --site beta   # after people have played: how it runs for them
+npx oncyber login                # once; --code where no browser can reach you
+npx oncyber publish              # build, check, upload; prints the game's link
+npx oncyber live --once --note "what changed"   # a draft into your open page
+npx oncyber health               # after people have played: how it runs for them
 ```
 
 Know before you start:
@@ -56,17 +65,34 @@ Know before you start:
     the rules (`src/round.js`) and the party's match (`src/match.js`), where
     the source says `STARTER:`. Its `src/host.js` connects the game to the
     page in the order below: keep it.
+-   The site is said once. During the games beta, games are published to
+    the beta site, not oncyber.io, and a new game says so itself: its
+    `package.json` has `"oncyber": { "site": "beta" }`, so every command
+    run in its folder talks to that site. `--site <beta|oncyber|local|URL>`
+    on one command says otherwise for that command. Each site keeps its
+    own sign-in on this machine.
 -   Signing in: `oncyber login` opens a browser and waits on this machine.
     An agent the person's browser cannot reach (a cloud sandbox, SSH) runs
-    `oncyber login --code`, gives the person the link it prints, and runs
-    `oncyber login --code <code>` with the code they bring back. The code
-    is worthless on any other machine, so it can pass through a chat.
+    `npx oncyber login --code`, gives the person the link it prints, and
+    runs `npx oncyber login --code <code>` with the code they bring back.
+    The code is worthless on any other machine, so it can pass through a
+    chat.
 -   `oncyber check` builds first, so it always checks the code as it is
-    (`--no-build` checks `dist/` as it is). The report is
-    `.oncyber/check.json` and its screenshots are in `.check/`: look at
-    them. A passing check also prints a scene profile; a number over its
-    budget is a `warning SCENE_...` line that says what to change
-    (`docs/games/scene-profile.md`). Warnings do not block a publish.
+    (`--no-build` checks `dist/` as it is). It takes about a minute and a
+    half and names each stage as it ends (`[ 14 s] boot        passed`),
+    so a quiet stretch is a stage still playing, not a hang. Findings come
+    last, each with what to change, then the stages that failed and the
+    page with their rules. After a fix, `npx oncyber check --only party`
+    (any stage names, with commas) runs those stages alone, in seconds;
+    done is still the whole check exiting 0. If the game itself throws,
+    the check stops there, in seconds, with the error and its file and
+    line in your source (`at src/game.js:520:30`): fix that one thing and
+    run it again.
+-   The report is `.oncyber/check.json` and its screenshots are in
+    `.check/`: look at them. A passing check also prints a scene profile;
+    a number over its budget is a `warning SCENE_...` line that says what
+    to change (`docs/games/scene-profile.md`). Warnings do not block a
+    publish.
 -   `oncyber publish` right after a passing check sends that build without
     checking the same code again; after any edit it builds and checks.
     A published game is unlisted: it runs at its link with the visitor's
@@ -74,19 +100,22 @@ Know before you start:
     (`docs/games/publishing.md`).
 -   Once published, change it live: open `<site>/games/<id>?live` signed in
     as the same account (give your person the link), then
-    `oncyber live --once --note "<what changed, for a person>"` after each
-    change. The page swaps the new code in within a second, keeps the
-    visitor's place, and shows the note and the files that changed; the
-    command waits and says whether the page runs it, or prints the error
-    of the version it rolled back. Without `--once` it sends a draft on
-    every save. Drafts are yours alone until you publish
-    (`docs/games/live.md`).
+    `npx oncyber live --once --note "<what changed, for a person>"` after
+    each change. The page swaps the new code in within a second and keeps
+    the visitor where they were, in the round they were playing. A chip
+    beside Credits says which draft runs, and a card opens with the note
+    and the files that changed. The command waits and says whether the
+    page runs it; a draft that threw is rolled back, and the command
+    prints its error with the file and line in your source
+    (`src/round.js:41:9`). Without `--once` it sends a draft on every
+    save. Drafts are yours alone until you publish (`docs/games/live.md`).
 -   Publishing is not the end. `oncyber health` says how the game starts
     and runs on visitors' machines, by device, as findings like the
     check's (`docs/games/field-health.md`, "Reading it back"). It exits 1
     while the release on show has something to fix.
--   The checks run a real browser. On a machine with no GPU set
-    `GAMES_CHECK_TIMEOUT_S=600`.
+-   The checks run a real browser, a few stages at a time. On a machine
+    with no GPU set `GAMES_CHECK_TIMEOUT_S=600`; on a small one
+    `GAMES_CHECK_JOBS=1` runs the stages one by one.
 -   Fuller examples than the starter live in the repository's `games/`
     folder on the `games-dev` branch: `games/ace/` (a whole tennis game),
     `games/crane-valley/` (flight, `docs/games/painterly-flight.md`).
@@ -129,7 +158,7 @@ order matters and the checks depend on it:
 A visit opened with `?check=<stage>` is the check driving the game. Play
 `scenario.json` (`runCheck`) on the plain check visit only; skip it for the
 `avatars`, `party`, `results`, `locomotion`, `saved` and `process` visits.
-See `games/lantern-tag/src/host.js`.
+See the starter's `src/host.js` (`games/lantern-tag/src/host.js`).
 
 ## Optional: fitting in with Oncyber
 
@@ -207,10 +236,12 @@ Page: `docs/games/avatar-kit.md`.
 -   The kit plays the lobby's idle, walk, run, jump and wave, and lobby
     emotes with `kit.emote("<name>")`, from clip files under
     `games/kits/avatar/motion/`.
--   **Those clip files have no recorded licence yet.** Bundling them needs
-    an exception in `games/licenses.json`, which is a person's decision, not
-    yours. Until one is granted for your game, generate the clips in code
-    (`games/lantern-tag/src/motion.js`) or ask.
+-   **Those clip files have no recorded licence yet**, so the package does
+    not carry them: a game made with `oncyber new` generates its clips in
+    code, as the starter's `src/motion.js` does
+    (`games/lantern-tag/src/motion.js`). In the repository, bundling them
+    needs an exception in `games/licenses.json`, which is a person's
+    decision, not yours.
 -   The kit cannot play a game's own clip files on its rig. For a game
     motion (a swing, a throw) pose the bones yourself with
     `kit.self.manual = true`, as Ace does.
@@ -354,10 +385,26 @@ Page: `docs/games/media.md`.
 Run the factory through `LiveSession` (`@oncyber/game-runtime/live`) and
 call `connectLive(session)` in the host, as the starter does. Once the game
 is published, open `<site>/games/<id>?live` signed in as its owner and run
-`oncyber live --note "<what changed>"`: each saved version is swapped into
-that page without reloading, and the page shows the note and the changed
-files to whoever is watching. `kept(key, make)` holds what every version
-reuses; `suspend` and `restore` carry the player's place across a swap.
+`npx oncyber live --note "<what changed>"`: each saved version is swapped
+into that page without reloading, and the page shows the note and the
+changed files to whoever is watching.
+
+A swap makes a new instance of the game and hands it the old one's state:
+`suspend()` saves it, `restore(saved, how)` takes it. `how.handed` is true
+when another version saved the state (a swap, or a rollback) and false
+after a pause, when everything is still in memory. On a handed state, put
+the visitor back where they were, in the screen and the round they were
+in: a draft must never send them to the start again. `kept(key, make)`
+holds what every version reuses (the renderer, loaded models).
+
+```js
+function restore(saved, how) {
+    if (!how.handed) return; // a pause: nothing was lost
+    if (saved.screen === "play") startRound(saved.round); // not the title
+    walker.moveTo(saved.at);
+}
+```
+
 In this repository: `pnpm games:live <id> --push --site <url>`.
 Page: `docs/games/live.md`.
 
@@ -489,8 +536,8 @@ pnpm games:score <id>                    # each stage, pass or fail
 
 ## Done
 
-`oncyber check` exits 0, `oncyber publish --site beta` has printed the
-game's link, and you have told your person what nobody has looked at or
+`npx oncyber check` exits 0, `npx oncyber publish` has printed the game's
+link, and you have told your person what nobody has looked at or
 played yet. In the repository: `pnpm games:check <id>` exits 0 and
 `pnpm games:publish <id>` has written the build, both folders committed.
 Where every rule and finding code is explained: `docs/games/good-game.md`.

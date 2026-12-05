@@ -140,7 +140,11 @@ test("game.json devices are described, with what each claimed device lacks", () 
             .message,
         /roster, mute/
     );
-    assert.ok(all.findings.some((f) => f.code === "TOUCH_CUSTOM"));
+    // Named with its binding, and told apart from a mistake: a host may
+    // bind a touch itself (the starter's drag to look).
+    const custom = all.findings.find((f) => f.code === "TOUCH_CUSTOM");
+    assert.match(custom.message, /roster: "roster"/);
+    assert.match(custom.message, /Nothing to do when the game's host binds/);
     const typo = describeDevices({
         devices: ["gamepad"],
         runtime: { input: { jump: { gamepad: "button-z" } } },

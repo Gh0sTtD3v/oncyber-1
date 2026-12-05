@@ -518,6 +518,9 @@ export async function checkDevices({
     source,
     lifecycle,
     desktop,
+    // How one profile's visit is run: as it is, or queued in a browser of
+    // its own, `(visit) => visit(browser)`.
+    each = (visit) => visit(),
 }) {
     let lib;
     try {
@@ -557,9 +560,9 @@ export async function checkDevices({
             scope: lifecycle ? "scenario" : "boot",
         },
     };
-    const run = (profile) =>
+    const run = (profile, own = browser) =>
         runProfile({
-            browser,
+            browser: own,
             playwright,
             lib,
             origin,
@@ -579,10 +582,17 @@ export async function checkDevices({
             ],
             run: null,
         }));
-    profiles.phone = await run("phone");
     // Without a single gamepad binding there is nothing to rerun.
-    if (described.gamepad.length || described.declared.includes("gamepad"))
-        profiles.gamepad = await run("gamepad");
+    const pad =
+        described.gamepad.length || described.declared.includes("gamepad");
+    // The two visits are apart from each other: each in a browser of its
+    // own when the check can run stages side by side (games.mjs).
+    const [phone, gamepad] = await Promise.all([
+        each((own) => run("phone", own)),
+        pad ? each((own) => run("gamepad", own)) : null,
+    ]);
+    profiles.phone = phone;
+    if (pad) profiles.gamepad = gamepad;
     for (const [name, profile] of Object.entries(profiles))
         profile.claimed = described.declared.includes(name);
 
