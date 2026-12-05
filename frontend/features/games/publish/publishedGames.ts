@@ -70,6 +70,19 @@ export type PublishingGate =
     | { mode: "accounts"; accounts: string[] };
 
 /**
+ * Whether game pages are shown, for `env`. The real environment goes to
+ * gamesPreviewEnabled's own default, which reads each variable by name:
+ * next.config.js sets NEXT_PUBLIC_GAMES_PREVIEW on games-dev previews, and
+ * Next writes it into the build only where code names it, so it is not in
+ * the `process.env` object a server reads at run time.
+ */
+function gamesShown(env: Record<string, string | undefined>): boolean {
+    return env === process.env
+        ? gamesPreviewEnabled()
+        : gamesPreviewEnabled(env);
+}
+
+/**
  * `GAMES_PUBLISHING`: unset or `open` is any signed-in account, `off` is
  * nobody but the site's admins, anything else is a list of account ids.
  * Where game pages are hidden (`gamesPreviewEnabled`), so is publishing.
@@ -79,7 +92,7 @@ export type PublishingGate =
 export function publishingGate(
     env: Record<string, string | undefined> = process.env
 ): PublishingGate {
-    if (!gamesPreviewEnabled(env)) return { mode: "off" };
+    if (!gamesShown(env)) return { mode: "off" };
     const value = (env.GAMES_PUBLISHING ?? "").trim();
     if (!value || value.toLowerCase() === "open") return { mode: "open" };
     if (value.toLowerCase() === "off") return { mode: "off" };
@@ -94,7 +107,7 @@ export function publishingGate(
 export function publishingEnabled(
     env: Record<string, string | undefined> = process.env
 ): boolean {
-    return gamesPreviewEnabled(env);
+    return gamesShown(env);
 }
 
 export function mayPublish(
@@ -102,7 +115,7 @@ export function mayPublish(
     env: Record<string, string | undefined> = process.env
 ): boolean {
     if (typeof account !== "string" || !account) return false;
-    if (!gamesPreviewEnabled(env)) return false;
+    if (!gamesShown(env)) return false;
     // The site's admins publish whatever the setting says.
     if (isSiteAdmin(account)) return true;
     const gate = publishingGate(env);
