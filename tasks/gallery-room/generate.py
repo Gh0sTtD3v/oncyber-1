@@ -330,22 +330,22 @@ def build_ceiling(P, spec, cfg, W, D, H):
     if kind == "panels":
         rows, cols = cfg.get("rows", 4), cfg.get("columns", 2)
         pw, pd = cfg.get("panel", [2.0, 1.6])
-        P.rect("display", "ceiling", (0, H, 0), (W / 2, 0, 0), (0, 0, D / 2))
+        P.rect("collision", "ceiling", (0, H, 0), (W / 2, 0, 0), (0, 0, D / 2))
         for r in range(rows):
             for c in range(cols):
                 x = -W / 2 + W * (c + 0.5) / cols
                 z = -D / 2 + D * (r + 0.5) / rows
-                P.rect("display", "light", (x, H - 0.035, z), (pw / 2, 0, 0), (0, 0, pd / 2))
+                P.rect("collision", "light", (x, H - 0.035, z), (pw / 2, 0, 0), (0, 0, pd / 2))
                 # a thin metal frame round each panel
                 for s in (-1, 1):
                     P.box("display", "metal", (x + s * (pw / 2 + 0.02), H - 0.02, z), (0.04, 0.04, pd + 0.08))
                     P.box("display", "metal", (x, H - 0.02, z + s * (pd / 2 + 0.02)), (pw, 0.04, 0.04))
     elif kind == "flat":
-        P.rect("display", "ceiling", (0, H, 0), (W / 2, 0, 0), (0, 0, D / 2))
+        P.rect("collision", "ceiling", (0, H, 0), (W / 2, 0, 0), (0, 0, D / 2))
     elif kind == "lightbox":
         # one luminous ceiling behind a grid of thin mullions
         cell, m = cfg.get("cell", 1.2), cfg.get("mullion", 0.05)
-        P.rect("display", "light", (0, H + 0.12, 0), (W / 2, 0, 0), (0, 0, D / 2))
+        P.rect("collision", "light", (0, H + 0.12, 0), (W / 2, 0, 0), (0, 0, D / 2))
         nx, nz = max(1, round(W / cell)), max(1, round(D / cell))
         for i in range(nx + 1):
             x = -W / 2 + W * i / nx
@@ -355,21 +355,21 @@ def build_ceiling(P, spec, cfg, W, D, H):
             P.box("display", cfg.get("frame", "mullion"), (0, H + 0.04, z), (W, 0.16, m))
         # the walls carry on up to the luminous plane
         for (cx, cz, ux, uz) in [(0, -D / 2, W / 2, 0), (0, D / 2, -W / 2, 0), (-W / 2, 0, 0, -D / 2), (W / 2, 0, 0, D / 2)]:
-            P.rect("display", "ceiling", (cx, H + 0.06, cz), (ux, 0, uz), (0, 0.06, 0))
+            P.rect("collision", "ceiling", (cx, H + 0.06, cz), (ux, 0, uz), (0, 0.06, 0))
     elif kind == "skylight":
         sw, sd = cfg.get("opening", [W * 0.5, D * 0.6])
         well = cfg.get("well", 0.8)
         # ceiling with a hole: four strips round the opening
-        P.rect("display", "ceiling", (0, H, -(D / 2 + sd / 2) / 2), (W / 2, 0, 0), (0, 0, (D - sd) / 4))
-        P.rect("display", "ceiling", (0, H, (D / 2 + sd / 2) / 2), (W / 2, 0, 0), (0, 0, (D - sd) / 4))
-        P.rect("display", "ceiling", (-(W / 2 + sw / 2) / 2, H, 0), ((W - sw) / 4, 0, 0), (0, 0, sd / 2))
-        P.rect("display", "ceiling", ((W / 2 + sw / 2) / 2, H, 0), ((W - sw) / 4, 0, 0), (0, 0, sd / 2))
+        P.rect("collision", "ceiling", (0, H, -(D / 2 + sd / 2) / 2), (W / 2, 0, 0), (0, 0, (D - sd) / 4))
+        P.rect("collision", "ceiling", (0, H, (D / 2 + sd / 2) / 2), (W / 2, 0, 0), (0, 0, (D - sd) / 4))
+        P.rect("collision", "ceiling", (-(W / 2 + sw / 2) / 2, H, 0), ((W - sw) / 4, 0, 0), (0, 0, sd / 2))
+        P.rect("collision", "ceiling", ((W / 2 + sw / 2) / 2, H, 0), ((W - sw) / 4, 0, 0), (0, 0, sd / 2))
         y = H + well / 2
-        P.rect("display", "ceiling", (0, y, -sd / 2), (sw / 2, 0, 0), (0, well / 2, 0))
-        P.rect("display", "ceiling", (0, y, sd / 2), (-sw / 2, 0, 0), (0, well / 2, 0))
-        P.rect("display", "ceiling", (-sw / 2, y, 0), (0, 0, -sd / 2), (0, well / 2, 0))
-        P.rect("display", "ceiling", (sw / 2, y, 0), (0, 0, sd / 2), (0, well / 2, 0))
-        P.rect("display", "light", (0, H + well, 0), (sw / 2, 0, 0), (0, 0, sd / 2))
+        P.rect("collision", "ceiling", (0, y, -sd / 2), (sw / 2, 0, 0), (0, well / 2, 0))
+        P.rect("collision", "ceiling", (0, y, sd / 2), (-sw / 2, 0, 0), (0, well / 2, 0))
+        P.rect("collision", "ceiling", (-sw / 2, y, 0), (0, 0, -sd / 2), (0, well / 2, 0))
+        P.rect("collision", "ceiling", (sw / 2, y, 0), (0, 0, sd / 2), (0, well / 2, 0))
+        P.rect("collision", "light", (0, H + well, 0), (sw / 2, 0, 0), (0, 0, sd / 2))
     return lights
 
 
