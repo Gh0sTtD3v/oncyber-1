@@ -399,7 +399,7 @@ def denoise(image):
 
 
 def write_rgbm(exr_image_path, png_path, rng=16.0):
-    """The web copy: RGBM in 8 bits (value = rgb * a * range), like liminal's light.webp."""
+    """The web copy: RGBM in 8 bits (value = rgb * a * range)."""
     import numpy as np
     from PIL import Image
 
