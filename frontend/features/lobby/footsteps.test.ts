@@ -470,3 +470,55 @@ test("sprinting round a curve keeps a running stance", () => {
         expect(turn.wide).toBeLessThan(straight.wide * 1.5);
     }
 });
+
+// Turning round at speed: the lobby (and a space) turns the travel round in
+// a few frames, faster than feet can step. No foot may be left stretched
+// out from its hip (the clip alone leaves one for under 0.1 s).
+test.each([
+    ["a jog into a jog", 3.2, 3.2, 0],
+    ["a jog into a run", 3.2, 5.4, 0],
+    ["a run into a run", 5.4, 5.4, 0],
+    ["a camera flick at a run", 5.4, 5.4, 6],
+])(
+    "turning round from %s keeps both legs under the body",
+    (_, from, to, flick) => {
+        for (const k of [1, 0.91]) {
+            const a = avatar(k);
+            drive(a, 0.5, { x: 0, z: 0 });
+            drive(a, 1.5, { x: 0, z: from });
+            const { out, check } = legWatch(a, k);
+            const far = { left: 0, right: 0 };
+            let longest = 0;
+            const each = () => {
+                check();
+                for (const s of ["left", "right"] as const) {
+                    const d =
+                        a.bones[`${s}Foot`]
+                            .getWorldPosition(new THREE.Vector3())
+                            .sub(
+                                a.bones[`${s}UpperLeg`].getWorldPosition(
+                                    new THREE.Vector3()
+                                )
+                            )
+                            .setY(0)
+                            .length() /
+                        (0.82 * k);
+                    far[s] = d > 0.6 ? far[s] + 1 : 0;
+                    longest = Math.max(longest, far[s]);
+                }
+            };
+            for (let i = 0; i < flick; i++) {
+                const h = (Math.PI * (i + 1)) / flick;
+                drive(
+                    a,
+                    1 / 60,
+                    { x: Math.sin(h) * to, z: Math.cos(h) * to },
+                    each
+                );
+            }
+            drive(a, 2, { x: 0, z: -to }, each);
+            expect(out.crossed).toBe(0);
+            expect(longest / 60).toBeLessThan(0.12);
+        }
+    }
+);
