@@ -244,7 +244,7 @@
     "features/cafeTerrace/CafeTerrace.tsx": 10,
     "features/content-host/DockMorePanel.tsx": 5,
     "features/content-host/EmbeddedExperience.tsx": 19,
-    "features/content-host/ExperienceShell.tsx": 32,
+    "features/content-host/ExperienceShell.tsx": 25,
     "features/content-host/ImmersiveViewportStyle.tsx": 1,
     "features/content-host/NativeVisitorPanel.tsx": 1,
     "features/content-host/PointerLockHint.tsx": 1,

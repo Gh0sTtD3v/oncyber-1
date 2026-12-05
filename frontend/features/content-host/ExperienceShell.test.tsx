@@ -333,3 +333,57 @@ test("says a failed dock action above the dock, with Retry only when given", () 
     click(container.querySelector(".experience-notice button"));
     expect(retry).toHaveBeenCalledTimes(1);
 });
+
+test("on a phone the chat folds into a dock button beside the mic", () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = jest.fn().mockReturnValue({
+        matches: true,
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+    });
+    try {
+        const chat = makeChat({
+            messages: [{ id: "one", name: "A visitor", text: "Hello" }],
+        });
+        const sound = { id: "sound", label: "Sound", onClick: jest.fn() };
+        const voice = { id: "voice", label: "Microphone", onClick: jest.fn() };
+        render({ chat, actions: [voice, sound] });
+        const shell = container.querySelector("[data-experience-chrome]");
+        expect(shell.getAttribute("data-phone-chat")).toBe("closed");
+        const ids = [
+            ...container.querySelectorAll("[data-experience-action]"),
+        ].map((item) => item.getAttribute("data-experience-action"));
+        expect(ids).toEqual(["voice", "chat", "sound"]);
+        // Closed, the last lines still show above the dock.
+        expect(container.querySelector('[role="log"]').textContent).toContain(
+            "Hello"
+        );
+        click(button("Open chat"));
+        expect(shell.getAttribute("data-phone-chat")).toBe("open");
+        expect(shell.hasAttribute("data-phone-chat-open")).toBe(true);
+        expect(document.activeElement).toBe(container.querySelector("input"));
+        expect(
+            container
+                .querySelector('[data-experience-action="sound"]')
+                .getAttribute("aria-hidden")
+        ).toBe("true");
+        expect(
+            container
+                .querySelector('[data-experience-action="voice"]')
+                .hasAttribute("aria-hidden")
+        ).toBe(false);
+        // Escape in the composer folds it away again.
+        act(() =>
+            container.querySelector("input").dispatchEvent(
+                new KeyboardEvent("keydown", {
+                    key: "Escape",
+                    bubbles: true,
+                })
+            )
+        );
+        expect(shell.getAttribute("data-phone-chat")).toBe("closed");
+        expect(chat.onToggle).not.toHaveBeenCalled();
+    } finally {
+        window.matchMedia = matchMedia;
+    }
+});

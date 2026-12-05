@@ -4,6 +4,8 @@ export function useMediaQuery(query) {
     const [matches, setMatches] = useState(false);
 
     useEffect(() => {
+        // Some hosts (older test DOMs, a few embedded browsers) have none.
+        if (typeof window.matchMedia !== "function") return;
         const media = window.matchMedia(query);
 
         if (media.matches !== matches) {

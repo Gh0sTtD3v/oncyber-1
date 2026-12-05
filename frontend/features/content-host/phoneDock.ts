@@ -1,12 +1,24 @@
 import { css } from "styled-components";
 import { lobbyTokens as lobby } from "@styles/tokens";
 
+// The chat is open where the wrapper says so (a space) or where the shell
+// inside it does (ExperienceShell folds a game's chat itself).
+const chatOpen = "&[data-phone-chat-open], &:has(> [data-phone-chat-open])";
+const chatClosed =
+    "&:not([data-phone-chat-open]):not(:has(> [data-phone-chat-open]))";
+const whenOpen = (inner: string) =>
+    chatOpen
+        .split(", ")
+        .map((outer) => `${outer} ${inner}`)
+        .join(", ");
+
 /**
  * The dock on a phone, for every page that shows one over a world: a space
  * (NativeExperienceChrome) and a game (GamePage). Centred at touch size;
  * held upright it spans the screen and its buttons share it. A page that
  * folds its chat into the dock marks its wrapper `data-phone-chat-open`
- * while the chat is open, and the dock steps aside at its own size.
+ * while the chat is open (or ExperienceShell, folding the chat itself,
+ * marks its own root), and the dock steps aside at its own size.
  *
  * Put it in a wrapper around ExperienceShell (`display: contents`).
  */
@@ -42,7 +54,7 @@ export const phoneDockStyles = css`
             width: ${lobby.control.dockTouchSize}px;
             height: ${lobby.control.dockTouchSize}px;
         }
-        &[data-phone-chat-open] .experience-dock {
+        ${whenOpen(".experience-dock")} {
             left: max(16px, env(safe-area-inset-left));
             transform: none;
             justify-content: flex-start;
@@ -59,7 +71,7 @@ export const phoneDockStyles = css`
        and its buttons grow to share it. With the chat open the dock steps
        aside at its own size, as before. */
     @media (max-width: 680px) and (orientation: portrait) {
-        &:not([data-phone-chat-open]) .experience-dock {
+        ${chatClosed} .experience-dock {
             width: calc(
                 100vw - 32px - env(safe-area-inset-left) -
                     env(safe-area-inset-right)
@@ -67,20 +79,20 @@ export const phoneDockStyles = css`
             max-width: none;
             gap: ${lobby.control.dockPhoneGap}px;
         }
-        &:not([data-phone-chat-open]) .experience-dock-item {
+        ${chatClosed} .experience-dock-item {
             flex: 1 1 0;
             min-width: 0;
             display: flex;
             justify-content: center;
         }
-        &:not([data-phone-chat-open]) .experience-dock-item > button {
+        ${chatClosed} .experience-dock-item > button {
             width: 100%;
             height: auto;
             max-width: ${lobby.control.dockPhoneMax}px;
             aspect-ratio: 1;
         }
-        &:not([data-phone-chat-open])
-            .experience-dock-item
+        ${chatClosed}
+        .experience-dock-item
             > button
             .experience-icon {
             /* The icon sets its box inline; the mask size is a percentage. */
@@ -92,10 +104,10 @@ export const phoneDockStyles = css`
         .experience-dock {
             gap: 4px;
         }
-        &:not([data-phone-chat-open]) .experience-dock {
+        ${chatClosed} .experience-dock {
             gap: 8px;
         }
-        &[data-phone-chat-open] .experience-dock {
+        ${whenOpen(".experience-dock")} {
             gap: 8px;
         }
     }
