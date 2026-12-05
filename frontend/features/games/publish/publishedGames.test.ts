@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import committed from "../../../public/game-builds/lantern-tag/release.json";
+import { ADMINS } from "@utils/siteAdmins";
 import {
     PUBLISH_KEEP_RELEASES,
     PUBLISH_MAX_BYTES,
@@ -17,6 +18,7 @@ import {
     publishedGameLive,
     publishedGameSummary,
     publisherAt,
+    publishingEnabled,
     publishingGate,
     readPublishedGame,
     recordSlug,
@@ -79,9 +81,11 @@ const refused = (run: () => unknown) => {
 
 describe("who may publish", () => {
     const on = { GAMES_PREVIEW: "1", NODE_ENV: "production" };
+    const admin = ADMINS[0];
     test.each([
-        [{ ...on }, "off"],
-        [{ ...on, GAMES_PUBLISHING: "" }, "off"],
+        // Nothing set: anyone signed in.
+        [{ ...on }, "open"],
+        [{ ...on, GAMES_PUBLISHING: "" }, "open"],
         [{ ...on, GAMES_PUBLISHING: "off" }, "off"],
         [{ ...on, GAMES_PUBLISHING: " , " }, "off"],
         [{ ...on, GAMES_PUBLISHING: "open" }, "open"],
@@ -106,7 +110,29 @@ describe("who may publish", () => {
         expect(mayPublish("open", { ...on, GAMES_PUBLISHING: "open" })).toBe(
             true
         );
-        expect(mayPublish("user-a", on)).toBe(false);
+        expect(mayPublish("user-a", { ...on, GAMES_PUBLISHING: "off" })).toBe(
+            false
+        );
+    });
+
+    test("anyone signed in, with nothing set", () => {
+        expect(mayPublish("user-a", on)).toBe(true);
+        expect(publishingEnabled(on)).toBe(true);
+    });
+
+    test("the site's admins always may, where game pages are shown", () => {
+        for (const GAMES_PUBLISHING of ["off", "user-a", "open", ""])
+            expect(mayPublish(admin, { ...on, GAMES_PUBLISHING })).toBe(true);
+        expect(publishingEnabled({ ...on, GAMES_PUBLISHING: "off" })).toBe(
+            true
+        );
+        expect(
+            mayPublish(admin, {
+                NODE_ENV: "production",
+                GAMES_PUBLISHING: "open",
+            })
+        ).toBe(false);
+        expect(publishingEnabled({ NODE_ENV: "production" })).toBe(false);
     });
 });
 

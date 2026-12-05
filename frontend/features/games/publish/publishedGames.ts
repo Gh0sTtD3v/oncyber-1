@@ -22,6 +22,7 @@ import {
     type HostedRelease,
 } from "./gameRelease";
 import { GAME_SLUG, gamePath, gameSlugProblem } from "../gameSlug";
+import { isSiteAdmin } from "@utils/siteAdmins";
 
 /** Limits of one release and of one account (docs/games/publishing.md). */
 export const PUBLISH_MAX_BYTES = 30 * 1024 * 1024;
@@ -69,29 +70,44 @@ export type PublishingGate =
     | { mode: "accounts"; accounts: string[] };
 
 /**
- * `GAMES_PUBLISHING`: unset is off (open on the development server), `open`
- * is any signed-in account, anything else is a list of account ids. Where
- * game pages are hidden (`gamesPreviewEnabled`), so is publishing.
+ * Whether game pages are shown, for `env`. The real environment goes to
+ * gamesPreviewEnabled's own default, which reads each variable by name:
+ * next.config.js sets NEXT_PUBLIC_GAMES_PREVIEW on games-dev previews, and
+ * Next writes it into the build only where code names it, so it is not in
+ * the `process.env` object a server reads at run time.
+ */
+function gamesShown(env: Record<string, string | undefined>): boolean {
+    return env === process.env
+        ? gamesPreviewEnabled()
+        : gamesPreviewEnabled(env);
+}
+
+/**
+ * `GAMES_PUBLISHING`: unset or `open` is any signed-in account, `off` is
+ * nobody but the site's admins, anything else is a list of account ids.
+ * Where game pages are hidden (`gamesPreviewEnabled`), so is publishing.
+ * A published game is unlisted whoever publishes it: only a person at
+ * Oncyber lists one.
  */
 export function publishingGate(
     env: Record<string, string | undefined> = process.env
 ): PublishingGate {
-    if (!gamesPreviewEnabled(env)) return { mode: "off" };
+    if (!gamesShown(env)) return { mode: "off" };
     const value = (env.GAMES_PUBLISHING ?? "").trim();
-    if (!value)
-        return env.NODE_ENV === "development"
-            ? { mode: "open" }
-            : { mode: "off" };
-    if (value.toLowerCase() === "open") return { mode: "open" };
+    if (!value || value.toLowerCase() === "open") return { mode: "open" };
     if (value.toLowerCase() === "off") return { mode: "off" };
     const accounts = value.split(/[\s,]+/).filter(Boolean);
     return accounts.length ? { mode: "accounts", accounts } : { mode: "off" };
 }
 
+/**
+ * Whether publishing answers here at all: wherever game pages are shown,
+ * since the site's admins may always publish there.
+ */
 export function publishingEnabled(
     env: Record<string, string | undefined> = process.env
 ): boolean {
-    return publishingGate(env).mode !== "off";
+    return gamesShown(env);
 }
 
 export function mayPublish(
@@ -99,6 +115,9 @@ export function mayPublish(
     env: Record<string, string | undefined> = process.env
 ): boolean {
     if (typeof account !== "string" || !account) return false;
+    if (!gamesShown(env)) return false;
+    // The site's admins publish whatever the setting says.
+    if (isSiteAdmin(account)) return true;
     const gate = publishingGate(env);
     if (gate.mode === "open") return true;
     return gate.mode === "accounts" && gate.accounts.includes(account);
