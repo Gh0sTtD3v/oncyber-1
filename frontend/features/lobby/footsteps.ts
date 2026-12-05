@@ -755,6 +755,23 @@ export function createFootsteps(
         weight = 0,
         live = false,
         ground = 0;
+    const trace: any[] | null = (() => {
+        try {
+            if (
+                typeof window === "undefined" ||
+                new URLSearchParams(window.location.search).get(
+                    "stepsdebug"
+                ) !== "1"
+            )
+                return null;
+            const w = window as any;
+            const list: any[] = [];
+            (w.__steps ||= []).push(list);
+            return list;
+        } catch {
+            return null;
+        }
+    })();
     const hipShift = V();
     const prevPos = V();
     const gwS: GaitWeights = { WALK: 1, RUN: 0, SPRINT: 0 };
@@ -1864,11 +1881,44 @@ export function createFootsteps(
             pivotStance(dt);
             advanceSwings(dt);
             solveBody(dt);
+            if (trace) record(dt, motion);
             if (weight < 1) mixIn(weight);
             return true;
         },
     };
 
+    // TEMPORARY (remove before the pull request): `?stepsdebug=1` keeps
+    // the last frames on window.__steps for browser checks.
+    function record(dt: number, motion: LobbyMotionInput) {
+        const r = (v: number) => Math.round(v * 1000) / 1000;
+        const foot = (f: any) => [
+            r(f.F.x),
+            r(f.F.z),
+            r(f.yaw),
+            f.swing ? r(f.swing.u) : -1,
+            f.swing ? r(f.swing.T) : 0,
+        ];
+        trace.push({
+            t: r(simTime),
+            dt: r(dt),
+            unit: r(unit),
+            p: [r(ctl.pos.x), r(ctl.pos.z)],
+            v: [r(ctl.vel.x), r(ctl.vel.z)],
+            rootYaw: r(ctl.rootYaw),
+            yaw: r(ctl.yaw),
+            target: r(ctl.yawTarget),
+            footFace: r(footFace),
+            turnSign: ctl.turnSign,
+            in: {
+                speed: r(motion.speed),
+                stopping: motion.stopping,
+                turnIntent: r(motion.turnIntent ?? NaN),
+            },
+            L: foot(feet.left),
+            R: foot(feet.right),
+        });
+        if (trace.length > 900) trace.splice(0, trace.length - 900);
+    }
     /** While handing over, show part mixer, part footsteps. */
     function mixIn(w: number) {
         const a = smooth(w);
