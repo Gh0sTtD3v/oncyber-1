@@ -67,7 +67,7 @@ export function bakedRoomSlug(search = typeof location !== 'undefined' ? locatio
  */
 export async function loadBakedRoomInfo(slug, fetcher = fetch) {
     const base = `${BAKED_ROOMS_BASE}/${slug}`
-    const response = await fetcher(`${base}/room.json`)
+    const response = await fetcher(`${base}/room.json`, { cache: 'no-cache' })
     if (!response.ok) throw new Error(`generated room ${slug}: ${response.status}`)
     const room = await response.json()
     return { ...room, slug, base, library: `${BAKED_ROOMS_BASE}/library` }
@@ -80,7 +80,8 @@ export async function loadBakedRoomInfo(slug, fetcher = fetch) {
  * @param { any } room the result of loadBakedRoomInfo
  */
 export function withBakedRoom(destination, room) {
-    const model = `${room.base}/room.glb`
+    // Models are cached by address: a rebuilt room carries a new version.
+    const model = `${room.base}/room.glb${room.version ? `?v=${room.version}` : ''}`
     const spawn = room.spawn || {}
     return {
         ...destination,

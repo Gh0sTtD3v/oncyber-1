@@ -17,6 +17,7 @@ Everything is built in glTF space (x right, y up, z toward the viewer);
 import argparse
 import json
 import math
+import time
 from pathlib import Path
 
 import bpy  # first: bmesh and mathutils come with it
@@ -674,6 +675,8 @@ def main():
 
     W, D, H = spec["size"]["width"], spec["size"]["depth"], spec["size"]["height"]
     room = {
+        # Bumped on every build: the engine caches models by address.
+        "version": int(time.time()),
         "name": spec["name"],
         "materials": web_materials(spec),
         "slots": slots,

@@ -25,6 +25,9 @@ describe('withBakedRoom', () => {
         expect(result.paths).toEqual({ high: '/generated-rooms/sage-hall/room.glb' })
         expect(result.skins).toEqual({})
     })
+    it('asks for a rebuilt model by its version', () => {
+        expect(withBakedRoom({}, { ...room, version: 7 }).path).toBe('/generated-rooms/sage-hall/room.glb?v=7')
+    })
     it('spawns where the room says', () => {
         expect(result.initialPlayerPosition).toEqual({ x: 1, y: 0, z: 6.6 })
         expect(result.initialPlayerRotation.y).toBeCloseTo(Math.PI / 2)
