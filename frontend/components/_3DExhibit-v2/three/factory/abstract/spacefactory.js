@@ -26,6 +26,7 @@ import FogFactory from '@3factory/fog'
 
 import { cloudinary, resize } from '@utils/urlUtils'
 import { yieldTask } from '../../utils/yieldTask'
+import { loadOptionalMedia } from '@3utils/optionalMedia'
 
 export default class SpaceFactoryAbstract {
 
@@ -108,7 +109,9 @@ export default class SpaceFactoryAbstract {
 			}
 			else {
 
-				background = await this.loadCubeImage(opts, opts.roomParameters.backgroundMap )
+				// A custom background on a dead link leaves the plain colour
+				// instead of failing the whole world.
+				background = await this.loadOptionalCubeImage(opts, opts.roomParameters.backgroundMap, "background")
 
 			}
 		}
@@ -120,7 +123,7 @@ export default class SpaceFactoryAbstract {
 
 		if( background == null ) {
 
-			// No background could be built; callers receive null.
+			background = new Color(opts.roomParameters?.background || "#000")
 		}
 
 		return background
@@ -134,13 +137,13 @@ export default class SpaceFactoryAbstract {
 
 		if( opts.roomParameters.environnement_type == 'image' ){
 
-		    cubeMap = await this.loadCubeImage(opts, opts.roomParameters.envMap )
+		    cubeMap = await this.loadOptionalCubeImage(opts, opts.roomParameters.envMap, "environment map")
 
 		}
 
-		// if scene type
+		// if scene type, or the environment image did not load
 
-		else {
+		if( cubeMap == null ) {
 
 			let light;
 
@@ -176,6 +179,16 @@ export default class SpaceFactoryAbstract {
 		}
 
 		return cubeMap
+	}
+
+	/** loadCubeImage, resolving null when the image does not load. */
+	loadOptionalCubeImage( opts, source, label ){
+
+		return loadOptionalMedia(
+			() => this.loadCubeImage( opts, source ),
+			[ source?.image || source?.path || label ],
+			label
+		)
 	}
 
 	async loadCubeImage( opts, source ){

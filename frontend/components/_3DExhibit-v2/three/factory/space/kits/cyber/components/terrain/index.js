@@ -36,6 +36,7 @@ import WorkerFloor from "./floor.worker.js";
 import Scene from "@3scene";
 
 import Loader from "@3loader";
+import { loadOptionalMedia } from "@3utils/optionalMedia";
 
 import Emitter from "@3emitter";
 
@@ -651,10 +652,20 @@ export class TerrainComponent extends Component3D {
             const image =
                 this.data.textureOpts.path || this.data.textureOpts.image;
 
-            if (image) {
-                this.textureMap = await Loader.loadImageTexture(image);
+            // A custom ground image on a dead link falls back to the preset,
+            // then to no texture, instead of failing the whole world.
+            const textureMap = image
+                ? await loadOptionalMedia(
+                      (url) => Loader.loadImageTexture(url),
+                      [image, this.data.textureOpts.image],
+                      "ground texture"
+                  )
+                : null;
 
-                if (signal.aborted) return;
+            if (signal.aborted) return;
+
+            if (textureMap) {
+                this.textureMap = textureMap;
 
                 this.textureMapRatio =
                     this.textureMap.source.data.width /
@@ -697,10 +708,18 @@ export class TerrainComponent extends Component3D {
             const image2 =
                 this.data.textureSideOpts.path || this.data.textureSideOpts.image;
 
-            if (image) {
-                this.textureSideMap = await Loader.loadImageTexture(image2);
+            const textureSideMap = image2
+                ? await loadOptionalMedia(
+                      (url) => Loader.loadImageTexture(url),
+                      [image2, this.data.textureSideOpts.image],
+                      "ground side texture"
+                  )
+                : null;
 
-                if (signal.aborted) return;
+            if (signal.aborted) return;
+
+            if (textureSideMap) {
+                this.textureSideMap = textureSideMap;
 
                 this.textureSideMapRatio =
                     this.textureSideMap.source.data.width /
