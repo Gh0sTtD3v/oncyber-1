@@ -592,10 +592,13 @@ export function Scene3D_Child({
                                     roomParameters: inputs.destination,
                                     exhibit: initExhibit,
                                     vrmMetadata: vrm,
-                                    initialScale:
-                                        initExhibit?.params?.avatarSize ||
-                                        inputs.destination?.avatarSize ||
-                                        null,
+                                    // A generated room (?genroom) is built in
+                                    // metres and sets its own avatar size.
+                                    initialScale: inputs.destination?.bakedRoom
+                                        ? inputs.destination.avatarSize
+                                        : initExhibit?.params?.avatarSize ||
+                                          inputs.destination?.avatarSize ||
+                                          null,
                                 });
                             if (process.env.NODE_ENV === "development") {
                                 CANVAS?.setAttribute(

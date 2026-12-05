@@ -42,6 +42,8 @@ import {
     vec3,
 } from 'three/tsl'
 
+import { METER_AVATAR_SIZE } from './avatarHeight'
+
 const SAFE_SLUG = /^[a-z0-9-]{1,64}$/
 
 /** Where the generated rooms are served from. */
@@ -90,6 +92,10 @@ export function withBakedRoom(destination, room) {
         isFuture: false,
         type: undefined,
         version: 2,
+        // Built in metres: avatars stand at a person's height.
+        avatarSize: METER_AVATAR_SIZE,
+        user_height: 2.3,
+        scale: 1,
         // Slots are unit quads scaled to the work's size in metres.
         placeholderSize: [1, 1, 0.04],
         initialPlayerPosition: { x: spawn.x ?? 0, y: 0, z: spawn.z ?? 0 },
