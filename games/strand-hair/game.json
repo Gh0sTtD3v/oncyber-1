@@ -1,0 +1,152 @@
+{
+    "name": "Strand Hair",
+    "listing": {
+        "tagline": "sixteen thousand strands of hair, live",
+        "description": "A figure wearing real strand hair, each strand its own thin ribbon, thinned as you step back so it costs only what it shows. Turn round it, come close, change its colour and cut.",
+        "players": {
+            "min": 1,
+            "max": 1
+        },
+        "tags": ["lab", "hair", "avatar", "rendering"]
+    },
+    "page": {
+        "crowdLabel": "in the hair lab"
+    },
+    "network": [],
+    "format": "world",
+    "devices": ["desktop", "phone", "gamepad"],
+    "avatars": {
+        "others": "other",
+        "why": "The lab shows one figure, the one wearing the hair; visitors are the camera, not bodies in the room.",
+        "arrival": "none",
+        "arrivalWhy": "The visitor is the camera turning round the figure; there is no body of theirs to stand up."
+    },
+    "arrival": {
+        "walkable": false
+    },
+    "party": {
+        "sizes": [1, 8],
+        "formats": [
+            {
+                "id": "solo",
+                "label": "Look on your own",
+                "sizes": [1, 2, 3, 4, 5, 6, 7, 8]
+            }
+        ],
+        "solo": "solo",
+        "late": "A member who arrives later gets their own view of the figure, the same as everyone else's.",
+        "dropped": "Nothing changes for the others: each member looks on their own.",
+        "extra": "Everyone in the party gets their own view; nobody waits and nobody sits out. Looking together is not built.",
+        "shared": "The lab is one figure to look at, the same for everyone whatever the party's size: each member looks on their own."
+    },
+    "runtime": {
+        "profile": "portable-v1",
+        "version": "1",
+        "platforms": ["web"],
+        "entries": {
+            "web": "index.html",
+            "game": "src/game.js",
+            "scenario": "scenario.json"
+        },
+        "capabilities": ["audio", "travel"],
+        "assets": [],
+        "input": {
+            "left": {
+                "keyboard": ["KeyA", "ArrowLeft"],
+                "touch": "stick-left",
+                "gamepad": ["left-stick-left", "dpad-left"]
+            },
+            "right": {
+                "keyboard": ["KeyD", "ArrowRight"],
+                "touch": "stick-right",
+                "gamepad": ["left-stick-right", "dpad-right"]
+            },
+            "closer": {
+                "keyboard": ["KeyW", "ArrowUp"],
+                "touch": "stick-up",
+                "gamepad": ["left-stick-up", "dpad-up"]
+            },
+            "further": {
+                "keyboard": ["KeyS", "ArrowDown"],
+                "touch": "stick-down",
+                "gamepad": ["left-stick-down", "dpad-down"]
+            },
+            "colour": {
+                "keyboard": ["KeyC"],
+                "touch": "button:Colour",
+                "gamepad": "button-a"
+            },
+            "lobby": {
+                "keyboard": ["Backspace"],
+                "gamepad": "button-b"
+            },
+            "lookX": {
+                "touch": "drag",
+                "gamepad": "right-stick-x"
+            },
+            "lookY": {
+                "touch": "drag",
+                "gamepad": "right-stick-y"
+            },
+            "cut": {
+                "keyboard": ["KeyX"],
+                "touch": "button:Cut",
+                "gamepad": "button-x"
+            }
+        }
+    },
+    "credits": [
+        {
+            "files": ["assets/makeWorker-*.ts", "assets/makeWorker-*.js"],
+            "origin": "own",
+            "note": "The figure's own worker, from Oncyber's procedural avatar code."
+        },
+        {
+            "title": "three.js",
+            "kind": "library",
+            "package": "three",
+            "author": "three.js authors",
+            "source": "https://github.com/mrdoob/three.js",
+            "license": "MIT",
+            "licenseFile": "licenses/three-MIT.txt"
+        },
+        {
+            "title": "three-vrm",
+            "kind": "library",
+            "package": "@pixiv/three-vrm",
+            "author": "pixiv Inc.",
+            "source": "https://github.com/pixiv/three-vrm",
+            "license": "MIT",
+            "licenseFile": "licenses/three-vrm-MIT.txt"
+        },
+        {
+            "title": "Space Grotesk",
+            "kind": "font",
+            "files": ["assets/SpaceGrotesk-*.woff2"],
+            "author": "The Space Grotesk Project Authors",
+            "source": "https://github.com/floriankarsten/space-grotesk",
+            "license": "OFL-1.1",
+            "licenseFile": "licenses/SpaceGrotesk-OFL-1.1.txt",
+            "note": "Regular and Medium, bundled from Oncyber's UI kit (games/kits/ui/fonts)."
+        },
+        {
+            "title": "Space Mono",
+            "kind": "font",
+            "files": ["assets/SpaceMono-*.woff2"],
+            "author": "The Space Mono Project Authors",
+            "source": "https://github.com/googlefonts/spacemono",
+            "license": "OFL-1.1",
+            "licenseFile": "licenses/SpaceMono-OFL-1.1.txt",
+            "note": "Regular, bundled from Oncyber's UI kit (games/kits/ui/fonts)."
+        },
+        {
+            "title": "Base_Male (the figure's body)",
+            "kind": "model",
+            "files": ["models/figure_male.packed.vrm"],
+            "author": "VRoid Project (pixiv Inc.)",
+            "source": "https://opengameart.org/content/vroid-studio-cc0-models",
+            "license": "CC0-1.0",
+            "note": "A VRoid Studio sample model released under CC0. Oncyber's figure is that model cut down to its skin and face, with no images, and packed for the wire."
+        }
+    ]
+}

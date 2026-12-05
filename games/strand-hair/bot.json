@@ -1,0 +1,61 @@
+{
+    "version": 1,
+    "arrival": [
+        {
+            "until": {
+                "screen": "arrival"
+            },
+            "timeoutMs": 30000
+        },
+        {
+            "hold": "right",
+            "ms": 1200
+        },
+        {
+            "expect": {
+                "turned": true
+            }
+        }
+    ],
+    "play": [
+        {
+            "hold": "closer",
+            "ms": 1200
+        },
+        {
+            "expect": {
+                "zoomed": true
+            }
+        },
+        {
+            "press": "colour"
+        },
+        {
+            "expect": {
+                "coloursChanged": 1
+            }
+        },
+        {
+            "press": "cut"
+        },
+        {
+            "expect": {
+                "cutsChanged": 1
+            }
+        },
+        {
+            "hold": "further",
+            "ms": 2500
+        },
+        {
+            "hold": "left",
+            "ms": 1500
+        },
+        {
+            "expect": {
+                "screen": "arrival"
+            }
+        }
+    ],
+    "leave": []
+}

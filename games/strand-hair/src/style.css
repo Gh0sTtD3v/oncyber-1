@@ -1,0 +1,89 @@
+/* Strand Hair's own layout, on top of Oncyber's UI kit (its classes and
+   --oui-* variables). Everything a visitor reads or presses sits inside the
+   page's safe areas (--oncyber-safe-*, docs/games/safe-area.md). */
+html,
+body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #e9e1e4; /* tokens-ok: the lab's own backdrop */
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+#stage {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    outline: none;
+}
+:root {
+    --sh-top: calc(var(--oncyber-safe-top, 0px) + var(--oui-space-3));
+    --sh-right: calc(var(--oncyber-safe-right, 0px) + var(--oui-space-3));
+    --sh-bottom: calc(var(--oncyber-safe-bottom, 0px) + var(--oui-space-3));
+    --sh-left: calc(var(--oncyber-safe-left, 0px) + var(--oui-space-3));
+}
+
+/* The HUD: a layer of small pieces pinned to the safe edges. */
+.layer {
+    position: fixed;
+    inset: 0;
+    display: none;
+    pointer-events: none;
+}
+.layer.show,
+body.hud-measure .layer {
+    display: block;
+}
+.layer > * {
+    position: absolute;
+    pointer-events: auto;
+    margin: 0;
+    display: flex;
+}
+.chip {
+    flex-direction: row;
+    padding: var(--oui-space-2) var(--oui-space-3);
+    align-items: center;
+    gap: var(--oui-space-2);
+}
+#look-chip {
+    top: var(--sh-top);
+    left: var(--sh-left);
+}
+#drawn {
+    top: calc(var(--sh-top) + 52px);
+    left: var(--sh-left);
+    font-variant-numeric: tabular-nums;
+}
+.row {
+    gap: var(--oui-space-2);
+}
+#actions {
+    top: var(--sh-top);
+    right: var(--sh-right);
+}
+#hint {
+    bottom: var(--sh-bottom);
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+/* On a touch screen the stick and buttons take the bottom edge, and the
+   runtime's own buttons change the cut and the colour. */
+@media (pointer: coarse), (max-width: 600px) {
+    #hint {
+        display: none;
+    }
+}
+/* Leaving: the interface goes, the figure stays (docs/games/departure.md). */
+body:not(.lab) .layer,
+body:not(.lab) .oncyber-controls {
+    display: none !important;
+}
+/* The kit's buttons set their own display: hidden wins. */
+[hidden] {
+    display: none !important;
+}

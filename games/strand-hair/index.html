@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta
+            name="viewport"
+            content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+        />
+        <meta name="theme-color" content="#e9e1e4" />
+        <title>Strand Hair — Oncyber</title>
+    </head>
+    <body class="oui">
+        <canvas
+            id="stage"
+            tabindex="0"
+            aria-label="Strand Hair: a figure wearing strand hair. A and D or the arrow keys turn round it, W and S come closer and step back, drag to turn. C changes the colour, X the cut."
+        ></canvas>
+
+        <div id="hud" class="layer">
+            <div class="oui-panel chip" id="look-chip" data-hud="look">
+                <span class="oui-label">Strand hair</span>
+                <b id="look"></b>
+            </div>
+            <p
+                class="oui-panel chip oui-text--small"
+                id="drawn"
+                data-hud="drawn"
+                role="status"
+            ></p>
+            <div class="row" id="actions" data-hud="actions">
+                <button class="oui-button oui-button--white" id="lobby" hidden>
+                    Lobby
+                </button>
+                <button class="oui-button oui-button--white" id="cut">
+                    Cut
+                </button>
+                <button class="oui-button oui-button--white" id="colour">
+                    Colour
+                </button>
+            </div>
+            <p class="oui-panel chip oui-text--small" id="hint" data-hud="hint">
+                Drag or A D to turn · W S closer and further · X cut · C colour
+            </p>
+        </div>
+
+        <script type="module" src="./src/host.js"></script>
+    </body>
+</html>

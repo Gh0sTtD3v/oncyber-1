@@ -1,0 +1,29 @@
+{
+    "version": 1,
+    "steps": [
+        { "type": "assert", "key": "booted", "equals": true },
+        { "type": "assert", "key": "screen", "equals": "arrival" },
+        { "type": "assert", "key": "grown", "equals": true },
+        { "type": "assert", "key": "cut", "equals": "tousled" },
+        { "type": "action", "action": "right" },
+        { "type": "wait", "frames": 30 },
+        { "type": "action", "action": "right", "value": 0 },
+        { "type": "assert", "key": "turned", "equals": true },
+        { "type": "action", "action": "closer" },
+        { "type": "wait", "frames": 40 },
+        { "type": "action", "action": "closer", "value": 0 },
+        { "type": "assert", "key": "zoomed", "equals": true },
+        { "type": "assert", "key": "closeUp", "equals": true },
+        { "type": "action", "action": "colour" },
+        { "type": "wait", "frames": 2 },
+        { "type": "action", "action": "colour", "value": 0 },
+        { "type": "assert", "key": "colour", "equals": "black" },
+        { "type": "action", "action": "cut" },
+        { "type": "wait", "frames": 2 },
+        { "type": "action", "action": "cut", "value": 0 },
+        { "type": "assert", "key": "cut", "equals": "cropped" },
+        { "type": "assert", "key": "grown", "equals": true },
+        { "type": "wait", "frames": 10 },
+        { "type": "assert", "key": "screen", "equals": "arrival" }
+    ]
+}
