@@ -572,5 +572,5 @@ test("after a gap with no updates it stands where the body is", () => {
     drive(a, 2 / 60, { x: 0, z: 0 });
     const body = a.world.position;
     for (const foot of feetOf(a.bones))
-        expect(Math.hypot(foot.x - body.x, foot.z - body.z)).toBeLessThan(0.4);
+        expect(Math.hypot(foot.x - body.x, foot.z - body.z)).toBeLessThan(0.2);
 });

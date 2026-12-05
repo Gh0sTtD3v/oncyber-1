@@ -793,6 +793,8 @@ export function createFootsteps(
         leanS = 0,
         lastYaw = 0,
         reversing = false,
+        // reset() asked for a fresh start
+        fresh = false,
         hipDrop = 0,
         weight = 0,
         live = false,
@@ -1885,7 +1887,7 @@ export function createFootsteps(
         }
     }
 
-    function begin() {
+    function begin(fromPose = true) {
         const { p, yaw } = readRoot();
         ground = p.y;
         prevPos.copy(p);
@@ -1900,8 +1902,9 @@ export function createFootsteps(
         hipShift.set(0, 0, 0);
         hipDrop = 0;
         lastStepFoot = null;
-        // the feet start where the mixer's pose put them
-        resetFeet(true);
+        // the feet start where the mixer's pose put them (after a gap,
+        // standing: the clip may be mid-stride)
+        resetFeet(fromPose);
         measureFootFace();
         footFace = yaw;
         live = true;
@@ -1933,7 +1936,7 @@ export function createFootsteps(
             });
         },
         reset() {
-            live = false;
+            fresh = true;
         },
         update(dt, motion) {
             const want = !!motion && motion.grounded !== false;
@@ -1946,8 +1949,10 @@ export function createFootsteps(
             // the mixer's pose, to hand over from and back to
             nodes.forEach((b, i) => b.quaternion.toArray(mixerP.q, i * 4));
             hipsNode.position.toArray(mixerP.hp);
-            if (!live) begin();
-            else {
+            if (!live || fresh) {
+                begin(!fresh);
+                fresh = false;
+            } else {
                 const { p } = readRoot();
                 // a jump in place (teleport, travel): start over there
                 if (p.distanceTo(prevPos) > 1.5) begin();
