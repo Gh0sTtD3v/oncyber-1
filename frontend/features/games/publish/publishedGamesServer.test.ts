@@ -31,6 +31,7 @@ import {
     loadRegisteredGame,
     loadRegisteredGameBySlug,
     minePublished,
+    publishedSavedKeys,
     setGameLink,
     unpublishGame,
 } from "./publishedGamesServer";
@@ -920,6 +921,46 @@ describe("the page and the releases route", () => {
         expect(
             (await page("lantern-tag")).props.game.registered
         ).toBeUndefined();
+    });
+
+    test("the saved keys a release declares are kept with the game: each visitor's own, for the page and the server", async () => {
+        const best = { scope: "visitor", stateVersion: 1, maxBytes: 64 };
+        // As the command sends it: the whole game.json, `saved` among it.
+        const withSaved = async (build: Record<string, string>, saved: any) => {
+            const begun = await beginPublish(
+                "user-a",
+                { ...inputFor("my-game", build), manifest: { saved } },
+                { now: NOW }
+            );
+            for (const [path, text] of Object.entries(build))
+                await send("user-a", begun.uploadId, path, text);
+            await finishPublish(
+                "user-a",
+                { uploadId: begun.uploadId },
+                { now: NOW }
+            );
+            forgetPublishedGames();
+        };
+        await withSaved(BUILD, {
+            best: { ...best, sample: { best: 3 } },
+            tally: { scope: "game", stateVersion: 1, maxBytes: 64 },
+        });
+        expect(memoryDocs.get("publishedGames/my-game").saved).toEqual({
+            best,
+        });
+        expect((await page("my-game")).props.game.saved).toEqual({ best });
+        expect(await publishedSavedKeys("my-game")).toEqual({ best });
+        // Taken down, it keeps nothing for anyone; published again, it does.
+        await unpublishGame("user-a", "my-game", NOW);
+        forgetPublishedGames();
+        expect(await publishedSavedKeys("my-game")).toBeNull();
+        // The next release declares none: the page and the server have none.
+        await withSaved({ ...BUILD, "assets/a.js": "export default 2" }, null);
+        expect("saved" in memoryDocs.get("publishedGames/my-game")).toBe(false);
+        expect("saved" in (await page("my-game")).props.game).toBe(false);
+        expect(await publishedSavedKeys("my-game")).toBeNull();
+        expect(await publishedSavedKeys("nobody-published-this")).toBeNull();
+        expect(await publishedSavedKeys("lantern-tag")).toBeNull();
     });
 
     test("its release is served with the release headers, from the local folder", async () => {

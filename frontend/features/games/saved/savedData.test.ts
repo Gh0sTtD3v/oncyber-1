@@ -1,12 +1,19 @@
 import {
+    PUBLISHED_SAVED_MAX_BYTES,
+    PUBLISHED_SAVED_MAX_KEYS,
     applySavedWrite,
     createLocalSavedStore,
     encodeSavedValue,
+    readPublishedSaved,
     readSavedDeclarations,
     readSavedRequest,
     type SavedSlot,
 } from "./savedData";
-import { attachSavedData, createSavedDataBridge } from "./savedDataBridge";
+import {
+    attachSavedData,
+    createSavedDataBridge,
+    declaredForGame,
+} from "./savedDataBridge";
 import {
     runSavedCall,
     SAVED_PARTY_TTL_MS,
@@ -61,6 +68,67 @@ describe("declarations", () => {
         expect(problems).toHaveLength(4);
         expect(readSavedDeclarations([]).problems).toHaveLength(1);
         expect(readSavedDeclarations(undefined).problems).toEqual([]);
+    });
+});
+
+describe("a published game's declarations", () => {
+    const visitor = (maxBytes = 64) => ({
+        scope: "visitor",
+        stateVersion: 1,
+        maxBytes,
+    });
+    test("keeps each visitor's own keys and says why it drops the rest", () => {
+        const { declared, dropped } = readPublishedSaved({
+            best: { ...visitor(), sample: { best: 3 } },
+            format: { scope: "party", stateVersion: 1, maxBytes: 64 },
+            tally: { scope: "game", stateVersion: 1, maxBytes: 64 },
+            save: visitor(PUBLISHED_SAVED_MAX_BYTES + 1),
+            edge: visitor(PUBLISHED_SAVED_MAX_BYTES),
+        });
+        // Only the declaration is kept, never what the check reads beside it.
+        expect(declared).toEqual({
+            best: visitor(),
+            edge: visitor(PUBLISHED_SAVED_MAX_BYTES),
+        });
+        expect(dropped).toEqual([
+            expect.stringMatching(/"format".*visitor keys only.*party/),
+            expect.stringMatching(/"tally".*visitor keys only.*game/),
+            expect.stringMatching(/"save".*at most 16384 bytes.*16385/),
+        ]);
+    });
+    test("keeps the first eight keys", () => {
+        const many = Object.fromEntries(
+            Array.from({ length: PUBLISHED_SAVED_MAX_KEYS + 2 }, (_, i) => [
+                `k${i}`,
+                visitor(),
+            ])
+        );
+        const { declared, dropped } = readPublishedSaved(many);
+        expect(Object.keys(declared)).toHaveLength(PUBLISHED_SAVED_MAX_KEYS);
+        expect(dropped).toHaveLength(2);
+        expect(dropped[0]).toMatch(/at most 8 keys/);
+    });
+    test("a block that is not one keeps nothing and never throws", () => {
+        for (const raw of [undefined, null, [], "best", 7, { Best: {} }])
+            expect(Object.keys(readPublishedSaved(raw).declared)).toEqual([]);
+        expect(readPublishedSaved([]).problems).toHaveLength(1);
+        expect(readPublishedSaved([]).dropped).toEqual([]);
+        // A key cannot reach the prototype.
+        const proto = readPublishedSaved(
+            JSON.parse('{"__proto__": {"scope":"visitor"}}')
+        );
+        expect(Object.keys(proto.declared)).toEqual([]);
+    });
+    test("the page answers a published game's own keys, and never lets one stand in for a catalogued game", () => {
+        const own = { best: visitor(), tally: { ...visitor(), scope: "game" } };
+        expect(declaredForGame("moon-yard", own)).toEqual({ best: visitor() });
+        expect(declaredForGame("moon-yard")).toEqual({});
+        expect(declaredForGame("moon-yard", "best")).toEqual({});
+        // Ace is in the catalogue: its keys are the page's list, whatever
+        // an entry claims.
+        const ace = declaredForGame("ace", { hacked: visitor() });
+        expect(Object.keys(ace)).not.toContain("hacked");
+        expect(Object.keys(ace).length).toBeGreaterThan(0);
     });
 });
 

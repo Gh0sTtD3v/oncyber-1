@@ -75,6 +75,31 @@ Overview of games: [../games.md](../games.md).
    and re-export it from `index.ts` with one line. `contract.ts` holds the
    enter data and message prefix, `manifest.ts` holds `game.json`.
 
+## What the game may ask its host
+
+The game module never talks to the page itself. It asks its host through
+`context.services`, and `game.json` → `runtime.capabilities` lists what it
+may ask for. The runtime refuses anything not listed before the host hears
+it (`CAPABILITY_NOT_GRANTED`), so the list is everything the module can
+reach.
+
+| Name      | What it allows                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `assets`  | `services.asset(path)`, for the paths listed in `runtime.assets`. Any other path is `ASSET_NOT_DECLARED`.                 |
+| `avatar`  | `services.avatar(url)`: the bytes of an avatar the host vouches for ([avatar-kit.md](avatar-kit.md)).                     |
+| `audio`   | The game makes sound. The check then fails a game with no SDK sound output (`SOUND_NOT_CONNECTED`, [sound.md](sound.md)). |
+| any other | A name of the game's own: `services.call(name, operation, value, signal)` reaches the `call` its host gave the session.   |
+
+The starter's own names are `travel` (`lobby`: leave for the lobby),
+`results` (`begin`, `report`, `abandon`) and `saved` (`get`, `set`), each
+answered in `src/host.js` by the runtime helper for it. Nothing outside the
+game reads these names: they are not permissions the page grants. To add
+one, list it, answer it in the host's `call(capability, operation, value)`
+and throw for anything the host does not know (`HOST_SERVICE_UNAVAILABLE`
+in the starter). Values are plain JSON both ways, and an operation is a
+name that starts with a letter: letters, digits, dots, dashes and
+underscores, 64 characters at most.
+
 ## What the check does with it
 
 `pnpm games:check <id>` (stage in `scripts/games/contract-check.mjs`):

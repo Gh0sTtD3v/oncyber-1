@@ -22,6 +22,7 @@ import {
     type HostedRelease,
 } from "./gameRelease";
 import { GAME_SLUG, gamePath, gameSlugProblem } from "../gameSlug";
+import { readPublishedSaved, type SavedDeclarations } from "../saved/savedData";
 import { isSiteAdmin } from "@utils/siteAdmins";
 
 /** Limits of one release and of one account (docs/games/publishing.md). */
@@ -312,8 +313,9 @@ export const publishEntrySchema = z
 
 export const publishBeginSchema = z.object({
     id: z.string().regex(PUBLISH_ID),
-    // The game's game.json: bounded, and not kept. The site reads nothing
-    // from it today; the listing is `entry`.
+    // The game's game.json: bounded, and not kept. The site reads one
+    // thing from it, the saved keys it declares (`publishedSaved`); the
+    // listing is `entry`.
     manifest: z
         .record(z.string(), z.unknown())
         .refine(
@@ -390,6 +392,12 @@ export interface PublishedGame {
     current: string;
     releases: PublishedRelease[];
     /**
+     * The saved keys the current release declared and the site keeps for
+     * it (`publishedSaved`, docs/games/saved-data.md): each visitor's own
+     * values. Left out when it declared none.
+     */
+    saved?: SavedDeclarations;
+    /**
      * The game's short address, /<slug>, when its owner claimed one
      * (`planLink`, gameSlug.ts). The game is at /games/<id> either way.
      */
@@ -449,6 +457,17 @@ export function readPublishedGame(value: unknown): PublishedGame | null {
 }
 
 /**
+ * The saved keys the site keeps for a published game, from the `saved`
+ * block of its game.json or from a stored record: read through the rules
+ * every time, so nothing a release or a record says widens them. Null when
+ * there are none.
+ */
+export function publishedSaved(raw: unknown): SavedDeclarations | null {
+    const { declared } = readPublishedSaved(raw);
+    return Object.keys(declared).length ? { ...declared } : null;
+}
+
+/**
  * The moves of a record (docs/state-machines.md):
  *
  *     (none)       --publish-->    unlisted
@@ -496,9 +515,14 @@ export function planPublish(options: {
     id: string;
     entry: PublishedEntry;
     release: PublishedRelease;
+    /** The `saved` block of the release's game.json, as it was sent. */
+    saved?: unknown;
     now: Date;
 }): { record: PublishedGame; publisher: Publisher } {
     const { record, publisher, owner, id, entry, release, now } = options;
+    // What this release saves replaces what the last one did: a key it no
+    // longer declares is refused from now on, and its values are left alone.
+    const saved = publishedSaved(options.saved);
     const problem = publishIdProblem(id);
     if (problem) refuse(problem);
     assertOwner(record, owner, id);
@@ -528,6 +552,7 @@ export function planPublish(options: {
             entry,
             current: release.release,
             releases,
+            ...(saved ? { saved } : {}),
             // A new release keeps the game's link.
             ...(recordSlug(record) ? { slug: recordSlug(record) } : {}),
             createdAt: record?.createdAt ?? at,
@@ -659,6 +684,9 @@ export function registeredGameEntry(record: PublishedGame): GameEntry {
         crowdLabel: String(entry.crowdLabel ?? ""),
         registered: true,
         ...(recordSlug(record) ? { slug: recordSlug(record) } : {}),
+        ...(publishedSaved(record.saved)
+            ? { saved: publishedSaved(record.saved) }
+            : {}),
     };
 }
 

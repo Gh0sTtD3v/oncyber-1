@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { GAMES } from "./catalog.generated";
+import type { SavedDeclarations } from "./saved/savedData";
 
 export { GAMES };
 // The switch that hides games until launch has a file of its own, so the
@@ -69,9 +70,15 @@ export interface GameEntry {
     /**
      * Published from outside the repository and read from the registry, not
      * this catalog (docs/games/publishing.md). Its results are not recorded
-     * and it has no saved data on the server yet.
+     * yet.
      */
     registered?: boolean;
+    /**
+     * A registered game's saved keys, as its release declared them and the
+     * site keeps them (docs/games/saved-data.md, "Published games"). A
+     * catalogued game's are in saved/savedData.declared.json.
+     */
+    saved?: SavedDeclarations;
 }
 
 export type GameMedia = "camera" | "microphone" | "face";

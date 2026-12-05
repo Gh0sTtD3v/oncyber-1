@@ -524,6 +524,9 @@ export default function GamePage({
         () =>
             attachSavedData({
                 game: GAME,
+                // A published game's keys ride on its entry; a catalogued
+                // game's are the page's own list.
+                published: game.saved,
                 remote: createRemoteSavedStore(),
                 documentId: () => documentGeneration.current,
                 fromGame,

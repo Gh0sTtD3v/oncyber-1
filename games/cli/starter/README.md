@@ -2,8 +2,8 @@
 
 A game for Oncyber, created with `npx oncyber new %ID%`. As created it is
 the starter game: a night-time courtyard where lanterns light up and you
-walk to one to catch it before it fades. It passes `npx oncyber check` as it
-is; make it yours from there.
+walk to one to catch it before it fades, with your best round kept between
+visits. It passes `npx oncyber check` as it is; make it yours from there.
 
 ```sh
 npm install
@@ -27,19 +27,19 @@ what each finding means). `npx oncyber docs --list` names every page.
 
 ## Where to change things
 
-| File            | What                                                            |
-| --------------- | --------------------------------------------------------------- |
-| `BRIEF.md`      | What the game is. Rewrite it first; the check reads it.         |
-| `game.json`     | The manifest: name, listing, devices, input, party, credits.    |
-| `src/world.js`  | The world: everything a visitor sees.                           |
-| `src/round.js`  | The rules of a round. Pure, tested.                             |
-| `src/match.js`  | Who runs a round in a party, joining, dropping, taking it over. |
-| `src/game.js`   | The lifecycle game: screens, walking, drawing, leaving.         |
-| `src/host.js`   | The browser host: the page bridge and every runtime helper.     |
-| `src/motion.js` | The avatars' idle, walk, run and jump, generated in code.       |
-| `src/sound.js`  | Every sound, synthesised.                                       |
-| `scenario.json` | The lifecycle scenario the check plays.                         |
-| `bot.json`      | The bot that plays a whole round through declared input.        |
+| File            | What                                                                     |
+| --------------- | ------------------------------------------------------------------------ |
+| `BRIEF.md`      | What the game is. Rewrite it first; the check reads it.                  |
+| `game.json`     | The manifest: name, listing, devices, input, party, saved keys, credits. |
+| `src/world.js`  | The world: everything a visitor sees.                                    |
+| `src/round.js`  | The rules of a round. Pure, tested.                                      |
+| `src/match.js`  | Who runs a round in a party, joining, dropping, taking it over.          |
+| `src/game.js`   | The lifecycle game: screens, walking, drawing, leaving.                  |
+| `src/host.js`   | The browser host: the page bridge and every runtime helper.              |
+| `src/motion.js` | The avatars' idle, walk, run and jump, generated in code.                |
+| `src/sound.js`  | Every sound, synthesised.                                                |
+| `scenario.json` | The lifecycle scenario the check plays.                                  |
+| `bot.json`      | The bot that plays a whole round through declared input.                 |
 
 The build goes to `dist/`, the check's report to `.oncyber/check.json` and
 its screenshots to `.check/`. Look at the screenshots: a stage can pass with

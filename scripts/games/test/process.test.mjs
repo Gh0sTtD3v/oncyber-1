@@ -230,8 +230,9 @@ test("games:new creates a renamed game with a brief, manifest, bot and scenario,
         assert.ok(manifest[field], field);
     assert.ok(manifest.runtime.entries.scenario);
     // The page knows a game's saved keys through one file: the copy
-    // declares what the template does, which today is nothing.
-    assert.equal(
+    // declares what the template does (the visitor's best round), with
+    // the fields the page reads and no more.
+    assert.deepEqual(
         JSON.parse(
             readFileSync(
                 join(
@@ -241,8 +242,16 @@ test("games:new creates a renamed game with a brief, manifest, bot and scenario,
                 "utf8"
             )
         )["brief-sumo"],
-        manifest.saved
+        Object.fromEntries(
+            Object.entries(manifest.saved).map(
+                ([key, { scope, stateVersion, maxBytes }]) => [
+                    key,
+                    { scope, stateVersion, maxBytes },
+                ]
+            )
+        )
     );
+    assert.deepEqual(Object.keys(manifest.saved), ["best"]);
     assert.match(
         readFileSync(
             join(root, "frontend/features/games/catalog.generated.ts"),

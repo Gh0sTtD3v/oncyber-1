@@ -17,6 +17,7 @@ import {
     publishIdProblem,
     publishedGameLive,
     publishedGameSummary,
+    publishedSaved,
     publisherAt,
     publishingEnabled,
     publishingGate,
@@ -454,6 +455,35 @@ describe("the record's moves", () => {
         expect(after === before).toBe(from === "unpublished");
     });
 
+    test("publish: the record keeps the saved keys the release declared, each visitor's own only", () => {
+        const best = { scope: "visitor", stateVersion: 1, maxBytes: 64 };
+        const saved = {
+            // What the check reads beside a declaration is not kept.
+            best: { ...best, sample: { best: 3 } },
+            tally: { scope: "game", stateVersion: 1, maxBytes: 64 },
+            save: { scope: "visitor", stateVersion: 1, maxBytes: 64 * 1024 },
+        };
+        const first = publish(null, { saved }).record;
+        expect(first.saved).toEqual({ best });
+        // The next release's game.json decides again: fewer keys, or none.
+        expect(publish(first, { saved: { best } }).record.saved).toEqual({
+            best,
+        });
+        expect("saved" in publish(first).record).toBe(false);
+        expect("saved" in publish(first, { saved: "best" }).record).toBe(false);
+        // Taking the game down and linking it leave them alone.
+        expect(planUnpublish(first, "user-a", NOW).saved).toEqual({ best });
+        expect(planLink(first, "user-a", "sky-run", NOW).saved).toEqual({
+            best,
+        });
+        // Read again whenever it is used: a stored record cannot widen it.
+        expect(
+            publishedSaved({ ...saved, more: { ...best, scope: "party" } })
+        ).toEqual({ best });
+        expect(publishedSaved(undefined)).toBeNull();
+        expect(publishedSaved({})).toBeNull();
+    });
+
     test("link: the owner sets, changes and gives up the game's slug", () => {
         const linked = planLink(record(), "user-a", "sky-run", NOW);
         expect(linked.slug).toBe("sky-run");
@@ -719,6 +749,17 @@ describe("what the site serves from a record", () => {
             registered: true,
         });
         expect(registeredGameEntry(record()).thumbnail).toBe("");
+        // The saved keys the site keeps for it ride on the entry, read
+        // through the rules again: a record cannot hand the page a shared key.
+        const best = { scope: "visitor", stateVersion: 1, maxBytes: 64 };
+        expect(
+            registeredGameEntry(
+                record({
+                    saved: { best, tally: { ...best, scope: "game" } } as any,
+                })
+            ).saved
+        ).toEqual({ best });
+        expect("saved" in registeredGameEntry(record())).toBe(false);
     });
 
     test("the frame is the current release, from this site's route", () => {

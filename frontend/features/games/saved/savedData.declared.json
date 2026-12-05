@@ -23,6 +23,13 @@
             "maxBytes": 262144
         }
     },
+    "lantern-tag": {
+        "best": {
+            "scope": "visitor",
+            "stateVersion": 1,
+            "maxBytes": 64
+        }
+    },
     "padel": {
         "settings": {
             "scope": "visitor",

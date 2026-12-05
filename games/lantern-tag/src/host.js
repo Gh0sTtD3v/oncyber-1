@@ -2,11 +2,11 @@
 // on the page's canvas, binds the keyboard, the mouse drag, the touch
 // controls and the gamepad to the actions game.json declares, and is the
 // game's one way to the Oncyber page: identity, the visit (arrival and
-// trip), the party's room, results, sound, the safe areas, loading and
-// pausing, and the way back to the lobby. It also takes live drafts
-// (`oncyber live`, docs/games/live.md): a new version of src/game.js swaps
-// in without reloading. Each helper is the runtime's; the docs are under
-// docs/games/.
+// trip), the party's room, results, saved data, sound, the safe areas,
+// loading and pausing, and the way back to the lobby. It also takes live
+// drafts (`oncyber live`, docs/games/live.md): a new version of src/game.js
+// swaps in without reloading. Each helper is the runtime's; the docs are
+// under docs/games/.
 import * as THREE from "three";
 import * as VRM from "@pixiv/three-vrm";
 import { GAME_MESSAGE_PREFIX } from "@oncyber/game-runtime";
@@ -32,6 +32,7 @@ import {
     sessionPausing,
 } from "@oncyber/game-runtime/pausing";
 import { createResults } from "@oncyber/game-runtime/results";
+import { connectSavedData } from "@oncyber/game-runtime/saved";
 import {
     answerHudRequests,
     hudRects,
@@ -145,6 +146,14 @@ page.on("departure", (reason) => {
 const loading = createLoading({ post: (kind, data) => page.post(kind, data) });
 // One result per finished round.
 const results = createResults((result) => page.post("result", { result }));
+// Saved data (docs/games/saved-data.md): the frame has no storage, so the
+// page keeps the keys game.json declares under `saved`. Before hello, like
+// everything that talks to the page. On its own (`oncyber dev`) the values
+// go to this browser's storage under the game's id.
+const saved = connectSavedData({
+    namespace: "lantern-tag",
+    declared: manifest.saved,
+});
 page.hello();
 
 let identity = null;
@@ -162,6 +171,17 @@ async function call(capability, operation, value) {
     if (capability === "travel" && operation === "lobby") {
         departure.leave();
         return true;
+    }
+    // The game's saved keys, by name. Neither call throws when the page
+    // cannot be reached: a read answers { value: null, outcome:
+    // "unavailable" } and a write answers false.
+    if (capability === "saved") {
+        if (operation === "get") {
+            const read = await saved.get(value?.key);
+            return { value: read.value, outcome: read.outcome };
+        }
+        if (operation === "set")
+            return (await saved.set(value?.key, value?.value)).ok;
     }
     throw new Error("HOST_SERVICE_UNAVAILABLE");
 }

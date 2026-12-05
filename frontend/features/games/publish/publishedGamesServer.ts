@@ -41,6 +41,7 @@ import type { GameFrame } from "./gameRelease";
 import { localReleasesDir } from "./gameReleaseServer";
 import { GAME_SLUG, gamePath } from "../gameSlug";
 import { gameLinkRef } from "../gameSlugServer";
+import type { SavedDeclarations } from "../saved/savedData";
 import {
     pinnedReleaseBase,
     pinnedUploadsConfig,
@@ -71,6 +72,7 @@ import {
     publishIdProblem,
     publishedGameLive,
     publishedGameSummary,
+    publishedSaved,
     publisherAt,
     publishingEnabled,
     readPublishedGame,
@@ -103,6 +105,8 @@ export interface PendingUpload {
     release: string;
     files: PublishFile[];
     entry: PublishedEntry;
+    /** The saved keys the site will keep for this release, when it has any. */
+    saved?: SavedDeclarations;
     checkedAt: string;
     mode: UploadMode;
     createdAt: number;
@@ -183,6 +187,19 @@ export async function publishedGame(
     if (cache.size >= CACHE_MAX) cache.clear();
     cache.set(id, { at: now, record: found });
     return found;
+}
+
+/**
+ * The saved keys the site keeps for a published game that is on show, or
+ * null: what `savedRead` and `savedWrite` hold a request to. Read through
+ * the same ten-second memory as the page's record.
+ */
+export async function publishedSavedKeys(
+    id: unknown
+): Promise<SavedDeclarations | null> {
+    const record = await publishedGame(id);
+    if (!record || !publishedGameLive(record)) return null;
+    return publishedSaved(record.saved);
 }
 
 /** What /games/<id> shows for a registered game, or null: no such page. */
@@ -368,6 +385,9 @@ export async function beginPublish(
             "The check result is for other files than these; run the check again and publish what it checked."
         );
     const target = uploadTarget(pinned, storage);
+    // The one thing read from the game.json: the saved keys it declares,
+    // held to what a published game may keep.
+    const saved = publishedSaved(input.manifest.saved);
     const upload: PendingUpload = {
         id: randomBytes(18).toString("base64url"),
         owner,
@@ -379,6 +399,7 @@ export async function beginPublish(
             sha256,
         })),
         entry: input.entry,
+        ...(saved ? { saved } : {}),
         checkedAt: input.check.checkedAt,
         mode: target.mode,
         createdAt: now.getTime(),
@@ -706,6 +727,7 @@ export async function finishPublish(
             owner,
             id: game,
             entry: upload.entry,
+            saved: upload.saved,
             release: stored,
             now,
         });
@@ -756,6 +778,7 @@ export async function finishPublish(
                 owner,
                 id: game,
                 entry: upload.entry,
+                saved: upload.saved,
                 release: stored,
                 now,
             });

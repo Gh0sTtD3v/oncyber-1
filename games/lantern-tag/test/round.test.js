@@ -13,6 +13,7 @@ import {
     playing,
     readSnapshot,
     roundResult,
+    savedBest,
     snapshot,
     standings,
     stepRound,
@@ -179,6 +180,31 @@ test("one result for a finished round, from the visitor's side", () => {
     // Someone who left reports nothing.
     leaveRound(duel, "a");
     assert.equal(roundResult(duel, { format: "duel", self: "a", name }), null);
+});
+
+test("a saved best is read as input, and a failed read is not a zero", () => {
+    assert.deepEqual(savedBest({ value: { caught: 12 }, outcome: "current" }), {
+        caught: 12,
+        read: true,
+    });
+    // Nothing saved yet: a first round may write.
+    assert.deepEqual(savedBest({ value: null, outcome: "empty" }), {
+        caught: 0,
+        read: true,
+    });
+    // What was saved is not what the game expects: no best, and it may be
+    // written over.
+    for (const value of [{ caught: -3 }, { caught: 2.5 }, { caught: "x" }, 7])
+        assert.deepEqual(savedBest({ value, outcome: "current" }), {
+            caught: 0,
+            read: true,
+        });
+    // The store could not be reached: nothing may be written over it.
+    assert.equal(
+        savedBest({ value: null, outcome: "unavailable" }).read,
+        false
+    );
+    assert.equal(savedBest(null).read, false);
 });
 
 test("the yard keeps a walker inside the walls and out of the well", () => {

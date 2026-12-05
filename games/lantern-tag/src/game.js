@@ -32,6 +32,7 @@ import {
     autopilot,
     keepInYard,
     roundResult,
+    savedBest,
     seedFrom,
     standings,
 } from "./round.js";
@@ -50,6 +51,13 @@ export const bridge = kept("bridge", () => ({
     pose: null,
     config: {},
 }));
+
+/**
+ * The visitor's best round, kept between visits (docs/games/saved-data.md):
+ * the key `best` under `saved` in game.json. Held for the frame, like the
+ * bridge, so a live draft neither reads it again nor forgets it.
+ */
+const best = kept("best", () => ({ caught: 0, read: false, asked: false }));
 
 const HEIGHT = 1.75;
 // Where a visitor stands on arrival: beside the well, with the camera in
@@ -122,6 +130,26 @@ export default function createGame(context) {
             console.warn("[lantern-tag] result", error?.message ?? error);
             return null;
         });
+    // Saved data goes through the host: the frame has no storage, the page
+    // keeps the value (the "saved" capability in game.json).
+    /** Read once, when the game is entered. What comes back is input. */
+    async function readBest() {
+        if (best.asked) return;
+        best.asked = true;
+        const answer = await services
+            .call("saved", "get", { key: "best" }, signal)
+            .catch(() => null);
+        Object.assign(best, savedBest(answer));
+    }
+    /** True when this round beat it; the new best is saved once, here. */
+    function keepBest(caught) {
+        if (!best.read || caught <= best.caught) return false;
+        best.caught = caught;
+        void services
+            .call("saved", "set", { key: "best", value: { caught } }, signal)
+            .catch(() => {});
+        return true;
+    }
     const match = createMatch({
         link: link ?? {
             roster: { self: "", host: "", members: [] },
@@ -340,6 +368,14 @@ export default function createGame(context) {
         $("#results-board").replaceChildren(
             ...board(round, Object.keys(round.scores).length < 2)
         );
+        // Their best round on this account (or in this browser, for a
+        // guest), beaten or not.
+        const beaten = keepBest(mine);
+        $("#results-best").textContent = beaten
+            ? `A new best: ${mine}`
+            : best.caught
+            ? `Your best: ${best.caught}`
+            : "";
     }
 
     let hudText = "";
@@ -746,6 +782,8 @@ export default function createGame(context) {
             services.call("travel", "lobby", null, signal).catch(() => {});
         for (const id of ["lobby", "title-lobby", "results-lobby"])
             $(`#${id}`).addEventListener("click", lobby, { signal });
+        // Nothing waits for it: the best is shown when a round ends.
+        void readBest();
 
         if (state.came === "lobby") goArrival(continuity.arrival.view);
         else if (config.autoplay) {
@@ -888,6 +926,7 @@ export default function createGame(context) {
             lanterns: round ? Object.keys(round.lit).length : 0,
             lanternsLit: round ? Object.keys(round.lit).length > 0 : false,
             players: round ? Object.keys(round.scores).length : 0,
+            best: best.caught,
             leaving: leaving.active,
             ...facts,
             // The bearer stands in until (or unless) the avatar loads.

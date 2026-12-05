@@ -296,6 +296,21 @@ export function roundResult(round, { format, self, name }) {
 }
 
 /**
+ * A visitor's best round, from what the host answered for the saved key
+ * `best` (docs/games/saved-data.md). What comes back is input: anything but
+ * a whole number above zero is no best yet. `read` is false when the store
+ * could not be reached, so a smaller score is never written over a best
+ * that only failed to load.
+ */
+export function savedBest(answer) {
+    const caught = Number(answer?.value?.caught);
+    return {
+        caught: Number.isInteger(caught) && caught > 0 ? caught : 0,
+        read: Boolean(answer) && answer.outcome !== "unavailable",
+    };
+}
+
+/**
  * Keep a walker inside the courtyard and out of the well. For the
  * locomotion kit's `constrain`: it adjusts `state.x` and `state.z`.
  */

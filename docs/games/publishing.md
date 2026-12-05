@@ -147,8 +147,10 @@ Input:
     end. Not an id in this repository's catalog. It cannot contain `-party-`
     or end in `-party` (those spell party rooms). Free, or already owned by
     this account.
--   `manifest`: the game's `game.json`, at most 64 KiB. The site keeps
-    nothing from it today; the listing is `entry`.
+-   `manifest`: the game's `game.json`, at most 64 KiB. The site reads one
+    thing from it, the saved keys it declares (`saved`), and keeps the ones
+    a published game may have ([saved-data.md](saved-data.md), "Published
+    games"). The listing is `entry`.
 -   `entry`: the listing built from it, as `pnpm games:catalog` builds one.
     The site validates every field with the listing's rules
     ([listing.md](listing.md)) and keeps only these:
@@ -420,6 +422,9 @@ One record per game in the `publishedGames` collection:
     "slug": "sky-run",
     "entry": {},
     "current": "<16 hex>",
+    "saved": {
+        "best": { "scope": "visitor", "stateVersion": 1, "maxBytes": 64 }
+    },
     "releases": [
         {
             "release": "<16 hex>",
@@ -440,6 +445,8 @@ One record per game in the `publishedGames` collection:
 
 `status` is `unlisted` or `unpublished`. A person at Oncyber may set
 `listed` later; nothing in the command can. `releases` keeps the last 20.
+`saved` holds the keys the page answers for, from the `game.json` of the
+latest publish; it is absent when that release declares none it may keep.
 `thumbnail` is there when a `thumbnail.jpg` is stored beside the release.
 A `storage` release records no bucket and no object name: the server reads
 it from `games/<id>/<release>/` in the bucket it is configured with, a
@@ -467,17 +474,21 @@ Not yet, for a registered game:
 -   **Recorded results and the leaderboard.** The page still shows the
     result card and passes it to the party; the game hears
     `result-status` `unrecorded` with reason `NOT_RECORDED`.
--   **Saved data.** The site holds no declarations for a registered game,
-    so every `saved` request is answered `undeclared`, on the server and in
-    the browser.
+-   **Shared saved data.** `party` and `game` keys are answered
+    `undeclared`, on the server and in the browser.
 -   **A card in the lobby**, and with it the lobby's hidden prepare frame:
     arriving from the lobby loads the game when the page opens.
 -   **The working build**: `?draft` does nothing for a registered game.
 
-What it does get, like a catalogued game, on a preview or development
-site: live drafts for the account that owns it (`?live`,
-[live.md](live.md)), and its development server in the real page
-(`?dev=<port>`).
+What it does get:
+
+-   **Each visitor's own saved data.** The `visitor` keys its release
+    declares, 8 at most and 16 KiB each: on the server for a signed-in
+    visitor, in the browser for a guest
+    ([saved-data.md](saved-data.md), "Published games").
+-   Like a catalogued game, on a preview or development site: live drafts
+    for the account that owns it (`?live`, [live.md](live.md)), and its
+    development server in the real page (`?dev=<port>`).
 
 ## Trust
 
@@ -490,7 +501,8 @@ site: live drafts for the account that owns it (`?live`,
     day (UTC), and may begin at most 60 uploads a day.
 -   A registered game never takes a catalogued game's id, its rooms or its
     saved data: the id is refused, the rooms are made from the id by the
-    site, and nothing is saved for it.
+    site, and what it saves is kept under its own id, one value per visitor
+    and key. It keeps nothing one visitor writes and another reads.
 -   The upload address takes only the paths `begin` listed, compared as
     whole strings, streams each body to disk cut off at its listed size,
     and keeps it only if its SHA-256 matches. The site chooses every

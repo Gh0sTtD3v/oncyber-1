@@ -58,10 +58,17 @@ storage of its own, so the page keeps its values and the game asks for them.
 | `sample`       | A value the game really saves. The check saves it and reads it back; the game must boot with it.           |
 | `old`          | Saves from earlier versions: `{ stateVersion, value, expect? }`, `expect` being `"migrated"` or `"reset"`. |
 
-After editing `saved`, run `node scripts/games/saved-data.mjs sync` and
-commit `frontend/features/games/saved/savedData.declared.json`. The page and the
-server know a game's keys only through that file; the check fails when it
-is out of date.
+Where the page learns a game's keys depends on where the game lives:
+
+-   **A game in its own folder** (made with `oncyber new`): nothing more to
+    do. Each `npx oncyber publish` sends `game.json`, and the page answers
+    for the keys that release declares
+    ([Published games](#published-games)).
+-   **A game in this repository** (`games/<id>/`): run
+    `node scripts/games/saved-data.mjs sync` and commit
+    `frontend/features/games/saved/savedData.declared.json`. The page and
+    the server know a repository game's keys only through that file; the
+    check fails when it is out of date.
 
 ## Scopes
 
@@ -80,6 +87,37 @@ is out of date.
 -   Shared keys are written **compare-and-set**: a write names the revision
     it read, and loses with `conflict` if someone else wrote first. Use
     `update`, which reads, applies your change and retries.
+
+## Published games
+
+A game published with `npx oncyber publish` is unlisted and nobody at
+Oncyber has reviewed it ([publishing.md](publishing.md)), so the page keeps
+less for it:
+
+| What                | For a published game                                  |
+| ------------------- | ----------------------------------------------------- |
+| Scopes              | `visitor` only: each person's own values              |
+| Keys                | 8 at most                                             |
+| `maxBytes`          | 16 KiB (16384) at most for each key                   |
+| A signed-in visitor | Kept on the server for their account, on every device |
+| A guest             | Kept in their browser                                 |
+
+-   A `party` or `game` key, a ninth key and a key over 16 KiB are not
+    kept: on the published page such a key reads as `unavailable` and never
+    saves. `npx oncyber check` says so before you publish
+    (`SAVED_NOT_KEPT`), naming the key and why. Shared values are written
+    by other players' games, so they wait until games are reviewed.
+-   The page learns the keys from the `game.json` of the release on show.
+    A new key, a new `stateVersion` or a larger `maxBytes` reaches the page
+    with the next `npx oncyber publish`, not with a live draft: a draft
+    that uses a key its release does not declare reads `unavailable` until
+    you publish.
+-   A release that no longer declares a key stops answering for it. What
+    was saved under it stays as it was, and is read again by a later
+    release that declares the same key.
+-   A board everyone sees is a result, not saved data
+    ([results.md](results.md)). A published game's results are not
+    recorded yet.
 
 ## Use
 
@@ -127,11 +165,60 @@ every frame: save when something changes.
 `save` and `settings` before declarations existed, handed over as the raw
 string. A key with one of those names should migrate from 0.
 
-Create it before `hello`, next to the page client, and in a lifecycle game
-keep it in the host: the game reads and writes through a host service
-(Ace's `storage` service in `games/ace/src/host.js`: `get` answers
-`{ value, revision, outcome }`, `set` takes `ifRevision`; `updateSaved` in
-`games/ace/src/saved.js` is the read, change, write loop over it).
+### In a lifecycle game
+
+Create it before `hello`, next to the page client, and keep it in the host:
+the game module has no way to the page, so it reads and writes through a
+host service. The starter (`oncyber new`) does this for one key, `best`,
+the visitor's best round.
+
+```js
+// src/host.js, beside connectPage() and before page.hello()
+import { connectSavedData } from "@oncyber/game-runtime/saved";
+import manifest from "../game.json";
+
+const saved = connectSavedData({
+    namespace: "my-game",
+    declared: manifest.saved,
+});
+
+// The `call` the host gives the session answers the game's requests.
+async function call(capability, operation, value) {
+    if (capability === "saved" && operation === "get") {
+        const read = await saved.get(value?.key);
+        return { value: read.value, outcome: read.outcome };
+    }
+    if (capability === "saved" && operation === "set")
+        return (await saved.set(value?.key, value?.value)).ok;
+    throw new Error("HOST_SERVICE_UNAVAILABLE");
+}
+```
+
+```js
+// src/game.js: read once when the game is entered, write when it changes
+const answer = await services
+    .call("saved", "get", { key: "best" }, signal)
+    .catch(() => null);
+const caught = Number(answer?.value?.caught) || 0; // what comes back is input
+const read = Boolean(answer) && answer.outcome !== "unavailable";
+
+// Later, when a round ends. Never over a best that only failed to load.
+if (read && score > caught)
+    void services
+        .call("saved", "set", { key: "best", value: { caught: score } }, signal)
+        .catch(() => {});
+```
+
+The name `saved` is the game's own: list it in `game.json` →
+`runtime.capabilities`, or the runtime refuses the call before the host
+hears it (`CAPABILITY_NOT_GRANTED`, [contract.md](contract.md)). On the
+check's `?check=saved` visit the host must not play the scenario, as the
+starter's `OWN_VISITS` has it.
+
+A larger example, in the repository: Ace's `storage` service in
+`games/ace/src/host.js` (`get` answers `{ value, revision, outcome }`,
+`set` takes `ifRevision`), and `updateSaved` in `games/ace/src/saved.js`,
+the read, change, write loop over it for shared keys.
 
 Three things are **not** saved data:
 
@@ -144,13 +231,15 @@ Three things are **not** saved data:
     it is kept under the trip's `id`, the same id the game reads from the
     trip in `enter` and `party`.
 
-Opened on its own (`vite dev`), the game uses the frame's localStorage.
+Opened on its own (`npx oncyber dev`), the game keeps its values in that
+browser's localStorage, under the `namespace`.
 
 ## Check
 
-`pnpm games:check <id>` runs a saved-data stage for any game that declares
-keys (`node scripts/games/saved-data.mjs check <id>` runs it alone). It is
-the last stage, after party, in a browser of its own. The game is opened
+`npx oncyber check` (`pnpm games:check <id>` in this repository) runs a
+saved-data stage for any game that declares keys. `npx oncyber check --only
+saved` (`node scripts/games/saved-data.mjs check <id>`) runs it alone. It
+comes after party, in a browser of its own. The game is opened
 with `?check=saved`: its host must not play the scenario on that visit
 (skip `runCheck`, as for `check=avatars`). In the same sandbox as the
 site, with the page's real rules, answered in the form the game greeted in.
@@ -172,10 +261,13 @@ The stage's four parts:
 
 Any use of an undeclared key during these boots fails the check, as do a
 missing `sample`, a `stateVersion` above 1 with no `old` save from the
-version before, and declarations that were not synced.
+version before, and, before the game runs, one of two things by where the
+game lives: in this repository, declarations that were not synced; in a
+folder of its own, a key a published game cannot keep
+([Published games](#published-games)).
 
-Findings: `SAVED_DECLARATION` and `SAVED_NOT_SYNCED` (before the game
-runs), `SAVED_BOOT`, `SAVED_PAGE_ERROR`, `SAVED_UNDECLARED`,
+Findings: `SAVED_DECLARATION`, `SAVED_NOT_SYNCED` and `SAVED_NOT_KEPT`
+(before the game runs), `SAVED_BOOT`, `SAVED_PAGE_ERROR`, `SAVED_UNDECLARED`,
 `SAVED_ROUND_TRIP`, `SAVED_LIMIT`, `SAVED_COMPARE_AND_SET`,
 `SAVED_OVERWRITE`, `SAVED_OLD_SAVE`. The other visits of the check answer
 every read with "nothing saved" and accept every write (a first-time
@@ -183,14 +275,15 @@ visitor).
 
 ## How it is built
 
-| Path                                               | What it is                                                                 |
-| -------------------------------------------------- | -------------------------------------------------------------------------- |
-| `games/runtime/src/saved.ts`                       | The game side: `connectSavedData`, versions and migration, `update`.       |
-| `frontend/features/games/saved/savedData.ts`       | The rules every side shares: declarations, JSON and size, compare-and-set. |
-| `frontend/features/games/saved/savedDataBridge.ts` | The page: answers the game's `saved` messages, picks the store.            |
-| `frontend/features/games/saved/savedDataServer.ts` | The server rules, inside one transaction.                                  |
-| `frontend/pages/api/_v2/gameSaved/`                | RPC procedures `savedRead` and `savedWrite` over Firestore.                |
-| `scripts/games/saved-data.mjs`                     | The check stage and `sync`.                                                |
+| Path                                                | What it is                                                                      |
+| --------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `games/runtime/src/saved.ts`                        | The game side: `connectSavedData`, versions and migration, `update`.            |
+| `frontend/features/games/saved/savedData.ts`        | The rules every side shares: declarations, JSON and size, compare-and-set.      |
+| `frontend/features/games/saved/savedDataBridge.ts`  | The page: answers the game's `saved` messages, picks the store.                 |
+| `frontend/features/games/saved/savedDataServer.ts`  | The server rules, inside one transaction.                                       |
+| `frontend/features/games/publish/publishedGames.ts` | A published game's keys: read from a release's `game.json`, kept on its record. |
+| `frontend/pages/api/_v2/gameSaved/`                 | RPC procedures `savedRead` and `savedWrite` over Firestore.                     |
+| `scripts/games/saved-data.mjs`                      | The check stage and `sync`.                                                     |
 
 Messages (`oncyber:game:<kind>`, or `<id>:<kind>` from an older build): the
 game posts `saved` `{ request, op: "get" | "set" | "remove", key,

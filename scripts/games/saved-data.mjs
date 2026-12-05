@@ -156,17 +156,41 @@ export async function savedStaticFindings({ id, manifest }) {
                 );
         }
     }
+    // A game outside the repository is a published game, and the site keeps
+    // less for those (each visitor's own keys, smaller): a key it will not
+    // keep passes every stage here and then never saves on the game's page,
+    // so it is a finding now. The page learns the keys from the release's
+    // own game.json; there is no file to sync.
+    if (standalone()) {
+        for (const why of publishedSavedFindings(
+            (await rules()).readPublishedSaved(manifest.saved)
+        ))
+            findings.push(why);
+        return findings;
+    }
     const synced = existsSync(DECLARED)
         ? JSON.parse(readFileSync(DECLARED, "utf8"))
         : {};
-    // The synced file is the repository's; a game outside it has none.
-    if (!standalone() && !isDeepStrictEqual(synced[id] ?? {}, strip(declared)))
+    // The synced file is the repository's.
+    if (!isDeepStrictEqual(synced[id] ?? {}, strip(declared)))
         findings.push({
             code: "SAVED_NOT_SYNCED",
             message:
                 "game.json `saved` differs from what the page knows; run `node scripts/games/saved-data.mjs sync` and commit the file",
         });
     return findings;
+}
+
+/**
+ * `SAVED_NOT_KEPT`, one for each key a published game declares and the
+ * site will not keep (`readPublishedSaved` in the page's rules), with what
+ * to do about it.
+ */
+export function publishedSavedFindings({ dropped }) {
+    return dropped.map((why) => ({
+        code: "SAVED_NOT_KEPT",
+        message: `${why}. On the published page it would answer "unavailable" and never save: make it a visitor key within the limits, or take it out of game.json \`saved\` (docs/games/saved-data.md, "Published games")`,
+    }));
 }
 
 /**

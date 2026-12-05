@@ -149,6 +149,56 @@ export function readSavedDeclarations(raw: unknown): {
     return { declared, problems };
 }
 
+/**
+ * What the site keeps for a game published from outside the repository
+ * (docs/games/saved-data.md, "Published games"): each visitor's own values
+ * only, fewer and smaller than a catalogued game's. `party` and `game` keys
+ * are written by one stranger and read by another; they stay off until that
+ * has rules of its own.
+ */
+export const PUBLISHED_SAVED_SCOPES: readonly SavedScope[] = ["visitor"];
+export const PUBLISHED_SAVED_MAX_KEYS = 8;
+export const PUBLISHED_SAVED_MAX_BYTES = 16 * 1024;
+
+/**
+ * A published game's `saved` block: the keys the site keeps for it, a
+ * sentence for the author about each well-formed one it does not
+ * (`dropped`), and what is wrong with the rest (`problems`). Never throws,
+ * and a block that is not one keeps nothing: a release is not refused over
+ * what it saves, the check says it first (scripts/games/saved-data.mjs).
+ */
+export function readPublishedSaved(raw: unknown): {
+    declared: SavedDeclarations;
+    dropped: string[];
+    problems: string[];
+} {
+    const { declared: all, problems } = readSavedDeclarations(raw);
+    const declared: SavedDeclarations = Object.create(null);
+    const dropped: string[] = [];
+    let kept = 0;
+    for (const [key, declaration] of Object.entries(all)) {
+        if (!PUBLISHED_SAVED_SCOPES.includes(declaration.scope))
+            dropped.push(
+                `key "${key}": a published game keeps ${PUBLISHED_SAVED_SCOPES.join(
+                    " and "
+                )} keys only, and this one's scope is ${declaration.scope}`
+            );
+        else if (declaration.maxBytes > PUBLISHED_SAVED_MAX_BYTES)
+            dropped.push(
+                `key "${key}": a published game's key holds at most ${PUBLISHED_SAVED_MAX_BYTES} bytes, and this one asks for ${declaration.maxBytes}`
+            );
+        else if (kept >= PUBLISHED_SAVED_MAX_KEYS)
+            dropped.push(
+                `key "${key}": a published game keeps at most ${PUBLISHED_SAVED_MAX_KEYS} keys`
+            );
+        else {
+            declared[key] = declaration;
+            kept++;
+        }
+    }
+    return { declared, dropped, problems };
+}
+
 /** UTF-8 bytes of a string, without TextEncoder (Jest's jsdom lacks it). */
 function utf8Length(text: string) {
     let bytes = 0;

@@ -148,6 +148,10 @@ body[data-screen="match"].party #board,
         margin-top: 0;
     }
 }
+/* The visitor's best round: no line, and no gap, until there is one. */
+#results-best:empty {
+    display: none;
+}
 /* Leaving: the interface goes, the avatar stays (docs/games/departure.md). */
 body.leaving .screen,
 body.leaving .layer,

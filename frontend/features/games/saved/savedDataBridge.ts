@@ -8,12 +8,15 @@
  *   visitor  signed in: the server. Guests: this browser's storage.
  *   party    the server, under the trip id. No party: refused ("no-party").
  *   game     the server.
+ * A game published from outside the repository has visitor keys only
+ * (`readPublishedSaved`): any other key of its is undeclared here.
  * Guests read shared keys but cannot write them ("sign-in-required"). In
  * development with no server to reach, shared keys fall back to this
  * browser's storage so a game can still be built and tried.
  */
 import {
     createLocalSavedStore,
+    readPublishedSaved,
     readSavedDeclarations,
     readSavedRequest,
     type SavedDeclarations,
@@ -113,10 +116,20 @@ export function signedInAccount(profile: {
         : null;
 }
 
-export function declaredForGame(game: string): SavedDeclarations {
+/**
+ * The keys the page answers for a game. A catalogued game's are in
+ * savedData.declared.json, which nothing else can stand in for. A game
+ * published from outside the repository brings its own on its page entry
+ * (`published`), held again to what a published game may keep.
+ */
+export function declaredForGame(
+    game: string,
+    published?: unknown
+): SavedDeclarations {
     const all: Record<string, unknown> = declaredByGame;
-    return readSavedDeclarations(Object.hasOwn(all, game) ? all[game] : null)
-        .declared;
+    if (Object.hasOwn(all, game))
+        return readSavedDeclarations(all[game]).declared;
+    return readPublishedSaved(published).declared;
 }
 
 /**
@@ -125,6 +138,8 @@ export function declaredForGame(game: string): SavedDeclarations {
  */
 export function attachSavedData(options: {
     game: string;
+    /** A published game's own keys, from its page entry (`GameEntry.saved`). */
+    published?: unknown;
     remote: SavedStore | null;
     fromGame(event: MessageEvent): boolean;
     send(message: object): void;
@@ -136,7 +151,7 @@ export function attachSavedData(options: {
     const { game, target = window } = options;
     const handle = createSavedDataBridge({
         game,
-        declared: declaredForGame(game),
+        declared: declaredForGame(game, options.published),
         local: createLocalSavedStore(),
         remote: options.remote,
         account: options.account,

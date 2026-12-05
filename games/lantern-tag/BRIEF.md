@@ -89,15 +89,18 @@ reported against the night.
 
 ## Saved data
 
-Nothing.
+One key, `best` (each visitor's own): the most lanterns they have caught in
+one round, as `{ "caught": 12 }`. It is read once when the game is entered
+and written when a round beats it, never before it was read. The results
+card says "A new best" or "Your best". Nothing else is saved.
 
 ## Inspect
 
 `screen`, `position` and `arrival` (the standard three), and `phase` (idle,
 playing or over), `format` (solo, duel or round), `score` (lanterns the
 visitor caught), `missed` (lanterns that faded), `left` (seconds left in the
-round), `lanterns` (how many are lit) and `players` (how many are in the
-round).
+round), `lanterns` (how many are lit), `players` (how many are in the
+round) and `best` (the visitor's best round so far).
 
 ## Bot
 

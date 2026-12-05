@@ -67,6 +67,14 @@
         "match": "autoplay&round=20",
         "timeoutSeconds": 240
     },
+    "saved": {
+        "best": {
+            "scope": "visitor",
+            "stateVersion": 1,
+            "maxBytes": 64,
+            "sample": { "caught": 12 }
+        }
+    },
     "runtime": {
         "profile": "portable-v1",
         "version": "1",
@@ -76,7 +84,7 @@
             "game": "src/game.js",
             "scenario": "scenario.json"
         },
-        "capabilities": ["audio", "avatar", "results", "travel"],
+        "capabilities": ["audio", "avatar", "results", "saved", "travel"],
         "assets": [],
         "input": {
             "up": {
