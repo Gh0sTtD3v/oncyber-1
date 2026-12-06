@@ -1,84 +1,87 @@
 {
     "name": "Rose wing",
-    "description": "A wide, low room in one rose colour from carpet to ceiling, glowing coves where the walls meet the ceiling, a glowing wall-washer over every work and soft bubble sculptures gathered on the carpet.",
+    "description": "A wide, low room in one rose colour from carpet to ceiling. Light comes from a hidden cove round the ceiling, wall washers between the works and small ceiling cans; soft sphere sculptures gather on the carpet.",
     "seed": 7,
     "size": {
         "width": 16,
         "depth": 20,
-        "height": 3.0
+        "height": 2.8
     },
     "materials": {
         "floor": {
             "layer": "dirty_carpet",
-            "color": "#7d2149",
-            "contrast": 0.5,
-            "roughness": 0.95
+            "color": "#742f4e",
+            "bounce": "#b08f9c",
+            "contrast": 0.35,
+            "roughness": 0.95,
+            "specular": 0,
+            "sheen": 0.5,
+            "normal": 0.4
         },
         "wall": {
-            "layer": "grey_plaster",
             "color": "#b8668f",
-            "contrast": 0.15,
-            "roughness": 0.85
+            "roughness": 0.85,
+            "specular": 0.08
         },
         "ceiling": {
-            "layer": "white_plaster_02",
-            "color": "#a7567f",
-            "contrast": 0.1,
-            "roughness": 0.9
+            "color": "#a75f84",
+            "roughness": 0.85,
+            "specular": 0.08
         },
         "trim": {
-            "layer": "white_plaster_02",
             "color": "#c9799f",
-            "contrast": 0.05,
-            "roughness": 0.6
+            "roughness": 0.6,
+            "specular": 0.15
         },
         "metal": {
             "layer": "metal_plate",
-            "color": "#d9b8c8",
-            "contrast": 0.2,
+            "color": "#c2c4c4",
+            "contrast": 0.4,
             "roughness": 0.3,
             "metallic": 1
         },
         "sphere_a": {
-            "layer": "white_plaster_02",
             "color": "#cf5f8e",
-            "contrast": 0.04,
-            "roughness": 0.65
+            "roughness": 0.7,
+            "specular": 0.08
         },
         "sphere_b": {
-            "layer": "white_plaster_02",
             "color": "#b24a79",
-            "contrast": 0.04,
-            "roughness": 0.7
+            "roughness": 0.7,
+            "specular": 0.08
         },
         "sphere_c": {
-            "layer": "white_plaster_02",
             "color": "#e38bb1",
-            "contrast": 0.04,
-            "roughness": 0.45
+            "roughness": 0.45,
+            "specular": 0.25
         },
         "sphere_d": {
-            "layer": "white_plaster_02",
             "color": "#9b3c69",
-            "contrast": 0.04,
-            "roughness": 0.7
+            "roughness": 0.7,
+            "specular": 0.08
         },
         "cove": {
             "emission": {
-                "color": "#ffd9ea",
-                "strength": 14
+                "color": "#fff0ea",
+                "strength": 40
             }
         },
         "downlight": {
             "emission": {
-                "warmth": 3400,
-                "strength": 60
+                "color": "#fff0ea",
+                "strength": 30
             }
         },
         "washer": {
             "emission": {
-                "color": "#ffe6f1",
-                "strength": 22
+                "color": "#fff0ea",
+                "strength": 120
+            }
+        },
+        "washer_spill": {
+            "emission": {
+                "color": "#fff0ea",
+                "strength": 10
             }
         }
     },
@@ -87,16 +90,18 @@
         "strength": 0,
         "cove": {
             "material": "cove",
-            "band": 0.05,
-            "below": 0.05
+            "slot": 0.16,
+            "rise": 0.12
         },
         "downlights": {
             "material": "downlight",
-            "spacing": 3.4,
-            "size": 0.07,
-            "power": 90,
-            "angle": 115,
-            "warmth": 3300
+            "housing": "trim",
+            "spacing": 2.6,
+            "size": 0.045,
+            "power": 130,
+            "angle": 150,
+            "soft": 0.045,
+            "color": "#fff0ea"
         }
     },
     "partitions": [],
@@ -117,13 +122,10 @@
     "spots": {
         "kind": "washer",
         "material": "washer",
+        "spill": "washer_spill",
         "housing": "trim",
-        "bar": 0.9,
-        "above": 0.32,
-        "out": 0.1,
-        "power": 120,
-        "color": "#ffe1ee",
-        "spread": 110
+        "bar": 1.3,
+        "height": 1.9
     },
     "sculptures": [
         {
@@ -178,5 +180,5 @@
         "z": 5.0,
         "yaw": 0
     },
-    "exposure": 0.9
+    "exposure": 0.62
 }

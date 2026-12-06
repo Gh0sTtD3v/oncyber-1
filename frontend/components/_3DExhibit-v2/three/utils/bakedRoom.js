@@ -31,20 +31,53 @@ import {
     color,
     float as tslFloat, // "float" is a reserved word to the compiler: keep it renamed
     getParallaxCorrectNormal,
+    luminance,
     mix,
     normalMap,
+    normalView,
+    normalWorld,
+    normalWorldGeometry,
     pmremTexture,
+    positionViewDirection,
     reflectVector,
     texture,
     textureBicubicLevel,
     uv,
     vec2,
     vec3,
+    vec4,
 } from 'three/tsl'
 
 import { METER_AVATAR_SIZE } from './avatarHeight'
 
 const SAFE_SLUG = /^[a-z0-9-]{1,64}$/
+
+/** @param { number[] } rgb linear */
+const brightness = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+/**
+ * How much of its surroundings a surface mirrors, for a base reflectance,
+ * a roughness and the cosine to the eye (Karis's fit for prefiltered light).
+ * @param { any } f0 @param { any } roughness @param { any } facing
+ */
+function environmentBrdf(f0, roughness, facing) {
+    const r = roughness.mul(vec4(-1, -0.0275, -0.572, 0.022)).add(vec4(1, 0.0425, 1.04, -0.04))
+    const a = r.x.mul(r.x).min(facing.mul(-9.28).exp2()).mul(r.x).add(r.y)
+    const ab = vec2(-1.04, 1.04).mul(a).add(r.zw)
+    return f0.mul(ab.x).add(ab.y)
+}
+
+/**
+ * How much light a cloth's fibres send back, by the cosine to the eye.
+ * @param { any } facing @param { number } roughness
+ */
+function sheenAmount(facing, roughness) {
+    const r2 = roughness * roughness
+    const inv = 1 / (roughness + 0.1)
+    const a = -1.9362 + roughness * 1.0678 + r2 * 0.4573 - inv * 0.8469
+    const b = -0.6014 + roughness * 0.5538 - r2 * 0.467 - inv * 0.1255
+    return facing.mul(a).add(b).exp().clamp(0, 1)
+}
 
 /** Where the generated rooms are served from. */
 const SLOT_UNITS_PER_METRE = 100
@@ -159,6 +192,7 @@ function fitToSlot(data, [slotWidth, slotHeight]) {
     const aspect = w > 0 && h > 0 ? h / w : 1
     const width = Math.min(slotWidth, slotHeight / aspect)
     const units = SLOT_UNITS_PER_METRE
+    /** @type { any } */
     const fitted = {
         ...data,
         size: Math.round(width * units),
@@ -291,50 +325,110 @@ export async function applyBakedRoom(scene, room, { detail = true } = {}) {
      */
     const graded = (light) => acesFilmicToneMapping(light, tslFloat(exposure))
 
-    /** @param { any } def */
+    /**
+     * One surface: its colour times the baked light, plus a little of the
+     * probe. A painted wall reflects a few percent of what a standard
+     * material does (`specular`, 0.5 = standard), and blurs it; that calm is
+     * most of what makes a baked room read as real.
+     * @param { any } def
+     */
     const surface = (def = {}) => {
-        const material = def.coat
-            ? new MeshPhysicalNodeMaterial({ clearcoat: def.coat, clearcoatRoughness: def.coatRoughness ?? 0.15 })
-            : new MeshStandardNodeMaterial()
+        const material = new MeshPhysicalNodeMaterial()
+        if (def.coat) {
+            material.clearcoat = def.coat
+            material.clearcoatRoughness = def.coatRoughness ?? 0.15
+        }
         const entry = detail && layer(def.layer, 'color') ? library[def.layer] : null
         const metal = def.metallic ?? 0
-        let albedo
+        const mean = library[def.layer]?.mean
+        const base = def.color ? color(new Color(def.color)) : mean ? vec3(mean[0], mean[1], mean[2]) : vec3(0.5)
         /** @type { any } */
-        let roughness = tslFloat(def.roughness ?? 0.7)
+        let albedo = base
+        /** @type { any } */
+        let roughness = tslFloat(def.roughness ?? entry?.roughness ?? 0.7)
         if (entry) {
-            const detailUv = uv(0).div(vec2(entry.tile[0], entry.tile[1]))
+            const detailUv = uv(0).div(vec2(entry.tile[0], entry.tile[1]).mul(def.scale ?? 1))
             const sample = texture(layer(def.layer, 'color'), detailUv).rgb
-            albedo = def.color
-                ? // Keep the texture's variation, take the room's colour.
-                  color(new Color(def.color)).mul(mix(vec3(1), sample.div(vec3(...entry.mean)), tslFloat(def.contrast ?? 1)))
-                : sample.mul(def.brightness ?? 1)
-            roughness = texture(layer(def.layer, 'rough') || layer(def.layer, 'color'), detailUv)
-                .r.mul((def.roughness ?? entry.roughness) / Math.max(entry.roughness, 0.05))
-                .clamp(0.03, 1)
-            if (entry.normal && layer(def.layer, 'normal')) {
-                material.normalNode = normalMap(texture(layer(def.layer, 'normal'), detailUv), vec2(def.normal ?? 1))
+            if (def.color) {
+                // The layer only nudges brightness round the room's colour,
+                // so the surface keeps the colour the light was baked with.
+                const ratio = luminance(sample)
+                    .div(Math.max(brightness(entry.mean), 1e-4))
+                    .clamp(0.6, 1.4)
+                albedo = base.mul(mix(tslFloat(1), ratio, (def.contrast ?? 0.5) * 0.45))
+            } else {
+                albedo = sample.mul(def.brightness ?? 1)
             }
-        } else {
-            // Phones: the layer's average colour stands in for its texture.
-            const mean = library[def.layer]?.mean
-            albedo = def.color ? color(new Color(def.color)) : mean ? vec3(mean[0], mean[1], mean[2]) : vec3(0.5)
+            const rough = layer(def.layer, 'rough')
+            if (rough) {
+                const ratio = texture(rough, detailUv)
+                    .r.div(Math.max(entry.roughness, 0.05))
+                    .clamp(0, 3)
+                roughness = roughness.mul(mix(tslFloat(1), ratio, def.roughContrast ?? (def.color ? 0.1 : 1))).clamp(0.03, 1)
+            }
+            const bump = def.normal ?? (def.color ? 0 : 1)
+            if (bump > 0 && entry.normal && layer(def.layer, 'normal')) {
+                material.normalNode = normalMap(texture(layer(def.layer, 'normal'), detailUv), vec2(bump))
+            }
         }
         const packed = textureBicubicLevel(texture(lightmap, uv(1)), tslFloat(0))
-        const baked = packed.rgb.mul(packed.a).mul(range)
-        if (probe) {
-            material.envNode = pmremTexture(
+        /** @type { any } */
+        let baked = packed.rgb.mul(packed.a).mul(range)
+        if (material.normalNode) {
+            // A bumped surface catches a little more or less of the light
+            // from above than the flat one the bake saw.
+            baked = baked.mul(
+                tslFloat(0.8)
+                    .add(normalWorld.y.mul(0.2))
+                    .div(tslFloat(0.8).add(normalWorldGeometry.y.mul(0.2)))
+                    .clamp(0.7, 1.3)
+            )
+        }
+        // Everything below is this file's own light sum, written to
+        // emission: the material itself adds nothing (but a clear coat).
+        const facing = normalView.dot(positionViewDirection).clamp(0, 1)
+        const level = def.specular ?? 0.5
+        const reflects = probe && (level > 0 || metal > 0)
+        /** @type { any } */
+        let diffuse = albedo.mul(baked).mul(1 - metal)
+        /** @type { any } */
+        let total = diffuse
+        if (reflects) {
+            // A painted wall mirrors under one percent head on, yet every
+            // surface turns into a soft mirror at a glancing angle. That
+            // veil of the room's own light keeps a one-colour room from
+            // looking flat. Paint and cloth blur what they reflect; only
+            // metal is sharp.
+            const f0 = mix(vec3(0.04 * level * 2), albedo, metal)
+            const amount = environmentBrdf(f0, roughness, facing)
+            const blur = metal ? roughness : roughness.max(0.55)
+            const reflection = pmremTexture(
                 probe,
                 getParallaxCorrectNormal(reflectVector, vec3(size.x, size.y, size.z), vec3(centre.x, centre.y, centre.z)).add(
                     vec3(centre.x - eye.x, centre.y - eye.y, centre.z - eye.z)
-                )
+                ),
+                blur
+            ).rgb
+            if (!metal) diffuse = diffuse.mul(amount.g.oneMinus())
+            total = diffuse.add(amount.mul(reflection))
+        }
+        if (def.sheen) {
+            // Cloth: fibres catch light at glancing angles and glow a
+            // little in the surface's own hue.
+            const tint = mix(vec3(1), base.div(luminance(base).max(1e-3)), 0.55).mul(base).mul(2.2).add(0.02)
+            total = total.add(
+                tint
+                    .mul(sheenAmount(facing, def.sheenRoughness ?? 0.5))
+                    .mul(baked)
+                    .mul(def.sheen)
             )
         }
-        // Diffuse = colour x baked light, as emission so no light adds twice;
-        // the standard model adds only the probe's reflection on top.
-        material.colorNode = albedo.mul(metal)
-        material.metalnessNode = tslFloat(metal)
-        material.roughnessNode = roughness
-        material.emissiveNode = graded(albedo.mul(baked).mul(1 - metal))
+        material.colorNode = vec3(0)
+        material.metalnessNode = tslFloat(0)
+        material.roughnessNode = tslFloat(1)
+        material.specularIntensityNode = tslFloat(0)
+        material.envNode = def.coat && probe ? pmremTexture(probe, reflectVector) : vec3(0)
+        material.emissiveNode = graded(total)
         material.name = def.name || ''
         return material
     }

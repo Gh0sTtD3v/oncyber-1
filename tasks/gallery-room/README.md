@@ -16,28 +16,55 @@ python -m venv .venv && .venv/bin/pip install bpy==5.3.0 pyoidn pillow numpy
 .venv/bin/python library.py cc0 library
 
 # 2. A room: model in code, light UVs, Cycles bake, denoise, probe, export
-.venv/bin/python generate.py specs/sage-hall.json out/sage-hall --size 2048 --samples 256
+.venv/bin/python generate.py specs/rose-wing.json out/rose-wing --size 1600 --samples 192
 
 # 3. A static test page with the viewer and the rooms
 .venv/bin/python bundle.py <three package dir> library bundle out/sage-hall out/oxblood-skylight
 python -m http.server -d bundle 8766    # http://localhost:8766/#sage-hall
 ```
 
-A 2048 lightmap at 256 samples takes a few minutes on four CPU cores.
+A 1600 lightmap at 192 samples takes about twelve minutes on four CPU
+cores; `--size 512 --samples 32` takes two and is enough to set light levels.
+
+## How the light is baked
+
+-   **Charts are laid out in code, not unwrapped.** Every flat face is a
+    rectangle, a curtain is one unrolled strip, a sphere is six square
+    charts (a cube blown round). A packer places them at one density per
+    kind of surface (`lightmap` on a material overrides it): floor and walls
+    1, ceiling 0.7, props 1.5, glowing fittings 0.2. About 45 texels a metre
+    on the floor is plenty with bicubic sampling.
+-   **Chart edges sit on texel centres**, charts are six texels apart, and
+    each chart is grown three texels into the gap after the bake. The bake's
+    own margin is off: with several objects in one image it lets one
+    object's margin overwrite its neighbours.
+-   **Round surfaces are stitched.** Where two charts meet on a sphere, both
+    edges show the same points, so they take their average.
+-   **Light comes from fittings.** A cove (`ceiling.cove`) is a glowing strip
+    facing down in a slot round the ceiling; wall washers
+    (`spots.kind: "washer"`) glow up the wall and spill a little down. Both
+    light the bake as geometry. Downlights show a small glowing lens and
+    carry a hidden lamp (`power`, `angle`) that does the lighting.
+-   **Materials stay plain.** A material's `color` is what you see; an
+    optional `bounce` is the colour the bake reflects (a dark carpet can
+    bounce as a pale one, so the ceiling above it is not left dark).
+    `specular` is the mirror level (0.5 is the usual 4%; paint is about
+    0.08), `sheen` adds a cloth's glancing glow, a `layer` only nudges
+    brightness round the colour.
 
 ## Files
 
 | File           | What it does                                                                                                |
 | -------------- | ----------------------------------------------------------------------------------------------------------- |
 | `specs/*.json` | Room specs: size, materials (library layer, tint, roughness, coat, metal), lights, partitions, benches, art |
-| `generate.py`  | Models the room, lays out art slots, unwraps light UVs, bakes irradiance, writes `room.glb` + `room.json`   |
+| `generate.py`  | Models the room, lays out art slots and lightmap charts, bakes irradiance, writes `room.glb` + `room.json`  |
 | `library.py`   | Turns CC0 material sets into tiling detail layers with their mean colour and tile size                      |
 | `viewer/`      | three.js WebGPU viewer: albedo x baked light, detail layers, box-projected probe reflections, bloom         |
 | `bundle.py`    | Copies the viewer, the layers the rooms use and the rooms into one static folder                            |
 
 Outputs per room: `room.glb` (UV 0 detail in metres, UV 1 lightmap),
 `light.exr` and `light.rgbm.png` (RGBM, range 16), `probe.exr` and
-`probe.rgbm.png` (equirect from the room centre), and `room.json` (materials,
+`probe.rgbm.png` (equirect from a clear spot near the room centre), and `room.json` (materials,
 art slots, spawn, probe box, exposure).
 
 Textures in the library are CC0; `library.json` keeps each set's source.

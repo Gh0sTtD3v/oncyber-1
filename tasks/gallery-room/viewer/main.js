@@ -4,7 +4,8 @@
 // ?room=../out/sage-hall  room folder (room.glb, room.json, light.exr)
 // ?library=../library     shared surface library
 // ?renderer=webgl         WebGL2 backend instead of WebGPU
-// ?view=entry|side|detail|top  fixed camera for screenshots
+// ?view=entry|long|side|detail|top  fixed camera for screenshots
+// ?cam=x,y,z,yaw,pitch,fov  any camera
 // ?bicubic=0  ?post=0  ?detail=0  ?art=0  ?probe=0   switch parts off to compare
 
 import * as THREE from "three/webgpu";
@@ -12,11 +13,16 @@ import {
     color,
     float,
     getParallaxCorrectNormal,
-    pmremTexture,
-    reflectVector,
+    luminance,
     mix,
     normalMap,
+    normalView,
+    normalWorld,
+    normalWorldGeometry,
     pass,
+    pmremTexture,
+    positionViewDirection,
+    reflectVector,
     screenUV,
     smoothstep,
     texture,
@@ -24,6 +30,7 @@ import {
     uv,
     vec2,
     vec3,
+    vec4,
 } from "three/tsl";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
@@ -64,7 +71,7 @@ const camera = new THREE.PerspectiveCamera(
     60,
     innerWidth / innerHeight,
     0.03,
-    120,
+    120
 );
 
 const RGBM = 16;
@@ -103,7 +110,7 @@ async function loadProbe(url) {
         width,
         height,
         THREE.RGBAFormat,
-        THREE.FloatType,
+        THREE.FloatType
     );
     t.colorSpace = THREE.LinearSRGBColorSpace;
     t.mapping = THREE.EquirectangularReflectionMapping;
@@ -132,7 +139,7 @@ const [room, library, gltf, lightmap, probeMap] = await Promise.all([
 // floor mirrors the ceiling lights where they really are.
 const box = new THREE.Box3(
     new THREE.Vector3(...room.probe.low),
-    new THREE.Vector3(...room.probe.high),
+    new THREE.Vector3(...room.probe.high)
 );
 const boxSize = box.getSize(new THREE.Vector3());
 const boxCentre = box.getCenter(new THREE.Vector3());
@@ -149,7 +156,7 @@ function libraryTexture(id, kind) {
     const key = `${id}.${kind}`;
     if (!textures.has(key)) {
         const t = new THREE.TextureLoader(manager).load(
-            `${libraryUrl}/${key}.jpg`,
+            `${libraryUrl}/${key}.jpg`
         );
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.colorSpace =
@@ -165,85 +172,158 @@ function linearColor(hex) {
 }
 
 function surface(def = {}) {
-    // floors can carry a thin clear coat like a sealed or waxed surface
-    const m = def.coat
-        ? new THREE.MeshPhysicalNodeMaterial({
-              clearcoat: def.coat,
-              clearcoatRoughness: def.coatRoughness ?? 0.15,
-          })
-        : new THREE.MeshStandardNodeMaterial();
+    // Physical, for its specular level: a painted wall reflects a few
+    // percent of what a standard material does, and that is most of why
+    // baked rooms look calm.
+    const m = new THREE.MeshPhysicalNodeMaterial();
+    if (def.coat) {
+        m.clearcoat = def.coat;
+        m.clearcoatRoughness = def.coatRoughness ?? 0.15;
+    }
     const entry = flag("detail") ? library[def.layer] : null;
     const metal = def.metallic ?? 0;
-    let albedo;
-    let roughness = float(def.roughness ?? 0.7);
+    const base = def.color
+        ? color(linearColor(def.color))
+        : vec3(...(entry?.mean || [0.25, 0.25, 0.25]));
+    let albedo = base;
+    let roughness = float(def.roughness ?? entry?.roughness ?? 0.7);
     if (entry) {
-        const scale = vec2(entry.tile[0], entry.tile[1]);
+        const scale = vec2(entry.tile[0], entry.tile[1]).mul(def.scale ?? 1);
         const uvDetail = uv(0).div(scale);
         const tex = texture(libraryTexture(def.layer, "color"), uvDetail).rgb;
         if (def.color) {
-            // Recolour the texture: keep its variation, take the room's colour.
-            const ratio = tex.div(vec3(...entry.mean));
-            albedo = color(linearColor(def.color)).mul(
-                mix(vec3(1), ratio, float(def.contrast ?? 1)),
+            // The layer only nudges brightness round the room's colour, so
+            // the surface keeps the colour the light was baked with.
+            const ratio = luminance(tex)
+                .div(Math.max(lum(entry.mean), 1e-4))
+                .clamp(0.6, 1.4);
+            albedo = base.mul(
+                mix(float(1), ratio, (def.contrast ?? 0.5) * 0.45)
             );
         } else {
             albedo = tex.mul(def.brightness ?? 1);
         }
-        roughness = texture(libraryTexture(def.layer, "rough"), uvDetail)
-            .r.mul(
-                (def.roughness ?? entry.roughness) /
-                    Math.max(entry.roughness, 0.05),
+        const roughRatio = texture(libraryTexture(def.layer, "rough"), uvDetail)
+            .r.div(Math.max(entry.roughness, 0.05))
+            .clamp(0, 3);
+        roughness = roughness
+            .mul(
+                mix(
+                    float(1),
+                    roughRatio,
+                    def.roughContrast ?? (def.color ? 0.1 : 1)
+                )
             )
             .clamp(0.03, 1);
-        if (entry.normal) {
+        const bump = def.normal ?? (def.color ? 0 : 1);
+        if (bump > 0 && entry.normal) {
             m.normalNode = normalMap(
                 texture(libraryTexture(def.layer, "normal"), uvDetail),
-                vec2(def.normal ?? 1),
+                vec2(bump)
             );
         }
-    } else {
-        albedo = color(linearColor(def.color || "#888888"));
     }
     const lightUv = uv(1);
     const packed = flag("bicubic")
         ? textureBicubicLevel(texture(lightmap, lightUv), float(0))
         : texture(lightmap, lightUv);
-    const baked = packed.rgb.mul(packed.a).mul(RGBM);
-    // Diffuse = surface colour x baked light (emissive, so no light is added
-    // twice); the standard model only adds the probe's reflection on top.
-    if (probeMap && flag("probe") && flag("parallax")) {
-        // centre the projection box on the probe's eye
-        const dir = getParallaxCorrectNormal(
-            reflectVector,
-            vec3(boxSize.x, boxSize.y, boxSize.z),
-            vec3(boxCentre.x, boxCentre.y, boxCentre.z),
-        ).add(
-            vec3(
-                boxCentre.x - probeEye.x,
-                boxCentre.y - probeEye.y,
-                boxCentre.z - probeEye.z,
-            ),
-        );
-        m.envNode = pmremTexture(probeMap, dir);
+    let baked = packed.rgb.mul(packed.a).mul(RGBM);
+    if (m.normalNode) {
+        // A bumped surface catches a little more or less of the light from
+        // above than the flat one the bake saw.
+        const bend = float(0.8)
+            .add(normalWorld.y.mul(0.2))
+            .div(float(0.8).add(normalWorldGeometry.y.mul(0.2)))
+            .clamp(0.7, 1.3);
+        baked = baked.mul(bend);
     }
-    m.colorNode = albedo.mul(metal);
-    m.metalnessNode = float(metal);
-    m.roughnessNode = roughness;
-    m.emissiveNode = albedo.mul(baked).mul(1 - metal);
+    // Everything below is this file's own light sum, written to emission:
+    // the material itself adds nothing (but a clear coat, if there is one).
+    const facing = normalView.dot(positionViewDirection).clamp(0, 1);
+    const level = def.specular ?? 0.5;
+    let diffuse = albedo.mul(baked).mul(1 - metal);
+    let total = diffuse;
+    const reflects = probeMap && flag("probe") && (level > 0 || metal > 0);
+    const reflection = (blur) =>
+        pmremTexture(
+            probeMap,
+            flag("parallax")
+                ? // centre the projection box on the probe's eye
+                  getParallaxCorrectNormal(
+                      reflectVector,
+                      vec3(boxSize.x, boxSize.y, boxSize.z),
+                      vec3(boxCentre.x, boxCentre.y, boxCentre.z)
+                  ).add(
+                      vec3(
+                          boxCentre.x - probeEye.x,
+                          boxCentre.y - probeEye.y,
+                          boxCentre.z - probeEye.z
+                      )
+                  )
+                : reflectVector,
+            blur
+        ).rgb;
+    if (reflects) {
+        // A painted wall mirrors under one percent head on (`specular`,
+        // 0.5 = the usual 4%), yet every surface turns into a soft mirror
+        // at a glancing angle. That veil of the room's own light is what
+        // keeps a one-colour room from looking flat. Paint and cloth blur
+        // what they reflect; only metal is sharp.
+        const f0 = mix(vec3(0.04 * level * 2), albedo, metal);
+        const amount = environmentBrdf(f0, roughness, facing);
+        const blur = metal ? roughness : roughness.max(0.55);
+        if (!metal) diffuse = diffuse.mul(amount.g.oneMinus());
+        total = diffuse.add(amount.mul(reflection(blur)));
+    }
+    if (def.sheen) {
+        // Cloth: fibres catch light at glancing angles and glow a little
+        // in the surface's own hue.
+        const tint = mix(vec3(1), base.div(luminance(base).max(1e-3)), 0.55)
+            .mul(base)
+            .mul(2.2)
+            .add(0.02);
+        total = total.add(
+            tint
+                .mul(sheenAmount(facing, def.sheenRoughness ?? 0.5))
+                .mul(baked)
+                .mul(def.sheen)
+        );
+    }
+    m.colorNode = vec3(0);
+    m.metalnessNode = float(0);
+    m.roughnessNode = float(1);
+    m.specularIntensityNode = float(0);
+    m.envNode =
+        def.coat && reflects ? pmremTexture(probeMap, reflectVector) : vec3(0);
+    m.emissiveNode = total;
     if (params.get("debug") === "mirror") {
-        m.colorNode = vec3(1);
-        m.metalnessNode = float(1);
-        m.roughnessNode = float(0.02);
-        m.emissiveNode = vec3(0);
+        m.emissiveNode = probeMap ? reflection(float(0.02)) : vec3(0);
     } else if (params.get("debug") === "light") {
-        m.colorNode = vec3(0);
         m.emissiveNode = baked.mul(0.18);
     } else if (params.get("debug") === "uv1") {
-        m.colorNode = vec3(0);
         m.emissiveNode = vec3(lightUv.fract(), 0);
     }
     return m;
 }
+// How much of its surroundings a surface mirrors, for a base reflectance,
+// a roughness and the cosine to the eye (Karis's fit for prefiltered light).
+function environmentBrdf(f0, roughness, facing) {
+    const r = roughness
+        .mul(vec4(-1, -0.0275, -0.572, 0.022))
+        .add(vec4(1, 0.0425, 1.04, -0.04));
+    const a = r.x.mul(r.x).min(facing.mul(-9.28).exp2()).mul(r.x).add(r.y);
+    const ab = vec2(-1.04, 1.04).mul(a).add(r.zw);
+    return f0.mul(ab.x).add(ab.y);
+}
+// How much light a cloth's fibres send back, by the cosine to the eye.
+function sheenAmount(facing, roughness) {
+    const r2 = roughness * roughness;
+    const inv = 1 / (roughness + 0.1);
+    const a = -1.9362 + roughness * 1.0678 + r2 * 0.4573 - inv * 0.8469;
+    const b = -0.6014 + roughness * 0.5538 - r2 * 0.467 - inv * 0.1255;
+    return facing.mul(a).add(b).exp().clamp(0, 1);
+}
+const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 function lightSurface(def) {
     const m = new THREE.MeshStandardNodeMaterial();
@@ -288,14 +368,16 @@ function painting(seed, w, h) {
     g.fillRect(0, 0, c.width, c.height);
     const kind = Math.floor(rnd() * 3);
     for (let i = 0; i < 3 + rnd() * 5; i++) {
-        g.fillStyle = `hsl(${(hue + rnd() * 140 - 70 + 360) % 360} ${30 + rnd() * 60}% ${15 + rnd() * 70}% / ${0.6 + rnd() * 0.4})`;
+        g.fillStyle = `hsl(${(hue + rnd() * 140 - 70 + 360) % 360} ${
+            30 + rnd() * 60
+        }% ${15 + rnd() * 70}% / ${0.6 + rnd() * 0.4})`;
         if (kind === 0) {
             const y = rnd() * c.height;
             g.fillRect(
                 c.width * 0.08,
                 y,
                 c.width * 0.84,
-                c.height * (0.1 + rnd() * 0.3),
+                c.height * (0.1 + rnd() * 0.3)
             );
         } else if (kind === 1) {
             g.beginPath();
@@ -304,7 +386,7 @@ function painting(seed, w, h) {
                 rnd() * c.height,
                 c.width * (0.08 + rnd() * 0.3),
                 0,
-                Math.PI * 2,
+                Math.PI * 2
             );
             g.fill();
         } else {
@@ -315,7 +397,7 @@ function painting(seed, w, h) {
                 -c.width * 0.4,
                 -12 - rnd() * 40,
                 c.width * 0.8,
-                24 + rnd() * 80,
+                24 + rnd() * 80
             );
             g.restore();
         }
@@ -349,12 +431,12 @@ if (flag("art")) {
         art.quaternion.copy(quat);
         const frame = new THREE.Mesh(
             new THREE.BoxGeometry(w + 0.05, h + 0.05, 0.035),
-            frameMaterial,
+            frameMaterial
         );
         frame.position.z = -0.0125;
         const canvas = new THREE.Mesh(
             new THREE.PlaneGeometry(w, h),
-            new THREE.MeshBasicNodeMaterial({ map: painting(i + 3, w, h) }),
+            new THREE.MeshBasicNodeMaterial({ map: painting(i + 3, w, h) })
         );
         canvas.position.z = 0.0062;
         art.add(frame, canvas);
@@ -365,7 +447,7 @@ if (flag("art")) {
 // a person for scale, lit only by the probe like any moving object would be
 const person = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.2, 1.3, 6, 16),
-    new THREE.MeshStandardNodeMaterial({ color: 0xb8b2aa, roughness: 0.6 }),
+    new THREE.MeshStandardNodeMaterial({ color: 0xb8b2aa, roughness: 0.6 })
 );
 const spawn = room.spawn;
 person.position.set(spawn.x + 1.2, 0.85, spawn.z - 3.2);
@@ -411,6 +493,13 @@ const views = {
         pitch: -0.03,
         fov: 50,
     },
+    // from just inside the door, down the room's length
+    long: {
+        p: [0, 1.6, room.probe.high[2] - 1.2],
+        yaw: 0,
+        pitch: -0.012,
+        fov: 52,
+    },
     top: {
         p: [0, room.probe.high[1] - 0.3, room.probe.high[2] - 0.5],
         yaw: 0,
@@ -419,6 +508,14 @@ const views = {
     },
 };
 const look = { ...(views[params.get("view")] || views.entry) };
+if (params.get("cam")) {
+    // ?cam=x,y,z,yaw,pitch,fov: any camera, for comparing screenshots
+    const [x, y, z, yaw = 0, pitch = 0, fov = 52] = params
+        .get("cam")
+        .split(",")
+        .map(Number);
+    Object.assign(look, { p: [x, y, z], yaw, pitch, fov });
+}
 camera.position.fromArray(look.p);
 camera.fov = look.fov;
 camera.updateProjectionMatrix();
@@ -434,7 +531,7 @@ addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
 let drag = null;
 renderer.domElement.addEventListener(
     "pointerdown",
-    (e) => (drag = [e.clientX, e.clientY]),
+    (e) => (drag = [e.clientX, e.clientY])
 );
 addEventListener("pointerup", () => (drag = null));
 addEventListener("pointermove", (e) => {
@@ -442,7 +539,7 @@ addEventListener("pointermove", (e) => {
     look.yaw -= (e.clientX - drag[0]) * 0.004;
     look.pitch = Math.max(
         -1.2,
-        Math.min(1.2, look.pitch - (e.clientY - drag[1]) * 0.004),
+        Math.min(1.2, look.pitch - (e.clientY - drag[1]) * 0.004)
     );
     drag = [e.clientX, e.clientY];
     aim();
@@ -460,13 +557,13 @@ function walk(dt) {
     const dir = new THREE.Vector3(
         -Math.sin(look.yaw) * f + Math.cos(look.yaw) * s,
         0,
-        -Math.cos(look.yaw) * f - Math.sin(look.yaw) * s,
+        -Math.cos(look.yaw) * f - Math.sin(look.yaw) * s
     ).normalize();
     const step = speed * dt;
     for (const y of [0.3, 1.0]) {
         ray.set(
             new THREE.Vector3(camera.position.x, y, camera.position.z),
-            dir,
+            dir
         );
         ray.far = step + 0.3;
         if (ray.intersectObjects(colliders, false).length) return;
@@ -481,9 +578,17 @@ if (flag("post")) {
     pipeline = new THREE.RenderPipeline(renderer);
     const scenePass = pass(scene, camera, { samples: 4 });
     const color = scenePass.getTextureNode();
-    const glow = bloom(color, 0.18, 0.5, 1.4);
+    // A whisper of bloom on what is brighter than white, a soft vignette.
+    const glow = bloom(color, 0.045, 1.0, 1.2);
     const vignette = float(1).sub(
-        smoothstep(0.45, 1.2, screenUV.sub(0.5).length().mul(1.5)).mul(0.25),
+        smoothstep(
+            0.35,
+            1.2,
+            screenUV
+                .sub(0.5)
+                .mul(vec2(innerWidth / innerHeight, 1))
+                .length()
+        ).mul(0.2)
     );
     pipeline.outputNode = color.add(glow).mul(vignette);
 }
@@ -508,7 +613,9 @@ renderer.setAnimationLoop(() => {
     frames++;
     acc += dt;
     if (acc > 1) {
-        info.textContent = `${room.name} · ${Math.round(frames / acc)} fps · ${renderer.backend.isWebGPUBackend ? "WebGPU" : "WebGL2"} · WASD + drag`;
+        info.textContent = `${room.name} · ${Math.round(frames / acc)} fps · ${
+            renderer.backend.isWebGPUBackend ? "WebGPU" : "WebGL2"
+        } · WASD + drag`;
         frames = 0;
         acc = 0;
     }

@@ -55,50 +55,128 @@ def v3(*a):
     return Vector(a)
 
 
+# Lightmap texels per metre, relative to the floor: the lightmap spends its
+# texels where a visitor looks. Anything not listed is a small prop (1.5);
+# surfaces that glow need next to nothing. A material can set "lightmap".
+DENSITY = {"floor": 1.0, "wall": 1.0, "curtain": 1.0, "ceiling": 0.7, "light": 0.2}
+PROP_DENSITY = 1.5
+SMOOTH_DENSITY = 1.45
+GLOW_DENSITY = 0.2
+# Texels each lightmap chart grows past its edge; charts sit twice this apart.
+PAD = 3
+# How far past its edge texels' centres a chart reaches, in texels.
+EDGE = 0.02
+
+
 class Parts:
-    """Collects quads per (group, material) and turns them into objects."""
+    """Collects faces per (group, material), each on a lightmap chart, and
+    turns them into objects.
 
-    def __init__(self):
-        self.meshes = {}
+    A chart is one clean rectangle of the lightmap: a flat surface, one of a
+    sphere's six sides, an unrolled strip. Nothing is left to an automatic
+    unwrap, which shreds round shapes into scraps with a seam at every edge.
+    """
+
+    def __init__(self, materials=None):
+        self.meshes = {}  # (group, mat) -> [(points, chart, [(u, v) in metres])]
         self.smooth = set()
+        self.charts = []  # [width, height, density] in metres
+        self.materials = materials or {}
 
-    def poly(self, group, mat, points):
+    def density(self, mat):
+        m = self.materials.get(mat, {})
+        if "lightmap" in m:
+            return m["lightmap"]
+        if m.get("emission"):
+            return GLOW_DENSITY
+        return DENSITY.get(mat, PROP_DENSITY)
+
+    def chart(self, mat, w, h, density=None):
+        self.charts.append([w, h, density or self.density(mat)])
+        return len(self.charts) - 1
+
+    def add(self, group, mat, points, chart, uvs):
+        self.meshes.setdefault((group, mat), []).append(([Vector(q) for q in points], chart, uvs))
+
+    def flat(self, group, mat, polys, density=None):
+        """Polygons lying in one plane, on one chart."""
+        polys = [[Vector(q) for q in poly] for poly in polys]
+        a, b, c = polys[0][:3]
+        n = (b - a).cross(c - a).normalized()
+        U = (b - a).normalized()
+        V = n.cross(U)
+        coords = [[(q.dot(U), q.dot(V)) for q in poly] for poly in polys]
+        us = [u for poly in coords for u, _ in poly]
+        vs = [v for poly in coords for _, v in poly]
+        cid = self.chart(mat, max(us) - min(us), max(vs) - min(vs), density)
+        for poly, uv in zip(polys, coords):
+            self.add(group, mat, poly, cid, [(u - min(us), v - min(vs)) for u, v in uv])
+
+    def poly(self, group, mat, points, density=None):
         """Any flat polygon, wound so it faces the viewer it should face."""
-        self.meshes.setdefault((group, mat), []).append([Vector(p) for p in points])
+        self.flat(group, mat, [points], density)
 
-    def sphere(self, group, mat, centre, r, segments=28, rings=18):
-        """A smooth UV sphere (bubble sculptures)."""
-        c = Vector(centre)
-        pt = lambda i, j: c + r * v3(
-            math.sin(math.pi * j / rings) * math.cos(2 * math.pi * i / segments),
-            math.cos(math.pi * j / rings),
-            math.sin(math.pi * j / rings) * math.sin(2 * math.pi * i / segments),
-        )
-        for j in range(rings):
-            for i in range(segments):
-                a, b = pt(i, j), pt(i + 1, j)
-                cc, d = pt(i + 1, j + 1), pt(i, j + 1)
-                quad = [a, b, cc, d] if 0 < j < rings - 1 else ([a, cc, d] if j == 0 else [a, b, cc])
-                # wind outwards
-                n = (quad[1] - quad[0]).cross(quad[2] - quad[0])
-                if n.dot(quad[0] - c) < 0:
-                    quad.reverse()
-                self.meshes.setdefault((group, mat), []).append(quad)
-        self.smooth.add((group, mat))
-
-    def rect(self, group, mat, centre, u, v):
+    def rect(self, group, mat, centre, u, v, density=None):
         """A rectangle centre +- u +- v; it faces u x v."""
         c, u, v = Vector(centre), Vector(u), Vector(v)
-        quad = [c - u - v, c + u - v, c + u + v, c - u + v]
-        self.meshes.setdefault((group, mat), []).append(quad)
+        self.flat(group, mat, [[c - u - v, c + u - v, c + u + v, c - u + v]], density)
 
-    def box(self, group, mat, centre, size, yaw=0.0, bottom=False):
+    def strip(self, group, mat, points, rise, density=None, smooth=True):
+        """A line of points swept along `rise` (a curtain, a rim), unrolled
+        flat on one chart. Each quad faces (next - point) x rise."""
+        points, rise = [Vector(q) for q in points], Vector(rise)
+        along = [0.0]
+        for a, b in zip(points, points[1:]):
+            along.append(along[-1] + (b - a).length)
+        cid = self.chart(mat, along[-1], rise.length, density)
+        for i in range(len(points) - 1):
+            a, b = points[i], points[i + 1]
+            uv = [(along[i], 0), (along[i + 1], 0), (along[i + 1], rise.length), (along[i], rise.length)]
+            self.add(group, mat, [a, b, b + rise, a + rise], cid, uv)
+        if smooth:
+            self.smooth.add((group, mat))
+
+    def sphere(self, group, mat, centre, r, cells=None, density=None):
+        """A smooth sphere built as a cube blown round: six square charts,
+        evenly spaced, so the light on it has no scrap seams."""
+        c = Vector(centre)
+        n = cells or min(max(round(r * 26), 8), 16)
+        side = r * math.pi / 2
+        for axis in range(3):
+            for sign in (1, -1):
+                cid = self.chart(mat, side, side, density or self.materials.get(mat, {}).get("lightmap", SMOOTH_DENSITY))
+
+                def pt(i, j):
+                    v = [0.0, 0.0, 0.0]
+                    v[axis] = sign
+                    v[(axis + 1) % 3] = math.tan((i / n - 0.5) * math.pi / 2)
+                    v[(axis + 2) % 3] = math.tan((j / n - 0.5) * math.pi / 2)
+                    return c + r * Vector(v).normalized()
+
+                for i in range(n):
+                    for j in range(n):
+                        quad = [pt(i, j), pt(i + 1, j), pt(i + 1, j + 1), pt(i, j + 1)]
+                        uv = [(a * side / n, b * side / n) for a, b in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
+                        if (quad[1] - quad[0]).cross(quad[2] - quad[0]).dot(quad[0] - c) < 0:
+                            quad.reverse()
+                            uv.reverse()
+                        self.add(group, mat, quad, cid, uv)
+        self.smooth.add((group, mat))
+
+    def disc(self, group, mat, centre, r, sides=20, density=None):
+        """A flat disc facing down (a lamp's lens, a ceiling fitting)."""
+        c = Vector(centre)
+        pts = [c + r * v3(math.cos(2 * math.pi * i / sides), 0, math.sin(2 * math.pi * i / sides)) for i in range(sides)]
+        self.flat(group, mat, [pts], density)
+
+    def box(self, group, mat, centre, size, yaw=0.0, bottom=False, top=True):
         """An axis box turned by yaw about y; faces point outwards."""
         hx, hy, hz = size[0] / 2, size[1] / 2, size[2] / 2
         cs, sn = math.cos(yaw), math.sin(yaw)
         X, Y, Z = v3(cs, 0, -sn), v3(0, 1, 0), v3(sn, 0, cs)
         c = Vector(centre)
-        self.rect(group, mat, c + Y * hy, X * hx, -Z * hz)  # top
+        if top:
+            self.rect(group, mat, c + Y * hy, X * hx, -Z * hz)
         if bottom:
             self.rect(group, mat, c - Y * hy, X * hx, Z * hz)
         self.rect(group, mat, c + Z * hz, X * hx, Y * hy)  # +z
@@ -106,30 +184,117 @@ class Parts:
         self.rect(group, mat, c + X * hx, -Z * hz, Y * hy)  # +x
         self.rect(group, mat, c - X * hx, Z * hz, Y * hy)  # -x
 
-    def build(self, materials):
+    def build(self, materials, size):
+        """Makes the objects; lightmap UVs come from packing the charts."""
+        placed, density = pack_charts(self.charts, size)
         groups = {}
-        for (group, mat), quads in self.meshes.items():
+        edges = {}  # a smooth surface's edges, by where they are in the room
+        key = lambda q: (round(q.x, 4), round(q.y, 4), round(q.z, 4))
+        for (group, mat), faces in self.meshes.items():
             mesh = bpy.data.meshes.new(f"{group}_{mat}")
             bm = bmesh.new()
-            for quad in quads:
-                verts = [bm.verts.new(B(p)) for p in quad]
-                face = bm.faces.new(verts)
+            bm.loops.layers.uv.new("detail")
+            light = bm.loops.layers.uv.new("lightmap")
+            for points, cid, uvs in faces:
+                face = bm.faces.new([bm.verts.new(B(q)) for q in points])
                 face.smooth = (group, mat) in self.smooth
+                x, y, w, h, turned = placed[cid]
+                cw, ch = self.charts[cid][0], self.charts[cid][1]
+                texels = []
+                for loop, (u, v) in zip(face.loops, uvs):
+                    # Chart edges sit on texel centres: the edge texel is
+                    # wholly this chart's, so its neighbours never bleed in.
+                    # (A hair past the centre, so the bake counts it inside.)
+                    fu = u / cw if cw > 1e-9 else 0.5
+                    fv = v / ch if ch > 1e-9 else 0.5
+                    if turned:
+                        fu, fv = fv, fu
+                    e = EDGE
+                    loop[light].uv = ((x + 0.5 - e + fu * (w - 1 + 2 * e)) / size, (y + 0.5 - e + fv * (h - 1 + 2 * e)) / size)
+                    texels.append((x + fu * (w - 1), y + fv * (h - 1)))
+                if (group, mat) in self.smooth:
+                    for i, a in enumerate(points):
+                        b, j = points[(i + 1) % len(points)], (i + 1) % len(points)
+                        ka, kb = key(a), key(b)
+                        if ka == kb:
+                            continue
+                        edge = (cid, texels[i], texels[j]) if ka < kb else (cid, texels[j], texels[i])
+                        edges.setdefault((min(ka, kb), max(ka, kb)), []).append(edge)
             bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
             detail_uv(bm)
             bm.to_mesh(mesh)
             bm.free()
-            mesh.uv_layers.new(name="lightmap")
             mesh.materials.append(materials[mat])
             obj = bpy.data.objects.new(f"{group}_{mat}", mesh)
             bpy.context.scene.collection.objects.link(obj)
             groups.setdefault(group, []).append(obj)
-        return groups
+        # Where two charts meet on a round surface, both hold the same light.
+        self.seams = [
+            (a[1], a[2], b[1], b[2])
+            for a, b in (pair for pair in edges.values() if len(pair) == 2)
+            if (a[1], a[2]) != (b[1], b[2])
+        ]
+        return groups, density
+
+
+def pack_charts(charts, size, pad=PAD):
+    """Places every chart in a size x size lightmap at the highest density
+    that fits. Returns {chart: (x, y, w, h, turned)} in texels and the floor's
+    texels per metre. Charts are `2 * pad` texels apart: bicubic sampling
+    reads two texels round a point, and each chart grows `pad` into the gap."""
+
+    def attempt(k):
+        rects = []
+        for i, (w, h, d) in enumerate(charts):
+            pw, ph = max(4, math.ceil(w * d * k)), max(4, math.ceil(h * d * k))
+            turned = ph > pw
+            if turned:
+                pw, ph = ph, pw
+            rects.append((ph + 2 * pad, pw + 2 * pad, i, turned))
+        rects.sort(reverse=True)
+        shelves, out, top = [], {}, 0  # shelf: [y, height, [[x, width, used height]]]
+        for h, w, i, turned in rects:
+            if w > size or h > size:
+                return None
+            spot = None
+            for shelf in shelves:
+                for col in shelf[2]:
+                    if w <= col[1] and col[2] + h <= shelf[1]:
+                        spot = (col[0], shelf[0] + col[2])
+                        col[2] += h
+                        break
+                if spot:
+                    break
+                used = shelf[2][-1][0] + shelf[2][-1][1]
+                if h <= shelf[1] and used + w <= size:
+                    shelf[2].append([used, w, h])
+                    spot = (used, shelf[0])
+                    break
+            if not spot:
+                if top + h > size:
+                    return None
+                shelves.append([top, h, [[0, w, h]]])
+                spot = (0, top)
+                top += h
+            out[i] = (spot[0] + pad, spot[1] + pad, w - 2 * pad, h - 2 * pad, turned)
+        return out
+
+    lo, hi, best = 1.0, 4000.0, None
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        got = attempt(mid)
+        if got:
+            lo, best = mid, got
+        else:
+            hi = mid
+    if best is None:
+        raise SystemExit("the room's surfaces do not fit the lightmap")
+    return best, lo
 
 
 def detail_uv(bm):
     """UV set 0: box mapping in metres, in glTF space, for the tiling layers."""
-    layer = bm.loops.layers.uv.new("detail")
+    layer = bm.loops.layers.uv["detail"]
     for face in bm.faces:
         n = face.normal  # Blender space
         gx, gy, gz = n.x, n.z, -n.y  # back to glTF axes
@@ -151,7 +316,10 @@ def detail_uv(bm):
 def build(spec):
     W, D, H = spec["size"]["width"], spec["size"]["depth"], spec["size"]["height"]
     mats = spec["materials"]
-    P = Parts()
+    P = Parts(mats)
+    # A light cove is a slot round the ceiling: the walls carry on up into it.
+    cove = spec.get("ceiling", {}).get("cove")
+    top = H + cove.get("rise", 0.12) if cove else H
 
     # Shell: floor, ceiling, four walls, all facing in.
     P.rect("floor", "floor", (0, 0, 0), (W / 2, 0, 0), (0, 0, -D / 2))
@@ -163,15 +331,15 @@ def build(spec):
     }
     wall_cfg = spec.get("walls", {})
     for name, (a, b, n) in walls.items():
-        mid = ((a[0] + b[0]) / 2, H / 2, (a[1] + b[1]) / 2)
+        mid = ((a[0] + b[0]) / 2, top / 2, (a[1] + b[1]) / 2)
         u = ((b[0] - a[0]) / 2, 0, (b[1] - a[1]) / 2)
-        P.rect("collision", "wall", mid, u, (0, H / 2, 0))
+        P.rect("collision", "wall", mid, u, (0, top / 2, 0))
         length = math.hypot(b[0] - a[0], b[1] - a[1])
         yaw = math.atan2(n[0], n[2])
         if wall_cfg.get("kind") == "curtain":
             curtain(P, wall_cfg, a, b, n, H)
         elif spec.get("skirting", True):
-            P.box("display", "trim", (mid[0] + n[0] * 0.008, 0.06, mid[2] + n[2] * 0.008), (length, 0.12, 0.016), yaw)
+            P.box("display", "trim", (mid[0] + n[0] * 0.008, 0.05, mid[2] + n[2] * 0.008), (length, 0.1, 0.016), yaw)
 
     ceiling = spec.get("ceiling", {"kind": "panels"})
     lights = build_ceiling(P, spec, ceiling, W, D, H)
@@ -253,11 +421,7 @@ def curtain(P, cfg, a, b, n, H):
         t = L * i / steps
         o = gap + depth * (0.5 - 0.5 * math.cos(2 * math.pi * t / pleat))
         pts.append(a + d * t + n * o)
-    for i in range(steps):
-        p0, p1 = pts[i], pts[i + 1]
-        quad = [p0, p1, p1 + v3(0, top, 0), p0 + v3(0, top, 0)]
-        P.meshes.setdefault(("display", cfg.get("material", "curtain")), []).append(quad)
-    P.smooth.add(("display", cfg.get("material", "curtain")))
+    P.strip("display", cfg.get("material", "curtain"), pts, (0, top, 0))
     # track along the top
     yaw = math.atan2(n.x, n.z)
     mid = (a + b) / 2 + n * (gap + depth / 2)
@@ -265,63 +429,101 @@ def curtain(P, cfg, a, b, n, H):
 
 
 def sculpture(P, c):
-    """A cluster of soft spheres, some resting on others, seeded."""
+    """A cluster of soft spheres, seeded: the large ones stand on the floor
+    and just touch, the small ones perch on them like bubbles."""
     import random
 
     rnd = random.Random(c.get("seed", 1))
     mats = c.get("materials", ["sphere"])
     lo, hi = c.get("size", [0.15, 0.8])
+    sizes = sorted((lo + (hi - lo) * rnd.random() ** 1.8 for _ in range(c.get("count", 12))), reverse=True)
     placed = []
-    for i in range(c.get("count", 12)):
-        r = lo + (hi - lo) * rnd.random() ** 1.8
-        if placed and rnd.random() < c.get("stack", 0.3):
-            base = rnd.choice(placed)
-            ang = rnd.random() * 2 * math.pi
-            tilt = 0.5 + 0.5 * rnd.random()
-            dirv = v3(math.cos(ang) * math.sin(tilt), math.cos(tilt), math.sin(ang) * math.sin(tilt))
-            centre = base[0] + dirv * (base[1] + r * 0.8)
-        else:
-            ang, dist = rnd.random() * 2 * math.pi, c.get("radius", 1.5) * math.sqrt(rnd.random())
-            centre = v3(c["x"] + math.cos(ang) * dist, r * 0.96, c["z"] + math.sin(ang) * dist)
+
+    def clear(centre, r, skip=None):
+        return all(o is skip or (centre - o[0]).length >= (r + o[1]) * 0.98 for o in placed)
+
+    for i, r in enumerate(sizes):
+        centre = None
+        bases = [o for o in placed if o[1] >= r * 1.6]
+        if bases and rnd.random() < c.get("stack", 0.3):
+            for _ in range(40):
+                base = rnd.choice(bases)
+                ang, tilt = rnd.random() * 2 * math.pi, 0.25 + 0.9 * rnd.random()
+                dirv = v3(math.cos(ang) * math.sin(tilt), math.cos(tilt), math.sin(ang) * math.sin(tilt))
+                at = base[0] + dirv * (base[1] + r) * 0.94
+                if at.y >= r and clear(at, r, skip=base):
+                    centre = at
+                    break
+        reach = c.get("radius", 1.5)
+        while centre is None:
+            for _ in range(60):
+                ang, dist = rnd.random() * 2 * math.pi, reach * math.sqrt(rnd.random())
+                at = v3(c["x"] + math.cos(ang) * dist, r * 0.97, c["z"] + math.sin(ang) * dist)
+                if clear(at, r):
+                    centre = at
+                    break
+            reach *= 1.15
         placed.append((centre, r))
         P.sphere("collision", mats[i % len(mats)], centre, r)
 
 
 def fixtures(P, spec, slots, H):
-    """Light fittings that are geometry: downlights, coves, wall washers over each work."""
+    """Light fittings. Each is geometry that glows: the bake takes its light
+    from these surfaces alone, so the light falls the way the fitting throws it."""
     lights = []
     ceiling = spec.get("ceiling", {})
+    W, D = spec["size"]["width"], spec["size"]["depth"]
     cove = ceiling.get("cove")
     if cove:
-        W, D = spec["size"]["width"], spec["size"]["depth"]
-        band, y = cove.get("band", 0.05), H - cove.get("below", 0.04)
-        for (cx, cz, ux, uz, nx, nz) in [(0, -D / 2, W / 2, 0, 0, 1), (0, D / 2, -W / 2, 0, 0, -1), (-W / 2, 0, 0, -D / 2, 1, 0), (W / 2, 0, 0, D / 2, -1, 0)]:
-            P.rect("display", cove.get("material", "cove"), (cx + nx * 0.012, y, cz + nz * 0.012), (ux, 0, uz), (0, band / 2, 0))
+        # A strip facing down, hidden up in the slot between ceiling and wall.
+        s, y, mat = cove.get("slot", 0.16), H + cove.get("rise", 0.12), cove.get("material", "cove")
+        P.rect("display", mat, (0, y, -D / 2 + s / 2), (W / 2, 0, 0), (0, 0, s / 2))
+        P.rect("display", mat, (0, y, D / 2 - s / 2), (W / 2, 0, 0), (0, 0, s / 2))
+        P.rect("display", mat, (-W / 2 + s / 2, y, 0), (s / 2, 0, 0), (0, 0, D / 2 - s))
+        P.rect("display", mat, (W / 2 - s / 2, y, 0), (s / 2, 0, 0), (0, 0, D / 2 - s))
     dl = ceiling.get("downlights")
     if dl:
-        W, D = spec["size"]["width"], spec["size"]["depth"]
         sp = dl.get("spacing", 2.4)
         nx, nz = max(1, int(W / sp)), max(1, int(D / sp))
+        r, rim = dl.get("size", 0.045), dl.get("rim", 0.025)
         for i in range(nx):
             for j in range(nz):
                 x = -W / 2 + W * (i + 0.5) / nx
                 z = -D / 2 + D * (j + 0.5) / nz
-                r = dl.get("size", 0.08)
-                P.rect("display", dl.get("material", "downlight"), (x, H - 0.004, z), (r, 0, 0), (0, 0, r))
-                lights.append(("spot", (x, H - 0.03, z), (x, 0, z), dl))
+                # a shallow can proud of the ceiling, its lens a touch lower
+                ring = [v3(x + (r + rim) * math.cos(2 * math.pi * k / 20), H, z + (r + rim) * math.sin(2 * math.pi * k / 20)) for k in range(21)]
+                P.strip("display", dl.get("housing", "trim"), ring, (0, -0.01, 0))
+                P.disc("display", dl.get("housing", "trim"), (x, H - 0.01, z), r + rim)
+                P.disc("display", dl.get("material", "downlight"), (x, H - 0.012, z), r)
+                if dl.get("power"):
+                    lights.append(("spot", (x, H - 0.03, z), (x, 0, z), dl))
     sp = spec.get("spots", {})
     if sp.get("kind") == "washer":
+        # Wall washers between the works: a bar that glows upwards and spills
+        # a little downwards, so the wall itself carries the light.
+        length, depth, tall = sp.get("bar", 1.3), sp.get("out", 0.088), sp.get("tall", 0.1)
+        y = sp.get("height", 1.9)
+        walls = {}
         for s_ in slots:
-            yaw = s_["yaw"]
-            n = v3(math.sin(yaw), 0, math.cos(yaw))
+            n = v3(math.sin(s_["yaw"]), 0, math.cos(s_["yaw"]))
             p = Vector(s_["position"])
-            w, h = s_["size"]
-            bar = sp.get("bar", 0.9) * w
-            y = p.y + h / 2 + sp.get("above", 0.4)
-            c = p + n * sp.get("out", 0.09)
-            P.box("display", sp.get("housing", "trim"), (c.x, y + 0.02, c.z), (bar + 0.04, 0.035, sp.get("out", 0.09) * 2), yaw)
-            P.rect("display", sp.get("material", "washer"), (c.x, y, c.z), (math.cos(yaw) * bar / 2, 0, -math.sin(yaw) * bar / 2), (n.x * 0.04, 0, n.z * 0.04))
-            lights.append(("area", (c.x, y - 0.02, c.z), (p.x, p.y - h * 0.2, p.z), dict(sp, width=bar)))
+            walls.setdefault((round(s_["yaw"], 3), round(p.dot(n), 2)), []).append(s_)
+        for (yaw, _), row in walls.items():
+            n = v3(math.sin(yaw), 0, math.cos(yaw))
+            d = v3(math.cos(yaw), 0, -math.sin(yaw))
+            row.sort(key=lambda s_: Vector(s_["position"]).dot(d))
+            for a, b in zip(row, row[1:]):
+                pa, pb = Vector(a["position"]), Vector(b["position"])
+                free = (pb - pa).length - (a["size"][0] + b["size"][0]) / 2
+                bar = min(length, free - 0.25)
+                if bar < 0.3:
+                    continue
+                c = (pa + pb) / 2 + n * (depth / 2 - 0.02)
+                c.y = y
+                P.box("display", sp.get("housing", "trim"), c, (bar, tall, depth), yaw, bottom=True)
+                ux, uz = d * (bar / 2 - 0.01), n * (depth / 2 - 0.012)
+                P.rect("display", sp.get("material", "washer"), c + v3(0, tall / 2 + 0.002, 0), ux, -uz)
+                P.rect("display", sp.get("spill", "washer_spill"), c - v3(0, tall / 2 + 0.002, 0), ux, uz)
     return lights
 
 
@@ -342,7 +544,16 @@ def build_ceiling(P, spec, cfg, W, D, H):
                     P.box("display", "metal", (x + s * (pw / 2 + 0.02), H - 0.02, z), (0.04, 0.04, pd + 0.08))
                     P.box("display", "metal", (x, H - 0.02, z + s * (pd / 2 + 0.02)), (pw, 0.04, 0.04))
     elif kind == "flat":
-        P.rect("collision", "ceiling", (0, H, 0), (W / 2, 0, 0), (0, 0, D / 2))
+        cove = cfg.get("cove")
+        s = cove.get("slot", 0.16) if cove else 0
+        P.rect("collision", "ceiling", (0, H, 0), (W / 2 - s, 0, 0), (0, 0, D / 2 - s))
+        if cove:
+            # the ceiling's edge turns up into the slot
+            r = cove.get("rise", 0.12) / 2
+            P.rect("collision", "ceiling", (0, H + r, -D / 2 + s), (-(W / 2 - s), 0, 0), (0, r, 0))
+            P.rect("collision", "ceiling", (0, H + r, D / 2 - s), (W / 2 - s, 0, 0), (0, r, 0))
+            P.rect("collision", "ceiling", (-W / 2 + s, H + r, 0), (0, 0, D / 2 - s), (0, r, 0))
+            P.rect("collision", "ceiling", (W / 2 - s, H + r, 0), (0, 0, -(D / 2 - s)), (0, r, 0))
     elif kind == "lightbox":
         # one luminous ceiling behind a grid of thin mullions
         cell, m = cfg.get("cell", 1.2), cfg.get("mullion", 0.05)
@@ -407,7 +618,11 @@ def art_slots(spec, surfaces):
 
 
 def albedo(m, library):
-    """The colour light bounces off: the tint if the room sets one, else the texture's mean."""
+    """The colour light bounces off: `bounce` if the room sets one (a dark
+    carpet may throw light back as if it were pale, so the ceiling above it
+    is not left in the dark), else the tint, else the texture's mean."""
+    if m.get("bounce"):
+        return hex_linear(m["bounce"])
     if m.get("color"):
         return hex_linear(m["color"])
     return library.get(m.get("layer"), {}).get("mean", [0.5, 0.5, 0.5])
@@ -503,33 +718,19 @@ def placeholders(slots):
     return objs
 
 
-def lightmap_uvs(objs, size):
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in objs:
-        o.data.uv_layers.active = o.data.uv_layers["lightmap"]
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[0]
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    # Islands sit 8 texels apart: bicubic sampling reads 2 texels round each
-    # point, and the bake's margin fills the gaps with the edge colour.
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.0, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
-    bpy.ops.uv.pack_islands(margin_method="FRACTION", margin=8 / size, rotate=True)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    for o in objs:
-        o.data.uv_layers.active = o.data.uv_layers["detail"]
-        o.data.uv_layers["detail"].active_render = True
-
-
-def bake(objs, size, samples, path):
+def bake(objs, size, samples, path, seams=()):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.samples = samples
+    # Saturated rooms get their colour from many soft bounces.
     scene.cycles.max_bounces = 8
-    scene.cycles.diffuse_bounces = 5
+    scene.cycles.diffuse_bounces = 8
+    scene.cycles.caustics_reflective = False
+    scene.cycles.caustics_refractive = False
+    scene.cycles.use_adaptive_sampling = False
     scene.cycles.use_denoising = False
-    image = bpy.data.images.new("lightmap", size, size, float_buffer=True, alpha=False)
+    image = bpy.data.images.new("lightmap", size, size, float_buffer=True, alpha=True)
     for o in objs:
         o.data.uv_layers.active = o.data.uv_layers["lightmap"]
         for mat in o.data.materials:
@@ -542,10 +743,15 @@ def bake(objs, size, samples, path):
     for o in objs:
         o.select_set(True)
     bpy.context.view_layer.objects.active = objs[0]
-    scene.render.bake.margin = 16
-    scene.render.bake.margin_type = "EXTEND"
-    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, use_clear=True, margin=16)
+    # No margin from the bake: it lets one object's margin overwrite its
+    # neighbours' texels. Charts are grown here instead, each into its own
+    # half of the gap.
+    scene.render.bake.margin = 0
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, use_clear=True, margin=0)
+    covered = grow(image, None)
     denoise(image)
+    stitch(image, seams)
+    grow(image, covered)
     image.filepath_raw = str(path)
     image.file_format = "OPEN_EXR"
     scene.render.image_settings.exr_codec = "ZIP"
@@ -556,6 +762,66 @@ def bake(objs, size, samples, path):
             node = mat.node_tree.nodes.get("lightmap")
             if node:
                 mat.node_tree.nodes.remove(node)
+
+
+def grow(image, covered, steps=PAD):
+    """Spreads every chart `steps` texels outwards into the empty texels
+    round it, so filtering at a chart's edge reads its own light. `covered`
+    is the mask of baked texels (None: read it from the bake's alpha)."""
+    import numpy as np
+
+    w, h = image.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    image.pixels.foreach_get(px)
+    px = px.reshape(h, w, 4)
+    if covered is None:
+        covered = px[..., 3] > 0.5
+    rgb, have = px[..., :3].copy(), covered.copy()
+    rgb[~have] = 0
+    for _ in range(steps):
+        total = np.zeros_like(rgb)
+        count = np.zeros((h, w), dtype=np.float32)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dx or dy:
+                    ys = slice(max(dy, 0), h + min(dy, 0))
+                    yd = slice(max(-dy, 0), h + min(-dy, 0))
+                    xs = slice(max(dx, 0), w + min(dx, 0))
+                    xd = slice(max(-dx, 0), w + min(-dx, 0))
+                    total[yd, xd] += rgb[ys, xs] * have[ys, xs, None]
+                    count[yd, xd] += have[ys, xs]
+        fill = ~have & (count > 0)
+        rgb[fill] = total[fill] / count[fill][:, None]
+        have = have | fill
+    px[..., :3] = rgb
+    px[..., 3] = 1
+    image.pixels.foreach_set(px.reshape(-1))
+    return covered
+
+
+def stitch(image, seams):
+    """A round surface cut into charts: along each cut the two charts' edge
+    texels show the same points, so both take their average and no line
+    shows where they meet."""
+    import numpy as np
+
+    if not seams:
+        return
+    w, h = image.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    image.pixels.foreach_get(px)
+    px = px.reshape(h, w, 4)
+    for _ in range(2):
+        for a0, a1, b0, b1 in seams:
+            n = int(max(abs(a1[0] - a0[0]), abs(a1[1] - a0[1]), abs(b1[0] - b0[0]), abs(b1[1] - b0[1]))) + 1
+            for k in range(n + 1):
+                t = k / n
+                ax, ay = round(a0[0] + (a1[0] - a0[0]) * t), round(a0[1] + (a1[1] - a0[1]) * t)
+                bx, by = round(b0[0] + (b1[0] - b0[0]) * t), round(b0[1] + (b1[1] - b0[1]) * t)
+                mean = (px[ay, ax, :3] + px[by, bx, :3]) / 2
+                px[ay, ax, :3] = mean
+                px[by, bx, :3] = mean
+    image.pixels.foreach_set(px.reshape(-1))
 
 
 def denoise(image):
@@ -591,15 +857,35 @@ def write_rgbm(exr_image_path, png_path, rng=16.0):
     Image.fromarray((out * 255 + 0.5).astype(np.uint8), "RGBA").save(png_path)
 
 
-def render_probe(spec, path, samples=128):
-    """Reflection probe: an equirect panorama from the middle of the room, centred on +x."""
+def probe_eye(spec):
+    """Where the reflection probe looks from: eye height, as near the middle
+    of the room as it can stand clear of sculptures and partitions."""
+    if spec.get("probe", {}).get("eye"):
+        return spec["probe"]["eye"]
+    W, D = spec["size"]["width"], spec["size"]["depth"]
+    blocks = [(c["x"], c["z"], c.get("radius", 1.5) + c.get("size", [0.15, 0.8])[1]) for c in spec.get("sculptures", [])]
+    blocks += [(p["x"], p["z"], p["length"] / 2) for p in spec.get("partitions", [])]
+    blocks += [(b["x"], b["z"], 1.0) for b in spec.get("benches", [])]
+    best, at = -1e9, (0.0, 0.0)
+    for i in range(int(W) * 2 + 1):
+        for j in range(int(D) * 2 + 1):
+            x, z = -W / 2 + i * 0.5, -D / 2 + j * 0.5
+            room = min(W / 2 - abs(x), D / 2 - abs(z), *[math.hypot(x - bx, z - bz) - r for bx, bz, r in blocks])
+            score = min(room, 2.5) - 0.05 * math.hypot(x, z)
+            if score > best:
+                best, at = score, (x, z)
+    return [at[0], 1.6, at[1]]
+
+
+def render_probe(spec, path, eye, samples=128):
+    """Reflection probe: an equirect panorama from `eye`, centred on +x."""
     scene = bpy.context.scene
     cam_data = bpy.data.cameras.new("probe")
     cam_data.type = "PANO"
     cam_data.panorama_type = "EQUIRECTANGULAR"
     cam = bpy.data.objects.new("probe", cam_data)
     scene.collection.objects.link(cam)
-    cam.location = B((0, 1.6, 0))
+    cam.location = B(eye)
     cam.rotation_euler = (math.pi / 2, 0, -math.pi / 2)
     scene.camera = cam
     scene.render.resolution_x, scene.render.resolution_y = 1024, 512
@@ -651,15 +937,16 @@ def main():
     P, lights, slots = build(spec)
     library = json.loads(Path(args.library).read_text()) if Path(args.library).exists() else {}
     mats = make_materials(spec, library)
-    groups = P.build(mats)
+    groups, density = P.build(mats, args.size)
+    print(f"lightmap: {len(P.charts)} charts, {density:.1f} texels per metre on the floor")
     if spec.get("spots", {}).get("kind", "spot") == "spot":
         add_spots(spec, slots, spec["size"]["height"])
     add_fixture_lights(lights)
     baked = [o for objs in groups.values() for o in objs]
-    lightmap_uvs(baked, args.size)
-    bake(baked, args.size, args.samples, out / "light.exr")
+    bake(baked, args.size, args.samples, out / "light.exr", P.seams)
     write_rgbm(out / "light.exr", out / "light.rgbm.png")
-    render_probe(spec, out / "probe.exr")
+    eye = probe_eye(spec)
+    render_probe(spec, out / "probe.exr", eye)
     write_rgbm(out / "probe.exr", out / "probe.rgbm.png")
 
     # Oncyber's node names: one empty per group at the root.
@@ -683,7 +970,7 @@ def main():
         # The follow camera sits up to ~6 m behind the visitor and the avatar
         # fades when it is pulled closer than ~2 m: leave room behind spawn.
         "spawn": spec.get("spawn", {"x": 0, "z": max(0.0, D / 2 - 5.0), "yaw": 0}),
-        "probe": {"low": [-W / 2, 0, -D / 2], "high": [W / 2, H, D / 2], "eye": [0, 1.6, 0]},
+        "probe": {"low": [-W / 2, 0, -D / 2], "high": [W / 2, H, D / 2], "eye": eye},
         "exposure": spec.get("exposure", 1.0),
         "lightmap": {"file": "light.rgbm.png", "hdr": "light.exr", "rgbm": 16, "size": args.size, "samples": args.samples},
     }
