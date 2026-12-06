@@ -34,6 +34,7 @@ import {
 } from "./crowd";
 import { LEVEL_COUNT, levelFor, levelsWithin, pixelSize } from "./levels";
 import { LOOK_CELLS, LOOK_SIZE, lookOf } from "./looks";
+import { markCrowdMaterial } from "../../lobby/webgpu/crowdMaterial";
 import {
     FACE_MOTION,
     FRAME_CELLS,
@@ -647,6 +648,29 @@ export function createFigureCast(
         },
     });
 
+    /**
+     * Arrivals are drawn apart. A material that may leave out a pixel it
+     * was asked to draw has the card work out every such pixel in full,
+     * the hidden ones too, before it knows whether anything nearer was
+     * there first. So a cast that shows arrivals keeps each material
+     * twice: as it is, for figures that are all there, and with the
+     * arrival on it (`arrives`), which its meshes are drawn with only
+     * while someone is arriving. The picture is the same either way.
+     */
+    const arrivingTwin = new Map<THREE.Material, THREE.NodeMaterial>();
+    /** A material and, where a cast shows arrivals, its twin. */
+    const withTwin = <M extends THREE.NodeMaterial>(material: M): M[] => {
+        if (!arriving) return [material];
+        let twin = arrivingTwin.get(material) as M | undefined;
+        if (!twin) {
+            twin = material.clone() as M;
+            twin.name = `${material.name}-arriving`;
+            markCrowdMaterial(twin);
+            arrivingTwin.set(material, twin);
+        }
+        return [material, twin];
+    };
+
     // A vertex's place in its figure's pose: the three rows of each of
     // its bones' matrices, from the figure's own row, by its weights.
     const own = texture(posedAs);
@@ -738,6 +762,7 @@ export function createFigureCast(
      */
     const arrives = (material: THREE.NodeMaterial) => {
         if (!arriving) return;
+        material = arrivingTwin.get(material);
         const cell = positionView
             .negate()
             .mod(0.016)
@@ -755,24 +780,26 @@ export function createFigureCast(
         material.alphaTest = Math.max(material.alphaTest, 0.001);
     };
     for (const key of KEYS) {
-        const material = materials[key];
-        posing(material, meshOf[key].bones, key !== "ink");
-        // The face moves first, where the figure rests; then it is posed.
-        if (key !== "body")
-            moveFace(
-                material,
-                { blink: blinkNode(seconds, faceOf.x), talk: faceOf.y },
-                materials.vertex[key]
-            );
-        // And before either, it is put where its character has it.
-        beforePosition(material, "figure-cast-kept", () => {
-            positionLocal.assign(read[key][0].xyz);
-            if (key !== "ink") normalLocal.assign(read[key][1].xyz);
-        });
-        arrives(material);
+        for (const material of withTwin(materials[key])) {
+            posing(material, meshOf[key].bones, key !== "ink");
+            // The face moves first, where the figure rests; then it is
+            // posed.
+            if (key !== "body")
+                moveFace(
+                    material,
+                    { blink: blinkNode(seconds, faceOf.x), talk: faceOf.y },
+                    materials.vertex[key]
+                );
+            // And before either, it is put where its character has it.
+            beforePosition(material, "figure-cast-kept", () => {
+                positionLocal.assign(read[key][0].xyz);
+                if (key !== "ink") normalLocal.assign(read[key][1].xyz);
+            });
+        }
+        arrives(materials[key]);
     }
     // Hair is carried by the head alone.
-    posing(materials.hair, 1, true);
+    for (const material of withTwin(materials.hair)) posing(material, 1, true);
     arrives(materials.hair);
 
     // --- The shapes and the characters.
@@ -1116,13 +1143,14 @@ export function createFigureCast(
                     cells[v * 8 + 4 + k] = shares.getComponent(v, k);
                 }
             posedHere.set(material, kept);
-            posing(
-                material,
-                bonesUsed(geometry),
-                geometry.hasAttribute("normal"),
-                kept
-            );
-            arrives(material);
+            for (const each of withTwin(material as THREE.NodeMaterial))
+                posing(
+                    each,
+                    bonesUsed(geometry),
+                    geometry.hasAttribute("normal"),
+                    kept
+                );
+            arrives(material as THREE.NodeMaterial);
         }
         const attributes = Object.fromEntries(
             Object.entries(geometry.attributes).filter(
@@ -1181,6 +1209,22 @@ export function createFigureCast(
     };
 
     // --- The meshes.
+    /** Each mesh's material for figures that are all there. */
+    const settled = new WeakMap<THREE.Object3D, THREE.Material>();
+    /** Whether the meshes are drawn with the arrival on them now. */
+    let showingArrivals = false;
+    /** Draw every mesh with the arrival on it, or with none. */
+    const showArrivals = (on: boolean) => {
+        if (on === showingArrivals) return;
+        showingArrivals = on;
+        for (const mesh of object.children as THREE.InstancedMesh[]) {
+            const material = settled.get(mesh);
+            if (material)
+                mesh.material = on
+                    ? arrivingTwin.get(material) ?? material
+                    : material;
+        }
+    };
     const object = new THREE.Group();
     object.name = "figure-cast";
     const instancesFor = () => {
@@ -1228,6 +1272,7 @@ export function createFigureCast(
     ) => {
         const mesh = new THREE.InstancedMesh(geometry, material, capacity);
         mesh.name = name;
+        settled.set(mesh, material);
         mesh.instanceMatrix = filled.matrices;
         mesh.count = 0;
         // Its figures stand anywhere, in any pose: which of them are in
@@ -1236,6 +1281,8 @@ export function createFigureCast(
         // The finer sizes first: they are the nearer figures (see
         // crowd.ts for why a size's meshes share their turn).
         mesh.renderOrder = level / LEVEL_COUNT;
+        if (showingArrivals)
+            mesh.material = arrivingTwin.get(material) ?? material;
         object.add(mesh);
         return mesh;
     };
@@ -1431,9 +1478,31 @@ export function createFigureCast(
         waiting.clear();
         coming = null;
         for (const mesh of all) mesh.visible = asked.has(mesh);
+        // Each with its other material as well, on a mesh standing in for
+        // it while the engine takes in what to compile (which it does
+        // before it first waits).
+        const twins: THREE.InstancedMesh[] = [];
+        for (const mesh of asked) {
+            const material = settled.get(mesh);
+            const other =
+                mesh.material === material
+                    ? arrivingTwin.get(material)
+                    : material;
+            if (!other) continue;
+            const twin = new THREE.InstancedMesh(mesh.geometry, other, 0);
+            twin.name = `${mesh.name}-${
+                other === material ? "settled" : "arriving"
+            }`;
+            twin.instanceMatrix = mesh.instanceMatrix;
+            twin.frustumCulled = false;
+            twin.renderOrder = mesh.renderOrder;
+            twins.push(twin);
+        }
+        if (twins.length) object.add(...twins);
         try {
             return run(object);
         } finally {
+            if (twins.length) object.remove(...twins);
             // As `update` leaves them: showing where anyone is, and
             // there is anything of them to draw.
             for (const mesh of all)
@@ -1669,9 +1738,11 @@ export function createFigureCast(
             for (const worn of tier.hair.values()) worn.filled.count = 0;
             for (const worn of tier.worn.values()) worn.filled.count = 0;
         }
+        let anyArriving = false;
         for (let n = 0; n < shown; n++) {
             const i = order[n];
             const one = cast[playing[i]];
+            if (fronts[i * 2] < ARRIVED) anyArriving = true;
             // As fine as its size shows, and no finer than keeps the
             // whole of it within what a figure may be drawn with.
             const least = most > 0 ? withinOf(one) : WHOLE;
@@ -1691,6 +1762,7 @@ export function createFigureCast(
                 fill(hairAt(tier, one.character.hair.key).filled, i);
             for (const key of one.wears) fill(wornAt(tier, key).filled, i);
         }
+        showArrivals(arriving && anyArriving);
         drawn.figures = shown;
         drawn.triangles = 0;
         drawn.draws = 0;
@@ -1871,6 +1943,18 @@ export function createFigureCast(
             ...tiers.get(0).meshes,
         },
         materials,
+        /**
+         * Where it shows arrivals: its materials with the arrival on them,
+         * which its meshes are drawn with only while someone is arriving.
+         */
+        arrivingMaterials: arriving
+            ? {
+                  body: arrivingTwin.get(materials.body),
+                  face: arrivingTwin.get(materials.face),
+                  ink: arrivingTwin.get(materials.ink),
+                  hair: arrivingTwin.get(materials.hair),
+              }
+            : null,
         /**
          * What it keeps in tables: each shape's vertices (a layer of each
          * mesh's) and measurements (a row), and each figure's look.
@@ -2329,6 +2413,9 @@ export function createFigureCast(
                 for (const geometry of hair.made.values()) geometry.dispose();
             for (const worn of wearables.values()) worn.carriers.dispose();
             materials.dispose();
+            // The twins with the arrival on them are the cast's own, those
+            // of what was worn too.
+            for (const twin of arrivingTwin.values()) twin.dispose();
             for (const key of KEYS) vertices[key].dispose();
             frames.dispose();
             posedAs.dispose();

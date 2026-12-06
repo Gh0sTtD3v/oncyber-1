@@ -1360,9 +1360,14 @@ describe("a cast in a room", () => {
             poses,
             reveal: true,
         });
+        expect(still.arrivingMaterials).toBeNull();
+        // Figures that are all there are drawn with materials that leave
+        // no pixel out; arrivals with twins of them that do.
         for (const key of ["body", "face", "ink", "hair"] as const) {
-            expect(cast.materials[key].opacityNode).toBeTruthy();
-            expect(cast.materials[key].alphaTest).toBeGreaterThan(0);
+            expect(cast.materials[key].opacityNode).toBeFalsy();
+            expect(cast.materials[key].alphaTest).toBe(0);
+            expect(cast.arrivingMaterials[key].opacityNode).toBeTruthy();
+            expect(cast.arrivingMaterials[key].alphaTest).toBeGreaterThan(0);
         }
         const who = cast.add(characterOf(base.figure));
         cast.set(0, { character: who, look: PLAIN_STYLE, pose: 0 });
@@ -1381,9 +1386,15 @@ describe("a cast in a room", () => {
         ) as THREE.InterleavedBufferAttribute;
         expect([own.getZ(0), own.getW(0)]).toEqual([1e5, 0]);
         expect([own.getZ(1), own.getW(1)]).toEqual([1.25, 0.5]);
+        // While one arrives, every mesh is drawn with the arrival on it.
+        expect(cast.meshes.body.material).toBe(cast.arrivingMaterials.body);
+        expect(cast.meshes.face.material).toBe(cast.arrivingMaterials.face);
         cast.set(1, { reveal: null });
         cast.update(0);
         expect([own.getZ(1), own.getW(1)]).toEqual([1e5, 0]);
+        // Once all are there, with none.
+        expect(cast.meshes.body.material).toBe(cast.materials.body);
+        expect(cast.meshes.ink.material).toBe(cast.materials.ink);
     });
 
     it("sends the card only the figures it drew, not room for all it can hold", async () => {

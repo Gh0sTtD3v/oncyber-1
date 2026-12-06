@@ -428,8 +428,16 @@ describe("figure avatars drawn as a family", () => {
         );
         // What every figure is drawn with, before anyone has come.
         (await page.ready(compile))();
+        // Each also as it is drawn while someone arrives.
         expect(asked).toEqual([
-            ["figure-cast-body", "figure-cast-face", "figure-cast-ink"],
+            [
+                "figure-cast-body",
+                "figure-cast-body-arriving",
+                "figure-cast-face",
+                "figure-cast-face-arriving",
+                "figure-cast-ink",
+                "figure-cast-ink-arriving",
+            ],
         ]);
         expect(page.cast.characters).toBe(0);
         const wearer = await family.wear({
@@ -439,7 +447,10 @@ describe("figure avatars drawn as a family", () => {
         });
         // Then what this one wears; held as a character meanwhile.
         const held = await page.ready(compile, wearer);
-        expect(asked[1]).toEqual(["figure-cast-worn-hair:sakurada"]);
+        expect(asked[1]).toEqual([
+            "figure-cast-worn-hair:sakurada",
+            "figure-cast-worn-hair:sakurada-arriving",
+        ]);
         expect(page.cast.characters).toBe(1);
         expect(page.size).toBe(0);
         const index = page.add(wearer);

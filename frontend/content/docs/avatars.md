@@ -53,6 +53,11 @@ you can look at one alone at `/dev/procedural-avatar` when running locally
 (`?who=stagehand`, `?speed=1.4` to walk, `?hide=Shirt,Skirt` to see the body
 under the clothes).
 
+To make a figure character from a picture or a description, from our
+base figure or another, follow the recipe in
+`docs/procedural-avatar-recipe.md`: what a character may cost, the steps
+and the checks.
+
 To add a character, describe it in
 `frontend/features/procedural-avatar/characters.ts` and list it in
 `catalogue.ts`. A character is data: proportions, build, face, colours, a hair
@@ -350,7 +355,13 @@ style and an outfit. The parts it is made from are shared.
     (`level`) from an order its own file keeps, as the figure's does. A figure stands between up to four poses
     by their shares, can be shown arriving (built up from the feet, as
     the lobby shows arrivals), and can be left undrawn and keep its
-    place.
+    place. A material that may leave a pixel out has the card shade
+    every pixel of it in full, hidden or not, so a cast that shows
+    arrivals keeps each material twice, and draws with the ones that
+    leave pixels out (`arrivingMaterials`) only while someone is
+    arriving. Under a bodysuit, a body's pixels work out the cloth
+    alone, not the skin and underwear it covers: the same picture,
+    less work for each pixel.
 -   **Detail by size on screen.** A figure is about 11,350 triangles,
     all of which show when it fills the screen. Smaller, most of them are
     under a pixel. The figure's file says for every vertex what a view

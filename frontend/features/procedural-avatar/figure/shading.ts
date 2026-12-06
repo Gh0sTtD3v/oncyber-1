@@ -1013,8 +1013,10 @@ function faceColour(u: Uniforms, v: FigureVertexData) {
 }
 
 /**
- * A body's colour with its figure's bodysuit over it, where it wears one
- * (suit.ts): `skin` is what the body is without. Worked out from where
+ * A figure's bodysuit, where it wears one (suit.ts): how much of a pixel
+ * it covers (`worn`), and its cloth, lit (`cloth`), to be asked for only
+ * where it covers any, so that a pixel it covers wholly works out nothing
+ * of the skin under it, and one it leaves bare nothing of it. Worked out from where
  * each point of the figure rests (`p`), so a suit goes with the body
  * however that is posed, and its edges are as soft as a pixel at any
  * size (`high` is how much of the figure's height a pixel covers). A
@@ -1026,18 +1028,14 @@ function faceColour(u: Uniforms, v: FigureVertexData) {
  * front of the seam down the figure's side or behind it; the seam runs
  * on along the arm to the wrist.
  */
-function suited(
-    u: Uniforms,
-    s: Surface,
-    p: Node,
-    bake: Node,
-    skin: Node,
-    eased: Node
-) {
+function suited(u: Uniforms, s: Surface, p: Node, bake: Node, eased: Node) {
     const { suit } = u;
-    const high = max(fwidth(p.y), 1e-6);
-    const wide = max(fwidth(p.x), 1e-6);
-    const deep = max(fwidth(p.z), 1e-6);
+    // Rates of change across the screen may only be asked for where every
+    // pixel takes the same path: here, before what is worn decides which
+    // of the skin and the cloth a pixel works out.
+    const high = max(fwidth(p.y), 1e-6).toVar();
+    const wide = max(fwidth(p.x), 1e-6).toVar();
+    const deep = max(fwidth(p.z), 1e-6).toVar();
     /** How much of a pixel lies where `value` is under `edge`. */
     const under = (value: Node, edge: Node, size: Node): Node =>
         saturate(edge.sub(value).div(size).add(0.5));
@@ -1076,95 +1074,105 @@ function suited(
     const belowHem = under(p.y, hem, high).toVar();
     const legs = belowHem.mul(under(suit.leg, p.y, high)).toVar();
     const lower = min(belowHem, legs.add(under(p.y, suit.shoe, high))).toVar();
-    const shoe = saturate(lower.sub(legs));
+    // How much of the pixel the suit covers. None where the look has no
+    // suit (`LOOK_CELLS`): the skin is then left exactly as it is.
+    const worn = select(
+        shoulder.greaterThan(1e-6),
+        saturate(top.add(lower)),
+        f32(0)
+    ).toVar();
 
-    // --- Its marks, in the other colour. The stripe: down the middle of
-    // the back from the collar's foot.
-    const stripe = top
-        .mul(f32(1).sub(front))
-        .mul(within(p.x, suit.marks.x, wide))
-        .mul(under(suit.marks.y, p.y, high))
-        .mul(under(p.y, suit.neck, high));
-    // The panel down each side: a point at the band, widening to its
-    // whole width well below the arm; then on under the arm, narrowing,
-    // to where it ends. On the trunk it is as wide as the trunk is
-    // there (a wedge of it, seen from above), so it shows as much from
-    // the front as from behind whatever the build. Under the arm it is
-    // a share of the way round the arm (a wedge of it, seen from its
-    // end), so its edges run straight along an arm however thick the
-    // arm is at each place.
-    const onArm = smoothstep(shoulder.sub(0.02), shoulder.add(0.03), out).mul(
-        smoothstep(armHigh.sub(0.14), armHigh.sub(0.09), p.y)
-    );
-    const rise = saturate(
-        p.y.sub(band).div(max(armHigh.sub(band).mul(0.45), 1e-4))
-    );
-    const breadth = suit.marks.z.div(max(shoulder, 1e-4));
-    const round = breadth.mul(mix(f32(3.2), f32(2.3), along));
-    const half = mix(
-        suit.marks.z.mul(rise).mul(min(out.div(max(shoulder, 1e-4)), 1.2)),
-        max(armHigh.sub(p.y), 0).mul(round),
-        onArm
-    );
-    const panel = top
-        .mul(within(fore, half, deep.add(high.mul(round).mul(onArm))))
-        .mul(under(p.y, armHigh, high))
-        .mul(under(out, suit.gusset, wide));
+    /** The cloth, lit: worked out only for pixels it covers. */
+    const cloth = () => {
+        const shoe = saturate(lower.sub(legs));
 
-    // --- Its seams: ribbed bands at the cuffs, the ankles, the foot of
-    // the top and the collar's rim, each a little darker than the
-    // cloth; a line of stitching where each begins and at the collar's
-    // foot; and the shade the top casts on the trousers under its hem.
-    const stitch = (from: Node, size: Node): Node =>
-        within(from, f32(0.0016), size);
-    const ribbed = max(
-        max(
-            top.mul(under(suit.sleeve.sub(0.024), out, wide)),
-            top.mul(under(p.y, band, high))
-        ),
-        max(
-            top.mul(under(collar.sub(0.005), p.y, high)),
-            legs.mul(under(p.y, suit.leg.add(0.022), high))
-        )
-    );
-    const stitched = max(
-        max(
-            top.mul(stitch(out.sub(suit.sleeve.sub(0.024)), wide)),
-            top.mul(stitch(p.y.sub(band), high))
-        ),
-        max(
-            // Round the neck only: the shoulders rise past that height.
-            top
-                .mul(stitch(p.y.sub(suit.neck), high))
-                .mul(under(out, shoulder.mul(0.4), wide)),
-            legs.mul(stitch(p.y.sub(suit.leg.add(0.022)), high))
-        )
-    );
-    const shaded = legs.mul(exp(hem.sub(p.y).div(-0.014)));
-    const seams = suit.trim.z.mul(
-        ribbed.mul(0.1).add(stitched.mul(0.3)).add(shaded.mul(0.22))
-    );
+        // --- Its marks, in the other colour. The stripe: down the middle of
+        // the back from the collar's foot.
+        const stripe = top
+            .mul(f32(1).sub(front))
+            .mul(within(p.x, suit.marks.x, wide))
+            .mul(under(suit.marks.y, p.y, high))
+            .mul(under(p.y, suit.neck, high));
+        // The panel down each side: a point at the band, widening to its
+        // whole width well below the arm; then on under the arm, narrowing,
+        // to where it ends. On the trunk it is as wide as the trunk is
+        // there (a wedge of it, seen from above), so it shows as much from
+        // the front as from behind whatever the build. Under the arm it is
+        // a share of the way round the arm (a wedge of it, seen from its
+        // end), so its edges run straight along an arm however thick the
+        // arm is at each place.
+        const onArm = smoothstep(
+            shoulder.sub(0.02),
+            shoulder.add(0.03),
+            out
+        ).mul(smoothstep(armHigh.sub(0.14), armHigh.sub(0.09), p.y));
+        const rise = saturate(
+            p.y.sub(band).div(max(armHigh.sub(band).mul(0.45), 1e-4))
+        );
+        const breadth = suit.marks.z.div(max(shoulder, 1e-4));
+        const round = breadth.mul(mix(f32(3.2), f32(2.3), along));
+        const half = mix(
+            suit.marks.z.mul(rise).mul(min(out.div(max(shoulder, 1e-4)), 1.2)),
+            max(armHigh.sub(p.y), 0).mul(round),
+            onArm
+        );
+        const panel = top
+            .mul(within(fore, half, deep.add(high.mul(round).mul(onArm))))
+            .mul(under(p.y, armHigh, high))
+            .mul(under(out, suit.gusset, wide));
 
-    const cloth = mix(vec3(suit.colour), suit.accent, max(stripe, panel))
-        .mul(f32(1).sub(seams))
-        .toVar();
-    // A shoe, on its sole.
-    cloth.assign(
-        mix(
-            cloth,
-            mix(suit.shoes, suit.accent, under(p.y, suit.trim.y, high)),
-            shoe
-        )
-    );
-    // Close-fitting cloth: the body's own form under it, and a little
-    // glow where it turns from view. Where the suit was eased across a
-    // crease, the crease's shade is lifted by as much.
-    const worn = saturate(top.add(lower));
-    const open = mix(bake.x, f32(1), eased);
-    const lit = litFabric(s, cloth, f32(0.2)).mul(mix(f32(1), open, 0.45));
-    // No suit is worn where the look has none (`LOOK_CELLS`): the skin
-    // is then left exactly as it is.
-    return select(shoulder.greaterThan(1e-6), mix(skin, lit, worn), skin);
+        // --- Its seams: ribbed bands at the cuffs, the ankles, the foot of
+        // the top and the collar's rim, each a little darker than the
+        // cloth; a line of stitching where each begins and at the collar's
+        // foot; and the shade the top casts on the trousers under its hem.
+        const stitch = (from: Node, size: Node): Node =>
+            within(from, f32(0.0016), size);
+        const ribbed = max(
+            max(
+                top.mul(under(suit.sleeve.sub(0.024), out, wide)),
+                top.mul(under(p.y, band, high))
+            ),
+            max(
+                top.mul(under(collar.sub(0.005), p.y, high)),
+                legs.mul(under(p.y, suit.leg.add(0.022), high))
+            )
+        );
+        const stitched = max(
+            max(
+                top.mul(stitch(out.sub(suit.sleeve.sub(0.024)), wide)),
+                top.mul(stitch(p.y.sub(band), high))
+            ),
+            max(
+                // Round the neck only: the shoulders rise past that height.
+                top
+                    .mul(stitch(p.y.sub(suit.neck), high))
+                    .mul(under(out, shoulder.mul(0.4), wide)),
+                legs.mul(stitch(p.y.sub(suit.leg.add(0.022)), high))
+            )
+        );
+        const shaded = legs.mul(exp(hem.sub(p.y).div(-0.014)));
+        const seams = suit.trim.z.mul(
+            ribbed.mul(0.1).add(stitched.mul(0.3)).add(shaded.mul(0.22))
+        );
+
+        const fabric = mix(vec3(suit.colour), suit.accent, max(stripe, panel))
+            .mul(f32(1).sub(seams))
+            .toVar();
+        // A shoe, on its sole.
+        fabric.assign(
+            mix(
+                fabric,
+                mix(suit.shoes, suit.accent, under(p.y, suit.trim.y, high)),
+                shoe
+            )
+        );
+        // Close-fitting cloth: the body's own form under it, and a little
+        // glow where it turns from view. Where the suit was eased across a
+        // crease, the crease's shade is lifted by as much.
+        const open = mix(bake.x, f32(1), eased);
+        return litFabric(s, fabric, f32(0.2)).mul(mix(f32(1), open, 0.45));
+    };
+    return { worn, cloth };
 }
 
 /**
@@ -1176,54 +1184,68 @@ function bodyColour(u: Uniforms, v: FigureVertexData) {
         const p = v.rest;
         const { bake } = v;
         const s = surface(p);
-        const round = bake.z.sub(0.5).mul(2);
-        const albedo = vec3(u.tone).toVar();
-        albedo.assign(
-            mix(
-                albedo,
-                u.blush,
-                smoothstep(0.45, 1, round).mul(0.35).mul(u.flush)
-            )
-        );
-        const colour = litSkin(u, s, albedo, bake).toVar();
-        // Underwear: a band of the resting figure, by height. It sits
-        // higher behind than in front.
-        const pixel = max(fwidth(p.y), 1e-6);
-        const behind = smoothstep(
-            -0.07,
-            0.08,
-            u.hipsZ.sub(p.z).mul(u.forwardZ)
-        );
-        const waist = u.waist.add(behind.mul(0.035));
-        const inside = saturate(waist.sub(p.y).div(pixel).add(0.5)).mul(
-            saturate(p.y.sub(u.hem).div(pixel).add(0.5))
-        );
-        // Its hems: the waistband, and a narrow one round each leg.
-        const waistband = saturate(
-            p.y.sub(waist.sub(0.024)).div(pixel).add(0.5)
-        );
-        const legband = saturate(u.hem.add(0.007).sub(p.y).div(pixel).add(0.5));
-        const ribs = sin(p.x.mul(2400))
-            .mul(0.5)
-            .add(0.5)
-            .mul(0.08)
-            .mul(waistband);
-        const cloth = mix(u.cloth, u.band, max(waistband, legband)).mul(
-            f32(1).sub(ribs)
-        );
-        // Skin is a little darker right beside the cloth's edge.
-        const beside = max(
-            exp(abs(p.y.sub(waist)).div(-0.002)),
-            exp(abs(p.y.sub(u.hem)).div(-0.002))
-        ).mul(0.16);
-        colour.assign(
-            mix(
-                colour.mul(f32(1).sub(beside)),
-                litMatte(s, cloth, bake.x.mul(0.5).add(0.5)),
-                inside
-            )
-        );
-        return suited(u, s, p, bake, colour, v.eased);
+        // (Asked for before anything below parts pixels' ways.)
+        const pixel = max(fwidth(p.y), 1e-6).toVar();
+        const suit = suited(u, s, p, bake, v.eased);
+        const colour = vec3(0).toVar();
+        // The skin, and the underwear on it, only where the suit leaves
+        // any of either to see: under the suit neither shows. A pixel
+        // the suit covers wholly comes out as it did when both were
+        // worked out and the cloth laid over them.
+        If(suit.worn.lessThan(1), () => {
+            const round = bake.z.sub(0.5).mul(2);
+            const albedo = vec3(u.tone).toVar();
+            albedo.assign(
+                mix(
+                    albedo,
+                    u.blush,
+                    smoothstep(0.45, 1, round).mul(0.35).mul(u.flush)
+                )
+            );
+            colour.assign(litSkin(u, s, albedo, bake));
+            // Underwear: a band of the resting figure, by height. It
+            // sits higher behind than in front.
+            const behind = smoothstep(
+                -0.07,
+                0.08,
+                u.hipsZ.sub(p.z).mul(u.forwardZ)
+            );
+            const waist = u.waist.add(behind.mul(0.035));
+            const inside = saturate(waist.sub(p.y).div(pixel).add(0.5)).mul(
+                saturate(p.y.sub(u.hem).div(pixel).add(0.5))
+            );
+            // Its hems: the waistband, and a narrow one round each leg.
+            const waistband = saturate(
+                p.y.sub(waist.sub(0.024)).div(pixel).add(0.5)
+            );
+            const legband = saturate(
+                u.hem.add(0.007).sub(p.y).div(pixel).add(0.5)
+            );
+            const ribs = sin(p.x.mul(2400))
+                .mul(0.5)
+                .add(0.5)
+                .mul(0.08)
+                .mul(waistband);
+            const cloth = mix(u.cloth, u.band, max(waistband, legband)).mul(
+                f32(1).sub(ribs)
+            );
+            // Skin is a little darker right beside the cloth's edge.
+            const beside = max(
+                exp(abs(p.y.sub(waist)).div(-0.002)),
+                exp(abs(p.y.sub(u.hem)).div(-0.002))
+            ).mul(0.16);
+            colour.assign(
+                mix(
+                    colour.mul(f32(1).sub(beside)),
+                    litMatte(s, cloth, bake.x.mul(0.5).add(0.5)),
+                    inside
+                )
+            );
+        });
+        If(suit.worn.greaterThan(0), () => {
+            colour.assign(mix(colour, suit.cloth(), suit.worn));
+        });
+        return colour;
     })();
 }
 
