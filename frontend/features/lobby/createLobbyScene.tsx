@@ -46,7 +46,11 @@ import { orientTravelViewToHeading } from "./worldTravelCamera";
 import type { LobbyTravelView } from "./lobbyJourneyProtocol";
 import { createTravelPreviewWorld } from "./testing/createTravelPreviewWorld";
 import { tuneLobbyGait, type LobbyMotionInput } from "./locomotion";
-import { readGaitFeel, readWalkingVisit } from "./lobbyPreviewOptions";
+import {
+    readGaitFeel,
+    readSupersample,
+    readWalkingVisit,
+} from "./lobbyPreviewOptions";
 import { SpeechBubbles } from "./speechBubbles";
 import {
     WORLD_TRAVEL_HANDOFF_MS,
@@ -345,22 +349,29 @@ export function createLobbyScene(backend: LobbySceneBackend) {
                     LOOK_HEIGHT - Math.sin(pitch) * FOLLOW_DISTANCE,
                     position.z + Math.cos(pitch) * FOLLOW_DISTANCE
                 );
-                // MSAA alone resolves in linear HDR and still reads jagged on
-                // avatar outlines, so supersample on top of it: 2x on 1x
-                // screens, 1.5x on Retina, capped at 3. Drops back to the
-                // native ratio if the frame rate can't keep up (see render()).
+                // Drawn at the screen's own size: its four samples to a
+                // pixel are averaged as they are shown, which keeps avatar
+                // outlines smooth (webgpu/screenOutput.ts). Averaged in
+                // linear light (?resolve=linear), outlines read jagged, and
+                // the lobby drew at 2x on 1x screens and 1.5x on Retina
+                // (capped at 3) to hide it: four and two and a quarter
+                // times the pixels. ?supersample=1 still does, and drops
+                // back to the native ratio if the frame rate can't keep up
+                // (see render()).
                 const nativePixelRatio = Math.min(
                     window.devicePixelRatio || 1,
                     2
                 );
-                let supersampled = true;
+                let supersampled = readSupersample();
                 let supersampleCheck = 0;
                 const supersampledPixelRatio = Math.min(
                     nativePixelRatio * (nativePixelRatio < 1.5 ? 2 : 1.5),
                     3
                 );
-                let currentPixelRatio = supersampledPixelRatio;
-                renderer.setPixelRatio(supersampledPixelRatio);
+                let currentPixelRatio = supersampled
+                    ? supersampledPixelRatio
+                    : nativePixelRatio;
+                renderer.setPixelRatio(currentPixelRatio);
                 scene.add(
                     new THREE.AmbientLight(0xffffff, 0.42 * backend.lightScale)
                 );

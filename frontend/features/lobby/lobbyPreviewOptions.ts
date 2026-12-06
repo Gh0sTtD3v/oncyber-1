@@ -180,3 +180,21 @@ export function readFigureWorst(): number | undefined {
     const pixels = value === null ? NaN : Number(value);
     return pixels >= 0 && pixels <= 64 ? pixels : undefined;
 }
+
+/**
+ * How the lobby is drawn to the screen, to compare with how it was. For
+ * one visit:
+ *
+ *   ?resolve=linear   into a picture of floating-point colours whose
+ *                     samples are averaged in linear light, then copied
+ *                     to the screen; left out, straight to the screen,
+ *                     samples averaged as they are shown
+ *                     (webgpu/screenOutput.ts)
+ *   ?supersample=1    at twice the screen's size on a 1x screen and one
+ *                     and a half times on a sharper one, brought down to
+ *                     it (until the frame rate falls); left out, at the
+ *                     screen's own size
+ */
+export const readLinearResolve = () =>
+    readPreviewOption("resolve") === "linear";
+export const readSupersample = () => readPreviewOption("supersample") === "1";

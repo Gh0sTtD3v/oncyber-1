@@ -198,5 +198,5 @@ be free should differ by rounding at most.
     unless they are re-meshed, rigged and given expressions, which is what
     the figure already is.
 -   Picture-changing savings (simpler shading for small figures, a looser
-    detail allowance, the lobby's resolution) are the owner's to choose.
-    Show them side by side with numbers first.
+    detail allowance) are the owner's to choose. Show them side by side
+    with numbers first.

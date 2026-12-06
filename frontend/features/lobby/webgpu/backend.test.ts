@@ -15,6 +15,7 @@ jest.mock("three/webgpu", () => ({
         const renderer: any = {
             backend: { isWebGPUBackend: true, device },
             info: {},
+            contextNode: { value: {} },
             dispose: nativeDispose,
             nativeDispose,
             init: jest.fn(() => mockInit(renderer)),

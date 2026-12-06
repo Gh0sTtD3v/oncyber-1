@@ -16,6 +16,8 @@ import { createAvatar, DEFAULT_LOBBY_AVATAR_URL } from "./avatarAdapter";
 import { createStencilPortal } from "./stencilPortal";
 import { LobbyAvatarCrowd } from "./avatarCrowd";
 import { compileInTurn } from "./compileInTurn";
+import { drawStraightToScreen } from "./screenOutput";
+import { readLinearResolve } from "../lobbyPreviewOptions";
 import { LOBBY_ENVIRONMENT } from "../lobbyEnvironment";
 import { createNameTags } from "./nameTags";
 import { LOBBY_FLOOR_DISSOLVE } from "../lobbyFloorDissolve";
@@ -96,6 +98,9 @@ export function createWebGPUBackend(forceWebGL = false): LobbySceneBackend {
             });
             renderer.outputColorSpace = THREE.SRGBColorSpace;
             renderer.toneMapping = THREE.NoToneMapping;
+            // Samples averaged as they are shown: smooth edges at the
+            // screen's own size (see screenOutput.ts).
+            if (!readLinearResolve()) drawStraightToScreen(renderer);
             // This controller owns requestAnimationFrame and per-frame statistics.
             renderer.info.autoReset = false;
             type DeviceBackend = typeof renderer.backend & {
