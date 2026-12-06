@@ -82,6 +82,7 @@ class Parts:
         self.smooth = set()
         self.charts = []  # [width, height, density] in metres
         self.materials = materials or {}
+        self.glow = None
 
     def density(self, mat):
         m = self.materials.get(mat, {})
@@ -92,6 +93,14 @@ class Parts:
         return DENSITY.get(mat, PROP_DENSITY)
 
     def chart(self, mat, w, h, density=None):
+        if mat == "light" or self.materials.get(mat, {}).get("emission"):
+            # A fitting only gives light; nothing reads the lightmap on it.
+            # They all share one spare chart, so a ceiling of a thousand
+            # glowing pieces costs the room no detail.
+            if self.glow is None:
+                self.charts.append([0.0, 0.0, 1.0])
+                self.glow = len(self.charts) - 1
+            return self.glow
         self.charts.append([w, h, density or self.density(mat)])
         return len(self.charts) - 1
 
@@ -383,9 +392,22 @@ def build(spec):
         yaw = math.radians(bench.get("rotation", 0))
         c = v3(bench["x"], 0, bench["z"])
         X = v3(math.cos(yaw), 0, -math.sin(yaw))
+        if bench.get("style") == "plinth":
+            # a cushion on a polished block, set back a little all round
+            L, wide = bench.get("length", 2.2), bench.get("width", 0.62)
+            P.box("collision", "metal", c + v3(0, 0.15, 0), (L, 0.3, wide), yaw)
+            P.box("collision", "bench", c + v3(0, 0.37, 0), (L - 0.1, 0.14, wide - 0.1), yaw)
+            continue
         P.box("collision", "bench", c + v3(0, 0.43, 0), (1.9, 0.06, 0.5), yaw, bottom=True)
         for s in (-1, 1):
             P.box("collision", "metal", c + X * s * 0.75 + v3(0, 0.2, 0), (0.06, 0.4, 0.44), yaw)
+
+    for lamp in spec.get("lamps", []):
+        # a floor lamp: foot, stem and a small glowing shade
+        x, z, tall = lamp["x"], lamp["z"], lamp.get("height", 1.6)
+        P.box("collision", lamp.get("stem", "metal"), (x, 0.012, z), (0.26, 0.024, 0.26))
+        P.box("display", lamp.get("stem", "metal"), (x, tall / 2, z), (0.022, tall, 0.022), top=False)
+        P.box("display", lamp.get("material", "lamp"), (x, tall + 0.09, z), (0.13, 0.18, 0.13), bottom=True)
 
     for cluster in spec.get("sculptures", []):
         sculpture(P, cluster)
@@ -414,16 +436,24 @@ def curtain(P, cfg, a, b, n, H):
     L = (b - a).length
     d = (b - a) / L
     pleat, depth, gap = cfg.get("pleat", 0.22), cfg.get("depth", 0.14), cfg.get("gap", 0.1)
-    top = H - cfg.get("top", 0.12)
-    steps = max(8, int(L / pleat * 8))
+    pelmet = cfg.get("pelmet", 0)
+    top = H - (pelmet or cfg.get("top", 0.12))
+    steps = max(8, int(L / pleat * cfg.get("facets", 8)))
     pts = []
     for i in range(steps + 1):
         t = L * i / steps
         o = gap + depth * (0.5 - 0.5 * math.cos(2 * math.pi * t / pleat))
         pts.append(a + d * t + n * o)
-    P.strip("display", cfg.get("material", "curtain"), pts, (0, top, 0))
-    # track along the top
+    hem = cfg.get("hem", 0)
+    P.strip("display", cfg.get("material", "curtain"), [q + v3(0, hem, 0) for q in pts], (0, top - hem, 0))
     yaw = math.atan2(n.x, n.z)
+    if pelmet:
+        # a plaster band the curtain hangs from, down from the ceiling
+        out = gap + depth + 0.05
+        mid = (a + b) / 2 + n * (out / 2)
+        P.box("display", cfg.get("pelmet_material", "wall"), (mid.x, H - pelmet / 2, mid.z), (L, pelmet, out), yaw, bottom=True, top=False)
+        return
+    # track along the top
     mid = (a + b) / 2 + n * (gap + depth / 2)
     P.box("display", cfg.get("track", "trim"), (mid.x, top + 0.03, mid.z), (L, 0.06, depth + 0.06), yaw)
 
@@ -557,17 +587,39 @@ def build_ceiling(P, spec, cfg, W, D, H):
     elif kind == "lightbox":
         # one luminous ceiling behind a grid of thin mullions
         cell, m = cfg.get("cell", 1.2), cfg.get("mullion", 0.05)
-        P.rect("collision", "light", (0, H + 0.12, 0), (W / 2, 0, 0), (0, 0, D / 2))
+        up, deep = cfg.get("recess", 0.12), cfg.get("deep", 0.16)
         nx, nz = max(1, round(W / cell)), max(1, round(D / cell))
+        rings = cfg.get("rings", [])
+        if rings:
+            # A backlit panel is dimmer towards its frame: each cell is a
+            # bright middle inside bands that fade out, [width, material]
+            # from the edge in.
+            for i in range(nx):
+                for j in range(nz):
+                    x0, x1 = -W / 2 + W * i / nx, -W / 2 + W * (i + 1) / nx
+                    z0, z1 = -D / 2 + D * j / nz, -D / 2 + D * (j + 1) / nz
+                    for width, mat in rings:
+                        a0, a1, b0, b1 = x0 + width, x1 - width, z0 + width, z1 - width
+                        for cx, cz, hx, hz in (
+                            ((x0 + x1) / 2, (z0 + b0) / 2, (x1 - x0) / 2, width / 2),
+                            ((x0 + x1) / 2, (z1 + b1) / 2, (x1 - x0) / 2, width / 2),
+                            ((x0 + a0) / 2, (b0 + b1) / 2, width / 2, (b1 - b0) / 2),
+                            ((x1 + a1) / 2, (b0 + b1) / 2, width / 2, (b1 - b0) / 2),
+                        ):
+                            P.rect("collision", mat, (cx, H + up, cz), (hx, 0, 0), (0, 0, hz))
+                        x0, x1, z0, z1 = a0, a1, b0, b1
+                    P.rect("collision", "light", ((x0 + x1) / 2, H + up, (z0 + z1) / 2), ((x1 - x0) / 2, 0, 0), (0, 0, (z1 - z0) / 2))
+        else:
+            P.rect("collision", "light", (0, H + up, 0), (W / 2, 0, 0), (0, 0, D / 2))
         for i in range(nx + 1):
             x = -W / 2 + W * i / nx
-            P.box("collision", cfg.get("frame", "mullion"), (x, H + 0.04, 0), (m, 0.16, D))
+            P.box("collision", cfg.get("frame", "mullion"), (x, H + up - deep / 2, 0), (m, deep, D), bottom=True, top=False)
         for j in range(nz + 1):
             z = -D / 2 + D * j / nz
-            P.box("collision", cfg.get("frame", "mullion"), (0, H + 0.04, z), (W, 0.16, m))
+            P.box("collision", cfg.get("frame", "mullion"), (0, H + up - deep / 2, z), (W, deep, m), bottom=True, top=False)
         # the walls carry on up to the luminous plane
         for (cx, cz, ux, uz) in [(0, -D / 2, W / 2, 0), (0, D / 2, -W / 2, 0), (-W / 2, 0, 0, -D / 2), (W / 2, 0, 0, D / 2)]:
-            P.rect("collision", "ceiling", (cx, H + 0.06, cz), (ux, 0, uz), (0, 0.06, 0))
+            P.rect("collision", "ceiling", (cx, H + up / 2, cz), (ux, 0, uz), (0, up / 2, 0))
     elif kind == "skylight":
         sw, sd = cfg.get("opening", [W * 0.5, D * 0.6])
         well = cfg.get("well", 0.8)
@@ -628,6 +680,11 @@ def albedo(m, library):
     return library.get(m.get("layer"), {}).get("mean", [0.5, 0.5, 0.5])
 
 
+def ceiling_light(cfg):
+    """The colour of the ceiling's own light: `color`, else `warmth` in kelvin."""
+    return hex_linear(cfg["color"]) if cfg.get("color") else kelvin_rgb(cfg.get("warmth", 4500))
+
+
 def make_materials(spec, library):
     out = {}
     for name, m in spec["materials"].items():
@@ -647,7 +704,7 @@ def make_materials(spec, library):
     mat = bpy.data.materials.new("light")
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes["Principled BSDF"]
-    col = kelvin_rgb(c.get("warmth", 4500))
+    col = ceiling_light(c)
     bsdf.inputs["Base Color"].default_value = (*col, 1)
     bsdf.inputs["Emission Color"].default_value = (*col, 1)
     bsdf.inputs["Emission Strength"].default_value = c.get("strength", 8)
@@ -912,7 +969,7 @@ def web_materials(spec):
         else:
             out[name] = m
     c = spec.get("ceiling", {})
-    out["light"] = {"emission": kelvin_rgb(c.get("warmth", 4500)), "strength": c.get("strength", 8)}
+    out["light"] = {"emission": ceiling_light(c), "strength": c.get("strength", 8) * c.get("web", 1)}
     return out
 
 

@@ -1,123 +1,154 @@
 {
     "name": "Linen lightbox",
-    "description": "A bright, quiet room under one luminous grid ceiling, walls hung floor to ceiling with pleated linen, works on plaster panels standing off the curtain, deep green carpet and boucle benches.",
+    "description": "A bright, quiet room under one luminous grid ceiling, walls hung with finely pleated white curtains under a plaster band, works on plaster panels standing off the curtain, soft green carpet, cushioned benches on polished blocks and two small floor lamps.",
     "seed": 21,
     "size": {
         "width": 14,
         "depth": 18,
-        "height": 3.4
+        "height": 3.6
     },
     "materials": {
         "floor": {
             "layer": "dirty_carpet",
-            "color": "#3e5a48",
+            "color": "#54675c",
             "contrast": 0.5,
-            "roughness": 0.95
+            "scale": 0.6,
+            "roughness": 0.95,
+            "specular": 0,
+            "sheen": 0.5,
+            "normal": 0.5,
+            "bounce": "#bcc6bc"
         },
         "wall": {
-            "layer": "grey_plaster",
-            "color": "#d6d6d0",
-            "contrast": 0.1,
-            "roughness": 0.85
+            "color": "#cfd1cf",
+            "roughness": 0.65,
+            "specular": 0.3
         },
         "curtain": {
             "layer": "rough_linen",
-            "color": "#ecebe4",
-            "contrast": 0.45,
-            "roughness": 0.9
+            "color": "#f4f4ef",
+            "contrast": 0.28,
+            "scale": 0.45,
+            "roughness": 0.9,
+            "specular": 0,
+            "sheen": 0.4,
+            "normal": 0.35
         },
         "panel": {
-            "layer": "white_plaster_02",
-            "color": "#f1f1ec",
-            "contrast": 0.12,
-            "roughness": 0.8
+            "color": "#e9eae6",
+            "roughness": 0.7,
+            "specular": 0.2
         },
         "ceiling": {
-            "layer": "white_plaster_02",
-            "color": "#e4e4de",
-            "contrast": 0.1,
-            "roughness": 0.9
+            "color": "#cfd1cf",
+            "roughness": 0.65,
+            "specular": 0.3
         },
         "mullion": {
-            "layer": "metal_plate",
-            "color": "#9a9c99",
-            "contrast": 0.2,
-            "roughness": 0.35,
-            "metallic": 1
-        },
-        "trim": {
-            "layer": "metal_plate",
-            "color": "#b9bbb7",
-            "contrast": 0.2,
-            "roughness": 0.3,
-            "metallic": 1
+            "color": "#5d605e",
+            "roughness": 0.5,
+            "specular": 0.3,
+            "lightmap": 0.3
         },
         "bench": {
             "layer": "wool_boucle",
-            "color": "#1c3a29",
-            "contrast": 0.6,
-            "roughness": 0.9
+            "color": "#1f3d2b",
+            "contrast": 0.25,
+            "roughness": 0.9,
+            "specular": 0,
+            "sheen": 0.5,
+            "normal": 0.4
         },
         "metal": {
-            "layer": "metal_plate",
-            "color": "#cfd0cc",
-            "contrast": 0.15,
-            "roughness": 0.12,
+            "color": "#d9dad6",
+            "roughness": 0.08,
             "metallic": 1
+        },
+        "panel_rim": {
+            "emission": {
+                "color": "#fffbfb",
+                "strength": 0.845,
+                "web": 1.774
+            }
+        },
+        "panel_edge": {
+            "emission": {
+                "color": "#fffbfb",
+                "strength": 1.353,
+                "web": 1.774
+            }
+        },
+        "lamp": {
+            "emission": {
+                "color": "#fff1dc",
+                "strength": 9
+            }
         }
     },
     "ceiling": {
         "kind": "lightbox",
-        "cell": 1.4,
-        "mullion": 0.06,
-        "strength": 3.4,
-        "warmth": 5400
+        "cell": 1.3,
+        "mullion": 0.035,
+        "deep": 0.03,
+        "recess": 0.03,
+        "strength": 1.86,
+        "rings": [
+            [0.04, "panel_rim"],
+            [0.07, "panel_edge"]
+        ],
+        "color": "#fffbfb",
+        "web": 1.774
     },
     "walls": {
         "kind": "curtain",
         "material": "curtain",
-        "track": "trim",
-        "pleat": 0.24,
-        "depth": 0.12,
-        "gap": 0.08,
-        "top": 0.1,
+        "pleat": 0.1,
+        "depth": 0.032,
+        "gap": 0.06,
+        "facets": 6,
+        "hem": 0.05,
+        "pelmet": 0.3,
         "panel_pad": [0.25, 0.32]
     },
     "skirting": false,
     "partitions": [],
     "benches": [
         {
-            "x": -1.3,
-            "z": 0,
-            "rotation": 90
-        },
-        {
-            "x": 1.3,
-            "z": 0,
-            "rotation": 90
+            "x": 0,
+            "z": -2.6,
+            "rotation": 0,
+            "style": "plinth",
+            "length": 2.6
         },
         {
             "x": 0,
-            "z": -5.5,
-            "rotation": 0
-        },
-        {
-            "x": 0,
-            "z": 5.0,
-            "rotation": 0
+            "z": 3.4,
+            "rotation": 0,
+            "style": "plinth",
+            "length": 2.6
         }
     ],
     "art": {
-        "width": 1.2,
+        "width": 1.3,
         "height": 1.5,
         "gap": 1.6,
-        "centre": 1.6,
+        "centre": 1.5,
         "margin": 1.3
     },
     "spawn": {
         "x": 0,
-        "z": 3.6,
+        "z": 4.6,
         "yaw": 0
     },
-    "exposure": 0.8
+    "exposure": 0.55,
+    "lamps": [
+        {
+            "x": -5.6,
+            "z": -7.6
+        },
+        {
+            "x": 5.6,
+            "z": 7.6
+        }
+    ]
 }

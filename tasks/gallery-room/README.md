@@ -48,8 +48,9 @@ metres, so leave 4 m or more between the spawn point and the wall behind it.
     rectangle, a curtain is one unrolled strip, a sphere is six square
     charts (a cube blown round). A packer places them at one density per
     kind of surface (`lightmap` on a material overrides it): floor and walls
-    1, ceiling 0.7, props 1.5, glowing fittings 0.2. About 45 texels a metre
-    on the floor is plenty with bicubic sampling.
+    1, ceiling 0.7, props 1.5. Glowing fittings share one spare chart, since
+    nothing reads the lightmap on them. About 45 texels a metre on the floor
+    is plenty with bicubic sampling.
 -   **Chart edges sit on texel centres**, charts are six texels apart, and
     each chart is grown three texels into the gap after the bake. The bake's
     own margin is off: with several objects in one image it lets one
@@ -60,7 +61,16 @@ metres, so leave 4 m or more between the spawn point and the wall behind it.
     facing down in a slot round the ceiling; wall washers
     (`spots.kind: "washer"`) glow up the wall and spill a little down. Both
     light the bake as geometry. Downlights show a small glowing lens and
-    carry a hidden lamp (`power`, `angle`) that does the lighting.
+    carry a hidden lamp (`power`, `angle`) that does the lighting. A
+    luminous ceiling (`ceiling.kind: "lightbox"`) can dim each panel towards
+    its frame (`rings`), and may show brighter than it bakes (`web`), which
+    is how a backlit panel reads white while the floor stays calm.
+-   **Calibrate before the long bake.** A 512 px, 32 sample bake takes two
+    to four minutes and already gives the light levels to within a few
+    percent. A room under a luminous ceiling wants about 2 on the floor (the
+    light a white surface would show) and 1.2 to 1.5 on white walls; a room
+    lit from coves and washers about 1.2 on the floor and 0.3 to 0.8 on the
+    walls. Exposure sits near 0.55 to 0.68.
 -   **Materials stay plain.** A material's `color` is what you see; an
     optional `bounce` is the colour the bake reflects (a dark carpet can
     bounce as a pale one, so the ceiling above it is not left dark).
