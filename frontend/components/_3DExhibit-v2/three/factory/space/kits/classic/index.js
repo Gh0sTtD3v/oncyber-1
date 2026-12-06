@@ -12,7 +12,7 @@ import { EDIT_MODE, ERROR_CODES, GPU_TIER } from '@3constants'
 
 import { PortalPlaceholderFactory } from '@3portal/index'
 
-import { Space } from '@3factory/space/space'
+import { Space, SPACE_EVENTS } from '@3factory/space/space'
 
 import Reflector from '@3factory/reflector'
 
@@ -37,7 +37,7 @@ import WaterFactory from '@3factory/water'
 
 
 import BackgroundFactory from '@3factory/background'
-import { applyWorldMod } from '@features/worldMods'
+import { applyWorldMod, applyWorldRoom } from '@features/worldMods'
 
 
 import {
@@ -393,6 +393,27 @@ class ClassicSpaceFactory extends SpaceFactoryAbstract {
                 scene.fog = fog
 
                 textureUpgrade?.attach(scene)
+
+                // This world's own code on the finished room, if it has any
+                // (features/worldMods). It runs before the walking controls
+                // are built, so it can still change the colliders. The editor
+                // and the uploader show the room as its author made it.
+                if( !EDIT_MODE && !UPLOADER_MODE ) {
+
+                    const undoWorldRoom = await applyWorldRoom( opts.roomParameters?.slug, {
+                        background: backgroundMesh,
+                        mobile: IS_MOBILE,
+                        space: scene,
+                        model: res.scene,
+                        colliders: colliderMeshes,
+                        animations: res.animations,
+                        mixer,
+                        roomParameters: opts.roomParameters,
+                        modelSource,
+                    })
+
+                    if( undoWorldRoom ) scene.once( SPACE_EVENTS.DISPOSE, undoWorldRoom )
+                }
 
                 resolve ({
                     scene,

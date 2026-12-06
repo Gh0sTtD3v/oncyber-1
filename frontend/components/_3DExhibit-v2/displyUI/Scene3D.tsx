@@ -376,7 +376,9 @@ export function Scene3D_Child({
             );
             if (source.source === "upload" || !source.url) return false;
             return Loader.prefetchModel(source.url, {
-                compressedTextures: /_compressed$/.test(source.quality),
+                compressedTextures:
+                    /_compressed$/.test(source.quality) ||
+                    source.source === "mod",
             });
         };
         holdLobbyDestinationAudio(audioListener);

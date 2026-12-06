@@ -1,0 +1,3 @@
+node_modules
+# source room files, downloaded on the first build
+cache

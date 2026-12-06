@@ -1,0 +1,38 @@
+{
+    "near": 0.5,
+    "far": 450,
+    "fog": { "near": 200, "far": 450 },
+    "views": [
+        {
+            "name": "sky-nebula",
+            "position": [0, 30, 0],
+            "target": [-12, 85, -70]
+        },
+        {
+            "name": "sky-skyline",
+            "position": [0, 6, 60],
+            "target": [40, 14, 200]
+        },
+        { "name": "berth", "position": [14, 6, 4], "target": [0, 0, 22] },
+        {
+            "name": "moored-side",
+            "position": [-30, 3, 40],
+            "target": [-2, 0, 23]
+        },
+        {
+            "name": "underway",
+            "boat": { "keys": ["KeyW"], "seconds": 9 },
+            "follow": { "distance": 36, "height": 9, "side": 0.25 }
+        },
+        {
+            "name": "turning",
+            "boat": { "keys": ["KeyW", "KeyA"], "seconds": 3 },
+            "follow": { "distance": 34, "height": 7, "side": -0.5 }
+        },
+        {
+            "name": "boost-side",
+            "boat": { "keys": ["KeyW", "ShiftLeft"], "seconds": 5 },
+            "follow": { "distance": 30, "height": 4, "side": 1.4 }
+        }
+    ]
+}

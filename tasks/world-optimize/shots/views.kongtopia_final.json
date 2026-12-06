@@ -1,0 +1,35 @@
+{
+    "near": 0.5,
+    "far": 450,
+    "fog": { "near": 200, "far": 450 },
+    "views": [
+        { "name": "spawn", "position": [0, 2.3, 0], "target": [0, 12, -100] },
+        { "name": "boat", "position": [14, 6, 6], "target": [-3, 1, 23] },
+        {
+            "name": "stairs",
+            "position": [0, 12, -70],
+            "target": [-20, 30, -220]
+        },
+        {
+            "name": "hub",
+            "position": [-5, 24, -170],
+            "target": [-33, 20, -210]
+        },
+        { "name": "bar", "position": [0, 24, -210], "target": [-14, 21, -232] },
+        {
+            "name": "canopy",
+            "position": [60, 90, -120],
+            "target": [-20, 60, -240]
+        },
+        {
+            "name": "aerial",
+            "position": [170, 170, 60],
+            "target": [0, 30, -210]
+        },
+        {
+            "name": "back",
+            "position": [-150, 40, -400],
+            "target": [-20, 40, -230]
+        }
+    ]
+}

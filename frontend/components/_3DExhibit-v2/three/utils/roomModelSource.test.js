@@ -530,3 +530,86 @@ test("a desktop visit arrives on the 1024 KTX2 room and sharpens with KTX2 copie
             selectRoomModelSource(all, other).url
         );
 });
+
+describe("a world's rebuilt room", () => {
+    const cid = "QmZMbwTo4r2YBY2ZMDP4cRj6gh9PfbCRan4vTzFAFMoS4X";
+    const own = `https://files.example/ipfs/${cid}?filename=room.glb`;
+    const world = {
+        slug: "KongTopia_Final",
+        paths: { high: own },
+    };
+    const visiting = { worldMods: true, compressedSupport: true, hour: 12 };
+
+    test("stands in for the file it was built from", () => {
+        const chosen = selectRoomModelSource(world, visiting);
+        expect(chosen).toMatchObject({ quality: "mod", source: "mod" });
+        expect(chosen.url).toMatch(
+            /^\/world-mods\/kongtopia_final\/room\.[0-9a-f]{12}\.glb$/
+        );
+        // phones and the lobby's low tier take it too
+        expect(
+            selectRoomModelSource(world, {
+                ...visiting,
+                isMobile: true,
+                preferLowResolution: true,
+            }).source
+        ).toBe("mod");
+    });
+
+    test("is left alone once the world lists another file", () => {
+        const updated = {
+            slug: "kongtopia_final",
+            paths: { high: "https://files.example/ipfs/" + "Qm" + "a".repeat(44) },
+        };
+        expect(selectRoomModelSource(updated, visiting)).toMatchObject({
+            url: updated.paths.high,
+            source: "room",
+        });
+        expect(
+            selectRoomModelSource({ ...world, slug: "elsewhere" }, visiting).url
+        ).toBe(own);
+    });
+
+    test("needs KTX2 support and world mods switched on", () => {
+        expect(
+            selectRoomModelSource(world, {
+                ...visiting,
+                compressedSupport: false,
+            }).url
+        ).toBe(own);
+        expect(
+            selectRoomModelSource(world, { ...visiting, worldMods: false }).url
+        ).toBe(own);
+        // selectRoomModelSource alone never opts in
+        expect(
+            selectRoomModelSource(world, { compressedSupport: true }).url
+        ).toBe(own);
+    });
+
+    test("the editor works on the author's file, and ?worldmod=0 shows it", () => {
+        expect(classicRoomModelOptions({ worldMods: true }).worldMods).toBe(
+            true
+        );
+        expect(
+            classicRoomModelOptions({ worldMods: true, editing: true })
+                .worldMods
+        ).toBe(false);
+        expect(classicRoomModelOptions({ worldMods: false }).worldMods).toBe(
+            false
+        );
+    });
+
+    test("falls back to the world's own file and never sharpens", () => {
+        const chosen = selectRoomModelSource(world, visiting);
+        expect(roomModelFallbacks(world, visiting, chosen)).toEqual([
+            expect.objectContaining({ url: own, source: "room" }),
+        ]);
+        expect(
+            selectRoomTextureUpgradeSource(world, chosen, {
+                ...visiting,
+                quality: "high",
+                sharpening: true,
+            })
+        ).toBeNull();
+    });
+});

@@ -1,0 +1,173 @@
+{
+    "notes": [
+        "dock wall in front of the boat named Boat_Gate_Col",
+        "26 roughness maps were copies of the colour's red channel: dropped, the mod reads roughness from the colour",
+        "8 materials had a one-colour texture: now a plain colour",
+        "588 UV sets no texture reads were dropped",
+        "display: 145 still primitives merged into 44 meshes",
+        "collision: 91 still primitives merged into 17 meshes",
+        "collision_invisible: 430 still primitives merged into 40 meshes",
+        "17 colour textures re-encoded as KTX2",
+        "181021 bytes of colour profiles and metadata removed from the other images (the engine ignores them)"
+    ],
+    "before": {
+        "fileBytes": 14131992,
+        "imageBytes": 11107291,
+        "geometryBytes": 18662726,
+        "nodes": 978,
+        "meshNodes": 967,
+        "drawsVisible": 726,
+        "trianglesVisible": 951802,
+        "materials": 130,
+        "textures": 143,
+        "animations": 88
+    },
+    "after": {
+        "fileBytes": 6628556,
+        "imageBytes": 3956977,
+        "geometryBytes": 17607988,
+        "nodes": 531,
+        "meshNodes": 520,
+        "drawsVisible": 551,
+        "trianglesVisible": 951802,
+        "materials": 130,
+        "textures": 111,
+        "animations": 88
+    },
+    "checks": [
+        {
+            "name": "placeholders: count, order, size and place",
+            "ok": true,
+            "detail": "72 before, 72 after"
+        },
+        {
+            "name": "portals: count, order, size and place",
+            "ok": true,
+            "detail": "8 before, 8 after"
+        },
+        {
+            "name": "animations: clips and what they move",
+            "ok": true,
+            "detail": "88 before, 88 after"
+        },
+        {
+            "name": "triangles drawn",
+            "ok": true,
+            "detail": "951802 before, 951802 after"
+        },
+        {
+            "name": "collision: triangles and bounds",
+            "ok": true,
+            "detail": "63500 triangles before, 63500 after; bounds moved 0.0038"
+        },
+        {
+            "name": "collision_invisible: triangles and bounds",
+            "ok": true,
+            "detail": "27277 triangles before, 27277 after; bounds moved 0.0004"
+        }
+    ],
+    "textures": [
+        {
+            "name": "Council_Head_Downscaled",
+            "change": "1024x1024 image/jpeg to KTX2",
+            "before": 129355,
+            "after": 159776
+        },
+        {
+            "name": "Grape_Room_Beams_Cave_Bake_Downscaled",
+            "change": "1024x1024 image/jpeg to KTX2",
+            "before": 96445,
+            "after": 141476
+        },
+        {
+            "name": "Grape_Room_Beams_Bake_Downscaled",
+            "change": "1024x1024 image/jpeg to KTX2",
+            "before": 119929,
+            "after": 168341
+        },
+        {
+            "name": "Grape_Room_Walls_Bake_Downscaled",
+            "change": "1024x1024 image/jpeg to KTX2",
+            "before": 107679,
+            "after": 140710
+        },
+        {
+            "name": "Tree_Addon_Downscaled",
+            "change": "512x512 image/jpeg to KTX2",
+            "before": 33385,
+            "after": 51683
+        },
+        {
+            "name": "Tree_Council_Downscaled",
+            "change": "512x512 image/jpeg to KTX2",
+            "before": 42861,
+            "after": 62555
+        },
+        {
+            "name": "Tree_Screen_Share_Downscaled",
+            "change": "512x512 image/jpeg to KTX2",
+            "before": 28821,
+            "after": 49793
+        },
+        {
+            "name": "Tree_Trunk_Big_Downscaled",
+            "change": "1024x1024 image/jpeg to KTX2",
+            "before": 203277,
+            "after": 173207
+        },
+        {
+            "name": "Tree_Trunk_Swing_Downscaled",
+            "change": "1024x1024 image/jpeg to KTX2",
+            "before": 199243,
+            "after": 167570
+        },
+        {
+            "name": "Tree_Type_A_Bake_Downscaled",
+            "change": "1024x1024 image/jpeg to KTX2",
+            "before": 220331,
+            "after": 181253
+        },
+        {
+            "name": "Tree_Type_B_Bake_Downscaled",
+            "change": "1024x1024 image/jpeg to KTX2",
+            "before": 237160,
+            "after": 186440
+        },
+        {
+            "name": "Tree_Type_C_Bake_Downscaled",
+            "change": "1024x1024 image/jpeg to KTX2",
+            "before": 249222,
+            "after": 200393
+        },
+        {
+            "name": "Tree_Type_D_Baked_Downscaled",
+            "change": "1024x1024 image/jpeg to KTX2",
+            "before": 230745,
+            "after": 189113
+        },
+        {
+            "name": "Tree_Type_E_Bake_Downscaled",
+            "change": "1024x1024 image/jpeg to KTX2",
+            "before": 261754,
+            "after": 199135
+        },
+        {
+            "name": "Tree_Type_F_Bake_Downscaled",
+            "change": "1024x1024 image/jpeg to KTX2",
+            "before": 204998,
+            "after": 169991
+        },
+        {
+            "name": "Tree_Type_G_Bake_Downscaled",
+            "change": "1024x1024 image/jpeg to KTX2",
+            "before": 321355,
+            "after": 220870
+        },
+        {
+            "name": "Tree_Type_Palm_Bake_Downscaled",
+            "change": "1024x1024 image/jpeg to KTX2",
+            "before": 301596,
+            "after": 228629
+        }
+    ]
+}

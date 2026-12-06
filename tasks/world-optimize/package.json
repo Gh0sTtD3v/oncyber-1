@@ -1,0 +1,24 @@
+{
+    "name": "world-optimize",
+    "version": "1.0.0",
+    "private": true,
+    "description": "Rebuilds a destination's room file for its world mod: smaller download, fewer textures and draws, same picture",
+    "type": "module",
+    "scripts": {
+        "build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON build.ts",
+        "shots": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON shots/run.ts"
+    },
+    "engines": {
+        "node": ">=22.18"
+    },
+    "dependencies": {
+        "@gltf-transform/core": "4.2.1",
+        "@gltf-transform/extensions": "4.2.1",
+        "@gltf-transform/functions": "4.2.1",
+        "draco3dgltf": "1.5.7",
+        "esbuild": "0.25.10",
+        "meshoptimizer": "0.25.0",
+        "sharp": "0.34.4",
+        "three": "file:../../vendor/three/three-0.187.0-dev.d90ae4b.tgz"
+    }
+}

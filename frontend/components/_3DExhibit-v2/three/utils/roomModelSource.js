@@ -1,3 +1,5 @@
+import { worldModsEnabled, worldRoomFile } from "@features/worldMods/roomFiles";
+
 /**
  * Streamed rooms (prototype, utils/streamedRoom.js): ?texstream=1 loads
  * /ktx-stream/<this space's room slug>/room.gltf, ?texstream=void that room's; ?texstream=/path/room.gltf any same-site path.
@@ -23,7 +25,8 @@ export function streamedRoomUrl(
  * room download early with the same options, so both choose the same file.
  *
  * @param {{ preferLowResolution?: boolean, gpuTier?: string, isMobile?: boolean,
- *   compressedSupport?: boolean, skin?: any, editing?: boolean }} [options]
+ *   compressedSupport?: boolean, skin?: any, editing?: boolean,
+ *   worldMods?: boolean }} [options]
  */
 export function classicRoomModelOptions({
     preferLowResolution = false,
@@ -32,8 +35,12 @@ export function classicRoomModelOptions({
     compressedSupport = false,
     skin,
     editing = false,
+    worldMods = worldModsEnabled(),
 } = {}) {
     return {
+        // A world's rebuilt room (features/worldMods/roomFiles). The editor
+        // and the uploader work on the author's own file.
+        worldMods: !editing && !!worldMods,
         preferLowResolution: !!preferLowResolution,
         quality: gpuTier,
         isMobile: !!isMobile,
@@ -61,6 +68,7 @@ export function selectRoomModelSource(room = {}, options = {}) {
         compressedSupport = false,
         skin,
         midFirst = false,
+        worldMods = false,
         hour = new Date().getHours(),
     } = options;
     const low = preferLowResolution || quality === "low";
@@ -126,6 +134,20 @@ export function selectRoomModelSource(room = {}, options = {}) {
         low: room.paths?.low || room.path_low,
         mid: room.paths?.mid || room.path_mid,
     };
+    // A rebuilt room stands in for the file it was built from, for every
+    // tier (its textures are KTX2). The world's own files stay the fallback.
+    const rebuilt =
+        worldMods && compressedSupport && !night
+            ? worldRoomFile(room.slug)
+            : null;
+    if (
+        rebuilt &&
+        Object.values(roomPaths).some(
+            (url) => roomFileIdentity(url) === rebuilt.replaces
+        )
+    ) {
+        return { url: rebuilt.url, quality: "mod", source: "mod", cycle: "day" };
+    }
     const model = select(roomPaths, "room");
     if (model) return model;
     return {
@@ -146,8 +168,10 @@ export function roomModelFallbacks(room = {}, options = {}, selected) {
     const seen = new Set([selected?.url]);
     let remaining = room;
     // Each pass drops the chosen file, so the next pass returns the next one.
+    // A rebuilt room falls back to the world's own files.
+    const ownFiles = { ...options, worldMods: false };
     for (let i = 0; i < 12; i++) {
-        const next = selectRoomModelSource(remaining, options);
+        const next = selectRoomModelSource(remaining, ownFiles);
         if (!next?.url || next.source === "upload") break;
         if (!seen.has(next.url)) {
             seen.add(next.url);
@@ -242,7 +266,9 @@ export function selectRoomTextureUpgradeSource(
     initial,
     options = {}
 ) {
-    if (!initial || initial.source === "upload") return null;
+    // A rebuilt room is one file: it has no sharper copy to swap in.
+    if (!initial || initial.source === "upload" || initial.source === "mod")
+        return null;
     const paths =
         initial.source === "skin"
             ? room.skins?.[options.skin]?.paths
