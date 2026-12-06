@@ -28,10 +28,19 @@ cores; `--size 512 --samples 32` takes two and is enough to set light levels.
 
 ## Scale
 
-Rooms are built in metres for a visitor about 1.75 m tall. Oncyber's follow
-camera sits above and behind the visitor, so a ceiling under about 3.2 m
-feels cramped: 3.4 m and up reads well. Works hang with their centre near
-1.5 m, and the spawn point needs about 7.5 m of room behind it.
+Rooms are built in metres, at the size of a real room: a 2.1 m door, works
+hung with their centre near 1.5 m, a ceiling of 2.8 m or more.
+
+Oncyber's own spaces are larger than life: a visitor at the standard avatar
+size stands about 2.7 units tall, and the follow camera, the collision
+capsule and the walking pace are tuned for that. So Oncyber scales a
+generated room by 1.5 as it loads (`UNITS_PER_METRE` in
+`frontend/components/_3DExhibit-v2/three/utils/bakedRoom.js`), which makes
+the standard avatar a 1.8 m person in it. Nothing in the room's files
+changes; a spec never needs to think in units.
+
+The follow camera sits 4 m behind the visitor in the room's own metres, so
+leave about 5 m between the spawn point and the wall behind it.
 
 ## How the light is baked
 

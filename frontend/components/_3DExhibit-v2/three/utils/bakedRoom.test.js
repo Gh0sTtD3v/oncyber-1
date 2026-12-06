@@ -1,7 +1,7 @@
 jest.mock('three/webgpu', () => ({}))
 jest.mock('three/tsl', () => ({}))
 
-import { bakedRoomSlug, decodeRgbm, hangOnSlots, withBakedRoom } from './bakedRoom'
+import { bakedRoomSlug, decodeRgbm, hangOnSlots, withBakedRoom, roomInUnits, UNITS_PER_METRE } from './bakedRoom'
 
 describe('bakedRoomSlug', () => {
     it('reads a plain slug', () => {
@@ -35,6 +35,38 @@ describe('withBakedRoom', () => {
     it('keeps the room for the loader', () => {
         expect(result.bakedRoom).toBe(room)
         expect(result.version).toBe(2)
+    })
+    it('leaves visitors at their usual size', () => {
+        expect(withBakedRoom({ avatarSize: 0.3 }, room).avatarSize).toBeUndefined()
+    })
+})
+
+describe('roomInUnits', () => {
+    const metres = {
+        name: 'Rose wing',
+        spawn: { x: 1, z: 2.5, yaw: 90 },
+        slots: [{ position: [-4.5, 1.5, -10], yaw: 0, size: [1.3, 1.5] }],
+        probe: { low: [-8, 0, -10], high: [8, 3.4, 10], eye: [0, 1.6, 5] },
+        exposure: 0.62,
+    }
+    const room = roomInUnits(metres)
+    it('makes a metre one and a half units', () => {
+        expect(UNITS_PER_METRE).toBe(1.5)
+        expect(room.units).toBe(1.5)
+        expect(room.spawn).toEqual({ x: 1.5, z: 3.75, yaw: 90 })
+        expect(room.slots[0].position).toEqual([-6.75, 2.25, -15])
+        expect(room.slots[0].size[0]).toBeCloseTo(1.95)
+        expect(room.slots[0].yaw).toBe(0)
+        expect(room.probe.high[1]).toBeCloseTo(5.1)
+        expect(room.probe.eye).toEqual([0, 1.6 * 1.5, 7.5])
+    })
+    it('keeps everything that is not a length', () => {
+        expect(room.exposure).toBe(0.62)
+        expect(room.name).toBe('Rose wing')
+        expect(metres.spawn.z).toBe(2.5)
+    })
+    it('copes with a room that names no spawn or probe', () => {
+        expect(roomInUnits({ slots: [] })).toEqual({ slots: [], units: 1.5, spawn: undefined, probe: undefined })
     })
 })
 

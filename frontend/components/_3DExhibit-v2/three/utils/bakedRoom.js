@@ -48,8 +48,6 @@ import {
     vec4,
 } from 'three/tsl'
 
-import { avatarHeightToSize } from './avatarHeight'
-
 const SAFE_SLUG = /^[a-z0-9-]{1,64}$/
 
 /** @param { number[] } rgb linear */
@@ -82,12 +80,64 @@ function sheenAmount(facing, roughness) {
 const SLOT_UNITS_PER_METRE = 100
 
 /**
- * Generated rooms are built in metres. The engine sizes an avatar by its
- * rest-pose box, which comes out about a sixth short of where the head
- * really ends, so asking for 1.5 makes a visitor stand about 1.75 m: a
- * person's height next to a door, a work at eye level and a 3.4 m ceiling.
+ * Generated rooms are built in metres; Oncyber's spaces are not. A visitor
+ * at the standard avatar size stands about 2.7 units to the top of the head,
+ * and the follow camera (6 units back, at head height), the collision
+ * capsule and the walking pace are all tuned for that figure. So the room
+ * comes to the visitor: a metre is 1.5 units, which makes the standard
+ * avatar a 1.8 m person next to the room's doors, works and ceiling.
  */
-const VISITOR_SIZE = avatarHeightToSize(1.5)
+export const UNITS_PER_METRE = 1.5
+
+/**
+ * A room description (room.json, in metres) in the engine's units.
+ * @param { any } room
+ * @param { number } [units]
+ */
+export function roomInUnits(room, units = UNITS_PER_METRE) {
+    /** @param { number[] } [values] */
+    const scaled = (values) => values?.map((value) => value * units)
+    return {
+        ...room,
+        units,
+        spawn: room.spawn && {
+            ...room.spawn,
+            x: (room.spawn.x ?? 0) * units,
+            z: (room.spawn.z ?? 0) * units,
+        },
+        slots: room.slots?.map((/** @type { any } */ slot) => ({
+            ...slot,
+            position: scaled(slot.position),
+            size: scaled(slot.size),
+        })),
+        probe: room.probe && {
+            ...room.probe,
+            low: scaled(room.probe.low),
+            high: scaled(room.probe.high),
+            eye: scaled(room.probe.eye),
+        },
+    }
+}
+
+/**
+ * Brings the loaded model from metres into the engine's units. The sizes are
+ * written into the meshes, so collision, floors and slots all read them.
+ * @param { import('three').Object3D } scene
+ * @param { number } units
+ */
+function scaleModel(scene, units) {
+    if (!(units > 0) || units === 1) return
+    const done = new Set()
+    scene.traverse((object) => {
+        if (object !== scene) object.position.multiplyScalar(units)
+        const geometry = /** @type { any } */ (object).geometry
+        if (geometry && !done.has(geometry)) {
+            done.add(geometry)
+            geometry.scale(units, units, units)
+        }
+    })
+    scene.updateMatrixWorld(true)
+}
 
 /** Where the generated rooms are served from. */
 
@@ -111,7 +161,7 @@ export async function loadBakedRoomInfo(slug, fetcher = fetch) {
     const base = `${BAKED_ROOMS_BASE}/${slug}`
     const response = await fetcher(`${base}/room.json`, { cache: 'no-cache' })
     if (!response.ok) throw new Error(`generated room ${slug}: ${response.status}`)
-    const room = await response.json()
+    const room = roomInUnits(await response.json())
     return { ...room, slug, base, library: `${BAKED_ROOMS_BASE}/library` }
 }
 
@@ -137,14 +187,15 @@ export function withBakedRoom(destination, room) {
         isFuture: false,
         type: undefined,
         version: 2,
-        // Built in metres: avatars stand at a person's height.
-        avatarSize: VISITOR_SIZE,
+        // The room is brought to the visitor's scale (UNITS_PER_METRE), so
+        // avatars keep the size they have in every other space.
+        avatarSize: undefined,
         user_height: 2.3,
         scale: 1,
-        // Slots are unit quads scaled to the work's size in metres.
+        // Slots are unit quads scaled to the work's size.
         placeholderSize: [1, 1, 0.04],
         // A work's width is data.size / artworkScale: hangOnSlots sets size
-        // in centimetres so works come out in metres.
+        // in hundredths so works come out the slot's size.
         artworkScale: SLOT_UNITS_PER_METRE,
         initialPlayerPosition: { x: spawn.x ?? 0, y: 0, z: spawn.z ?? 0 },
         initialPlayerRotation: { x: 0, y: ((spawn.yaw ?? 0) * Math.PI) / 180, z: 0 },
@@ -194,7 +245,7 @@ export function hangOnSlots(artworks = {}, slots = []) {
  * The work's own proportions inside the slot's width and height. The engine
  * sizes a work as data.size / artworkScale wide, so size is in slot units.
  * @param { Record<string, any> } data
- * @param { number[] } size slot width and height in metres
+ * @param { number[] } size slot width and height
  */
 function fitToSlot(data, [slotWidth, slotHeight]) {
     const [w, h] = data.dimensions || data.videoDimensions || [1, 1]
@@ -285,6 +336,7 @@ async function loadLightmap(url) {
  * @param {{ detail?: boolean }} [options] detail: false skips the tiling layers (phones)
  */
 export async function applyBakedRoom(scene, room, { detail = true } = {}) {
+    scaleModel(scene, room.units ?? 1)
     const range = room.lightmap?.rgbm ?? 16
     const needed = new Set(
         Object.values(room.materials || {})

@@ -481,11 +481,11 @@ export function Scene3D_Child({
                     );
                     if (baked) {
                         destination = withBakedRoom(destination, baked);
-                        // The avatar code reads the space's own size first;
-                        // a room in metres needs a person's height.
+                        // The space's avatar size was chosen for its own
+                        // room; here visitors keep their usual size.
                         initExhibit.params = {
                             ...initExhibit.params,
-                            avatarSize: destination.avatarSize,
+                            avatarSize: undefined,
                         };
                         initExhibit.artworks = hangOnSlots(
                             initExhibit.artworks,
@@ -605,13 +605,10 @@ export function Scene3D_Child({
                                     roomParameters: inputs.destination,
                                     exhibit: initExhibit,
                                     vrmMetadata: vrm,
-                                    // A generated room (?genroom) is built in
-                                    // metres and sets its own avatar size.
-                                    initialScale: inputs.destination?.bakedRoom
-                                        ? inputs.destination.avatarSize
-                                        : initExhibit?.params?.avatarSize ||
-                                          inputs.destination?.avatarSize ||
-                                          null,
+                                    initialScale:
+                                        initExhibit?.params?.avatarSize ||
+                                        inputs.destination?.avatarSize ||
+                                        null,
                                 });
                             if (process.env.NODE_ENV === "development") {
                                 CANVAS?.setAttribute(
