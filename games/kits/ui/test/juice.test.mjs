@@ -6,6 +6,7 @@ import {
     arcPoints,
     bindNumber,
     burst,
+    enter,
     fly,
     leave,
     meter,
@@ -14,6 +15,7 @@ import {
     roll,
     rollValue,
     setState,
+    shake,
     springEasing,
     springSamples,
 } from "../src/juice.ts";
@@ -166,6 +168,114 @@ test("a state is written once, when it changes", () => {
     assert.equal(setState(el, "on", "data-light"), true);
     assert.equal(el.getAttribute("data-light"), "on");
     assert.equal(setState(null, "low"), false);
+});
+
+/** An element that keeps what it was asked to animate. */
+function mover() {
+    const motions = [];
+    const el = {
+        ...element(),
+        animate(frames, options) {
+            const motion = {
+                frames,
+                options,
+                cancelled: false,
+                cancel() {
+                    this.cancelled = true;
+                },
+                finished: Promise.resolve(),
+            };
+            motions.push(motion);
+            return motion;
+        },
+    };
+    return { el, motions };
+}
+
+/** Run `body` in a page where every element rests as `style` says. */
+async function resting(style, body) {
+    const before = globalThis.getComputedStyle;
+    globalThis.getComputedStyle = () => style;
+    try {
+        await body();
+    } finally {
+        globalThis.getComputedStyle = before;
+    }
+}
+
+test("a motion is added to where the element rests, and ends there", async () => {
+    // A box centred with its own `translate`, a little larger while focused.
+    await resting({ translate: "-50% 0px", scale: "1.02" }, async () => {
+        const { el, motions } = mover();
+        enter(el, { distance: 10 });
+        const [fade, arrival] = motions;
+        // Only the far end is named: the browser ends on the box's own style.
+        assert.deepEqual(fade.frames, [{ offset: 0, opacity: 0 }]);
+        assert.deepEqual(arrival.frames, [
+            {
+                offset: 0,
+                translate: "calc(-50% + 0px) calc(0px + 10px)",
+                scale: "0.9588 0.9588",
+            },
+        ]);
+
+        pop(el, { scale: 1.5 });
+        assert.equal(arrival.cancelled, true, "a new motion ends the last");
+        assert.deepEqual(motions[2].frames, [
+            { offset: 0, scale: "1.53 1.53" },
+        ]);
+
+        shake(el, { distance: 8 });
+        assert.deepEqual(
+            motions[3].frames.map((frame) => [frame.offset, frame.translate]),
+            [
+                [0.2, "calc(-50% + -8px) calc(0px + 0px)"],
+                [0.4, "calc(-50% + 8px) calc(0px + 0px)"],
+                [0.6, "calc(-50% + -4px) calc(0px + 0px)"],
+                [0.8, "calc(-50% + 4px) calc(0px + 0px)"],
+            ]
+        );
+
+        await leave(el, { to: "above" });
+        const going = motions[4];
+        assert.deepEqual(going.frames, [
+            {
+                offset: 1,
+                opacity: 0,
+                translate: "calc(-50% + 0px) calc(0px + -14px)",
+                scale: "0.9894 0.9894",
+            },
+        ]);
+        assert.equal(going.options.fill, "forwards");
+        assert.equal(going.cancelled, true, "handed back once it is gone");
+    });
+});
+
+test("where an element rests is read as the browser writes it", async () => {
+    const first = async (style) => {
+        const { el, motions } = mover();
+        await resting(style, () => enter(el, { from: "left", distance: 6 }));
+        return motions[1].frames[0];
+    };
+    // No place of its own.
+    assert.deepEqual(await first({ translate: "none", scale: "none" }), {
+        offset: 0,
+        translate: "calc(0px + -6px) calc(0px + 0px)",
+        scale: "0.94 0.94",
+    });
+    // One value is x; a space inside calc() is not a break; x and y scales.
+    assert.deepEqual(
+        await first({ translate: "calc(-50% + 4px) 10px", scale: "2 0.5" }),
+        {
+            offset: 0,
+            translate: "calc(calc(-50% + 4px) + -6px) calc(10px + 0px)",
+            scale: "1.88 0.47",
+        }
+    );
+    assert.equal(
+        (await first({ translate: "-50%" })).translate,
+        "calc(-50% + -6px) calc(0px + 0px)"
+    );
 });
 
 test("where nothing can move, every helper ends where it should", async () => {

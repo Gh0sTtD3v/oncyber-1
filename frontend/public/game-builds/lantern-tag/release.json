@@ -2,11 +2,11 @@
   "version": 1,
   "game": "lantern-tag",
   "name": "Lantern Tag",
-  "release": "1ba772b539a3b8e7",
-  "publishedAt": "2026-12-06T14:08:23.075Z",
+  "release": "898b1faff5fa8bdd",
+  "publishedAt": "2026-12-06T14:31:38.519Z",
   "check": {
     "status": "passed",
-    "checkedAt": "2026-12-06T14:08:23.067Z",
+    "checkedAt": "2026-12-06T14:31:38.509Z",
     "backend": "webgl2",
     "frames": {
       "count": 180,
@@ -32,14 +32,14 @@
       "sha256": "8478b5b6d6b74e7d3082b89f6417321d8d1dc0307f2b30d4484bb11b441696a1"
     },
     {
-      "path": "assets/index-B5LPVyJ5.js",
-      "bytes": 1141235,
-      "sha256": "ea109bc57387ea590631fcf13ed116a27728aa5529e5f79e0557ff13917a4bd9"
-    },
-    {
       "path": "assets/index-B8BwgSRK.css",
       "bytes": 144,
       "sha256": "d7f2dc57dd7948aa9c25557a29928317d5e4f6d35684903fb80615b1c0372933"
+    },
+    {
+      "path": "assets/index-CVkzZK03.js",
+      "bytes": 1141929,
+      "sha256": "da57544fc2a13ea6aea780de9482b2fa0ea7790c88a88fe57ec2c24a4da6b7c1"
     },
     {
       "path": "credits.json",
@@ -49,7 +49,7 @@
     {
       "path": "index.html",
       "bytes": 1938,
-      "sha256": "1dd8c54d9c4c42dff687a7e936ebc1a90087eadb488522453df662b92bd45d7a"
+      "sha256": "e9adada940df10676cad4c8b476035be2f4325b5f1286c006c3b70b648c918dd"
     },
     {
       "path": "licenses/Fredoka-OFL-1.1.txt",

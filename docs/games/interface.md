@@ -80,8 +80,11 @@ asked for less motion.
 
 The springs have names for what they are for: `pop` (a value changed),
 `enter` (something arrives), `bounce` (a reward), `settle` (a big thing).
-Animate `translate`, `scale` and `rotate`, never `transform`: they add to
-the transform the layout already uses.
+`pop`, `shake`, `enter` and `leave` are added to where the element rests:
+a piece centred with `translate: -50% 0` stays centred while it arrives,
+and lands exactly there. In an animation of your own, animate `translate`,
+`scale` and `rotate`, never `transform`: they add to the transform the
+layout already uses.
 
 ```js
 import { bindNumber, burst, fly, meter, pop } from "@oncyber/game-ui/juice";

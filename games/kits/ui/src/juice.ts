@@ -127,7 +127,9 @@ export type AnimateOptions = {
  * element's own style, so skipping the animation (less motion asked for, an
  * old browser, no element) leaves everything where it belongs. Use the
  * single properties `translate`, `scale` and `rotate`: they add to a
- * `transform` the layout already uses.
+ * `transform` the layout already uses. Leave the resting end out (one
+ * keyframe, at `offset: 0`) and the browser ends on the element's own
+ * style, whatever it is.
  */
 export function animate(
     el: Target,
@@ -152,29 +154,83 @@ export function animate(
     }
 }
 
+/**
+ * Where an element rests: its own `translate` and `scale`. A motion is
+ * added to these, so a box centred with `translate: -50% 0` stays centred
+ * while it moves, and a focused row keeps the size its state gives it.
+ */
+type Rest = { x: string; y: string; sx: number; sy: number };
+
+const AT_REST: Rest = { x: "0px", y: "0px", sx: 1, sy: 1 };
+
+function restOf(el: Element): Rest {
+    try {
+        const style = getComputedStyle(el);
+        // "none", "-50%", "-50% 0px": a space inside calc() is no break.
+        const parts = (value: string | undefined) =>
+            !value || value === "none"
+                ? []
+                : value.trim().split(/\s+(?![^()]*\))/);
+        const [x = "0px", y = "0px"] = parts(style.translate);
+        const [sx = "1", sy = sx] = parts(style.scale);
+        return { x, y, sx: Number(sx) || 1, sy: Number(sy) || 1 };
+    } catch {
+        return AT_REST;
+    }
+}
+
+const moved = (rest: Rest, dx: number, dy: number) =>
+    `calc(${rest.x} + ${dx}px) calc(${rest.y} + ${dy}px)`;
+
+const scaled = (rest: Rest, by: number) =>
+    `${+(rest.sx * by).toFixed(4)} ${+(rest.sy * by).toFixed(4)}`;
+
+// The motion each element is in. A new one ends it first, so it is
+// measured from where the element rests, not from the middle of the last.
+const moving = new WeakMap<Element, Animation>();
+
+/**
+ * Move an element away from where it rests, or back to it. `far` gives
+ * the keyframes of the far end only: the resting end is left to the
+ * browser, which ends on the element's own style.
+ */
+function move(
+    el: Target,
+    far: (rest: Rest) => Keyframe[],
+    options: AnimateOptions
+): Animation | null {
+    if (!el) return null;
+    try {
+        moving.get(el)?.cancel();
+    } catch {
+        // Already over.
+    }
+    moving.delete(el);
+    const motion = animate(el, far(restOf(el)), options);
+    if (motion) moving.set(el, motion);
+    return motion;
+}
+
 /** A value changed: the element jumps out and springs back. */
 export function pop(
     el: Target,
     { scale = 1.35, spring = "pop" as Spring | SpringName } = {}
 ) {
-    return animate(el, { scale: [String(scale), "1"] }, { spring });
+    return move(el, (rest) => [{ offset: 0, scale: scaled(rest, scale) }], {
+        spring,
+    });
 }
 
 /** No, or danger: a short sideways shake. */
 export function shake(el: Target, { distance = 7, duration = 340 } = {}) {
     const d = distance;
-    return animate(
+    return move(
         el,
-        {
-            translate: [
-                "0 0",
-                `${-d}px 0`,
-                `${d}px 0`,
-                `${-d / 2}px 0`,
-                `${d / 2}px 0`,
-                "0 0",
-            ],
-        },
+        (rest) =>
+            [-d, d, -d / 2, d / 2].map((dx, index) => ({
+                offset: (index + 1) / 5,
+                translate: moved(rest, dx, 0),
+            })),
         { duration, easing: "ease-out" }
     );
 }
@@ -188,6 +244,15 @@ export type EnterOptions = {
     spring?: Spring | SpringName;
 };
 
+/** How far away `distance` is, on the side a motion names. */
+const AWAY = {
+    below: [0, 1],
+    above: [0, -1],
+    left: [-1, 0],
+    right: [1, 0],
+    scale: [0, 0],
+} as const;
+
 /** Something arrives: it fades in at once and lands on a spring. */
 export function enter(el: Target, options: EnterOptions = {}) {
     const {
@@ -197,21 +262,21 @@ export function enter(el: Target, options: EnterOptions = {}) {
         spring = "enter",
     } = options;
     const scale = options.scale ?? (from === "scale" ? 0.6 : 0.94);
-    const start = {
-        below: `0 ${distance}px`,
-        above: `0 ${-distance}px`,
-        left: `${-distance}px 0`,
-        right: `${distance}px 0`,
-        scale: "0 0",
-    }[from];
-    animate(
+    const [x, y] = AWAY[from];
+    animate(el, [{ offset: 0, opacity: 0 }], {
+        duration: 140,
+        delay,
+        easing: "linear",
+    });
+    return move(
         el,
-        { opacity: [0, 1] },
-        { duration: 140, delay, easing: "linear" }
-    );
-    return animate(
-        el,
-        { translate: [start, "0 0"], scale: [String(scale), "1"] },
+        (rest) => [
+            {
+                offset: 0,
+                translate: moved(rest, x * distance, y * distance),
+                scale: scaled(rest, scale),
+            },
+        ],
         { spring, delay }
     );
 }
@@ -228,20 +293,17 @@ export function leave(
         duration = 160,
     } = {}
 ): Promise<void> {
-    const end = {
-        below: `0 ${distance}px`,
-        above: `0 ${-distance}px`,
-        left: `${-distance}px 0`,
-        right: `${distance}px 0`,
-        scale: "0 0",
-    }[to];
-    const going = animate(
+    const [x, y] = AWAY[to];
+    const going = move(
         el,
-        {
-            opacity: [1, 0],
-            translate: ["0 0", end],
-            scale: ["1", to === "scale" ? "0.8" : "0.97"],
-        },
+        (rest) => [
+            {
+                offset: 1,
+                opacity: 0,
+                translate: moved(rest, x * distance, y * distance),
+                scale: scaled(rest, to === "scale" ? 0.8 : 0.97),
+            },
+        ],
         { duration, easing: "ease-in", fill: "forwards" }
     );
     if (!going) return Promise.resolve();

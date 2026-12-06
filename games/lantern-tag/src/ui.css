@@ -272,8 +272,10 @@ body.hud-measure .hud > * {
 .ribbon {
     position: absolute;
     top: -15px;
-    left: 50%;
-    translate: -50% 0;
+    right: 0;
+    left: 0;
+    width: fit-content;
+    margin-inline: auto;
     padding: 4px 14px 5px;
     border: var(--line) solid var(--night-0);
     border-radius: 999px;
@@ -628,9 +630,11 @@ body[data-screen="match"].party #board,
 /* Something happened: a slip of paper drops in from the top. */
 #notice {
     top: var(--top);
-    left: 50%;
-    translate: -50% 0;
+    right: var(--right);
+    left: var(--left);
+    width: fit-content;
     max-width: min(64vw, 440px);
+    margin-inline: auto;
     padding: 9px 16px 10px;
     border: var(--line) solid var(--night-0);
     border-radius: 14px;
@@ -654,11 +658,14 @@ body[data-screen="match"].party #board,
     right: var(--right);
 }
 
-/* What to do, said once, in a dark strip at the bottom. */
+/* What to do, said once, in a dark strip at the bottom. Centred by its
+   margins, like the slip above: as wide as its words, up to the edges. */
 #hint {
+    right: var(--right);
     bottom: var(--bottom);
-    left: 50%;
-    translate: -50% 0;
+    left: var(--left);
+    width: fit-content;
+    margin-inline: auto;
     align-items: center;
     gap: 14px;
     padding: 9px 18px 10px;
@@ -674,6 +681,7 @@ body[data-screen="match"].party #board,
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    white-space: nowrap;
 }
 #hint .key {
     min-width: 22px;
@@ -885,11 +893,19 @@ body[data-screen="match"].party #board,
     .btn--small {
         padding: 0 13px 1px;
     }
+    /* Keys and what they do go onto a second line before any is cut. */
     #hint {
         top: calc(var(--top) + 62px);
+        flex-wrap: wrap;
+        justify-content: center;
+        row-gap: 6px;
+        border-radius: 22px;
         white-space: normal;
-        max-width: calc(100% - var(--left) - var(--right));
         text-align: center;
+    }
+    /* Under the hint when it takes its two lines. */
+    #notice {
+        top: calc(var(--top) + 138px);
     }
 }
 /* A short view (a phone held sideways, inside the page): everything
