@@ -1,6 +1,6 @@
 {
     "name": "Linen lightbox",
-    "description": "A bright, quiet room under one luminous grid ceiling, walls hung with finely pleated white curtains under a plaster band, works on plaster panels standing off the curtain, soft green carpet, cushioned benches on polished blocks and two small floor lamps.",
+    "description": "A bright, quiet room under one luminous grid ceiling, walls hung with finely pleated white curtains under a plaster band, soft green carpet, cushioned benches on polished blocks and two small floor lamps.",
     "seed": 21,
     "size": {
         "width": 14,
@@ -33,11 +33,6 @@
             "specular": 0,
             "sheen": 0.4,
             "normal": 0.35
-        },
-        "panel": {
-            "color": "#e9eae6",
-            "roughness": 0.7,
-            "specular": 0.2
         },
         "ceiling": {
             "color": "#cfd1cf",
@@ -107,8 +102,7 @@
         "gap": 0.06,
         "facets": 6,
         "hem": 0.05,
-        "pelmet": 0.3,
-        "panel_pad": [0.25, 0.32]
+        "pelmet": 0.3
     },
     "skirting": false,
     "partitions": [],

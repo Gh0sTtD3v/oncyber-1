@@ -5,7 +5,7 @@
  * (RGBM PNG on the second UV set), a reflection probe (equirect RGBM PNG) and
  * a room.json that names each material's colour and tiling detail layer.
  * Diffuse light is read from the lightmap, so the room needs no lights and
- * costs the same however many works hang in it; the probe adds reflections,
+ * costs the same however many works are hung in it; the probe adds reflections,
  * projected onto the room's box so they sit where the lights really are.
  */
 
@@ -77,8 +77,6 @@ function sheenAmount(facing, roughness) {
     return facing.mul(a).add(b).exp().clamp(0, 1)
 }
 
-const SLOT_UNITS_PER_METRE = 100
-
 /**
  * Generated rooms are built in metres; Oncyber's spaces are not. A visitor
  * at the standard avatar size stands about 3.4 units to the top of the
@@ -106,11 +104,6 @@ export function roomInUnits(room, units = UNITS_PER_METRE) {
             x: (room.spawn.x ?? 0) * units,
             z: (room.spawn.z ?? 0) * units,
         },
-        slots: room.slots?.map((/** @type { any } */ slot) => ({
-            ...slot,
-            position: scaled(slot.position),
-            size: scaled(slot.size),
-        })),
         probe: room.probe && {
             ...room.probe,
             low: scaled(room.probe.low),
@@ -122,7 +115,7 @@ export function roomInUnits(room, units = UNITS_PER_METRE) {
 
 /**
  * Brings the loaded model from metres into the engine's units. The sizes are
- * written into the meshes, so collision, floors and slots all read them.
+ * written into the meshes, so collision and floors read them.
  * @param { import('three').Object3D } scene
  * @param { number } units
  */
@@ -168,7 +161,8 @@ export async function loadBakedRoomInfo(slug, fetcher = fetch) {
 
 /**
  * The destination a space opens with when it borrows a generated room: the
- * room's model, spawn and art size, nothing else of the space's own room.
+ * room's model and spawn, nothing else of the space's own room. The room
+ * opens with bare walls.
  * @param { any } destination
  * @param { any } room the result of loadBakedRoomInfo
  */
@@ -193,11 +187,6 @@ export function withBakedRoom(destination, room) {
         avatarSize: undefined,
         user_height: 2.3,
         scale: 1,
-        // Slots are unit quads scaled to the work's size.
-        placeholderSize: [1, 1, 0.04],
-        // A work's width is data.size / artworkScale: hangOnSlots sets size
-        // in hundredths so works come out the slot's size.
-        artworkScale: SLOT_UNITS_PER_METRE,
         initialPlayerPosition: { x: spawn.x ?? 0, y: 0, z: spawn.z ?? 0 },
         initialPlayerRotation: { x: 0, y: ((spawn.yaw ?? 0) * Math.PI) / 180, z: 0 },
         roomSpawnPosition: undefined,
@@ -212,62 +201,6 @@ export function withBakedRoom(destination, room) {
         far: 200,
         bakedRoom: room,
     }
-}
-
-/**
- * Hangs a space's flat works (images, videos) on the generated room's slots,
- * in their saved order; works that are not flat, or beyond the last slot,
- * stay out. Returns a new artworks map; the saved one is not touched.
- * @param { Record<string, any> } artworks
- * @param { { position: number[], yaw: number, size: number[] }[] } slots
- */
-export function hangOnSlots(artworks = {}, slots = []) {
-    /** @type { Record<string, any> } */
-    const out = {}
-    let next = 0
-    for (const [id, item] of Object.entries(artworks)) {
-        const mime = String(item?.data?.mime_type || '')
-        if (!item?.data || mime.startsWith('cyber/') || mime.startsWith('model/')) continue
-        const slot = slots[next++]
-        if (!slot) break
-        const [x, y, z] = slot.position
-        out[id] = {
-            ...item,
-            position: { x, y, z },
-            rotation: { _x: 0, _y: slot.yaw, _z: 0, _order: 'XYZ' },
-            scale: { x: 1, y: 1, z: 1 },
-            data: fitToSlot(item.data, slot.size),
-        }
-    }
-    return out
-}
-
-/**
- * The work's own proportions inside the slot's width and height. The engine
- * sizes a work as data.size / artworkScale wide, so size is in slot units.
- * @param { Record<string, any> } data
- * @param { number[] } size slot width and height
- */
-function fitToSlot(data, [slotWidth, slotHeight]) {
-    const [w, h] = data.dimensions || data.videoDimensions || [1, 1]
-    const aspect = w > 0 && h > 0 ? h / w : 1
-    const width = Math.min(slotWidth, slotHeight / aspect)
-    const units = SLOT_UNITS_PER_METRE
-    /** @type { any } */
-    const fitted = {
-        ...data,
-        size: Math.round(width * units),
-        scale: 1,
-        metric: undefined,
-    }
-    // The loading placeholder reads dimensions / artworkScale directly.
-    if (data.dimensions) {
-        fitted.dimensions = [width * units, width * aspect * units]
-    }
-    if (data.videoDimensions) {
-        fitted.videoDimensions = [width * units, width * aspect * units]
-    }
-    return fitted
 }
 
 /** @param { string } url */

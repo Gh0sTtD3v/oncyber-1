@@ -6,7 +6,7 @@
 // ?renderer=webgl         WebGL2 backend instead of WebGPU
 // ?view=entry|long|side|detail|top  fixed camera for screenshots
 // ?cam=x,y,z,yaw,pitch,fov  any camera
-// ?bicubic=0  ?post=0  ?detail=0  ?art=0  ?probe=0   switch parts off to compare
+// ?bicubic=0  ?post=0  ?detail=0  ?probe=0   switch parts off to compare
 
 import * as THREE from "three/webgpu";
 import {
@@ -335,16 +335,10 @@ function lightSurface(def) {
 }
 
 const colliders = [];
-const placeholders = [];
 for (const group of gltf.scene.children) {
     const name = group.name.toLowerCase();
     group.traverse((o) => {
         if (!o.isMesh) return;
-        if (name === "placeholder" || o.name.startsWith("slot_")) {
-            placeholders.push(o);
-            o.visible = false;
-            return;
-        }
         const key = o.material.name;
         const def = room.materials[key];
         o.material = def.emission ? lightSurface(def) : surface(def);
@@ -352,97 +346,6 @@ for (const group of gltf.scene.children) {
     });
 }
 scene.add(gltf.scene);
-
-// ------------------------------------------------------------ art
-
-function painting(seed, w, h) {
-    const c = document.createElement("canvas");
-    const s = 512;
-    c.width = Math.round(s * Math.min(1, w / h));
-    c.height = Math.round(s * Math.min(1, h / w));
-    const g = c.getContext("2d");
-    let x = seed * 9301 + 49297;
-    const rnd = () => (x = (x * 9301 + 49297) % 233280) / 233280;
-    const hue = rnd() * 360;
-    g.fillStyle = `hsl(${hue} ${30 + rnd() * 40}% ${20 + rnd() * 60}%)`;
-    g.fillRect(0, 0, c.width, c.height);
-    const kind = Math.floor(rnd() * 3);
-    for (let i = 0; i < 3 + rnd() * 5; i++) {
-        g.fillStyle = `hsl(${(hue + rnd() * 140 - 70 + 360) % 360} ${
-            30 + rnd() * 60
-        }% ${15 + rnd() * 70}% / ${0.6 + rnd() * 0.4})`;
-        if (kind === 0) {
-            const y = rnd() * c.height;
-            g.fillRect(
-                c.width * 0.08,
-                y,
-                c.width * 0.84,
-                c.height * (0.1 + rnd() * 0.3)
-            );
-        } else if (kind === 1) {
-            g.beginPath();
-            g.arc(
-                rnd() * c.width,
-                rnd() * c.height,
-                c.width * (0.08 + rnd() * 0.3),
-                0,
-                Math.PI * 2
-            );
-            g.fill();
-        } else {
-            g.save();
-            g.translate(rnd() * c.width, rnd() * c.height);
-            g.rotate(rnd() * Math.PI);
-            g.fillRect(
-                -c.width * 0.4,
-                -12 - rnd() * 40,
-                c.width * 0.8,
-                24 + rnd() * 80
-            );
-            g.restore();
-        }
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
-    return t;
-}
-
-const frameMaterial = new THREE.MeshStandardNodeMaterial({
-    color: 0x1b1b1b,
-    roughness: 0.45,
-});
-if (flag("art")) {
-    placeholders.forEach((p, i) => {
-        const pos = new THREE.Vector3();
-        const quat = new THREE.Quaternion();
-        const size = new THREE.Vector3();
-        p.getWorldPosition(pos);
-        p.getWorldQuaternion(quat);
-        p.getWorldScale(size);
-        // vary the shapes inside each slot like real uploads do
-        const aspect = [1, 0.75, 1.33, 0.8, 1.5][i % 5];
-        let w = size.x;
-        let h = size.y;
-        if (aspect > 1) h = w / aspect;
-        else w = h * aspect;
-        const art = new THREE.Group();
-        art.position.copy(pos);
-        art.quaternion.copy(quat);
-        const frame = new THREE.Mesh(
-            new THREE.BoxGeometry(w + 0.05, h + 0.05, 0.035),
-            frameMaterial
-        );
-        frame.position.z = -0.0125;
-        const canvas = new THREE.Mesh(
-            new THREE.PlaneGeometry(w, h),
-            new THREE.MeshBasicNodeMaterial({ map: painting(i + 3, w, h) })
-        );
-        canvas.position.z = 0.0062;
-        art.add(frame, canvas);
-        scene.add(art);
-    });
-}
 
 // a person for scale, lit only by the probe like any moving object would be
 const person = new THREE.Mesh(

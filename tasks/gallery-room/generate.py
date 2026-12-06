@@ -5,10 +5,10 @@
 Runs with Blender as a Python module (`pip install bpy`), no window needed.
 Writes:
     room.glb      geometry with two UV sets (0: detail in metres, 1: lightmap)
-                  and Oncyber's node names: floor, collision, display, placeholder
+                  and Oncyber's node names: floor, collision, display
     light.exr     baked diffuse light (irradiance), linear, half float
-    room.json     materials (layer, colour, roughness, metal, emission), art
-                  slots, spawn, probe box, exposure: what the viewer needs
+    room.json     materials (layer, colour, roughness, metal, emission),
+                  spawn, probe box, exposure: what the viewer needs
 
 Everything is built in glTF space (x right, y up, z toward the viewer);
 `B()` turns a point into Blender's z-up space.
@@ -413,8 +413,9 @@ def build(spec):
         sculpture(P, cluster)
 
     slots = art_slots(spec, hang_list)
-    if wall_cfg.get("kind") == "curtain":
-        # works hang on plaster panels standing proud of the curtain
+    if wall_cfg.get("kind") == "curtain" and wall_cfg.get("panels"):
+        # `panels`: a plaster panel standing proud of the curtain at each
+        # place a work could hang. Off by default: rooms open with bare walls.
         out = wall_cfg.get("gap", 0.1) + wall_cfg.get("depth", 0.14) + 0.04
         pad = wall_cfg.get("panel_pad", [0.3, 0.35])
         for s_ in slots:
@@ -638,6 +639,9 @@ def build_ceiling(P, spec, cfg, W, D, H):
 
 
 def art_slots(spec, surfaces):
+    """Where works would hang well along the walls. The room is delivered
+    with bare walls; these places only space the wall lights between them
+    (and the optional plaster panels on a curtain wall)."""
     art = spec.get("art", {})
     w, h = art.get("width", 1.2), art.get("height", 1.2)
     gap, margin, centre = art.get("gap", 1.0), art.get("margin", 0.8), art.get("centre", 1.55)
@@ -757,22 +761,6 @@ def add_fixture_lights(lights):
         obj.location = B(src)
         direction = Vector(B(target)) - Vector(B(src))
         obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
-
-
-def placeholders(slots):
-    objs = []
-    for i, s in enumerate(slots):
-        mesh = bpy.data.meshes.new(f"slot_{i}")
-        # a unit quad in glTF x/y facing glTF +z
-        mesh.from_pydata([B((-0.5, -0.5, 0)), B((0.5, -0.5, 0)), B((0.5, 0.5, 0)), B((-0.5, 0.5, 0))], [], [(0, 1, 2, 3)])
-        obj = bpy.data.objects.new(f"slot_{i}", mesh)
-        bpy.context.scene.collection.objects.link(obj)
-        obj.location = B(s["position"])
-        obj.rotation_euler = (0, 0, s["yaw"])
-        obj.scale = (s["size"][0], 1, s["size"][1])
-        obj.hide_render = True
-        objs.append(obj)
-    return objs
 
 
 def bake(objs, size, samples, path, seams=()):
@@ -1007,7 +995,7 @@ def main():
     write_rgbm(out / "probe.exr", out / "probe.rgbm.png")
 
     # Oncyber's node names: one empty per group at the root.
-    for name, objs in list(groups.items()) + [("placeholder", placeholders(slots))]:
+    for name, objs in groups.items():
         empty = bpy.data.objects.new(name, None)
         bpy.context.scene.collection.objects.link(empty)
         for o in objs:
@@ -1023,7 +1011,6 @@ def main():
         "version": int(time.time()),
         "name": spec["name"],
         "materials": web_materials(spec),
-        "slots": slots,
         # The follow camera sits about 3 m behind the visitor (the room is
         # shown at 1.9 units a metre), and the avatar fades when it is pulled
         # much closer: leave room behind spawn, so the first view is not a
@@ -1034,7 +1021,6 @@ def main():
         "lightmap": {"file": "light.rgbm.png", "hdr": "light.exr", "rgbm": 16, "size": args.size, "samples": args.samples},
     }
     (out / "room.json").write_text(json.dumps(room, indent=1))
-    print("slots", len(slots))
 
 
 if __name__ == "__main__":

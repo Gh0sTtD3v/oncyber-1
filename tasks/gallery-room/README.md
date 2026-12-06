@@ -1,10 +1,12 @@
 # Gallery room generator
 
 Builds a lit gallery room from a short room spec: walls, floor, ceiling
-lights or a skylight, partitions, benches and artwork slots, with baked light
-and a reflection probe. The output follows Oncyber's room format (glTF root
-nodes `floor`, `collision`, `display`, `placeholder`), so each room can be a
-gallery.
+lights or a skylight, partitions and benches, with baked light and a
+reflection probe. The output follows Oncyber's room format (glTF root nodes
+`floor`, `collision`, `display`), so each room can be a gallery. A room is
+delivered with bare walls: nothing is hung and no frames are placed. The
+spec's `art` sizes only space the wall lights, so works hung later sit
+between them.
 
 ## Steps
 
@@ -83,7 +85,7 @@ metres, so leave 4 m or more between the spawn point and the wall behind it.
 | File           | What it does                                                                                                |
 | -------------- | ----------------------------------------------------------------------------------------------------------- |
 | `specs/*.json` | Room specs: size, materials (library layer, tint, roughness, coat, metal), lights, partitions, benches, art |
-| `generate.py`  | Models the room, lays out art slots and lightmap charts, bakes irradiance, writes `room.glb` + `room.json`  |
+| `generate.py`  | Models the room, lays out lightmap charts, bakes irradiance, writes `room.glb` + `room.json`                |
 | `library.py`   | Turns CC0 material sets into tiling detail layers with their mean colour and tile size                      |
 | `viewer/`      | three.js WebGPU viewer: albedo x baked light, detail layers, box-projected probe reflections, bloom         |
 | `bundle.py`    | Copies the viewer, the layers the rooms use and the rooms into one static folder                            |
@@ -91,6 +93,6 @@ metres, so leave 4 m or more between the spawn point and the wall behind it.
 Outputs per room: `room.glb` (UV 0 detail in metres, UV 1 lightmap),
 `light.exr` and `light.rgbm.png` (RGBM, range 16), `probe.exr` and
 `probe.rgbm.png` (equirect from a clear spot near the room centre), and `room.json` (materials,
-art slots, spawn, probe box, exposure).
+spawn, probe box, exposure).
 
 Textures in the library are CC0; `library.json` keeps each set's source.

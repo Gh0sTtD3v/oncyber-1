@@ -85,7 +85,6 @@ import { Experience } from "@uitypes/experience";
 import { RoomParameters, Spline } from "@uitypes/roomParameters";
 import {
     bakedRoomSlug,
-    hangOnSlots,
     loadBakedRoomInfo,
     withBakedRoom,
 } from "@3utils/bakedRoom";
@@ -487,10 +486,9 @@ export function Scene3D_Child({
                             ...initExhibit.params,
                             avatarSize: undefined,
                         };
-                        initExhibit.artworks = hangOnSlots(
-                            initExhibit.artworks,
-                            baked.slots
-                        );
+                        // The room opens with bare walls: the space's works
+                        // were placed for its own room, so they stay out.
+                        initExhibit.artworks = {};
                     }
                 }
                 return { destination, portalData, cinematic };

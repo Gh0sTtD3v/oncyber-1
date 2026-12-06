@@ -1,1 +1,124 @@
-{"version": 1796563722, "name": "Linen lightbox", "materials": {"floor": {"layer": "dirty_carpet", "color": "#54675c", "contrast": 0.5, "scale": 0.6, "roughness": 0.95, "specular": 0, "sheen": 0.5, "normal": 0.5, "bounce": "#bcc6bc"}, "wall": {"color": "#cfd1cf", "roughness": 0.65, "specular": 0.3}, "curtain": {"layer": "rough_linen", "color": "#f4f4ef", "contrast": 0.28, "scale": 0.45, "roughness": 0.9, "specular": 0, "sheen": 0.4, "normal": 0.35}, "panel": {"color": "#e9eae6", "roughness": 0.7, "specular": 0.2}, "ceiling": {"color": "#cfd1cf", "roughness": 0.65, "specular": 0.3}, "mullion": {"color": "#5d605e", "roughness": 0.5, "specular": 0.3, "lightmap": 0.3}, "bench": {"layer": "wool_boucle", "color": "#1f3d2b", "contrast": 0.25, "roughness": 0.9, "specular": 0, "sheen": 0.5, "normal": 0.4}, "metal": {"color": "#d9dad6", "roughness": 0.08, "metallic": 1}, "panel_rim": {"emission": [1.0, 0.9646862478944651, 0.9646862478944651], "strength": 1.4990299999999999}, "panel_edge": {"emission": [1.0, 0.9646862478944651, 0.9646862478944651], "strength": 2.400222}, "lamp": {"emission": [1.0, 0.8796223968878317, 0.7156935005064807], "strength": 9}, "light": {"emission": [1.0, 0.9646862478944651, 0.9646862478944651], "strength": 3.29964}}, "slots": [{"position": [-4.349999904632568, 1.5, -8.803000450134277], "yaw": 0.0, "size": [1.3, 1.5]}, {"position": [-1.4499998092651367, 1.5, -8.803000450134277], "yaw": 0.0, "size": [1.3, 1.5]}, {"position": [1.4499998092651367, 1.5, -8.803000450134277], "yaw": 0.0, "size": [1.3, 1.5]}, {"position": [4.350000381469727, 1.5, -8.803000450134277], "yaw": 0.0, "size": [1.3, 1.5]}, {"position": [4.349999904632568, 1.5, 8.803000450134277], "yaw": 3.141592653589793, "size": [1.3, 1.5]}, {"position": [1.4499998092651367, 1.5, 8.803000450134277], "yaw": 3.141592653589793, "size": [1.3, 1.5]}, {"position": [-1.4499998092651367, 1.5, 8.803000450134277], "yaw": 3.141592653589793, "size": [1.3, 1.5]}, {"position": [-4.350000381469727, 1.5, 8.803000450134277], "yaw": 3.141592653589793, "size": [1.3, 1.5]}, {"position": [-6.802999973297119, 1.5, 5.800000190734863], "yaw": 1.5707963267948966, "size": [1.3, 1.5]}, {"position": [-6.802999973297119, 1.5, 2.9000000953674316], "yaw": 1.5707963267948966, "size": [1.3, 1.5]}, {"position": [-6.802999973297119, 1.5, 1.0225800292643866e-17], "yaw": 1.5707963267948966, "size": [1.3, 1.5]}, {"position": [-6.802999973297119, 1.5, -2.8999996185302734], "yaw": 1.5707963267948966, "size": [1.3, 1.5]}, {"position": [-6.802999973297119, 1.5, -5.800000190734863], "yaw": 1.5707963267948966, "size": [1.3, 1.5]}, {"position": [6.802999973297119, 1.5, -5.800000190734863], "yaw": -1.5707963267948966, "size": [1.3, 1.5]}, {"position": [6.802999973297119, 1.5, -2.9000000953674316], "yaw": -1.5707963267948966, "size": [1.3, 1.5]}, {"position": [6.802999973297119, 1.5, 1.0225800292643866e-17], "yaw": -1.5707963267948966, "size": [1.3, 1.5]}, {"position": [6.802999973297119, 1.5, 2.8999996185302734], "yaw": -1.5707963267948966, "size": [1.3, 1.5]}, {"position": [6.802999973297119, 1.5, 5.800000190734863], "yaw": -1.5707963267948966, "size": [1.3, 1.5]}], "spawn": {"x": 0, "z": 4.6, "yaw": 0}, "probe": {"low": [-7.0, 0, -9.0], "high": [7.0, 3.6, 9.0], "eye": [-2.0, 1.6, 0.5]}, "exposure": 0.55, "lightmap": {"file": "light.rgbm.png", "hdr": "light.exr", "rgbm": 16, "size": 2048, "samples": 192}}
+{
+ "version": 1796582134,
+ "name": "Linen lightbox",
+ "materials": {
+  "floor": {
+   "layer": "dirty_carpet",
+   "color": "#54675c",
+   "contrast": 0.5,
+   "scale": 0.6,
+   "roughness": 0.95,
+   "specular": 0,
+   "sheen": 0.5,
+   "normal": 0.5,
+   "bounce": "#bcc6bc"
+  },
+  "wall": {
+   "color": "#cfd1cf",
+   "roughness": 0.65,
+   "specular": 0.3
+  },
+  "curtain": {
+   "layer": "rough_linen",
+   "color": "#f4f4ef",
+   "contrast": 0.28,
+   "scale": 0.45,
+   "roughness": 0.9,
+   "specular": 0,
+   "sheen": 0.4,
+   "normal": 0.35
+  },
+  "panel": {
+   "color": "#e9eae6",
+   "roughness": 0.7,
+   "specular": 0.2
+  },
+  "ceiling": {
+   "color": "#cfd1cf",
+   "roughness": 0.65,
+   "specular": 0.3
+  },
+  "mullion": {
+   "color": "#5d605e",
+   "roughness": 0.5,
+   "specular": 0.3,
+   "lightmap": 0.3
+  },
+  "bench": {
+   "layer": "wool_boucle",
+   "color": "#1f3d2b",
+   "contrast": 0.25,
+   "roughness": 0.9,
+   "specular": 0,
+   "sheen": 0.5,
+   "normal": 0.4
+  },
+  "metal": {
+   "color": "#d9dad6",
+   "roughness": 0.08,
+   "metallic": 1
+  },
+  "panel_rim": {
+   "emission": [
+    1.0,
+    0.9646862478944651,
+    0.9646862478944651
+   ],
+   "strength": 1.4990299999999999
+  },
+  "panel_edge": {
+   "emission": [
+    1.0,
+    0.9646862478944651,
+    0.9646862478944651
+   ],
+   "strength": 2.400222
+  },
+  "lamp": {
+   "emission": [
+    1.0,
+    0.8796223968878317,
+    0.7156935005064807
+   ],
+   "strength": 9
+  },
+  "light": {
+   "emission": [
+    1.0,
+    0.9646862478944651,
+    0.9646862478944651
+   ],
+   "strength": 3.29964
+  }
+ },
+ "spawn": {
+  "x": 0,
+  "z": 4.6,
+  "yaw": 0
+ },
+ "probe": {
+  "low": [
+   -7.0,
+   0,
+   -9.0
+  ],
+  "high": [
+   7.0,
+   3.6,
+   9.0
+  ],
+  "eye": [
+   -2.0,
+   1.6,
+   0.5
+  ]
+ },
+ "exposure": 0.55,
+ "lightmap": {
+  "file": "light.rgbm.png",
+  "hdr": "light.exr",
+  "rgbm": 16,
+  "size": 2048,
+  "samples": 192
+ }
+}
