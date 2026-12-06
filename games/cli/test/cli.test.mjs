@@ -298,6 +298,17 @@ test("run one folder above the game: the folder to go to is named", async () => 
         below.error,
         "no game.json here. The game is one folder down: run this in ./sky-run (`cd sky-run` first)"
     );
+    // And from inside the game, in its source: the way back is named.
+    writeFileSync(join(above, "sky-run", "package.json"), "{}");
+    mkdirSync(join(above, "sky-run", "src", "props"), { recursive: true });
+    const inside = await run(["look", "bench.js"], {
+        cwd: join(above, "sky-run", "src", "props"),
+    });
+    assert.equal(inside.code, 1);
+    assert.equal(
+        inside.error,
+        "no game.json here. This is inside a game, whose folder is ../..: run this there, with paths from there (`cd ../..` first)"
+    );
 });
 
 test("docs: pages are listed by what they are about, and a slip is answered", async () => {
@@ -323,6 +334,39 @@ test("docs: pages are listed by what they are about, and a slip is answered", as
     // Every page a command's help points to is there.
     for (const [name, spec] of Object.entries(COMMANDS))
         if (spec.more) assert.ok(readTopic(spec.more).text.length > 200, name);
+});
+
+test("look: what is wrong with the file is one line, before anything starts", async () => {
+    const game = gameFolder("beta");
+    const none = await run(["look", "src/world.js"], { cwd: game });
+    assert.equal(none.code, 1);
+    assert.equal(
+        none.text,
+        "oncyber: src/world.js is not a file in this folder. Give the module that builds the thing, from the game's folder: npx oncyber look src/world.js"
+    );
+    mkdirSync(join(game, "src"));
+    writeFileSync(join(game, "src/notes.md"), "");
+    writeFileSync(join(game, "src/world.js"), "export const crate = 1;\n");
+    const neither = await run(["look", "src/notes.md"], { cwd: game });
+    assert.equal(neither.code, 1);
+    assert.match(neither.text, /^oncyber: src\/notes\.md is neither a module/);
+    const flag = await run(["look", "src/world.js", "--span", "wide"], {
+        cwd: game,
+    });
+    assert.equal(flag.code, 1);
+    assert.match(flag.text, /^oncyber: --span is a width in metres/);
+    // A game with nothing installed: what to run.
+    const bare = await run(["look", "src/world.js"], { cwd: game });
+    assert.equal(bare.code, 1);
+    assert.match(
+        bare.text,
+        /^oncyber: the game's packages are not installed: run `npm install` in its folder first$/
+    );
+    // Outside a game's folder it is the same answer as every command's.
+    const outside = await run(["look", "src/world.js"], {
+        cwd: mkdtempSync(join(home, "nowhere-")),
+    });
+    assert.match(outside.error, /^no game\.json here\./);
 });
 
 test("check --only: a stage named wrongly is said before anything is built", async () => {

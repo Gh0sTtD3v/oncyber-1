@@ -152,6 +152,9 @@ const commands = {
   Rewrite BRIEF.md for your game, then change src/world.js (the world),
   src/round.js (the rules), src/match.js (the party's match) and
   src/ui.css with src/ui.js (the interface: draw your game's own).
+  npx oncyber look src/world.js createLantern
+                        one thing you shaped, alone, from six sides, with
+                        its numbers: seconds, each time you change it
   npx oncyber check     builds, then checks; done is this exiting 0
   npx oncyber login     once (add --code where no browser reaches you)
   npx oncyber publish   build, check, upload; prints the game's link
@@ -187,6 +190,32 @@ The game's package.json names the site these talk to ("oncyber": { "site":
         // The card's picture too, so a publish right after can send this
         // build as it is (passedCheckStands).
         return check(project, { ...flags, thumbnail: true });
+    },
+    // One thing the game draws, alone: a sheet of six views and what it
+    // measures (scripts/games/look.mjs). Seconds, where the check is a
+    // minute and a half.
+    async look({ args: [file, exportName], flags }, { cwd }) {
+        const project = readProject(cwd);
+        const { LookProblem, look, lookOptions } = await import(
+            pathToFileURL(sdk("scripts/games/look.mjs")).href
+        );
+        try {
+            const { report, lines } = await look({
+                dir: project.dir,
+                file,
+                exportName,
+                cwd,
+                ...lookOptions(flags),
+            });
+            console.log(
+                flags.json ? JSON.stringify(report, null, 2) : lines.join("\n")
+            );
+            return 0;
+        } catch (error) {
+            if (!(error instanceof LookProblem)) throw error;
+            console.error(`oncyber: ${error.message}`);
+            return 1;
+        }
     },
     async login({ args: [code], flags }, context) {
         const connection = createSite({ baseUrl: where(context).site });

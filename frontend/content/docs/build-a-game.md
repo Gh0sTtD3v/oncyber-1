@@ -58,6 +58,7 @@ cd <id> && npm install
 npm install --save-dev playwright && npx playwright install chromium   # once: the check's browser
 npx oncyber docs                 # this page; `npx oncyber docs party` prints docs/games/party.md
 npx oncyber dev                  # the game alone, on a local port
+npx oncyber look src/world.js createLantern   # one thing you shaped, alone: six views and its numbers
 npx oncyber check                # builds, then checks; done is this exiting 0
 npx oncyber login                # once; --code where no browser can reach you
 npx oncyber publish              # build, check, upload; prints the game's link
@@ -78,6 +79,12 @@ Know before you start:
     light, a lamp for an icon. Your game is another game, so draw its
     interface from its own world ("An interface of its own" below). The
     check warns (`UI_STARTER`) while the game still wears the starter's.
+-   The world is code, and code cannot be seen.
+    `npx oncyber look src/world.js createLantern` draws one thing alone
+    from six sides, beside a visitor for scale, in about two seconds, and
+    says its size, its triangles and what will draw wrong. Look at each
+    thing as you shape it, long before the check ("The world: shape it in
+    code" below).
 -   The site is said once. During the games beta, games are published to
     the beta site, not oncyber.io, and a new game says so itself: its
     `package.json` has `"oncyber": { "site": "beta" }`, so every command
@@ -608,6 +615,63 @@ await fly(caughtAt, iconEl); // what was won flies to its counter
 Page: `docs/games/interface.md` (the rules, every helper, the typefaces,
 the two warnings).
 
+## The world: shape it in code, and look at it
+
+A game's things are three.js code: one function for each thing, which
+builds it and returns it. That is the whole pipeline: no modelling tool,
+nothing to download, and a change is one edit. What code does not give is
+a view of what it made. So look, each time a shape changes:
+
+```sh
+npx oncyber look src/world.js createLantern     # the starter's lantern, alone
+npx oncyber look src/world.js createLantern --args '{ "level": 1 }' --paper dark
+npx oncyber look src/world.js createWorld --span 30   # the yard, not the fields round it
+npx oncyber look public/models/statue.glb       # a model file, as it is
+```
+
+In about two seconds it writes `.oncyber/look/<name>.png`: one sheet of six
+views (three-quarter, front, right, three-quarter from behind, back, top)
+with a 1.75 m visitor beside the thing, a grid on the ground, and its
+origin and its front marked. It prints what it measured:
+
+```
+  size       0.59 m wide, 2.52 m tall, 0.68 m deep
+  stands     on the ground (its lowest point is at y = 0)
+  origin     under its middle
+  triangles  74 in 4 meshes, 1 sprite, 5 draw calls (under 0.1% of the 100,000 a phone's frame carries)
+  faults     none measured
+```
+
+-   **Open the picture, every time.** The lines are what can be measured.
+    Whether it looks like a lantern is only in the picture.
+-   **One function for each thing.** It returns a `Group` or a `Mesh`, or
+    an object that keeps it under `root`, and every argument has a
+    default. Metres, y up, standing on y = 0 with its origin under its
+    middle, its front to +z. It builds and nothing else: the game places
+    what it returns. The starter's `createLantern` and `createBearer` in
+    `games/lantern-tag/src/world.js` are two.
+-   **`faults` are what will draw wrong**: the back of one-sided faces
+    (the game draws nothing there, a hole: close the shape, or give that
+    material `side: THREE.DoubleSide`), positions that are not numbers, a
+    file it asked for that did not come (a texture's path), an error it
+    logged (a shader that did not compile), more triangles than a phone's
+    whole frame.
+-   **`notes` are facts to weigh**, right in one thing and a mistake in
+    another: a part that touches no other part, metal with no environment
+    to show, forty meshes that could be one `InstancedMesh`.
+-   **`heaviest`** names the geometry that costs most, with the segment
+    numbers that set it: a pole needs 8 sides, not the default 32.
+-   **When it cannot draw, it says why and exits 1**, with the place in
+    your source: the line of a syntax error or of an import that does not
+    resolve, the error your function threw, the exports a file has.
+-   A model file is right for a thing made somewhere else (an avatar, a
+    scan). `look` says what the file does not: its size in metres, which
+    way it faces, where its origin is, its triangles, textures and bytes.
+
+Page: `docs/games/shapes.md` (the conventions, every line and note, the
+flags, and the shapes worth knowing: lathe, extrude, tube, merge,
+instances).
+
 ## Make it good, not only correct
 
 The checks prove a game works. They do not look at it. Before calling a game
@@ -615,7 +679,8 @@ done:
 
 -   Give the world a look of its own: lighting, colour, something to see on
     arrival. Flat primitives on a plain floor pass every check and impress
-    nobody.
+    nobody. Shape each thing until its sheet (`npx oncyber look`) reads as
+    what it is from every side, at the size a visitor meets it.
 -   Give the interface the same care: its own colours, type, icon and
     motion. A game that still looks like the starter is not finished.
 -   Give a round a reason to be played twice: rising pace, a risk, a score
@@ -633,6 +698,7 @@ with the same SDK, kits and checks, through `pnpm`:
 pnpm games:new <id> --name "Game Name"   # creates games/<id>/ and lists it
 npm --prefix games/<id> install
 npm --prefix games/<id> run dev          # the game alone, on its own port
+pnpm games:look <id> src/world.js createLantern   # one thing alone, as `oncyber look`
 pnpm games:check <id>                    # done is this exiting 0
 pnpm games:publish <id>                  # build, check, write frontend/public/game-builds/<id>/
 pnpm games:live <id> --push --site <url> # live drafts, as `oncyber live`

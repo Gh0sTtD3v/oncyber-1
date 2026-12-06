@@ -53,6 +53,29 @@ export const COMMANDS = {
         },
         more: "good-game",
     },
+    look: {
+        usage: "look <file> [export] [--args <json>] [--part <name>] [--span <metres>] [--paper dark] [--own-light] [--json]",
+        about: "Draws one thing the game makes, alone: six views on one sheet, a visitor beside it for scale, and what it measures of it (size, where it stands, triangles, draw calls, textures, faces seen from behind). About 2 s. <file> is a module of the game, whose export is called and what it returns drawn, or a model file (.glb, .gltf, .vrm). The sheet is .oncyber/look/<name>.png.",
+        min: 1,
+        max: 2,
+        flags: {
+            args: true,
+            part: true,
+            span: true,
+            paper: true,
+            "own-light": false,
+            json: false,
+        },
+        help: {
+            args: 'what to call the export with, as JSON: --args "[1.75]"',
+            part: "one part of it alone, by its `.name`",
+            span: "frame this many metres around its origin: the yard, not the fields beyond it",
+            paper: "dark draws it as at night, where a glow reads (default: light)",
+            "own-light": "light it by the lights it carries, not the studio's",
+            json: "what was measured, as JSON",
+        },
+        more: "shapes",
+    },
     login: {
         usage: "login [--code [code]] [--site <site>]",
         about: "Signs in to the site and saves a token for it on this machine. Opens a browser and waits.",
@@ -138,7 +161,7 @@ export const COMMANDS = {
 };
 
 /** Commands that reach no site: `--site` on them is taken and ignored. */
-const NO_SITE = ["dev", "build", "check", "docs"];
+const NO_SITE = ["dev", "build", "check", "look", "docs"];
 
 /**
  * A mistake in the command line. `command` is the command it was made on,
@@ -177,22 +200,33 @@ export function nearest(word, names) {
 }
 
 /** What a flag's value is called in a command's help, when not its name. */
-const VALUE = { only: "stages", wait: "seconds", note: "words" };
+const VALUE = {
+    only: "stages",
+    wait: "seconds",
+    note: "words",
+    args: "json",
+    part: "name",
+    span: "metres",
+    paper: "light|dark",
+};
 
 /** One command's own help: what it does, how it is typed, its flags. */
 export function commandHelp(command) {
     const spec = COMMANDS[command];
-    const flags = Object.entries(spec.help ?? {}).map(([name, about]) => {
-        const flag = `--${name}${
-            spec.flags[name] ? ` <${VALUE[name] ?? name}>` : ""
-        }`;
-        return `  ${flag.padEnd(18)} ${about}`;
-    });
+    const flags = Object.entries(spec.help ?? {}).map(([name, about]) => [
+        `--${name}${spec.flags[name] ? ` <${VALUE[name] ?? name}>` : ""}`,
+        about,
+    ]);
+    // The widest flag sets the column, so every line says what its flag
+    // does from the same place.
+    const wide = Math.max(18, ...flags.map(([flag]) => flag.length));
     return [
         `npx oncyber ${spec.usage}`,
         "",
         spec.about,
-        ...(flags.length ? ["", ...flags] : []),
+        ...(flags.length
+            ? ["", ...flags.map(([f, about]) => `  ${f.padEnd(wide)} ${about}`)]
+            : []),
         ...(spec.more ? ["", `More: \`npx oncyber docs ${spec.more}\``] : []),
         "",
     ].join("\n");
@@ -315,6 +349,9 @@ export const HELP = `oncyber: build a game for Oncyber
   oncyber check --only <stages>      a few stages alone, in seconds, to try a
                                      fix: party, keys, devices, ... (a failed
                                      check says which). Not a whole check
+  oncyber look <file> [export]       one thing the game draws, alone: six views
+                                     on one sheet and its numbers, in seconds
+                                     (a module's export, or a .glb / .vrm)
   oncyber login                      sign in with the browser; saves a token
   oncyber login --code [code]        sign in where no browser can reach this
                                      terminal (a cloud agent, SSH): prints a

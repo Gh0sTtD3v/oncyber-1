@@ -63,6 +63,72 @@ test("check --only names the stages to run alone; logout --all forgets every log
     assert.match(HELP, /npx oncyber <command>/);
 });
 
+test("look takes a file, an export and how to draw it", () => {
+    assert.deepEqual(parseArgs(["look", "src/world.js"]), {
+        command: "look",
+        args: ["src/world.js"],
+        flags: {},
+        rest: [],
+    });
+    assert.deepEqual(
+        parseArgs([
+            "look",
+            "src/world.js",
+            "createLantern",
+            "--args",
+            '{ "level": 1 }',
+            "--paper=dark",
+            "--span",
+            "30",
+            "--part",
+            "lamp",
+            "--own-light",
+            "--json",
+        ]),
+        {
+            command: "look",
+            args: ["src/world.js", "createLantern"],
+            flags: {
+                args: '{ "level": 1 }',
+                paper: "dark",
+                span: "30",
+                part: "lamp",
+                "own-light": true,
+                json: true,
+            },
+            rest: [],
+        }
+    );
+    // A negative number is a value, not a flag.
+    assert.deepEqual(parseArgs(["look", "a.js", "--args", "-1"]).flags, {
+        args: "-1",
+    });
+    assert.throws(() => parseArgs(["look"]), /oncyber look needs <file>/);
+    assert.throws(
+        () => parseArgs(["look", "a.js", "crate", "barrel"]),
+        /oncyber look takes at most 2 arguments, and got: a\.js crate barrel/
+    );
+    assert.throws(
+        () => parseArgs(["look", "a.js", "--spn", "3"]),
+        /oncyber look has no --spn\. Did you mean --span\?/
+    );
+    // It reaches no site, so --site is taken and ignored, as on check.
+    assert.deepEqual(parseArgs(["look", "a.js", "--site", "beta"]).flags, {});
+    const help = commandHelp("look");
+    assert.match(help, /^npx oncyber look <file> \[export\]/);
+    assert.match(help, /--args <json> +what to call the export with/);
+    assert.match(help, /--span <metres> +frame this many metres/);
+    assert.match(help, /--paper <light\|dark> +dark draws it as at night/);
+    // Every flag says what it does from the same column, whatever its width.
+    const columns = help
+        .split("\n")
+        .filter((line) => line.startsWith("  --"))
+        .map((line) => line.match(/^ {2}--\S+(?: <\S+>)? +/)[0].length);
+    assert.equal(columns.length, 6);
+    assert.deepEqual([...new Set(columns)], [23]);
+    assert.match(help, /More: `npx oncyber docs shapes`/);
+});
+
 test("what follows -- goes to the game's own dev server", () => {
     assert.deepEqual(parseArgs(["dev", "--", "--port", "5000"]), {
         command: "dev",

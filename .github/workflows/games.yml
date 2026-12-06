@@ -76,5 +76,9 @@ jobs:
             # The physics kit: tumble, stepped in Node and in Chromium to the
             # same bits, and the copy the multiplayer server steps.
             - run: pnpm games:physics:test
+            # `oncyber look`: the starter's own things and a set of shapes
+            # with one known fault each, drawn in Chromium by the starter's
+            # own Vite and three, and what the look measures of each.
+            - run: pnpm games:look:test
             # The `oncyber` command: a game outside this repository.
             - run: pnpm games:cli:test

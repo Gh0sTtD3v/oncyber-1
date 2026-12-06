@@ -8,6 +8,7 @@ visits. It passes `npx oncyber check` as it is; make it yours from there.
 ```sh
 npm install
 npx oncyber dev        # the game alone: add ?arrive, ?party=3 or ?round=20 to the address
+npx oncyber look src/world.js createLantern   # one thing alone: six views and its numbers, in seconds
 npm test               # the rules and the party's match, without a browser
 npx oncyber check      # every check a published game is held to; done is this exiting 0
 npx oncyber check --only party   # one stage again after a fix, in seconds
@@ -23,8 +24,10 @@ to another one, and each site keeps its own login.
 
 Read first: `npx oncyber docs` (how a game fits Oncyber, what is required,
 the helper for each thing), then `npx oncyber docs good-game` (the rules and
-what each finding means) and `npx oncyber docs interface` (giving the game
-an interface of its own). `npx oncyber docs --list` names every page.
+what each finding means), `npx oncyber docs interface` (giving the game an
+interface of its own) and `npx oncyber docs shapes` (shaping the world in
+code, and looking at each thing as you do). `npx oncyber docs --list` names
+every page.
 
 ## Where to change things
 
@@ -32,7 +35,7 @@ an interface of its own). `npx oncyber docs --list` names every page.
 | --------------- | ------------------------------------------------------------------------ |
 | `BRIEF.md`      | What the game is. Rewrite it first; the check reads it.                  |
 | `game.json`     | The manifest: name, listing, devices, input, party, saved keys, credits. |
-| `src/world.js`  | The world: everything a visitor sees.                                    |
+| `src/world.js`  | The world: everything a visitor sees, one function for each thing.       |
 | `src/ui.css`    | The interface's look. It is the starter's: draw your game's own.         |
 | `src/ui.js`     | The interface's parts and motion: title, menu, HUD, round over.          |
 | `src/round.js`  | The rules of a round. Pure, tested.                                      |
@@ -44,9 +47,9 @@ an interface of its own). `npx oncyber docs --list` names every page.
 | `scenario.json` | The lifecycle scenario the check plays.                                  |
 | `bot.json`      | The bot that plays a whole round through declared input.                 |
 
-The build goes to `dist/`, the check's report to `.oncyber/check.json` and
-its screenshots to `.check/`. Look at the screenshots: a stage can pass with
-something drawn wrongly.
+The build goes to `dist/`, the check's report to `.oncyber/check.json`, its
+screenshots to `.check/` and a look's sheet to `.oncyber/look/`. Look at the
+pictures: a stage can pass with something drawn wrongly.
 
 The id the game is published under is `oncyber.id` in `package.json`, and
 the site it is published to is `oncyber.site`.

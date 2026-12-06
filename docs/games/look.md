@@ -1,5 +1,9 @@
 # The toon look
 
+> This page is the look kit. The `oncyber look` command, which draws one
+> thing alone from six sides, is on [shapes.md](shapes.md)
+> (`oncyber docs shapes`).
+
 Oncyber's toon games share one look: colours as picked, a cool shadow side,
 ink lines, a light bloom and sharp edges. The look kit
 (`games/kits/look/`, imported as `@oncyber/kit-look`) gives it to any

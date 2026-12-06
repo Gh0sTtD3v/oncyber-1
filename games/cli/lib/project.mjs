@@ -1,6 +1,6 @@
 // The game in the current folder.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 
 /** The id a game is published under (docs/games/publishing.md). */
 export const PUBLISH_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
@@ -38,6 +38,26 @@ function gamesBelow(dir) {
 }
 
 /**
+ * The nearest folder above `dir` that holds a game (a game.json beside a
+ * package.json), within a few levels: where a shell that went into `src/`
+ * should go back to.
+ */
+function gameAbove(dir) {
+    let at = dir;
+    for (let level = 0; level < 5; level++) {
+        const up = dirname(at);
+        if (up === at) return null;
+        at = up;
+        if (
+            existsSync(join(at, "game.json")) &&
+            existsSync(join(at, "package.json"))
+        )
+            return at;
+    }
+    return null;
+}
+
+/**
  * @param {string} [dir] the game's folder, default the current one
  * @returns {{ dir: string, id: string, out: string, reports: string, manifest: object }}
  */
@@ -48,11 +68,15 @@ export function readProject(dir = process.cwd()) {
         // A shell that starts each command where it began is one folder
         // up from the game it just made: name the folder to go to.
         const games = gamesBelow(dir);
+        const above = games.length ? null : gameAbove(dir);
+        const up = above && relative(dir, above).split("\\").join("/");
         throw new Error(
             games.length
                 ? `no game.json here. The game is one folder down: run this in ${games
                       .map((name) => `./${name}`)
                       .join(" or ")} (\`cd ${games[0]}\` first)`
+                : above
+                ? `no game.json here. This is inside a game, whose folder is ${up}: run this there, with paths from there (\`cd ${up}\` first)`
                 : "no game.json here. Run this in a game's folder, or make one with `npx oncyber new <id>`"
         );
     }
