@@ -81,13 +81,14 @@ const SLOT_UNITS_PER_METRE = 100
 
 /**
  * Generated rooms are built in metres; Oncyber's spaces are not. A visitor
- * at the standard avatar size stands about 2.7 units to the top of the head,
- * and the follow camera (6 units back, at head height), the collision
+ * at the standard avatar size stands about 3.4 units to the top of the
+ * head, and the follow camera (6 units back, above the head), the collision
  * capsule and the walking pace are all tuned for that figure. So the room
- * comes to the visitor: a metre is 1.5 units, which makes the standard
- * avatar a 1.8 m person next to the room's doors, works and ceiling.
+ * comes to the visitor: a metre is 1.9 units, which makes the standard
+ * avatar a person of nearly 1.8 m next to the room's doors, works and
+ * ceiling.
  */
-export const UNITS_PER_METRE = 1.5
+export const UNITS_PER_METRE = 1.9
 
 /**
  * A room description (room.json, in metres) in the engine's units.

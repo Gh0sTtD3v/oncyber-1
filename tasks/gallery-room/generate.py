@@ -967,8 +967,8 @@ def main():
         "name": spec["name"],
         "materials": web_materials(spec),
         "slots": slots,
-        # The follow camera sits about 4 m behind the visitor (the room is
-        # shown at 1.5 units a metre), and the avatar fades when it is pulled
+        # The follow camera sits about 3 m behind the visitor (the room is
+        # shown at 1.9 units a metre), and the avatar fades when it is pulled
         # much closer: leave room behind spawn, so the first view is not a
         # corner.
         "spawn": spec.get("spawn", {"x": 0, "z": max(0.0, D / 2 - 5.5), "yaw": 0}),

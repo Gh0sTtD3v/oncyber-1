@@ -50,15 +50,16 @@ describe('roomInUnits', () => {
         exposure: 0.62,
     }
     const room = roomInUnits(metres)
-    it('makes a metre one and a half units', () => {
-        expect(UNITS_PER_METRE).toBe(1.5)
-        expect(room.units).toBe(1.5)
-        expect(room.spawn).toEqual({ x: 1.5, z: 3.75, yaw: 90 })
-        expect(room.slots[0].position).toEqual([-6.75, 2.25, -15])
-        expect(room.slots[0].size[0]).toBeCloseTo(1.95)
+    it('makes a metre 1.9 units', () => {
+        const k = UNITS_PER_METRE
+        expect(k).toBe(1.9)
+        expect(room.units).toBe(k)
+        expect(room.spawn).toEqual({ x: k, z: 2.5 * k, yaw: 90 })
+        expect(room.slots[0].position).toEqual([-4.5 * k, 1.5 * k, -10 * k])
+        expect(room.slots[0].size).toEqual([1.3 * k, 1.5 * k])
         expect(room.slots[0].yaw).toBe(0)
-        expect(room.probe.high[1]).toBeCloseTo(5.1)
-        expect(room.probe.eye).toEqual([0, 1.6 * 1.5, 7.5])
+        expect(room.probe.high).toEqual([8 * k, 3.4 * k, 10 * k])
+        expect(room.probe.eye).toEqual([0, 1.6 * k, 5 * k])
     })
     it('keeps everything that is not a length', () => {
         expect(room.exposure).toBe(0.62)
@@ -66,7 +67,7 @@ describe('roomInUnits', () => {
         expect(metres.spawn.z).toBe(2.5)
     })
     it('copes with a room that names no spawn or probe', () => {
-        expect(roomInUnits({ slots: [] })).toEqual({ slots: [], units: 1.5, spawn: undefined, probe: undefined })
+        expect(roomInUnits({ slots: [] })).toEqual({ slots: [], units: UNITS_PER_METRE, spawn: undefined, probe: undefined })
     })
 })
 
