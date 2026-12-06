@@ -54,6 +54,13 @@ left trigger brakes, the bumpers or X drift, Y resets, B goes back. The HUD
 sits inside the page's safe areas; on a phone the speed moves to the top
 right, clear of the controls.
 
+## Interface
+
+Not yet its own. The title card, the HUD and the results card are built
+from the UI kit's plain elements, Oncyber's own look, which the check warns
+about (`UI_PLAIN`). An interface drawn from the track is owed
+(docs/games/interface.md).
+
 ## Kits
 
 The look kit (`@oncyber/kit-look`): the toon look with ink, bloom and SMAA.

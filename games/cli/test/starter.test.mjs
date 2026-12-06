@@ -86,6 +86,10 @@ test("the starter is named as asked, and speaks as itself", () => {
         /^# Brief: Sky Run\n\n> \*\*Starter brief\.\*\*/
     );
     assert.match(read("README.md"), /^# Sky Run\n/);
+    // The title's logo is drawn from the manifest's name, a word at a
+    // time: nothing in the interface spells the starter's.
+    assert.match(read("src/game.js"), /name: manifest\.name,/);
+    assert.match(read("src/ui.js"), /<h1 class="logo"><\/h1>/);
 });
 
 test("the config is a few lines, and the source says where to start", () => {
@@ -97,8 +101,32 @@ test("the config is a few lines, and the source says where to start", () => {
         ["src/round.js", "the rules"],
         ["src/match.js", "the party's match"],
         ["src/game.js", "the game the page runs"],
+        ["src/ui.js", "the interface's parts"],
     ])
         assert.ok(read(file).startsWith(`// STARTER: ${word}`), file);
+    // A stylesheet's note is a comment in its own language, closed before
+    // the first rule, and it says what the check will.
+    const look = read("src/ui.css");
+    assert.ok(look.startsWith("/* STARTER: the interface's look."), "ui.css");
+    assert.match(look.slice(0, look.indexOf("*/")), /UI_STARTER/);
+    assert.doesNotMatch(look.slice(0, look.indexOf("*/")), /^\/\//m);
+});
+
+test("as created, the starter wears the starter's look, and is told so", async () => {
+    const { lookOf, starterReport } = await import(
+        join(repo, "scripts/games/interface-check.mjs")
+    );
+    const { marks, warnings } = starterReport(
+        lookOf(join(repo, "games/lantern-tag")),
+        lookOf(target),
+        "`npx oncyber docs interface`"
+    );
+    // Renaming the game changed none of its look.
+    assert.deepEqual(marks, ["palette", "typeface", "icon"]);
+    assert.deepEqual(
+        warnings.map((warning) => warning.code),
+        ["UI_STARTER"]
+    );
 });
 
 test("as created, the starter passes the brief, party, bot and contract checks", async () => {

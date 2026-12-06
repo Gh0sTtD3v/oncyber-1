@@ -1,0 +1,10 @@
+{
+    "title": "Bangers",
+    "kind": "font",
+    "files": ["assets/Bangers-*.woff2"],
+    "author": "The Bangers Project Authors",
+    "source": "https://github.com/googlefonts/bangers",
+    "license": "OFL-1.1",
+    "licenseFile": "licenses/Bangers-OFL-1.1.txt",
+    "note": "From Oncyber's UI kit (games/kits/ui/type/bangers)."
+}

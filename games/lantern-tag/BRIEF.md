@@ -53,6 +53,23 @@ ordinary buttons, so a click or a tap works too. The score, the board, the
 buttons and the menus sit inside the page's safe areas on every screen; on a
 phone the hint moves to the top so the stick and buttons have the bottom.
 
+## Interface
+
+Drawn from the courtyard at night, in `src/ui.css` and `src/ui.js`. The
+palette is the yard's night blue for every surface and outline, the
+lanterns' warm gold for what the visitor can press or has won, an ember red
+for time running out, and a warm paper white for words. The typeface is
+Fredoka, round and friendly. The one icon is the lantern on its post, a hat
+over an eight-sided lamp, dark until it is lit.
+
+The motion is lantern light. The title's lamp sways on its cord, the main
+button breathes like a flame, and sky lanterns rise behind the title and a
+new best. A caught lantern's light flies from its post to the count, which
+pops and throws sparks. The clock is a ring that burns down like a wick,
+turns ember with ten seconds left and beats through the last five. The
+round's total counts itself up, and a new best lands as a stamp. Buttons
+are solid, outlined, and stand on a lip that goes down under a press.
+
 ## Kits
 
 The avatar kit draws the visitor and everyone else in the room as their
@@ -63,8 +80,9 @@ avatar is the game's own cloaked figure, because the kit's stand-in has
 near-black legs that the departure check cannot see. The avatars' idle,
 walk, run and jump are generated in code, not the kit's motion files, which
 have no licence a new game can ship under. The locomotion kit does the
-walking, the camera and the arrival framing. The UI kit styles every menu,
-button and board.
+walking, the camera and the arrival framing. The UI kit's motion helpers
+(`@oncyber/game-ui/juice`) move the interface, and its typeface shelf gives
+it Fredoka.
 
 ## Sound and pausing
 

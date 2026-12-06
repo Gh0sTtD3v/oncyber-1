@@ -51,7 +51,7 @@ export const GUIDE_SOURCE = "games/llms.txt";
 export const GUIDE_TARGET = "frontend/content/docs/build-a-game.md";
 const GUIDE_FRONT = `---
 title: Build a game
-description: Start here to make a game for Oncyber - what a game must do, what is optional (lobby arrival, avatars, animations, walking, parties, voice, results, saved data, menus) and the SDK helper for each.
+description: Start here to make a game for Oncyber - what a game must do, what is optional (lobby arrival, avatars, animations, walking, parties, voice, results, saved data), how it gets an interface of its own, and the SDK helper for each.
 order: 5.5
 ---
 

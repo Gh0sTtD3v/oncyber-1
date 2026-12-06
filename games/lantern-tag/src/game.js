@@ -1,8 +1,10 @@
 // Lantern Tag as a lifecycle game (docs/games/contract.md): the host
 // prepares it, enters it with how the visitor arrived and who came along,
 // and owns the clock. Input is the actions declared in game.json. The
-// visitor walks with the locomotion kit, is drawn (with everyone else in
-// the party's room) by the avatar kit, and the menus are the UI kit's.
+// visitor walks with the locomotion kit and is drawn (with everyone else
+// in the party's room) by the avatar kit. Everything the visitor reads or
+// presses is the interface (ui.js): the game tells it what is true and
+// never touches the page itself.
 import * as THREE from "three";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import basisScript from "three/addons/libs/basis/basis_transcoder.js?url";
@@ -28,6 +30,7 @@ import manifest from "../game.json";
 import { createMatch } from "./match.js";
 import { createMotion } from "./motion.js";
 import {
+    POSTS,
     ROUND_SECONDS,
     autopilot,
     keepInYard,
@@ -37,7 +40,8 @@ import {
     standings,
 } from "./round.js";
 import { createSound } from "./sound.js";
-import { createBearer, createWorld } from "./world.js";
+import { createUi } from "./ui.js";
+import { LAMP_HEIGHT, createBearer, createWorld } from "./world.js";
 
 /**
  * What the host and the game hand each other outside the lifecycle, as Ace
@@ -67,7 +71,6 @@ const FACING = 0;
 const FADE_SECONDS = 0.4;
 const AVATAR_LAYER = 1;
 
-const $ = (selector) => document.querySelector(selector);
 const round2 = (value) => Math.round(value * 100) / 100;
 
 export default function createGame(context) {
@@ -109,12 +112,44 @@ export default function createGame(context) {
         options: [],
         autopilot: false,
         inputPaused: false,
-        noticeUntil: 0,
         clock: 0,
         poseAt: 0,
         lastSecond: -1,
     };
     const leaving = { active: false, t: 0, done: null, marked: false };
+
+    // The interface: what its buttons do, and the keys game.json binds, so
+    // a key cap never names a key of its own.
+    const ui = createUi({
+        signal,
+        name: manifest.name,
+        keys: Object.fromEntries(
+            Object.entries(manifest.runtime.input).map(([action, binding]) => [
+                action,
+                [binding.keyboard ?? []].flat()[0] ?? "",
+            ])
+        ),
+        actions: {
+            enter: () => goArrival(null),
+            menu: () => state.screen === "arrival" && openMenu(),
+            choose(id, index) {
+                state.focus = index;
+                start(id);
+            },
+            start: () =>
+                state.options.length && start(state.options[state.focus].id),
+            back: () => setScreen("arrival"),
+            leave: () => state.screen === "match" && leaveRound(),
+            done() {
+                match.clear();
+                setScreen("arrival");
+            },
+            lobby: () =>
+                services.call("travel", "lobby", null, signal).catch(() => {}),
+            avatar: () => bridge.changeAvatar?.(),
+            sound: (name, step) => sound?.[name]?.(step),
+        },
+    });
 
     // ------------------------------------------------------------- the round
 
@@ -161,8 +196,11 @@ export default function createGame(context) {
         onEvent(event) {
             if (event.type === "lit") sound?.lit();
             else if (event.type === "faded") sound?.faded();
-            else if (event.type === "caught" && event.mine) sound?.caught();
-            else if (event.type === "joined")
+            else if (event.type === "caught" && event.mine) {
+                sound?.caught();
+                // Its light flies from the lantern to the count.
+                ui.caught(lanternOnScreen());
+            } else if (event.type === "joined")
                 notice(`${nameOf(event.id)} joined the round`);
             else if (event.type === "merged") {
                 // Two rounds started at once: this one follows the other.
@@ -223,28 +261,34 @@ export default function createGame(context) {
 
     function setScreen(next) {
         state.screen = next;
-        document.body.dataset.screen = next;
-        document.body.classList.toggle(
-            "party",
-            next === "match" && match.format !== manifest.party.solo
-        );
-        for (const id of ["boot", "title", "menu", "results"])
-            $(`#${id}`).classList.toggle("show", id === next);
-        $("#hud").classList.toggle(
-            "show",
-            next === "arrival" || next === "match"
-        );
-        if (next === "arrival")
-            $("#hint").textContent = "Walk around, then start a round";
-        if (next === "match")
-            $("#hint").textContent = "Walk up to a lit lantern to catch it";
+        ui.screen(next, { party: match.format !== manifest.party.solo });
     }
 
-    function notice(text) {
-        const element = $("#notice");
-        element.textContent = text;
-        element.classList.add("show");
-        state.noticeUntil = state.clock + 4;
+    const notice = (text) => ui.notice(text);
+
+    /**
+     * Where the lantern the visitor stands at is on the screen, in CSS
+     * pixels: the nearest post's lamp. Null when it is out of view.
+     */
+    function lanternOnScreen() {
+        const { x, z } = walker.state;
+        let nearest = POSTS[0];
+        for (const post of POSTS)
+            if (
+                Math.hypot(post[0] - x, post[1] - z) <
+                Math.hypot(nearest[0] - x, nearest[1] - z)
+            )
+                nearest = post;
+        const at = new THREE.Vector3(
+            nearest[0],
+            LAMP_HEIGHT,
+            nearest[1]
+        ).project(camera);
+        if (at.z > 1 || Math.abs(at.x) > 1 || Math.abs(at.y) > 1) return null;
+        return {
+            x: (at.x * 0.5 + 0.5) * window.innerWidth,
+            y: (0.5 - at.y * 0.5) * window.innerHeight,
+        };
     }
 
     /** The walkable arrival: from the lobby's view, or the follow camera. */
@@ -275,80 +319,37 @@ export default function createGame(context) {
         state.options = options();
         state.focus = 0;
         const open = match.joinable();
-        const list = $("#options");
-        list.replaceChildren(
-            ...state.options.map((format, index) => {
-                const item = document.createElement("button");
-                item.className = "oui-list__item";
-                item.dataset.option = format.id;
-                const body = document.createElement("span");
-                body.className = "oui-list__body";
-                body.textContent = format.label;
-                const meta = document.createElement("span");
-                meta.className = "oui-list__meta";
-                meta.textContent =
+        ui.menu({
+            text: `A round lasts ${
+                config.round || ROUND_SECONDS
+            } seconds. Lanterns caught is your score.`,
+            options: state.options.map((format) => ({
+                id: format.id,
+                label: format.label,
+                note:
                     format.id === manifest.party.solo
                         ? "You against the night"
                         : open
                         ? "Join the round in progress"
-                        : "Your party, the same lanterns";
-                item.append(body, meta);
-                item.addEventListener(
-                    "click",
-                    () => {
-                        state.focus = index;
-                        start(format.id);
-                    },
-                    { signal }
-                );
-                return item;
-            })
-        );
-        $("#menu-text").textContent = `A round lasts ${
-            config.round || ROUND_SECONDS
-        } seconds. Lanterns caught is your score.`;
-        focusOption();
+                        : "Your party, the same lanterns",
+            })),
+            focus: state.focus,
+        });
         walker.place({});
         setScreen("menu");
     }
 
-    function focusOption() {
-        [...$("#options").children].forEach((item, index) =>
-            index === state.focus
-                ? item.setAttribute("data-oui-focus", "")
-                : item.removeAttribute("data-oui-focus")
-        );
-    }
-
-    function row(rank, name, value, current, gone) {
-        const line = document.createElement("div");
-        line.className = "oui-score";
-        if (current) line.setAttribute("aria-current", "true");
-        for (const [part, text] of [
-            ["rank", rank],
-            ["name", gone ? `${name} (left)` : name],
-            ["value", value],
-        ]) {
-            const span = document.createElement("span");
-            span.className = `oui-score__${part}`;
-            span.textContent = String(text);
-            line.append(span);
-        }
-        return line;
-    }
-
+    /** The round's board, as rows for the interface. */
     function board(round, withNight) {
-        const rows = standings(round).map((entry, index) =>
-            row(
-                index + 1,
-                nameOf(entry.id),
-                entry.score,
-                entry.id === selfId(),
-                entry.gone
-            )
-        );
+        const rows = standings(round).map((entry, index) => ({
+            rank: index + 1,
+            name: nameOf(entry.id),
+            value: entry.score,
+            current: entry.id === selfId(),
+            gone: entry.gone,
+        }));
         if (withNight)
-            rows.push(row("", "The night", round.missed, false, false));
+            rows.push({ rank: "", name: "The night", value: round.missed });
         return rows;
     }
 
@@ -358,53 +359,47 @@ export default function createGame(context) {
             report &&
             report.winner !== null &&
             report.teams[report.winner].players[0].kind === "self";
-        $("#results-title").textContent = !report
-            ? "The round is over"
-            : won
-            ? `You won with ${mine} lantern${mine === 1 ? "" : "s"}`
-            : report.winner === null
-            ? `A tie on ${mine}`
-            : `You caught ${mine} lantern${mine === 1 ? "" : "s"}`;
-        $("#results-board").replaceChildren(
-            ...board(round, Object.keys(round.scores).length < 2)
-        );
         // Their best round on this account (or in this browser, for a
         // guest), beaten or not.
-        const beaten = keepBest(mine);
-        $("#results-best").textContent = beaten
-            ? `A new best: ${mine}`
-            : best.caught
-            ? `Your best: ${best.caught}`
-            : "";
+        const beat = keepBest(mine);
+        ui.results({
+            title: !report
+                ? "The round is over"
+                : won
+                ? `You won with ${mine} lantern${mine === 1 ? "" : "s"}`
+                : report.winner === null
+                ? `A tie on ${mine}`
+                : `You caught ${mine} lantern${mine === 1 ? "" : "s"}`,
+            count: mine,
+            rows: board(round, Object.keys(round.scores).length < 2),
+            best: beat
+                ? `A new best: ${mine}`
+                : best.caught
+                ? `Your best: ${best.caught}`
+                : "",
+            beat,
+        });
     }
 
-    let hudText = "";
+    // The interface is told every frame; it redraws only what changed.
+    let boardText = "";
     function drawHud() {
         const round = match.round;
-        if (state.screen === "match" && round) {
-            const left = Math.max(0, Math.ceil(round.duration - round.elapsed));
-            const text = `${
-                round.scores[selfId()] ?? 0
-            }|${left}|${JSON.stringify(round.scores)}|${round.gone.length}`;
-            if (text !== hudText) {
-                hudText = text;
-                $("#score-value").textContent = String(
-                    round.scores[selfId()] ?? 0
-                );
-                $("#time-value").textContent = `${Math.floor(
-                    left / 60
-                )}:${String(left % 60).padStart(2, "0")}`;
-                if (match.format !== manifest.party.solo)
-                    $("#board").replaceChildren(...board(round, false));
-            }
-            if (left <= 5 && left !== state.lastSecond && left > 0) {
-                state.lastSecond = left;
-                sound.tick();
+        if (state.screen !== "match" || !round) return;
+        const remaining = Math.max(0, round.duration - round.elapsed);
+        ui.score(round.scores[selfId()] ?? 0);
+        ui.time(remaining, round.duration);
+        if (match.format !== manifest.party.solo) {
+            const text = `${JSON.stringify(round.scores)}|${round.gone.length}`;
+            if (text !== boardText) {
+                boardText = text;
+                ui.board(board(round, false));
             }
         }
-        if (state.noticeUntil && state.clock > state.noticeUntil) {
-            state.noticeUntil = 0;
-            $("#notice").classList.remove("show");
+        const left = Math.ceil(remaining);
+        if (left <= 5 && left !== state.lastSecond && left > 0) {
+            state.lastSecond = left;
+            sound.tick();
         }
     }
 
@@ -568,7 +563,7 @@ export default function createGame(context) {
             const count = state.options.length;
             if (pressed.down) state.focus = (state.focus + 1) % count;
             if (pressed.up) state.focus = (state.focus + count - 1) % count;
-            if (pressed.up || pressed.down) focusOption();
+            if (pressed.up || pressed.down) ui.focus(state.focus);
             if (pressed.back) setScreen("arrival");
             else if (pressed.interact && count)
                 start(state.options[state.focus].id);
@@ -670,10 +665,9 @@ export default function createGame(context) {
     // -------------------------------------------------------------- lifecycle
 
     async function prepare() {
-        const progress = (value, label) => {
+        // The page shows it, in the game's words.
+        const progress = (value, label) =>
             context.loading.progress(value, label);
-            $("#boot-text").textContent = label;
-        };
         progress(0.1, "Laying the flagstones…");
         world = createWorld();
         scene.add(world.group);
@@ -734,54 +728,10 @@ export default function createGame(context) {
     function enter(continuity) {
         trip = continuity.trip ?? null;
         state.came = continuity.arrival?.from === "lobby" ? "lobby" : "direct";
-        $("#title-lobby").hidden = !config.embedded;
+        ui.lobby(config.embedded);
         // Changing avatar: the page's picker (the host's `connectAvatar`).
         // No page, no picker, no button.
-        $("#avatar").hidden = !bridge.changeAvatar;
-        // Each listener lives as long as this version of the game: a live
-        // draft swaps in a new one, and the old one's must not answer.
-        $("#avatar").addEventListener("click", () => bridge.changeAvatar?.(), {
-            signal,
-        });
-        $("#title-go").addEventListener("click", () => goArrival(null), {
-            signal,
-        });
-        $("#start").addEventListener(
-            "click",
-            () => {
-                if (state.screen === "arrival") openMenu();
-            },
-            { signal }
-        );
-        $("#menu-back").addEventListener("click", () => setScreen("arrival"), {
-            signal,
-        });
-        $("#menu-go").addEventListener(
-            "click",
-            () => {
-                if (state.options.length) start(state.options[state.focus].id);
-            },
-            { signal }
-        );
-        $("#leave-round").addEventListener(
-            "click",
-            () => {
-                if (state.screen === "match") leaveRound();
-            },
-            { signal }
-        );
-        $("#results-done").addEventListener(
-            "click",
-            () => {
-                match.clear();
-                setScreen("arrival");
-            },
-            { signal }
-        );
-        const lobby = () =>
-            services.call("travel", "lobby", null, signal).catch(() => {});
-        for (const id of ["lobby", "title-lobby", "results-lobby"])
-            $(`#${id}`).addEventListener("click", lobby, { signal });
+        ui.avatar(!!bridge.changeAvatar);
         // Nothing waits for it: the best is shown when a round ends.
         void readBest();
 
@@ -943,6 +893,7 @@ export default function createGame(context) {
 
     function dispose() {
         match.dispose();
+        ui.dispose();
         sound?.dispose();
         kit?.dispose();
         bearer?.dispose();

@@ -16,6 +16,9 @@ export function createSound(audio) {
             start: none,
             end: none,
             tick: none,
+            count: none,
+            best: none,
+            press: none,
             dispose: none,
         };
     }
@@ -116,6 +119,21 @@ export function createSound(audio) {
         },
         /** The last seconds of a round. */
         tick: () => note(660, { length: 0.12, level: 0.2, type: "triangle" }),
+        /** The round-over card counting up: each step a little higher. */
+        count: (step = 0) =>
+            note(523.3 * Math.pow(2, Math.min(step, 14) / 12), {
+                length: 0.1,
+                level: 0.16,
+                type: "triangle",
+            }),
+        /** A button of the interface goes down. */
+        press: () => note(330, { length: 0.07, level: 0.12, type: "triangle" }),
+        /** A new best round lands. */
+        best() {
+            [784, 1046.5, 1318.5].forEach((f, i) =>
+                note(f, { at: i * 0.07, length: 0.7, level: 0.34 })
+            );
+        },
         dispose() {
             sources.forEach((s) => {
                 try {

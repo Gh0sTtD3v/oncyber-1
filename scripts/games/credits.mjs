@@ -13,7 +13,7 @@ import { createRequire } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { GENERATED_THUMBNAIL } from "./listing.mjs";
-import { gameOut, gameSource, standalone } from "./layout.mjs";
+import { gameOut, gameSource, shown, standalone } from "./layout.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const NOTICES = join(root, "THIRD_PARTY_NOTICES.md");
@@ -92,6 +92,49 @@ function declaredLicenses(source, dependencies) {
     return found;
 }
 
+/** The UI kit's shelf of typefaces: each face's folder and its ready credit. */
+function shelf() {
+    const folder = join(root, "games/kits/ui/type");
+    if (!existsSync(folder)) return [];
+    return readdirSync(folder, { withFileTypes: true })
+        .filter(
+            (entry) =>
+                entry.isDirectory() &&
+                existsSync(join(folder, entry.name, "credit.json"))
+        )
+        .map((entry) => ({
+            folder: join(folder, entry.name),
+            credit: readJson(join(folder, entry.name, "credit.json")),
+        }));
+}
+
+const matches = (pattern, path) =>
+    new RegExp(
+        `^${pattern
+            .split("*")
+            .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+            .join("[^/]*")}$`
+    ).test(path);
+
+/**
+ * For an uncredited file that is one of the shelf's fonts: what to paste
+ * and what to copy, so the finding carries its own fix. "" for any other.
+ */
+export function shelfHint(path, faces = shelf()) {
+    for (const { folder, credit } of faces)
+        if (credit.files.some((pattern) => matches(pattern, path)))
+            return `. This one is ${
+                credit.title
+            } from the UI kit's shelf: paste ${shown(
+                root,
+                join(folder, "credit.json")
+            )} into \`credits\` and copy ${shown(
+                root,
+                join(folder, "OFL.txt")
+            )} to public/${credit.licenseFile}`;
+    return "";
+}
+
 /** Audit one game's build against its game.json. Reads only. */
 export async function auditGame(id) {
     const { auditCredits } = await rules();
@@ -138,7 +181,20 @@ async function expectedNotices() {
  */
 export async function checkCredits(id) {
     const audit = await auditGame(id);
-    const findings = [...audit.findings];
+    const findings = audit.findings.map((finding) =>
+        finding.code === "ASSET_UNCREDITED"
+            ? {
+                  ...finding,
+                  message:
+                      finding.message +
+                      shelfHint(
+                          /^(.+?) is in the build\b/.exec(
+                              finding.message
+                          )?.[1] ?? ""
+                      ),
+              }
+            : finding
+    );
     if (!findings.length) {
         writeFileSync(
             join(gameOut(root, id), "credits.json"),

@@ -131,7 +131,7 @@ test("the template brief fails until it is filled in", async () => {
     ]);
     assert.match(
         briefFindings(read("games/BRIEF.md"))[0].message,
-        /Game, Players, Formats, Arrival, Devices, Kits, Sound and pausing, Leaving and results, Saved data, Inspect, Bot/
+        /Game, Players, Formats, Arrival, Devices, Interface, Kits, Sound and pausing, Leaving and results, Saved data, Inspect, Bot/
     );
 });
 

@@ -225,7 +225,9 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     console.log(`games/${id} created from Lantern Tag, the starter game. Next:
   0. Read games/llms.txt: what is required, what is optional, and the helper
      for each. The copy speaks the current contract; change its world, its
-     rules and its party's match (src/world.js, src/round.js, src/match.js).
+     rules and its party's match (src/world.js, src/round.js, src/match.js),
+     and draw it an interface of its own (src/ui.css, src/ui.js: the copy
+     wears Lantern Tag's, docs/games/interface.md).
   1. Fill in games/${id}/BRIEF.md before writing code.
   2. Write the brief's formats into games/${id}/game.json "party" (formats, solo,
      play, late, dropped, extra); after changing "saved", run

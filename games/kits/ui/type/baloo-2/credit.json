@@ -1,0 +1,10 @@
+{
+    "title": "Baloo 2",
+    "kind": "font",
+    "files": ["assets/Baloo2-*.woff2"],
+    "author": "The Baloo 2 Project Authors",
+    "source": "https://github.com/EkType/Baloo2",
+    "license": "OFL-1.1",
+    "licenseFile": "licenses/Baloo2-OFL-1.1.txt",
+    "note": "From Oncyber's UI kit (games/kits/ui/type/baloo-2)."
+}

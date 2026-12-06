@@ -52,11 +52,19 @@ test("every import the guide shows resolves in the SDK", () => {
         "device-check": "deviceCheck",
     };
     const imports = new Set(
-        [...guide.matchAll(/@oncyber\/[a-z-]+(?:\/[a-zA-Z.-]+)?/g)].map(
-            (match) => match[0]
+        [...guide.matchAll(/@oncyber\/[a-z-]+(?:\/[a-zA-Z0-9.-]+)*/g)].map(
+            (match) => match[0].replace(/\.$/, "")
         )
     );
     assert.ok(imports.size >= 8);
+    // A kit's own names (`exports` in its package.json), then its files.
+    const kit = (folder, sub) => {
+        const { exports = {} } = JSON.parse(read(`${folder}/package.json`));
+        const named = exports[sub ? `./${sub}` : "."];
+        return typeof named === "string"
+            ? join(folder, named)
+            : `${folder}/${sub ?? ""}`;
+    };
     for (const name of imports) {
         const [, pkg, sub] = /^@oncyber\/([a-z-]+)(?:\/(.+))?$/.exec(name);
         const file =
@@ -73,7 +81,7 @@ test("every import the guide shows resolves in the SDK", () => {
                 : pkg === "kit-look"
                 ? `games/kits/look/src/${sub ?? "index"}.ts`
                 : pkg === "game-ui"
-                ? `games/kits/ui/${sub ?? ""}`
+                ? kit("games/kits/ui", sub)
                 : null;
         assert.ok(file && existsSync(join(repo, file)), `${name}: ${file}`);
     }

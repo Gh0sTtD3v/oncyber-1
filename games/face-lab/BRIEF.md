@@ -66,6 +66,18 @@ TODO
 
 TODO
 
+## Interface
+
+<!-- What the game's own screens (title, menus, HUD, round over) are drawn
+     from, so they look like this game and no other: the palette and which
+     colours of the world it comes from, the one typeface, the one icon (a
+     thing in the world), the two or three motions taken from the game's
+     fiction, and what answers the visitor (what pops, what flies to its
+     counter, what counts up). Not the starter's look and not Oncyber's
+     plain one. docs/games/interface.md. -->
+
+TODO
+
 ## Kits
 
 <!-- Which kits the game uses, or why not: the avatar kit (other people as

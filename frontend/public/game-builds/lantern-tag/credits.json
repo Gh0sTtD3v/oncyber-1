@@ -5,34 +5,18 @@
   "own": 0,
   "credits": [
     {
-      "title": "Space Grotesk",
+      "title": "Fredoka",
       "kind": "font",
-      "author": "The Space Grotesk Project Authors",
-      "source": "https://github.com/floriankarsten/space-grotesk",
+      "author": "The Fredoka Project Authors",
+      "source": "https://github.com/hafontia/Fredoka-One",
       "license": "OFL-1.1",
       "licenseName": "SIL Open Font License 1.1",
       "licenseUrl": "https://openfontlicense.org/open-font-license-official-text/",
-      "licenseFile": "licenses/SpaceGrotesk-OFL-1.1.txt",
+      "licenseFile": "licenses/Fredoka-OFL-1.1.txt",
       "files": [
-        "assets/SpaceGrotesk-Medium-Du45cukc.woff2",
-        "assets/SpaceGrotesk-Regular-CLcxnAOH.woff2"
+        "assets/Fredoka-latin-DM6njrJ3.woff2"
       ],
-      "note": "Regular and Medium, bundled from Oncyber's UI kit (games/kits/ui/fonts).",
-      "confirmed": true
-    },
-    {
-      "title": "Space Mono",
-      "kind": "font",
-      "author": "The Space Mono Project Authors",
-      "source": "https://github.com/googlefonts/spacemono",
-      "license": "OFL-1.1",
-      "licenseName": "SIL Open Font License 1.1",
-      "licenseUrl": "https://openfontlicense.org/open-font-license-official-text/",
-      "licenseFile": "licenses/SpaceMono-OFL-1.1.txt",
-      "files": [
-        "assets/SpaceMono-Regular-B6K0B1Cw.woff2"
-      ],
-      "note": "Regular, bundled from Oncyber's UI kit (games/kits/ui/fonts).",
+      "note": "From Oncyber's UI kit (games/kits/ui/type/fredoka).",
       "confirmed": true
     },
     {

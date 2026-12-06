@@ -65,11 +65,33 @@ const NOTES = {
     ],
     "src/game.js": [
         "STARTER: the game the page runs: screens, input, drawing, leaving. It",
-        "joins the world (src/world.js), the rules (src/round.js) and the",
-        "party's match (src/match.js). The lifecycle it implements is in the",
-        "contract page: `npx oncyber docs contract`.",
+        "joins the world (src/world.js), the rules (src/round.js), the party's",
+        "match (src/match.js) and the interface (src/ui.js). The lifecycle it",
+        "implements is in the contract page: `npx oncyber docs contract`.",
+    ],
+    "src/ui.css": [
+        "STARTER: the interface's look. This one was drawn for the starter, a",
+        "yard of lanterns at night: night blue, lantern gold, a lamp. Your game",
+        "is another game. Draw its look from its own world: the palette just",
+        "below, the typeface (--font, and the import in src/host.js), the shape",
+        "of every button and card, the motion. The check warns (UI_STARTER)",
+        "while this is still the starter's: `npx oncyber docs interface`.",
+    ],
+    "src/ui.js": [
+        "STARTER: the interface's parts and how they move: the title, the menu,",
+        "the HUD, the round-over card. The game calls it with values (ui.score,",
+        "ui.time, ui.screen); it never reaches into the game. Keep that shape.",
+        "Change what a visitor sees: the icon (the lamp drawn below), the words,",
+        "what flies, pops and counts. The helpers are @oncyber/game-ui/juice:",
+        "`npx oncyber docs interface`.",
     ],
 };
+
+/** A note as a comment in its file's own language. */
+const noted = (path, lines) =>
+    path.endsWith(".css")
+        ? `/* ${lines.join("\n   ")} */\n\n`
+        : lines.map((line) => `// ${line}\n`).join("") + "//\n";
 
 const BRIEF_NOTE = (name) =>
     `> **Starter brief.** This describes ${name} as \`oncyber new\` created it: the\n` +
@@ -180,11 +202,7 @@ export function createStarter({
             continue;
         }
         let text = rename(readFileSync(join(template, path), "utf8"));
-        if (NOTES[path])
-            text =
-                NOTES[path].map((line) => `// ${line}\n`).join("") +
-                "//\n" +
-                text;
+        if (NOTES[path]) text = noted(path, NOTES[path]) + text;
         if (path === "BRIEF.md")
             text = text.replace(/^(# .*\n)/, `$1\n${BRIEF_NOTE(name)}`);
         if (path === "game.json") {

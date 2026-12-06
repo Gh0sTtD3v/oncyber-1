@@ -74,6 +74,13 @@ Files a game imports with `?url` (models, textures, sounds) are not put
 into the draft: a draft names the copy the release already serves, so a
 draft stays small. Publish again after adding or changing such a file.
 
+A draft is the live entry and what it imports, as code. A stylesheet
+imported the usual way and `index.html` are not in it, so an interface kept
+there does not change with a draft. Keep the interface in a module the live
+entry imports, with its look imported as text and put in the page by that
+module (`import css from "./ui.css?inline"`, as the starter's `src/ui.js`
+does): then a draft restyles it too ([interface.md](interface.md)).
+
 ### What a game needs
 
 1. A **live entry**: a module whose default export is the game's factory

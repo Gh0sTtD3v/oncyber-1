@@ -1,0 +1,12 @@
+/* Fredoka: soft, round and friendly. A display face from the kit's shelf
+   (games/kits/ui/type/README.md), for a game's own interface:
+   `font-family: "Fredoka"`, weights 300 to 700. Latin only.
+   SIL Open Font License 1.1 (fredoka/OFL.txt): a game that ships it credits it
+   (fredoka/credit.json, docs/games/credits.md). */
+@font-face {
+    font-family: "Fredoka";
+    src: url("./fredoka/Fredoka-latin.woff2") format("woff2");
+    font-weight: 300 700;
+    font-style: normal;
+    font-display: swap;
+}

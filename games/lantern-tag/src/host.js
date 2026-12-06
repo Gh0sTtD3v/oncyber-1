@@ -44,10 +44,9 @@ import { answerInspect } from "@oncyber/avatar-kit/page";
 import manifest from "../game.json";
 import scenario from "../scenario.json";
 import createGame, { bridge } from "./game.js";
-// Oncyber's UI kit first, so the game's own styles sit on top of it.
-import "@oncyber/game-ui/fonts.css";
-import "@oncyber/game-ui/oncyber-ui.css";
-import "./style.css";
+// The interface's typeface, from the kit's shelf. The interface itself is
+// the game's: src/ui.js and src/ui.css, which src/game.js brings.
+import "@oncyber/game-ui/type/fredoka.css";
 
 // One copy of each for every version of the game: a live draft carries
 // none of its own (game.json "live.shared").
@@ -476,6 +475,9 @@ async function start() {
 start().catch((error) => {
     console.error(error);
     page.fail(error?.message || "boot failed");
-    document.querySelector("#boot-text").textContent =
-        "Something went wrong. Please reload.";
+    // The page says so in its own words. Alone on a dev port, the game does.
+    const line = document.createElement("p");
+    line.id = "failed";
+    line.textContent = "Something went wrong. Please reload.";
+    document.body.append(line);
 });

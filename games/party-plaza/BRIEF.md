@@ -95,6 +95,11 @@ Gamepad: left stick walks, right stick looks, A jumps, X is the action.
 The HUD sits in the page's safe areas; the round card takes the top left
 so the booth's big screen stays clear.
 
+## Interface
+
+Not yet its own. The HUD wears the UI kit's plain look, Oncyber's own. An
+interface drawn from the plaza is owed (docs/games/interface.md).
+
 ## Kits
 
 The look kit (`@oncyber/kit-look/webgpu`), the locomotion kit's follow

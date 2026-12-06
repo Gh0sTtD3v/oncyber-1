@@ -150,7 +150,8 @@ const commands = {
   npx oncyber docs      how a game fits Oncyber, and the helper for each thing
   npx oncyber dev       the game alone, on a local port
   Rewrite BRIEF.md for your game, then change src/world.js (the world),
-  src/round.js (the rules) and src/match.js (the party's match).
+  src/round.js (the rules), src/match.js (the party's match) and
+  src/ui.css with src/ui.js (the interface: draw your game's own).
   npx oncyber check     builds, then checks; done is this exiting 0
   npx oncyber login     once (add --code where no browser reaches you)
   npx oncyber publish   build, check, upload; prints the game's link

@@ -1,0 +1,12 @@
+/* DynaPuff: puffy and bouncy. A display face from the kit's shelf
+   (games/kits/ui/type/README.md), for a game's own interface:
+   `font-family: "DynaPuff"`, weights 400 to 700. Latin only.
+   SIL Open Font License 1.1 (dynapuff/OFL.txt): a game that ships it credits it
+   (dynapuff/credit.json, docs/games/credits.md). */
+@font-face {
+    font-family: "DynaPuff";
+    src: url("./dynapuff/DynaPuff-latin.woff2") format("woff2");
+    font-weight: 400 700;
+    font-style: normal;
+    font-display: swap;
+}

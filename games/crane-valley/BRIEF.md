@@ -63,6 +63,13 @@ climbs, a Boost button, OK to confirm. Gamepad: left stick flies, A boosts.
 The HUD (cranes caught, time, boost charge) sits inside the page's safe
 areas.
 
+## Interface
+
+Not yet its own. The title card, the HUD and the results card are built
+from the UI kit's plain elements, Oncyber's own look, which the check warns
+about (`UI_PLAIN`). An interface drawn from the valley is owed
+(docs/games/interface.md).
+
 ## Kits
 
 No avatar or locomotion kit: the pilot is part of the plane and nobody

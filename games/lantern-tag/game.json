@@ -169,24 +169,14 @@
             "note": "Shipped inside the three.js package; decodes compressed avatar textures."
         },
         {
-            "title": "Space Grotesk",
+            "title": "Fredoka",
             "kind": "font",
-            "files": ["assets/SpaceGrotesk-*.woff2"],
-            "author": "The Space Grotesk Project Authors",
-            "source": "https://github.com/floriankarsten/space-grotesk",
+            "files": ["assets/Fredoka-*.woff2"],
+            "author": "The Fredoka Project Authors",
+            "source": "https://github.com/hafontia/Fredoka-One",
             "license": "OFL-1.1",
-            "licenseFile": "licenses/SpaceGrotesk-OFL-1.1.txt",
-            "note": "Regular and Medium, bundled from Oncyber's UI kit (games/kits/ui/fonts)."
-        },
-        {
-            "title": "Space Mono",
-            "kind": "font",
-            "files": ["assets/SpaceMono-*.woff2"],
-            "author": "The Space Mono Project Authors",
-            "source": "https://github.com/googlefonts/spacemono",
-            "license": "OFL-1.1",
-            "licenseFile": "licenses/SpaceMono-OFL-1.1.txt",
-            "note": "Regular, bundled from Oncyber's UI kit (games/kits/ui/fonts)."
+            "licenseFile": "licenses/Fredoka-OFL-1.1.txt",
+            "note": "From Oncyber's UI kit (games/kits/ui/type/fredoka)."
         }
     ]
 }

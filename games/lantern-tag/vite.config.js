@@ -35,6 +35,10 @@ export default defineConfig({
                 replacement: resolve("../kits/locomotion/src/index.ts"),
             },
             {
+                find: /^@oncyber\/game-ui\/juice$/,
+                replacement: resolve("../kits/ui/src/juice.ts"),
+            },
+            {
                 find: /^@oncyber\/game-ui\/(.*)$/,
                 replacement: `${resolve("../kits/ui")}/$1`,
             },

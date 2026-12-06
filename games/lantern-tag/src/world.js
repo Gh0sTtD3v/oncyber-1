@@ -64,6 +64,9 @@ function glowTexture() {
     });
 }
 
+/** How high a lantern's lamp hangs on its post, in metres. */
+export const LAMP_HEIGHT = 2.1;
+
 export function createWorld() {
     const group = new THREE.Group();
     group.name = "courtyard";
@@ -207,7 +210,7 @@ export function createWorld() {
             new THREE.MeshBasicMaterial({ color: DARK.clone() })
         );
         const lamp = new THREE.Mesh(lampGeometry, lampMaterial);
-        lamp.position.y = 2.1;
+        lamp.position.y = LAMP_HEIGHT;
         const haloMaterial = keep(
             new THREE.SpriteMaterial({
                 map: glow,
@@ -218,7 +221,7 @@ export function createWorld() {
             })
         );
         const halo = new THREE.Sprite(haloMaterial);
-        halo.position.y = 2.1;
+        halo.position.y = LAMP_HEIGHT;
         halo.scale.setScalar(3.2);
         // The pool of light on the stones: where to stand to catch it.
         const poolMaterial = keep(

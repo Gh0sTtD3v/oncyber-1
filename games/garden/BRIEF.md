@@ -45,11 +45,15 @@ Escape, Enter and M are the page's. Gamepad: left stick, right stick to
 look, face buttons. Portrait screens get a wider lens. The HUD keeps inside
 the page's safe areas.
 
+## Interface
+
+The garden's menus and HUD are its own code, older than the kits. They have
+not been held to docs/games/interface.md yet.
+
 ## Kits
 
 The avatar kit's probe reports how other people are drawn; the garden
-draws avatars and walks with its own code, older than the kits, and its
-menus do not use the UI kit yet (the check warns).
+draws avatars and walks with its own code, older than the kits.
 
 ## Sound and pausing
 

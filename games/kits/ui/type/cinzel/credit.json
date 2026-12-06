@@ -1,0 +1,10 @@
+{
+    "title": "Cinzel",
+    "kind": "font",
+    "files": ["assets/Cinzel-*.woff2"],
+    "author": "The Cinzel Project Authors",
+    "source": "https://github.com/NDISCOVER/Cinzel",
+    "license": "OFL-1.1",
+    "licenseFile": "licenses/Cinzel-OFL-1.1.txt",
+    "note": "From Oncyber's UI kit (games/kits/ui/type/cinzel)."
+}

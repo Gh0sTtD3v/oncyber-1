@@ -47,6 +47,13 @@ a drag to look. Gamepad: left stick or d-pad, face buttons, bumpers for a
 drop shot, Start to pause. Escape, Enter and M are the page's. The HUD and
 the controls sit inside the page's safe areas at every size.
 
+## Interface
+
+The title, pause and results menus are Ace's own. The party and setup
+sheets are still built from the UI kit's plain elements, Oncyber's own
+look, which the check warns about (`UI_PLAIN`). Redrawing them as Ace's own
+is owed (docs/games/interface.md).
+
 ## Kits
 
 The avatar kit draws the visitor and the others in the room as their

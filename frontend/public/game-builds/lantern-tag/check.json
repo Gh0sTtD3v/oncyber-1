@@ -1,16 +1,16 @@
 {
   "version": 1,
   "game": "lantern-tag",
-  "checkedAt": "2026-12-05T23:57:15.250Z",
-  "seconds": 80,
+  "checkedAt": "2026-12-06T14:08:23.067Z",
+  "seconds": 83,
   "status": "passed",
   "scope": "scenario",
   "files": {
-    "count": 15,
-    "bytes": 1838215,
+    "count": 12,
+    "bytes": 1777929,
     "largest": {
-      "path": "assets/index-CLNSmrLJ.js",
-      "bytes": 1108005
+      "path": "assets/index-B5LPVyJ5.js",
+      "bytes": 1141235
     }
   },
   "avatars": {
@@ -18,7 +18,7 @@
     "party": 2,
     "findings": [],
     "skipped": [],
-    "ms": 5066,
+    "ms": 5471,
     "facts": {
       "arrival": {
         "booted": true,
@@ -85,70 +85,184 @@
         "hud": [
           {
             "id": "title-card",
-            "x": 460,
-            "y": 59.2,
-            "width": 360,
-            "height": 240
+            "x": 360,
+            "y": 12,
+            "width": 560,
+            "height": 343.5
           },
           {
             "id": "score",
             "x": 12,
-            "y": 16,
-            "width": 173.8,
-            "height": 39
-          },
-          {
-            "id": "board",
-            "x": 12,
-            "y": 68,
-            "width": 220,
-            "height": 18
+            "y": 12,
+            "width": 200.5,
+            "height": 68
           },
           {
             "id": "notice",
-            "x": 640,
-            "y": 16,
-            "width": 26,
-            "height": 18
+            "x": 621,
+            "y": 12,
+            "width": 38,
+            "height": 25
           },
           {
             "id": "arrival-row",
-            "x": 986.3,
+            "x": 922,
             "y": 12,
-            "width": 281.8,
-            "height": 40
+            "width": 346,
+            "height": 49
           },
           {
             "id": "match-row",
-            "x": 1157.3,
+            "x": 1145.9,
             "y": 12,
-            "width": 110.7,
-            "height": 40
+            "width": 122.1,
+            "height": 49
           },
           {
             "id": "hint",
-            "x": 535.6,
-            "y": 672,
-            "width": 208.8,
-            "height": 36
+            "x": 639.3,
+            "y": 666.5,
+            "width": 500.4,
+            "height": 41.1
           },
           {
             "id": "menu-card",
-            "x": 460,
-            "y": 59.2,
-            "width": 360,
-            "height": 186
+            "x": 430,
+            "y": 274.2,
+            "width": 420,
+            "height": 171.6
           },
           {
             "id": "results-card",
-            "x": 460,
-            "y": 59.2,
-            "width": 360,
-            "height": 153
+            "x": 430,
+            "y": 246.5,
+            "width": 420,
+            "height": 227
           }
         ]
       },
       "entered": {
+        "booted": true,
+        "screen": "arrival",
+        "position": [
+          -2.6,
+          3.4
+        ],
+        "arrival": {
+          "distance": 3.89,
+          "height": 1.94,
+          "fov": 50,
+          "avatarHeight": 1.75,
+          "facingCamera": true,
+          "crouched": false,
+          "handsEmpty": true
+        },
+        "came": "lobby",
+        "standing": true,
+        "walked": false,
+        "partySize": 2,
+        "options": "duel,solo",
+        "format": "",
+        "role": "",
+        "phase": "idle",
+        "score": 0,
+        "missed": 0,
+        "left": 0,
+        "lanterns": 0,
+        "lanternsLit": false,
+        "players": 0,
+        "best": 0,
+        "leaving": false,
+        "avatarSelf": "vrm",
+        "avatarSelfInFrame": true,
+        "avatarOthers": 1,
+        "avatarOthersDrawn": 1,
+        "avatarOthersVrm": 1,
+        "avatarArrival": "standing",
+        "avatarFacingCamera": true,
+        "avatarHandsEmpty": true,
+        "avatarTalking": 1,
+        "avatarEmote": "",
+        "avatarSelfChanges": 0,
+        "audioState": "suspended",
+        "audioRouted": false,
+        "audioBypass": 0,
+        "audioMuted": false,
+        "audioVolume": 1,
+        "audioDucked": false,
+        "audioSuspended": false,
+        "audioGain": 1,
+        "audioInput": 0,
+        "audioLevel": 0,
+        "hostPhase": "entered",
+        "hostFrames": 13,
+        "hostArrival": "lobby",
+        "hostParty": 2,
+        "hostPartyArrived": 2,
+        "hostInputPaused": false,
+        "hostLiveVersion": "",
+        "matchOpen": false,
+        "resultsSent": 0,
+        "hud": [
+          {
+            "id": "title-card",
+            "x": 360,
+            "y": 12,
+            "width": 560,
+            "height": 343.5
+          },
+          {
+            "id": "score",
+            "x": 12,
+            "y": 12,
+            "width": 200.5,
+            "height": 68
+          },
+          {
+            "id": "notice",
+            "x": 621,
+            "y": 12,
+            "width": 38,
+            "height": 25
+          },
+          {
+            "id": "arrival-row",
+            "x": 922,
+            "y": 12,
+            "width": 346,
+            "height": 49
+          },
+          {
+            "id": "match-row",
+            "x": 1145.9,
+            "y": 12,
+            "width": 122.1,
+            "height": 49
+          },
+          {
+            "id": "hint",
+            "x": 390.5,
+            "y": 667,
+            "width": 499,
+            "height": 41
+          },
+          {
+            "id": "menu-card",
+            "x": 430,
+            "y": 274.2,
+            "width": 420,
+            "height": 171.6
+          },
+          {
+            "id": "results-card",
+            "x": 430,
+            "y": 246.5,
+            "width": 420,
+            "height": 227
+          }
+        ]
+      },
+      "others": {
         "booted": true,
         "screen": "arrival",
         "position": [
@@ -213,194 +327,59 @@
         "hud": [
           {
             "id": "title-card",
-            "x": 460,
-            "y": 59.2,
-            "width": 360,
-            "height": 240
+            "x": 360,
+            "y": 12,
+            "width": 560,
+            "height": 343.5
           },
           {
             "id": "score",
             "x": 12,
-            "y": 16,
-            "width": 173.8,
-            "height": 39
-          },
-          {
-            "id": "board",
-            "x": 12,
-            "y": 68,
-            "width": 220,
-            "height": 18
+            "y": 12,
+            "width": 200.5,
+            "height": 68
           },
           {
             "id": "notice",
-            "x": 640,
-            "y": 16,
-            "width": 26,
-            "height": 18
+            "x": 621,
+            "y": 12,
+            "width": 38,
+            "height": 25
           },
           {
             "id": "arrival-row",
-            "x": 986.3,
+            "x": 922,
             "y": 12,
-            "width": 281.8,
-            "height": 40
+            "width": 346,
+            "height": 49
           },
           {
             "id": "match-row",
-            "x": 1157.3,
+            "x": 1145.9,
             "y": 12,
-            "width": 110.7,
-            "height": 40
+            "width": 122.1,
+            "height": 49
           },
           {
             "id": "hint",
-            "x": 535.6,
-            "y": 672,
-            "width": 208.8,
-            "height": 36
+            "x": 390.5,
+            "y": 667,
+            "width": 499,
+            "height": 41
           },
           {
             "id": "menu-card",
-            "x": 460,
-            "y": 59.2,
-            "width": 360,
-            "height": 186
+            "x": 430,
+            "y": 274.2,
+            "width": 420,
+            "height": 171.6
           },
           {
             "id": "results-card",
-            "x": 460,
-            "y": 59.2,
-            "width": 360,
-            "height": 153
-          }
-        ]
-      },
-      "others": {
-        "booted": true,
-        "screen": "arrival",
-        "position": [
-          -2.6,
-          3.4
-        ],
-        "arrival": {
-          "distance": 3.89,
-          "height": 1.94,
-          "fov": 50,
-          "avatarHeight": 1.75,
-          "facingCamera": true,
-          "crouched": false,
-          "handsEmpty": true
-        },
-        "came": "lobby",
-        "standing": true,
-        "walked": false,
-        "partySize": 2,
-        "options": "duel,solo",
-        "format": "",
-        "role": "",
-        "phase": "idle",
-        "score": 0,
-        "missed": 0,
-        "left": 0,
-        "lanterns": 0,
-        "lanternsLit": false,
-        "players": 0,
-        "best": 0,
-        "leaving": false,
-        "avatarSelf": "vrm",
-        "avatarSelfInFrame": true,
-        "avatarOthers": 1,
-        "avatarOthersDrawn": 1,
-        "avatarOthersVrm": 1,
-        "avatarArrival": "standing",
-        "avatarFacingCamera": true,
-        "avatarHandsEmpty": true,
-        "avatarTalking": 1,
-        "avatarEmote": "",
-        "avatarSelfChanges": 0,
-        "audioState": "suspended",
-        "audioRouted": false,
-        "audioBypass": 0,
-        "audioMuted": false,
-        "audioVolume": 1,
-        "audioDucked": false,
-        "audioSuspended": false,
-        "audioGain": 1,
-        "audioInput": 0,
-        "audioLevel": 0,
-        "hostPhase": "entered",
-        "hostFrames": 21,
-        "hostArrival": "lobby",
-        "hostParty": 2,
-        "hostPartyArrived": 2,
-        "hostInputPaused": false,
-        "hostLiveVersion": "",
-        "matchOpen": false,
-        "resultsSent": 0,
-        "hud": [
-          {
-            "id": "title-card",
-            "x": 460,
-            "y": 59.2,
-            "width": 360,
-            "height": 240
-          },
-          {
-            "id": "score",
-            "x": 12,
-            "y": 16,
-            "width": 173.8,
-            "height": 39
-          },
-          {
-            "id": "board",
-            "x": 12,
-            "y": 68,
-            "width": 220,
-            "height": 18
-          },
-          {
-            "id": "notice",
-            "x": 640,
-            "y": 16,
-            "width": 26,
-            "height": 18
-          },
-          {
-            "id": "arrival-row",
-            "x": 986.3,
-            "y": 12,
-            "width": 281.8,
-            "height": 40
-          },
-          {
-            "id": "match-row",
-            "x": 1157.3,
-            "y": 12,
-            "width": 110.7,
-            "height": 40
-          },
-          {
-            "id": "hint",
-            "x": 535.6,
-            "y": 672,
-            "width": 208.8,
-            "height": 36
-          },
-          {
-            "id": "menu-card",
-            "x": 460,
-            "y": 59.2,
-            "width": 360,
-            "height": 186
-          },
-          {
-            "id": "results-card",
-            "x": 460,
-            "y": 59.2,
-            "width": 360,
-            "height": 153
+            "x": 430,
+            "y": 246.5,
+            "width": 420,
+            "height": 227
           }
         ]
       },
@@ -458,7 +437,7 @@
         "audioInput": 0,
         "audioLevel": 0,
         "hostPhase": "entered",
-        "hostFrames": 49,
+        "hostFrames": 43,
         "hostArrival": "lobby",
         "hostParty": 2,
         "hostPartyArrived": 2,
@@ -469,66 +448,59 @@
         "hud": [
           {
             "id": "title-card",
-            "x": 460,
-            "y": 59.2,
-            "width": 360,
-            "height": 240
+            "x": 360,
+            "y": 12,
+            "width": 560,
+            "height": 343.5
           },
           {
             "id": "score",
             "x": 12,
-            "y": 16,
-            "width": 173.8,
-            "height": 39
-          },
-          {
-            "id": "board",
-            "x": 12,
-            "y": 68,
-            "width": 220,
-            "height": 18
+            "y": 12,
+            "width": 200.5,
+            "height": 68
           },
           {
             "id": "notice",
-            "x": 640,
-            "y": 16,
-            "width": 26,
-            "height": 18
+            "x": 621,
+            "y": 12,
+            "width": 38,
+            "height": 25
           },
           {
             "id": "arrival-row",
-            "x": 986.3,
+            "x": 922,
             "y": 12,
-            "width": 281.8,
-            "height": 40
+            "width": 346,
+            "height": 49
           },
           {
             "id": "match-row",
-            "x": 1157.3,
+            "x": 1145.9,
             "y": 12,
-            "width": 110.7,
-            "height": 40
+            "width": 122.1,
+            "height": 49
           },
           {
             "id": "hint",
-            "x": 535.6,
-            "y": 672,
-            "width": 208.8,
-            "height": 36
+            "x": 390.5,
+            "y": 667,
+            "width": 499,
+            "height": 41
           },
           {
             "id": "menu-card",
-            "x": 460,
-            "y": 59.2,
-            "width": 360,
-            "height": 186
+            "x": 430,
+            "y": 274.2,
+            "width": 420,
+            "height": 171.6
           },
           {
             "id": "results-card",
-            "x": 460,
-            "y": 59.2,
-            "width": 360,
-            "height": 153
+            "x": 430,
+            "y": 246.5,
+            "width": 420,
+            "height": 227
           }
         ]
       }
@@ -537,18 +509,18 @@
   "hosted": {
     "status": "passed",
     "backend": "local",
-    "release": "197eed0b5669485d",
-    "files": 15,
-    "verified": 15,
-    "bootMs": 522,
-    "ms": 739
+    "release": "1ba772b539a3b8e7",
+    "files": 12,
+    "verified": 12,
+    "bootMs": 749,
+    "ms": 972
   },
   "findings": [],
   "loading": {
     "status": "passed",
-    "firstFrameMs": 558,
+    "firstFrameMs": 488,
     "firstFrameBudgetMs": 5000,
-    "gameFirstFrameMs": 242,
+    "gameFirstFrameMs": 193,
     "progress": {
       "messages": 2,
       "labels": [
@@ -589,7 +561,7 @@
   "social": {
     "stage": "social",
     "status": "passed",
-    "ms": 3270,
+    "ms": 3203,
     "facts": {
       "chatCarried": true,
       "chatDelivered": true,
@@ -652,66 +624,59 @@
         "hud": [
           {
             "id": "title-card",
-            "x": 460,
-            "y": 180.2,
-            "width": 360,
-            "height": 240
+            "x": 360,
+            "y": 137,
+            "width": 560,
+            "height": 343.5
           },
           {
             "id": "score",
             "x": 12,
-            "y": 141,
-            "width": 173.8,
-            "height": 39
-          },
-          {
-            "id": "board",
-            "x": 12,
-            "y": 193,
-            "width": 220,
-            "height": 18
+            "y": 137,
+            "width": 200.5,
+            "height": 68
           },
           {
             "id": "notice",
-            "x": 640,
-            "y": 141,
-            "width": 26,
-            "height": 18
+            "x": 621,
+            "y": 137,
+            "width": 38,
+            "height": 25
           },
           {
             "id": "arrival-row",
-            "x": 986.3,
+            "x": 922,
             "y": 137,
-            "width": 281.8,
-            "height": 40
+            "width": 346,
+            "height": 49
           },
           {
             "id": "match-row",
-            "x": 1157.3,
+            "x": 1145.9,
             "y": 137,
-            "width": 110.7,
-            "height": 40
+            "width": 122.1,
+            "height": 49
           },
           {
             "id": "hint",
-            "x": 640,
-            "y": 614,
-            "width": 208.8,
-            "height": 36
+            "x": 390.5,
+            "y": 605,
+            "width": 499,
+            "height": 41
           },
           {
             "id": "menu-card",
-            "x": 460,
-            "y": 184.2,
-            "width": 360,
-            "height": 186
+            "x": 430,
+            "y": 305.7,
+            "width": 420,
+            "height": 171.6
           },
           {
             "id": "results-card",
-            "x": 460,
-            "y": 184.2,
-            "width": 360,
-            "height": 153
+            "x": 430,
+            "y": 278,
+            "width": 420,
+            "height": 227
           }
         ],
         "overlaps": [],
@@ -754,72 +719,63 @@
         "hud": [
           {
             "id": "title-card",
-            "x": 16,
+            "x": 12,
             "y": 137,
-            "width": 358,
-            "height": 231.5
+            "width": 366,
+            "height": 319.1
           },
           {
             "id": "score",
             "x": 12,
-            "y": 141,
-            "width": 173.8,
-            "height": 39
-          },
-          {
-            "id": "board",
-            "x": 12,
-            "y": 245,
-            "width": 179.4,
-            "height": 18
+            "y": 137,
+            "width": 143,
+            "height": 50
           },
           {
             "id": "notice",
-            "x": 195,
-            "y": 245,
-            "width": 26,
-            "height": 18
+            "x": 176,
+            "y": 259,
+            "width": 38,
+            "height": 25
           },
           {
             "id": "arrival-row",
-            "x": 96.3,
+            "x": 83,
             "y": 137,
-            "width": 281.8,
-            "height": 39.5
+            "width": 295,
+            "height": 49
           },
           {
             "id": "match-row",
-            "x": 267.3,
+            "x": 261.9,
             "y": 137,
-            "width": 110.7,
-            "height": 39.5
+            "width": 116.1,
+            "height": 49
           },
           {
             "id": "hint",
-            "x": 195,
-            "y": 193,
-            "width": 208.8,
-            "height": 36
+            "x": 97.5,
+            "y": 199,
+            "width": 195,
+            "height": 56.5
           },
           {
             "id": "menu-card",
-            "x": 16,
-            "y": 141,
-            "width": 358,
-            "height": 177.5
+            "x": 12,
+            "y": 367.7,
+            "width": 366,
+            "height": 171.6
           },
           {
             "id": "results-card",
-            "x": 16,
-            "y": 141,
-            "width": 358,
-            "height": 144.5
+            "x": 12,
+            "y": 310,
+            "width": 366,
+            "height": 287
           }
         ],
         "overlaps": [],
-        "outside": [
-          "hint"
-        ]
+        "outside": []
       },
       {
         "name": "phone-landscape",
@@ -858,66 +814,52 @@
         "hud": [
           {
             "id": "title-card",
-            "x": 242,
+            "x": 142,
             "y": 137,
-            "width": 360,
-            "height": 179
+            "width": 560,
+            "height": 131.9
           },
           {
             "id": "score",
-            "x": 12,
-            "y": 141,
-            "width": 173.8,
-            "height": 39
-          },
-          {
-            "id": "board",
-            "x": 12,
-            "y": 245,
-            "width": 220,
-            "height": 18
+            "x": 166,
+            "y": 137,
+            "width": 161.7,
+            "height": 56
           },
           {
             "id": "notice",
-            "x": 422,
-            "y": 245,
-            "width": 26,
-            "height": 18
+            "x": 403,
+            "y": 195,
+            "width": 38,
+            "height": 25
           },
           {
             "id": "arrival-row",
-            "x": 550.3,
+            "x": 279,
             "y": 137,
-            "width": 281.8,
-            "height": 39.5
+            "width": 313,
+            "height": 49
           },
           {
             "id": "match-row",
-            "x": 721.3,
+            "x": 469.9,
             "y": 137,
-            "width": 110.7,
-            "height": 39.5
-          },
-          {
-            "id": "hint",
-            "x": 422,
-            "y": 193,
-            "width": 208.8,
-            "height": 36
+            "width": 122.1,
+            "height": 49
           },
           {
             "id": "menu-card",
-            "x": 242,
-            "y": 141,
-            "width": 360,
-            "height": 179
+            "x": 166,
+            "y": 160,
+            "width": 426,
+            "height": 133
           },
           {
             "id": "results-card",
-            "x": 242,
-            "y": 141,
-            "width": 360,
-            "height": 152.5
+            "x": 102,
+            "y": 152,
+            "width": 640,
+            "height": 149
           }
         ],
         "overlaps": [],
@@ -928,7 +870,7 @@
   },
   "party": {
     "status": "passed",
-    "ms": 12518,
+    "ms": 12954,
     "options": {
       "1": [
         "solo"
@@ -954,10 +896,10 @@
       {
         "dropped": "guest",
         "packetsPerSecond": {
-          "a": 29.6,
+          "a": 29.7,
           "b": 0
         },
-        "largestPacket": 104,
+        "largestPacket": 107,
         "refused": 0,
         "after": {
           "role": "authority",
@@ -968,8 +910,8 @@
       {
         "dropped": "host",
         "packetsPerSecond": {
-          "a": 30.2,
-          "b": 0
+          "a": 30.1,
+          "b": 0.6
         },
         "largestPacket": 106,
         "refused": 0,
@@ -985,31 +927,31 @@
   "scene": {
     "version": 1,
     "start": {
-      "bytes": 1193320,
-      "files": 5,
+      "bytes": 1143317,
+      "files": 3,
       "largest": [
         {
-          "path": "assets/index-CLNSmrLJ.js",
-          "bytes": 1108005
+          "path": "assets/index-B5LPVyJ5.js",
+          "bytes": 1141235
         },
         {
-          "path": "assets/SpaceGrotesk-Regular-CLcxnAOH.woff2",
-          "bytes": 32136
+          "path": "index.html",
+          "bytes": 1938
         },
         {
-          "path": "assets/SpaceGrotesk-Medium-Du45cukc.woff2",
-          "bytes": 31856
+          "path": "assets/index-B8BwgSRK.css",
+          "bytes": 144
         }
       ],
-      "hereMs": 558,
-      "downloadMs": 1061,
-      "estimatedMs": 1619,
+      "hereMs": 488,
+      "downloadMs": 1016,
+      "estimatedMs": 1504,
       "budgetMs": 5000,
       "referenceMbit": 9
     },
     "frame": {
       "api": "webgl2",
-      "frames": 309,
+      "frames": 310,
       "triangles": {
         "usual": 1892,
         "heavy": 1976,
@@ -1052,33 +994,34 @@
       {
         "name": "#title",
         "controls": 2,
-        "kit": true
+        "plain": false
       },
       {
         "name": "#hud",
         "controls": 4,
-        "kit": true
+        "plain": false
       },
       {
         "name": "#menu",
         "controls": 3,
-        "kit": true
+        "plain": false
       },
       {
         "name": "#results",
         "controls": 2,
-        "kit": true
+        "plain": false
       }
-    ]
+    ],
+    "starter": null
   },
   "results": [
     {
-      "match": "lt-o1n6zzaumxb2n1ks",
+      "match": "lt-fqzawtcdmxbx1iyn",
       "format": "solo",
       "durationSeconds": 20,
       "teams": [
         {
-          "score": 11,
+          "score": 10,
           "players": [
             {
               "id": "self",
@@ -1157,17 +1100,17 @@
           "version": 1,
           "status": "passed",
           "backend": "webgl2",
-          "bootMs": 717,
+          "bootMs": 741,
           "stages": [
             {
               "stage": "boot",
               "status": "passed",
-              "ms": 717
+              "ms": 741
             },
             {
               "stage": "scenario",
               "status": "passed",
-              "ms": 10827
+              "ms": 11379
             },
             {
               "stage": "lifecycle",
@@ -1177,14 +1120,14 @@
             {
               "stage": "frames",
               "status": "passed",
-              "ms": 14582
+              "ms": 16250
             }
           ],
           "frames": {
             "count": 180,
-            "medianMs": 83.3,
+            "medianMs": 83.4,
             "p95Ms": 100.1,
-            "worstMs": 133.4
+            "worstMs": 116.8
           },
           "inspect": {
             "booted": true,
@@ -1204,7 +1147,7 @@
             "phase": "playing",
             "score": 0,
             "missed": 2,
-            "left": 76,
+            "left": 74,
             "lanterns": 2,
             "lanternsLit": true,
             "players": 1,
@@ -1229,10 +1172,10 @@
             "audioDucked": false,
             "audioSuspended": false,
             "audioGain": 1,
-            "audioInput": 0.1062,
-            "audioLevel": 0.1062,
+            "audioInput": 0.1028,
+            "audioLevel": 0.1028,
             "hostPhase": "entered",
-            "hostFrames": 306,
+            "hostFrames": 307,
             "hostArrival": "lobby",
             "hostParty": 0,
             "hostPartyArrived": 0,
@@ -1253,17 +1196,17 @@
           "version": 1,
           "status": "passed",
           "backend": "webgl2",
-          "bootMs": 602,
+          "bootMs": 754,
           "stages": [
             {
               "stage": "boot",
               "status": "passed",
-              "ms": 602
+              "ms": 754
             },
             {
               "stage": "scenario",
               "status": "passed",
-              "ms": 6882
+              "ms": 7663
             },
             {
               "stage": "lifecycle",
@@ -1273,14 +1216,14 @@
             {
               "stage": "frames",
               "status": "passed",
-              "ms": 8719
+              "ms": 11103
             }
           ],
           "frames": {
             "count": 180,
-            "medianMs": 50,
-            "p95Ms": 66.6,
-            "worstMs": 66.7
+            "medianMs": 66.6,
+            "p95Ms": 83.3,
+            "worstMs": 133.3
           },
           "inspect": {
             "booted": true,
@@ -1299,9 +1242,9 @@
             "role": "solo",
             "phase": "playing",
             "score": 0,
-            "missed": 1,
-            "left": 81,
-            "lanterns": 1,
+            "missed": 2,
+            "left": 79,
+            "lanterns": 2,
             "lanternsLit": true,
             "players": 1,
             "best": 0,
@@ -1342,25 +1285,25 @@
   },
   "saved": {
     "status": "passed",
-    "ms": 2463,
+    "ms": 2911,
     "keys": 1,
     "runs": [
       {
         "run": "first visit",
         "booted": true,
-        "ms": 606,
+        "ms": 735,
         "requests": 3
       },
       {
         "run": "reload",
         "booted": true,
-        "ms": 452,
+        "ms": 556,
         "requests": 2
       },
       {
         "run": "unreadable version 0 saves",
         "booted": true,
-        "ms": 476,
+        "ms": 594,
         "outcomes": {
           "best": "reset"
         },
@@ -1369,7 +1312,7 @@
       {
         "run": "saves from a future version",
         "booted": true,
-        "ms": 449,
+        "ms": 508,
         "outcomes": {
           "best": "reset"
         },
@@ -1411,7 +1354,7 @@
     "paused": true
   },
   "credits": {
-    "thirdParty": 5,
+    "thirdParty": 4,
     "own": 0,
     "warnings": []
   },
@@ -1419,17 +1362,17 @@
     "version": 1,
     "status": "passed",
     "backend": "webgl2",
-    "bootMs": 526,
+    "bootMs": 497,
     "stages": [
       {
         "stage": "boot",
         "status": "passed",
-        "ms": 526
+        "ms": 497
       },
       {
         "stage": "scenario",
         "status": "passed",
-        "ms": 5857
+        "ms": 5665
       },
       {
         "stage": "lifecycle",
@@ -1439,12 +1382,12 @@
       {
         "stage": "frames",
         "status": "passed",
-        "ms": 8378
+        "ms": 8611
       },
       {
         "stage": "sound",
         "status": "passed",
-        "ms": 3637,
+        "ms": 3582,
         "facts": {
           "audioState": "running",
           "audioRouted": true,
@@ -1453,18 +1396,18 @@
           "audioVolume": 1,
           "audioDucked": false,
           "audioSuspended": false,
-          "audioGain": 0.966,
-          "audioInput": 0.1128,
-          "audioLevel": 0.109
+          "audioGain": 0.965,
+          "audioInput": 0.1033,
+          "audioLevel": 0.0997
         }
       },
       {
         "stage": "departure",
         "status": "passed",
-        "ms": 1756,
+        "ms": 1845,
         "departure": {
-          "answerMs": 494.4,
-          "frameMs": 44.467,
+          "answerMs": 503,
+          "frameMs": 55.55,
           "lobbyFrame": "projected",
           "view": {
             "cameraOffset": {
@@ -1496,22 +1439,22 @@
           },
           "frames": [
             {
-              "ms": 43,
+              "ms": 49,
               "phase": "playing",
-              "lit": 0.739
+              "lit": 0.748
             },
             {
-              "ms": 782,
+              "ms": 880,
               "phase": "leaving",
               "lit": 0.017
             },
             {
-              "ms": 1220,
+              "ms": 1325,
               "phase": "last",
               "lit": 0.017
             },
             {
-              "ms": 1680,
+              "ms": 1785,
               "phase": "held",
               "lit": 0.017
             }
@@ -1521,7 +1464,7 @@
       {
         "stage": "results",
         "status": "passed",
-        "ms": 23258
+        "ms": 23374
       }
     ],
     "frames": {
@@ -1547,9 +1490,9 @@
       "role": "solo",
       "phase": "playing",
       "score": 0,
-      "missed": 0,
-      "left": 82,
-      "lanterns": 2,
+      "missed": 1,
+      "left": 81,
+      "lanterns": 1,
       "lanternsLit": true,
       "players": 1,
       "best": 0,
@@ -1586,7 +1529,7 @@
   },
   "keys": {
     "status": "passed",
-    "scanned": 8,
+    "scanned": 9,
     "warnings": [],
     "steps": [
       {
@@ -1614,10 +1557,10 @@
   },
   "locomotion": {
     "status": "passed",
-    "seconds": 2.033,
-    "wallSeconds": 2.043,
-    "metres": 5.711,
-    "lobbyMetres": 5.711,
+    "seconds": 2.05,
+    "wallSeconds": 2.074,
+    "metres": 5.764,
+    "lobbyMetres": 5.764,
     "tolerance": 0.05
   },
   "process": {
@@ -1687,7 +1630,7 @@
         }
       },
       {
-        "at": 3.9,
+        "at": 3.8,
         "event": "arrival",
         "status": "passed"
       },
@@ -1708,8 +1651,8 @@
           "booted": true,
           "screen": "arrival",
           "position": [
-            -2.54,
-            -0.7
+            -2.38,
+            -0.1
           ],
           "arrival": {
             "distance": 4.78,
@@ -1755,10 +1698,10 @@
           "audioDucked": false,
           "audioSuspended": false,
           "audioGain": 1,
-          "audioInput": 0.1071,
-          "audioLevel": 0.1071,
+          "audioInput": 0.1195,
+          "audioLevel": 0.1195,
           "hostPhase": "entered",
-          "hostFrames": 1866,
+          "hostFrames": 1864,
           "hostArrival": "lobby",
           "hostParty": 0,
           "hostPartyArrived": 0,
@@ -1769,66 +1712,59 @@
           "hud": [
             {
               "id": "title-card",
-              "x": 460,
-              "y": 59.2,
-              "width": 360,
-              "height": 240
+              "x": 360,
+              "y": 12,
+              "width": 560,
+              "height": 343.5
             },
             {
               "id": "score",
               "x": 12,
-              "y": 16,
-              "width": 173.8,
-              "height": 39
-            },
-            {
-              "id": "board",
-              "x": 12,
-              "y": 68,
-              "width": 220,
-              "height": 18
+              "y": 12,
+              "width": 200.5,
+              "height": 68
             },
             {
               "id": "notice",
-              "x": 640,
-              "y": 16,
-              "width": 26,
-              "height": 18
+              "x": 621,
+              "y": 12,
+              "width": 38,
+              "height": 25
             },
             {
               "id": "arrival-row",
-              "x": 986.3,
+              "x": 922,
               "y": 12,
-              "width": 281.8,
-              "height": 40
+              "width": 346,
+              "height": 49
             },
             {
               "id": "match-row",
-              "x": 1157.3,
+              "x": 1145.9,
               "y": 12,
-              "width": 110.7,
-              "height": 40
+              "width": 122.1,
+              "height": 49
             },
             {
               "id": "hint",
-              "x": 535.6,
-              "y": 672,
-              "width": 208.8,
-              "height": 36
+              "x": 390.5,
+              "y": 667,
+              "width": 499,
+              "height": 41
             },
             {
               "id": "menu-card",
-              "x": 460,
-              "y": 59.2,
-              "width": 360,
-              "height": 261
+              "x": 430,
+              "y": 224.5,
+              "width": 420,
+              "height": 271.1
             },
             {
               "id": "results-card",
-              "x": 460,
-              "y": 59.2,
-              "width": 360,
-              "height": 257
+              "x": 430,
+              "y": 193.2,
+              "width": 420,
+              "height": 333.6
             }
           ]
         }

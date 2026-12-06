@@ -1,0 +1,10 @@
+{
+    "title": "Bungee",
+    "kind": "font",
+    "files": ["assets/Bungee-*.woff2"],
+    "author": "The Bungee Project Authors",
+    "source": "https://github.com/djrrb/Bungee",
+    "license": "OFL-1.1",
+    "licenseFile": "licenses/Bungee-OFL-1.1.txt",
+    "note": "From Oncyber's UI kit (games/kits/ui/type/bungee)."
+}

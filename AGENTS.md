@@ -210,9 +210,14 @@ don't invent a look, and don't bring one from another product.
     lists: no native `<select>` popups or unstyled browser controls in the
     interface. Menus follow the brand guide's menu rows (a check on the
     current choice, arrow keys, Escape, focus return).
--   **A game's menus use the games UI kit** (`games/kits/ui/`,
-    [docs/games/ui-kit.md](docs/games/ui-kit.md)), which carries the same
-    tokens into the sandboxed frame. The game's world keeps its own look.
+-   **A game's own interface is the one exception, on purpose.** Inside a
+    game's frame, the title, menus, HUD and round-over screen are drawn
+    from that game's world: its own palette, typeface, icon and motion,
+    like no other game's ([docs/games/interface.md](docs/games/interface.md)).
+    The page around the game stays on the design system and stays plain,
+    so the game is the thing with a look. The UI kit (`games/kits/ui/`)
+    gives a game motion helpers and a shelf of typefaces; its copy of
+    Oncyber's plain look is for a tool, not for a game's screens.
 -   **If the system lacks what you need, add it to the system.** Put the new
     value or primitive in the tokens, then use it. Don't work around it in
     the feature.
@@ -253,8 +258,9 @@ that was corrected.
 
 Start from [games/llms.txt](games/llms.txt): what a game must do, what is
 optional (lobby arrival, avatars, animations, walking, parties, voice,
-results, saved data, menus) and the SDK helper for each. Then the rules page
-above and the brief (`pnpm games:new <id>`). Done is `pnpm games:check <id>`
+results, saved data), how it gets an interface of its own, and the SDK
+helper for each. Then the rules page above and the brief
+(`pnpm games:new <id>`). Done is `pnpm games:check <id>`
 passing. When the SDK gains or changes a helper, update `games/llms.txt` in
 the same change; `pnpm games:test` fails when it names something that isn't
 there.

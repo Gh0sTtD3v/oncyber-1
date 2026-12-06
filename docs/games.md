@@ -105,7 +105,7 @@ What a person must still do, and what is not there:
 | `frontend/pages/dev/games.tsx`      | `/dev/games`: each game's release and last check.                                   |
 | `scripts/games/games.mjs`           | `pnpm games:check` and `pnpm games:publish`.                                        |
 | `docs/games/party.md`               | Parties: roster, host, seats, formats, the match channel, and the rule for games.   |
-| `games/kits/ui/`                    | Optional UI kit so menus look like Oncyber. See [games/ui-kit.md](games/ui-kit.md). |
+| `games/kits/ui/`                    | Optional kit for a game's own interface: [games/interface.md](games/interface.md).  |
 | `docs/games/listing.md`             | What a game's listing must contain, and what the lobby shows from it.               |
 | `scripts/games/releases/`           | Hosted releases and rollback: [games/releases.md](games/releases.md).               |
 | `games/runtime/messages.json`       | Every message kind, who sends it, and the file on each side that handles it.        |
@@ -433,8 +433,9 @@ game posts and fails on an invalid or repeated one; a game whose
 `game.json` has a `results` block also has to finish a match during the
 check and send exactly one.
 
-Menu screens that use none of the UI kit's classes are listed as a warning
-(`UI_KIT_UNUSED`), which doesn't block either.
+An interface that still wears the starter's look (`UI_STARTER`) or is
+built from the UI kit's plain elements (`UI_PLAIN`) is listed as a warning,
+which doesn't block either ([games/interface.md](games/interface.md)).
 
 A `sound` stage follows ([games/sound.md](games/sound.md)): boot-only games
 that use the SDK's sound output get it too.

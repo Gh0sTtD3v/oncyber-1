@@ -37,7 +37,7 @@ import { resultsHarness, resultsPlan, resultsStage } from "./results-stage.mjs";
 import { checkDevices, devicesHarness } from "./devices.mjs";
 import { checkLoading, loadingHarness, scanOwnLoading } from "./loading-check.mjs";
 import { locomotionStage } from "./locomotion-check.mjs";
-import { scanUiKit } from "./ui-kit-check.mjs";
+import { scanInterface } from "./interface-check.mjs";
 import { soundHarness, soundStage } from "./sound-check.mjs";
 import { runSavedDataStage, savedFreshVisitor, savedStaticFindings } from "./saved-data.mjs";
 import { describeProcess, processStage } from "./process.mjs";
@@ -308,7 +308,7 @@ async function check() {
             drawn = await readScene(page);
             firstFrame = await page.evaluate(() => ({ at: window.__loading?.firstFrame?.at ?? null, origin: performance.timeOrigin })).catch(() => null);
             greeted = await page.evaluate(() => window.__contract ?? null);
-            ui = await scanUiKit(page);
+            ui = await scanInterface(page, { source, sdk: root, guide: outside ? "`npx oncyber docs interface`" : "docs/games/interface.md" });
             mkdirSync(join(source, ".check"), { recursive: true });
             await page.screenshot({ path: join(source, ".check/screenshot.png") });
             // The listing: its fields, and the card's thumbnail from this run (listing.mjs).
@@ -507,10 +507,10 @@ async function check() {
         social,
         safeArea,
         party: { status: party.status, ms: party.ms, ...party.detail },
-        // Advice that never blocks: menu screens that don't use the UI kit, and what the scene costs.
+        // Advice that never blocks: an interface that is the starter's or the kit's plain one (interface-check.mjs), and what the scene costs.
         warnings: [...ui.warnings, ...scene.warnings],
         scene: { ...scene, warnings: undefined },
-        ui: { screens: ui.screens },
+        ui: { screens: ui.screens, starter: ui.starter ?? null },
         // Console errors are reported, not blocking: games load avatars and
         // other files from the network, which a check can't vouch for.
         ...(reported?.ran ? { results: reported.results } : {}),

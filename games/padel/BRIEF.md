@@ -60,6 +60,13 @@ power meter can be clicked to charge and release. Escape, Enter and M are
 the page's. The club card, the score, the shot panel, the prompts and every
 menu sit inside the page's safe areas (`--oncyber-safe-*`).
 
+## Interface
+
+Not yet its own. The club card and the setup, settings, pause and results
+menus are built from the UI kit's plain elements, Oncyber's own look, which
+the check warns about (`UI_PLAIN`). An interface drawn from the club is
+owed (docs/games/interface.md).
+
 ## Kits
 
 The avatar kit draws the visitor in the club and everyone else in the room

@@ -1,0 +1,10 @@
+{
+    "title": "Grandstander",
+    "kind": "font",
+    "files": ["assets/Grandstander-*.woff2"],
+    "author": "The Grandstander Project Authors",
+    "source": "https://github.com/Etcetera-Type-Co/Grandstander",
+    "license": "OFL-1.1",
+    "licenseFile": "licenses/Grandstander-OFL-1.1.txt",
+    "note": "From Oncyber's UI kit (games/kits/ui/type/grandstander)."
+}

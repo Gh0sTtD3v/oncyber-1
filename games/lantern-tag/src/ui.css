@@ -1,0 +1,1122 @@
+/* Lantern Tag's interface: how it looks and where it sits. What it is made
+   of and how it behaves is ui.js. All of it is this game's own, drawn from
+   its world: the yard's night blue, the lanterns' warm light, the lamp on
+   its post as the game's one icon. (docs/games/interface.md) */
+
+/* The palette, the type and the three sizes everything is cut from. On the
+   page's root, so the runtime's touch controls wear them too. Every colour
+   below is one of these, or a share of one (color-mix): change them here. */
+:root {
+    /* The night, the paper, the light. */
+    --night-0: #0a0d24; /* outlines and the deepest shadow */
+    --night-1: #141a45; /* a card */
+    --night-2: #222b6b; /* a card's lit edge */
+    --night-3: #37449c; /* a quiet button */
+    --night-4: #5a6ad2; /* its lit edge */
+    --tin: #8b95cc; /* the lamp's hat and its cord */
+    --paper: #fff2d2;
+    --paper-dim: #c5caf0;
+    --glow: #ffc04d;
+    --glow-hi: #ffe59a;
+    --glow-lo: #ef8a1c;
+    --ember: #ff6548;
+    --ink: #3a1c00; /* words on the light */
+
+    --line: 3px; /* every outline */
+    --lip: 5px; /* how far a button stands off what is under it */
+    --round: 26px;
+    --font: "Fredoka", ui-rounded, "Arial Rounded MT Bold", system-ui,
+        sans-serif;
+}
+
+#ui {
+    /* The edges everything keeps inside (docs/games/safe-area.md). */
+    --top: calc(var(--oncyber-safe-top, 0px) + 12px);
+    --right: calc(var(--oncyber-safe-right, 0px) + 12px);
+    --bottom: calc(var(--oncyber-safe-bottom, 0px) + 12px);
+    --left: calc(var(--oncyber-safe-left, 0px) + 12px);
+
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    font: 500 16px/1.25 var(--font);
+    color: var(--paper);
+    -webkit-font-smoothing: antialiased;
+}
+#ui *,
+#ui *::before,
+#ui *::after {
+    box-sizing: border-box;
+}
+:where(#ui) :is(h1, h2, p) {
+    margin: 0;
+}
+#ui [hidden] {
+    display: none !important;
+}
+#ui .art {
+    position: absolute;
+    width: 0;
+    height: 0;
+}
+
+/* ------------------------------------------------------------- the lamp */
+
+/* The lantern on its post, as the world draws it: a hat over an eight-sided
+   lamp. Dark until `lit`. */
+.lamp {
+    --lamp-a: var(--night-4);
+    --lamp-b: var(--night-3);
+    --lamp-c: var(--night-2);
+    --lamp-hat: var(--tin);
+    display: block;
+    width: 1em;
+    height: 1.2em;
+    overflow: visible;
+    flex: none;
+}
+.lamp.lit {
+    --lamp-a: var(--glow-hi);
+    --lamp-b: var(--glow);
+    --lamp-c: var(--glow-lo);
+    filter: drop-shadow(
+        0 0 0.28em color-mix(in srgb, var(--glow) 75%, transparent)
+    );
+}
+
+/* -------------------------------------------------------------- buttons */
+
+:where(#ui) button {
+    font: inherit;
+    color: inherit;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    background: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+/* A button stands off the card on a lip and goes down when pressed. */
+.btn {
+    --face: var(--night-3);
+    --face-hi: var(--night-4);
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 48px;
+    padding: 0 20px 1px;
+    border: var(--line) solid var(--night-0);
+    border-radius: 18px;
+    background: linear-gradient(180deg, var(--face-hi), var(--face) 60%);
+    box-shadow: 0 var(--lip) 0 var(--night-0),
+        inset 0 2px 0 rgba(255, 255, 255, 0.28);
+    font-weight: 600;
+    font-size: 17px;
+    white-space: nowrap;
+    pointer-events: auto;
+    transition: translate 90ms ease-out, box-shadow 90ms ease-out,
+        filter 120ms ease-out;
+}
+@media (hover: hover) {
+    .btn:hover {
+        filter: brightness(1.1);
+        translate: 0 -1px;
+        box-shadow: 0 calc(var(--lip) + 1px) 0 var(--night-0),
+            inset 0 2px 0 rgba(255, 255, 255, 0.28);
+    }
+}
+.btn:active {
+    translate: 0 calc(var(--lip) - 1px);
+    box-shadow: 0 1px 0 var(--night-0), inset 0 2px 0 rgba(255, 255, 255, 0.18);
+    transition-duration: 40ms;
+}
+#ui :is(.btn, .option):focus-visible {
+    outline: 3px solid var(--paper);
+    outline-offset: 3px;
+}
+/* The one thing to press: the lantern's light, breathing. */
+.btn--go {
+    --face: var(--glow);
+    --face-hi: var(--glow-hi);
+    color: var(--ink);
+    font-weight: 700;
+}
+.btn--go::after {
+    content: "";
+    position: absolute;
+    inset: -5px;
+    border-radius: 22px;
+    box-shadow: 0 0 22px 3px color-mix(in srgb, var(--glow) 60%, transparent);
+    opacity: 0.35;
+    animation: breathe 2.6s ease-in-out infinite;
+    pointer-events: none;
+}
+.btn--small {
+    min-height: 44px;
+    padding: 0 16px 1px;
+    border-radius: 16px;
+    font-size: 15px;
+    --lip: 4px;
+}
+/* The key that does the same, where there is a keyboard. */
+.key {
+    display: inline-grid;
+    place-items: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    border-radius: 7px;
+    background: var(--paper);
+    color: var(--night-0);
+    font: 700 13px/1 var(--font);
+    box-shadow: 0 2px 0 color-mix(in srgb, var(--night-0) 55%, transparent);
+}
+.btn--go .key {
+    background: var(--ink);
+    color: var(--glow-hi);
+    box-shadow: none;
+}
+@media (pointer: coarse) {
+    .key {
+        display: none;
+    }
+}
+/* Side by side; where they don't fit, the one to press goes on top. */
+.actions {
+    display: flex;
+    flex-wrap: wrap-reverse;
+    justify-content: center;
+    gap: 12px;
+    padding-bottom: var(--lip);
+}
+
+/* -------------------------------------------------------------- screens */
+
+/* A screen fills the view; its padding keeps what it holds inside the safe
+   areas. */
+.screen {
+    position: absolute;
+    inset: 0;
+    display: none;
+    padding: var(--top) var(--right) var(--bottom) var(--left);
+    align-items: center;
+    justify-content: center;
+}
+.screen.show,
+body.hud-measure .screen {
+    display: flex;
+}
+body.hud-measure .screen:not(.show),
+body.hud-measure .hud:not(.show),
+body.hud-measure .hud > * {
+    visibility: hidden;
+}
+/* The yard steps back behind a menu. */
+#menu,
+#results {
+    background: radial-gradient(
+        120% 90% at 50% 35%,
+        color-mix(in srgb, var(--night-0) 20%, transparent),
+        color-mix(in srgb, var(--night-0) 72%, transparent)
+    );
+}
+
+.card {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: min(420px, 100%);
+    max-height: 100%;
+    padding: 22px 22px 20px;
+    border: var(--line) solid var(--night-0);
+    border-radius: var(--round);
+    background: radial-gradient(
+        130% 90% at 50% 0%,
+        var(--night-2),
+        var(--night-1) 72%
+    );
+    box-shadow: 0 8px 0 var(--night-0),
+        0 26px 44px color-mix(in srgb, var(--night-0) 60%, transparent),
+        inset 0 2px 0 rgba(255, 255, 255, 0.16);
+    pointer-events: auto;
+}
+/* What a card holds scrolls inside it when the view is short. The margin
+   it gives back is room for what stands out of it: a glow, a focus ring. */
+.card__body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 0;
+    margin: -16px;
+    padding: 16px;
+    overflow-y: auto;
+    scrollbar-width: none;
+}
+.card__title {
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.1;
+    text-align: center;
+}
+.card__text {
+    color: var(--paper-dim);
+    text-align: center;
+    font-size: 15px;
+}
+/* A tag pinned over a card's top edge. */
+.ribbon {
+    position: absolute;
+    top: -15px;
+    left: 50%;
+    translate: -50% 0;
+    padding: 4px 14px 5px;
+    border: var(--line) solid var(--night-0);
+    border-radius: 999px;
+    background: var(--paper);
+    color: var(--night-0);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- title */
+
+#title {
+    align-items: flex-start;
+    background: radial-gradient(
+        90% 62% at 50% 0%,
+        color-mix(in srgb, var(--night-0) 86%, transparent),
+        transparent 100%
+    );
+}
+.title {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: min(560px, 100%);
+    max-height: 100%;
+    text-align: center;
+    pointer-events: auto;
+}
+/* The lantern hangs over the name and sways. */
+.title__lamp {
+    font-size: 58px;
+    margin-top: 18px;
+    transform-origin: 50% -30px;
+    animation: sway 3.6s ease-in-out infinite;
+}
+.title__lamp::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    width: var(--line);
+    height: 60px;
+    margin-left: -1.5px;
+    background: var(--tin);
+}
+.title__lamp {
+    position: relative;
+}
+.title__lamp::after {
+    content: "";
+    position: absolute;
+    inset: -70%;
+    border-radius: 50%;
+    background: radial-gradient(
+        closest-side,
+        color-mix(in srgb, var(--glow) 42%, transparent),
+        transparent
+    );
+    animation: breathe 2.6s ease-in-out infinite;
+    pointer-events: none;
+}
+.eyebrow {
+    color: var(--glow-hi);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+}
+/* The name: paper letters, outlined, standing off the night. */
+.logo {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 0.26em;
+    font-size: clamp(46px, 11vw, 86px);
+    font-weight: 700;
+    line-height: 0.95;
+    letter-spacing: -0.01em;
+    /* Room for the outline under the g. */
+    margin-bottom: 0.16em;
+}
+.logo span {
+    position: relative;
+    z-index: 0;
+    filter: drop-shadow(0 0.07em 0 var(--night-0));
+}
+.logo span::before {
+    content: attr(data-text);
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    -webkit-text-stroke: 0.2em var(--night-0);
+}
+.logo span:last-child {
+    color: var(--glow);
+}
+.title__text {
+    max-width: 30em;
+    color: var(--paper);
+    font-size: 16px;
+    text-shadow: 0 1px 0 var(--night-0),
+        0 0 12px color-mix(in srgb, var(--night-0) 90%, transparent);
+}
+.title .actions {
+    margin-top: 10px;
+}
+
+/* ----------------------------------------------------------------- menu */
+
+.options {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+/* One way to play. The one in focus is lit. */
+.option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: none; /* a long list scrolls; a row is never squeezed */
+    width: 100%;
+    min-height: 60px;
+    padding: 8px 14px;
+    border: var(--line) solid var(--night-0);
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--night-0) 45%, transparent);
+    text-align: left;
+    pointer-events: auto;
+    transition: background 120ms ease-out, border-color 120ms ease-out,
+        scale var(--juice-pop-ms, 200ms) var(--juice-pop, ease-out);
+}
+.option .lamp {
+    font-size: 26px;
+}
+.option__name {
+    display: block;
+    font-size: 18px;
+    font-weight: 600;
+}
+.option__note {
+    display: block;
+    color: var(--paper-dim);
+    font-size: 14px;
+}
+@media (hover: hover) {
+    .option:hover {
+        background: color-mix(in srgb, var(--night-3) 50%, transparent);
+    }
+}
+.option[data-focus] {
+    border-color: var(--glow);
+    background: color-mix(in srgb, var(--glow) 14%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--glow) 22%, transparent);
+    scale: 1.02;
+}
+.option:active {
+    scale: 0.98;
+}
+
+/* ------------------------------------------------------------------ HUD */
+
+/* The pieces pinned to the edges while the visitor walks. */
+.hud {
+    position: absolute;
+    inset: 0;
+    display: none;
+}
+.hud.show,
+body.hud-measure .hud {
+    display: block;
+}
+.hud > * {
+    position: absolute;
+    display: none;
+    margin: 0;
+    pointer-events: auto;
+}
+body.hud-measure .hud > * {
+    display: flex;
+}
+body[data-screen="arrival"] #arrival-row,
+body[data-screen="arrival"] #hint,
+body[data-screen="match"] #score,
+body[data-screen="match"] #match-row,
+body[data-screen="match"] #hint.show,
+body[data-screen="match"].party #board,
+#notice.show {
+    display: flex;
+}
+
+/* A plaque: a small dark plate with the game's outline. */
+.plaque {
+    display: flex;
+    align-items: center;
+    border: var(--line) solid var(--night-0);
+    border-radius: 999px;
+    background: linear-gradient(180deg, var(--night-2), var(--night-1));
+    box-shadow: 0 4px 0 var(--night-0),
+        0 10px 18px color-mix(in srgb, var(--night-0) 45%, transparent),
+        inset 0 2px 0 rgba(255, 255, 255, 0.16);
+}
+
+/* Lanterns caught, and the time left. */
+#score {
+    top: var(--top);
+    left: var(--left);
+    gap: 10px;
+    align-items: center;
+    pointer-events: none;
+}
+.tally {
+    position: relative;
+    gap: 8px;
+    height: 56px;
+    padding: 0 18px 0 12px;
+}
+.tally .lamp {
+    font-size: 30px;
+}
+.tally__count {
+    min-width: 1.2ch;
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1;
+    text-align: center;
+}
+.clock {
+    position: relative;
+    width: 56px;
+    height: 56px;
+    justify-content: center;
+}
+.clock__ring {
+    position: absolute;
+    inset: 1px;
+    width: calc(100% - 2px);
+    height: calc(100% - 2px);
+    overflow: visible;
+}
+.clock__ring circle {
+    fill: none;
+}
+.clock__track {
+    stroke: color-mix(in srgb, var(--night-0) 70%, transparent);
+    stroke-width: 5;
+}
+/* The time left, as an arc. `--value` is the share of the round still to
+   play (ui.js writes it). */
+.clock__left {
+    stroke: var(--glow);
+    stroke-width: 5;
+    stroke-linecap: round;
+    stroke-dasharray: 100;
+    stroke-dashoffset: calc(100 * (1 - var(--value, 1)));
+    transform: rotate(-90deg);
+    transform-origin: 22px 22px;
+}
+/* The spark at the end of the arc, like a wick burning down. */
+.clock__head {
+    transform: rotate(calc(var(--value, 1) * 360deg));
+    transform-origin: 22px 22px;
+}
+.clock__head circle {
+    fill: var(--glow-hi);
+    filter: drop-shadow(0 0 3px var(--glow));
+}
+.clock__text {
+    position: relative;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1;
+}
+/* Ten seconds left: the light turns to embers. */
+.clock[data-state="low"],
+.clock[data-state="last"] {
+    color: var(--ember);
+}
+.clock:is([data-state="low"], [data-state="last"]) .clock__left {
+    stroke: var(--ember);
+}
+.clock:is([data-state="low"], [data-state="last"]) .clock__head circle {
+    fill: color-mix(in srgb, var(--ember) 30%, white);
+    filter: drop-shadow(0 0 3px var(--ember));
+}
+.clock:is([data-state="low"], [data-state="last"]) .clock__text {
+    font-size: 21px;
+}
+/* The last five: it flickers like a lantern going out. */
+.clock[data-state="last"] .clock__ring {
+    animation: flicker 0.5s steps(2, jump-none) infinite;
+}
+
+/* Who caught how many, in a round played together. */
+#board {
+    top: calc(var(--top) + 68px);
+    left: var(--left);
+    flex-direction: column;
+    gap: 4px;
+    width: min(230px, 48vw);
+    pointer-events: none;
+}
+.row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    padding: 4px 12px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--night-0) 50%, transparent);
+    font-size: 16px;
+}
+.row__rank {
+    width: 1.2em;
+    color: var(--paper-dim);
+    font-weight: 700;
+    text-align: center;
+}
+.row__name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.row__value {
+    font-weight: 700;
+}
+.row[aria-current] {
+    background: linear-gradient(180deg, var(--glow-hi), var(--glow));
+    color: var(--ink);
+    font-weight: 600;
+}
+.row[aria-current] .row__rank {
+    color: inherit;
+}
+#board .row {
+    border: 2px solid var(--night-0);
+    background: color-mix(in srgb, var(--night-1) 92%, transparent);
+    min-height: 32px;
+    font-size: 15px;
+}
+#board .row[aria-current] {
+    background: linear-gradient(180deg, var(--glow-hi), var(--glow));
+}
+
+/* Something happened: a slip of paper drops in from the top. */
+#notice {
+    top: var(--top);
+    left: 50%;
+    translate: -50% 0;
+    max-width: min(64vw, 440px);
+    padding: 9px 16px 10px;
+    border: var(--line) solid var(--night-0);
+    border-radius: 14px;
+    background: var(--paper);
+    color: var(--night-0);
+    box-shadow: 0 4px 0 var(--night-0);
+    font-size: 15px;
+    font-weight: 600;
+    text-align: center;
+    pointer-events: none;
+}
+
+.buttons {
+    gap: 10px;
+    align-items: flex-start;
+    padding-bottom: var(--lip);
+}
+#arrival-row,
+#match-row {
+    top: var(--top);
+    right: var(--right);
+}
+
+/* What to do, said once, in a dark strip at the bottom. */
+#hint {
+    bottom: var(--bottom);
+    left: 50%;
+    translate: -50% 0;
+    align-items: center;
+    gap: 14px;
+    padding: 9px 18px 10px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--night-0) 78%, transparent);
+    box-shadow: inset 0 0 0 2px
+        color-mix(in srgb, var(--paper-dim) 16%, transparent);
+    font-size: 15px;
+    white-space: nowrap;
+    pointer-events: none;
+}
+#hint span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+#hint .key {
+    min-width: 22px;
+    height: 22px;
+    font-size: 12px;
+}
+
+/* A lantern's light on its way to the count (ui.js `caught`). */
+.mote {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: radial-gradient(
+        circle,
+        #fff 0 22%,
+        var(--glow-hi) 45%,
+        var(--glow) 100%
+    );
+    box-shadow: 0 0 16px 6px color-mix(in srgb, var(--glow) 70%, transparent);
+}
+/* "+1" rising off the count. */
+.plus {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    color: var(--glow-hi);
+    font-size: 20px;
+    font-weight: 700;
+    text-shadow: 0 2px 0 var(--night-0);
+    pointer-events: none;
+}
+
+/* -------------------------------------------------------------- results */
+
+.card--results {
+    padding-top: 30px;
+}
+/* The round's count, large, counting up. */
+.total {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    font-size: 76px;
+    font-weight: 700;
+    line-height: 1;
+}
+.total .lamp {
+    font-size: 58px;
+}
+.total b {
+    min-width: 1ch;
+    color: var(--glow-hi);
+    text-shadow: 0 4px 0 var(--night-0),
+        0 0 26px color-mix(in srgb, var(--glow) 50%, transparent);
+}
+.rows {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+/* Their best round: a quiet line, or a stamp when this one beat it. */
+.best {
+    align-self: center;
+    color: var(--paper-dim);
+    font-size: 15px;
+    text-align: center;
+}
+.best:empty {
+    display: none;
+}
+.best[data-state="new"] {
+    padding: 6px 16px 7px;
+    border: var(--line) solid var(--night-0);
+    border-radius: 12px;
+    background: var(--ember);
+    color: #fff;
+    box-shadow: 0 4px 0 var(--night-0);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    rotate: -3deg;
+}
+
+/* ------------------------------------------------- lights in the night */
+
+/* Sky lanterns drifting up behind a card (ui.js adds them). */
+.sky {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+.sky i {
+    position: absolute;
+    bottom: -24px;
+    width: 10px;
+    height: 12px;
+    border-radius: 3px 3px 5px 5px;
+    background: linear-gradient(180deg, var(--glow-hi), var(--glow-lo));
+    box-shadow: 0 0 14px 4px color-mix(in srgb, var(--glow) 45%, transparent);
+    opacity: 0;
+    animation: rise linear infinite;
+}
+
+@keyframes breathe {
+    0%,
+    100% {
+        opacity: 0.35;
+        scale: 0.96;
+    }
+    50% {
+        opacity: 1;
+        scale: 1.04;
+    }
+}
+@keyframes sway {
+    0%,
+    100% {
+        rotate: -5deg;
+    }
+    50% {
+        rotate: 5deg;
+    }
+}
+@keyframes flicker {
+    0% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0.55;
+    }
+}
+@keyframes rise {
+    0% {
+        translate: 0 0;
+        opacity: 0;
+    }
+    12% {
+        opacity: 0.9;
+    }
+    80% {
+        opacity: 0.7;
+    }
+    100% {
+        translate: var(--drift, 20px) -105vh;
+        opacity: 0;
+    }
+}
+
+/* ------------------------------------------------- large, touch, small */
+
+/* A desk's screen: the count and the clock are read from further away. */
+@media (min-width: 900px) and (min-height: 620px) {
+    .tally {
+        gap: 10px;
+        height: 68px;
+        padding: 0 24px 0 16px;
+    }
+    .tally .lamp {
+        font-size: 38px;
+    }
+    .tally__count {
+        font-size: 42px;
+    }
+    .clock {
+        width: 68px;
+        height: 68px;
+    }
+    .clock__text {
+        font-size: 19px;
+    }
+    .clock:is([data-state="low"], [data-state="last"]) .clock__text {
+        font-size: 27px;
+    }
+    #board {
+        top: calc(var(--top) + 82px);
+    }
+}
+
+/* On a touch screen the stick and the buttons take the bottom edge. */
+@media (pointer: coarse), (max-width: 600px) {
+    #hint {
+        bottom: auto;
+        top: calc(var(--top) + 68px);
+    }
+    #board {
+        top: calc(var(--top) + 122px);
+    }
+    #notice {
+        top: calc(var(--top) + 122px);
+    }
+}
+@media (max-width: 600px) {
+    .tally {
+        height: 50px;
+        padding: 0 14px 0 10px;
+    }
+    .tally .lamp {
+        font-size: 26px;
+    }
+    .tally__count {
+        font-size: 28px;
+    }
+    .clock {
+        width: 50px;
+        height: 50px;
+    }
+    .btn--small {
+        padding: 0 13px 1px;
+    }
+    #hint {
+        top: calc(var(--top) + 62px);
+        white-space: normal;
+        max-width: calc(100% - var(--left) - var(--right));
+        text-align: center;
+    }
+}
+/* A short view (a phone held sideways, inside the page): everything
+   smaller, a card's parts side by side. */
+@media (max-height: 520px) {
+    #title {
+        background: radial-gradient(
+            100% 100% at 50% 0%,
+            color-mix(in srgb, var(--night-0) 86%, transparent),
+            transparent 100%
+        );
+    }
+    .title {
+        gap: 6px;
+    }
+    .title__lamp,
+    .title__text {
+        display: none;
+    }
+    .logo {
+        font-size: clamp(34px, 12vh, 52px);
+    }
+    .eyebrow {
+        font-size: 12px;
+    }
+    .title .actions {
+        margin-top: 4px;
+    }
+    .btn {
+        min-height: 44px;
+        --lip: 4px;
+    }
+    .card {
+        width: min(560px, 100%);
+        gap: 8px;
+        padding: 14px 16px 12px;
+    }
+    .card__body {
+        gap: 8px;
+        margin: -12px;
+        padding: 12px;
+    }
+    .card__title {
+        font-size: 20px;
+    }
+    .card__text {
+        font-size: 14px;
+    }
+    .option {
+        min-height: 48px;
+        padding: 4px 12px;
+    }
+    /* The menu: the ways to play on the left, a scroll away when they are
+       many, and the buttons beside them, always in reach. */
+    #menu .card__body {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        grid-template-rows: auto auto minmax(0, 1fr);
+        align-items: center;
+        gap: 6px 14px;
+        overflow: visible;
+    }
+    #menu .card__title {
+        grid-area: 1 / 1;
+        text-align: left;
+    }
+    #menu .card__text {
+        grid-area: 2 / 1;
+        text-align: left;
+    }
+    #menu .options {
+        grid-area: 3 / 1;
+        align-self: stretch;
+        min-height: 0;
+        margin: -6px;
+        padding: 6px;
+        overflow-y: auto;
+        scrollbar-width: none;
+    }
+    #menu .actions {
+        grid-area: 1 / 2 / 4 / 3;
+        flex-direction: column-reverse;
+        flex-wrap: nowrap;
+        gap: 8px;
+    }
+    .card--results {
+        width: min(640px, 100%);
+        padding-top: 20px;
+    }
+    /* The count, the words and the buttons side by side; the board under
+       them, a scroll away. */
+    .card--results .card__body {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        align-items: center;
+        gap: 4px 16px;
+    }
+    .card--results .total {
+        grid-area: 1 / 1 / 3 / 2;
+        font-size: 54px;
+    }
+    .card--results .total .lamp {
+        font-size: 40px;
+    }
+    .card--results .card__title {
+        grid-area: 1 / 2;
+        align-self: end;
+        text-align: left;
+        font-size: 18px;
+    }
+    .card--results .best {
+        grid-area: 2 / 2;
+        align-self: start;
+        justify-self: start;
+        font-size: 14px;
+    }
+    .card--results .best[data-state="new"] {
+        font-size: 14px;
+        padding: 3px 10px 4px;
+    }
+    .card--results .actions {
+        grid-area: 1 / 3 / 3 / 4;
+        flex-direction: column-reverse;
+        flex-wrap: nowrap;
+        gap: 8px;
+    }
+    .card--results .rows {
+        grid-area: 3 / 1 / 4 / 4;
+        margin-top: 6px;
+    }
+    .row {
+        min-height: 30px;
+        font-size: 15px;
+    }
+}
+/* A phone held sideways: the stick and the buttons take the corners, so
+   everything else keeps to the middle. */
+@media (max-height: 420px) and (pointer: coarse) {
+    #ui {
+        --mid-left: calc(var(--left) + 154px);
+        --mid-right: calc(var(--right) + 240px);
+    }
+    #score,
+    #board {
+        left: var(--mid-left);
+    }
+    #arrival-row,
+    #match-row {
+        right: var(--mid-right);
+    }
+    #notice {
+        top: calc(var(--top) + 58px);
+    }
+    #ui #hint {
+        display: none;
+    }
+    #menu {
+        padding-left: var(--mid-left);
+        padding-right: var(--mid-right);
+    }
+    /* No room for the small print: a way to play is its name. */
+    #menu .card__text,
+    #menu .option__note {
+        display: none;
+    }
+}
+
+/* ------------------------------------------- the stick and the buttons */
+
+/* The runtime's touch controls (docs/games/devices.md), in this game's
+   colours: every rule of theirs gives way to these. */
+.oncyber-controls {
+    font-family: var(--font);
+}
+.oncyber-controls [data-oncyber-stick-base] {
+    border: var(--line) solid var(--night-0);
+    background: color-mix(in srgb, var(--night-1) 60%, transparent);
+    box-shadow: inset 0 0 0 2px
+        color-mix(in srgb, var(--paper-dim) 25%, transparent);
+}
+.oncyber-controls [data-oncyber-stick-knob] {
+    border: var(--line) solid var(--night-0);
+    background: linear-gradient(180deg, var(--glow-hi), var(--glow) 60%);
+    box-shadow: 0 4px 0 var(--night-0);
+}
+.oncyber-controls [data-oncyber-action] {
+    border: var(--line) solid var(--night-0);
+    background: linear-gradient(180deg, var(--night-4), var(--night-3) 60%);
+    box-shadow: 0 5px 0 var(--night-0), inset 0 2px 0 rgba(255, 255, 255, 0.28);
+    color: var(--paper);
+    font-weight: 600;
+    font-size: 15px;
+}
+.oncyber-controls [data-oncyber-action]:first-child {
+    background: linear-gradient(180deg, var(--glow-hi), var(--glow) 60%);
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 19px;
+}
+.oncyber-controls [data-oncyber-action][data-oncyber-down] {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 var(--night-0), inset 0 2px 0 rgba(255, 255, 255, 0.18);
+    filter: brightness(1.08);
+}
+
+/* ------------------------------------------------------------ the rest */
+
+/* Leaving: the interface goes, the avatar stays (docs/games/departure.md). */
+body.leaving #ui,
+body.leaving .oncyber-controls {
+    display: none !important;
+}
+/* The touch controls show where the visitor walks. A card has buttons of
+   its own, which the controls would cover on a phone. */
+body:is([data-screen="boot"], [data-screen="title"], [data-screen="results"])
+    .oncyber-controls {
+    display: none;
+}
+/* Less motion asked for: nothing sways, breathes or drifts. */
+@media (prefers-reduced-motion: reduce) {
+    #ui *,
+    #ui *::before,
+    #ui *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+    .sky {
+        display: none;
+    }
+}

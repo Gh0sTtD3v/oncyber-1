@@ -23,7 +23,8 @@ to another one, and each site keeps its own login.
 
 Read first: `npx oncyber docs` (how a game fits Oncyber, what is required,
 the helper for each thing), then `npx oncyber docs good-game` (the rules and
-what each finding means). `npx oncyber docs --list` names every page.
+what each finding means) and `npx oncyber docs interface` (giving the game
+an interface of its own). `npx oncyber docs --list` names every page.
 
 ## Where to change things
 
@@ -32,6 +33,8 @@ what each finding means). `npx oncyber docs --list` names every page.
 | `BRIEF.md`      | What the game is. Rewrite it first; the check reads it.                  |
 | `game.json`     | The manifest: name, listing, devices, input, party, saved keys, credits. |
 | `src/world.js`  | The world: everything a visitor sees.                                    |
+| `src/ui.css`    | The interface's look. It is the starter's: draw your game's own.         |
+| `src/ui.js`     | The interface's parts and motion: title, menu, HUD, round over.          |
 | `src/round.js`  | The rules of a round. Pure, tested.                                      |
 | `src/match.js`  | Who runs a round in a party, joining, dropping, taking it over.          |
 | `src/game.js`   | The lifecycle game: screens, walking, drawing, leaving.                  |

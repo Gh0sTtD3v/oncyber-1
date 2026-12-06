@@ -3,9 +3,10 @@
     "version": "0.1.0",
     "private": true,
     "type": "module",
-    "description": "Optional UI kit for Oncyber games: CSS variables and a few dependency-free elements generated from the design tokens, so a game's menus look like Oncyber.",
+    "description": "Optional UI kit for Oncyber games: motion and feedback helpers and a shelf of display typefaces for a game's own interface, plus Oncyber's own plain look as CSS variables and elements generated from the design tokens.",
     "exports": {
         ".": "./src/index.ts",
+        "./juice": "./src/juice.ts",
         "./oncyber-ui.css": "./oncyber-ui.css",
         "./fonts.css": "./fonts.css"
     },

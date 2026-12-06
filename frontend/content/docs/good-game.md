@@ -24,9 +24,9 @@ in `games/kits/`, and a check in `pnpm games:check`.
    keys to the page and adds the game to the catalog. The copy passes the
    contract, keys and manifest checks as it is.
 2. Fill in `games/<id>/BRIEF.md` (template (`games/BRIEF.md`)):
-   players, formats, arrival, devices, kits, sound and pausing, leaving and
-   results, saved data, what the bot can inspect, how the bot plays. The
-   check fails while a section is empty.
+   players, formats, arrival, devices, the interface, kits, sound and
+   pausing, leaving and results, saved data, what the bot can inspect, how
+   the bot plays. The check fails while a section is empty.
 3. Build, then run `pnpm games:check <id>` until it passes.
 
 A game is a lifecycle (`docs/games/contract.md`): `prepare`, `enter`,
@@ -212,7 +212,7 @@ times longer.
 | Screen space        | Keep the HUD inside the page's safe areas (`--oncyber-safe-*`), on every screen size.                                                                                                                                      | `docs/games/safe-area.md`           |
 | Avatars             | Draw each visitor as the avatar they arrived with, through the avatar kit, at its real proportions. No picker of your own: ask the page's.                                                                                 | `docs/games/avatar-kit.md`          |
 | Movement            | Walk, run and jump with the locomotion kit, so travelling doesn't change how a body feels.                                                                                                                                 | `docs/games/locomotion.md`          |
-| Menus               | Build menus from the UI kit: keyboard, pointer and gamepad all work, and focus is visible.                                                                                                                                 | `docs/games/ui-kit.md`              |
+| Interface           | The title, menus, HUD and round-over screen are the game's own, drawn from its world (palette, typeface, icon, motion): never the starter's look or Oncyber's plain one. Every device works, and focus is visible.         | `docs/games/interface.md`           |
 | Devices             | Claim `desktop`, `phone`, `gamepad` and give each action its keyboard, touch and gamepad binding; never read touch or gamepad events.                                                                                      | `docs/games/devices.md`             |
 | Loading and pausing | Report progress and never draw a loading screen of your own (unless your person asked for one), signal the first frame before `ready`, redraw on resize; one pause path: solo suspends, a match between people never does. | `docs/games/loading-and-pausing.md` |
 | Sound               | Route all sound through the SDK's one output; the page owns volume, mute and the first gesture. Never keep a private mute.                                                                                                 | `docs/games/sound.md`               |
@@ -303,11 +303,14 @@ game has not asked for (no `departure`, `locomotion` or `saved` in
 | process: `handoff` | the first frame matches the lobby's last: camera, lens, crouch, empty hands                                | `HANDOFF_*`                                                                                                                                          | rule 2                              |
 | process: `video`   | with `--video`: the bot's run was recorded for review (skipped otherwise)                                  | `VIDEO_MISSING`                                                                                                                                      | rule 5                              |
 
-Menu screens that use none of the UI kit's classes are a warning
-(`UI_KIT_UNUSED`), as is a build that still greets in its own prefix
-(`CONTRACT_LEGACY_PREFIX`), and a brief that is still the starter's
-(`BRIEF_STARTER`: a game made with `oncyber new` starts with Lantern Tag's
-brief under a note; rewrite it and delete the note); warnings never block.
+An interface that is not the game's own is a warning: one that still wears
+the starter's look (`UI_STARTER`: at least two of Lantern Tag's palette,
+typeface and icon are still in the game) or is built from the UI kit's
+plain elements (`UI_PLAIN`); see interface.md (`docs/games/interface.md#the-check`). So
+is a build that still greets in its own prefix (`CONTRACT_LEGACY_PREFIX`),
+and a brief that is still the starter's (`BRIEF_STARTER`: a game made with
+`oncyber new` starts with Lantern Tag's brief under a note; rewrite it and
+delete the note); warnings never block.
 `BRIEF_INSPECT` names the keys the brief promises that the game never
 reported, then the ones it did report: a renamed key is the usual cause.
 

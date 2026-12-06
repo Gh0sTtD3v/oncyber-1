@@ -6,104 +6,52 @@
             name="viewport"
             content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
         />
-        <meta name="theme-color" content="#0b1020" />
+        <meta name="theme-color" content="#070b18" />
         <title>Lantern Tag — Oncyber</title>
-      <script type="module" crossorigin src="./assets/index-CLNSmrLJ.js"></script>
-      <link rel="stylesheet" crossorigin href="./assets/index-D7x5Ft-y.css">
+        <!-- The first paint, before the game's code arrives: the night
+             and the canvas. The page shows the loading; the interface is
+             src/ui.js and its look src/ui.css. -->
+        <style>
+            html,
+            body {
+                margin: 0;
+                height: 100%;
+                overflow: hidden;
+                background: #070b18;
+                touch-action: none;
+                user-select: none;
+                -webkit-user-select: none;
+            }
+            #stage {
+                position: fixed;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                display: block;
+                outline: none;
+            }
+            /* Said only when the game could not start. */
+            #failed {
+                position: fixed;
+                inset: 0;
+                display: grid;
+                place-items: center;
+                margin: 0;
+                padding: 24px;
+                text-align: center;
+                color: #c5caf0;
+                font: 500 16px/1.4 system-ui, sans-serif;
+            }
+        </style>
+      <script type="module" crossorigin src="./assets/index-B5LPVyJ5.js"></script>
+      <link rel="stylesheet" crossorigin href="./assets/index-B8BwgSRK.css">
     </head>
-    <body class="oui">
+    <body>
         <canvas
             id="stage"
             tabindex="0"
             aria-label="Lantern Tag. Walk with W A S D or the arrow keys, Shift to run, Space to jump, drag to look around. Walk up to a lit lantern to catch it. E starts a round."
         ></canvas>
-
-        <div id="boot" class="screen show">
-            <div class="oui-panel card oui-stack">
-                <h1 class="oui-title">Lantern Tag</h1>
-                <p class="oui-text" id="boot-text">Lighting the lanterns…</p>
-            </div>
-        </div>
-
-        <div id="title" class="screen">
-            <div class="oui-panel card oui-stack" data-hud="title-card">
-                <span class="oui-label">A night-time courtyard</span>
-                <h1 class="oui-title">Lantern Tag</h1>
-                <p class="oui-text">
-                    Lanterns light up around the courtyard. Walk to one to catch
-                    it before it fades. A round lasts 90 seconds.
-                </p>
-                <div class="oui-actions">
-                    <button class="oui-button" id="title-lobby" hidden>
-                        Lobby
-                    </button>
-                    <button class="oui-button oui-button--white" id="title-go">
-                        Step into the courtyard
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <div id="hud" class="layer">
-            <div class="oui-panel chip" id="score" data-hud="score">
-                <span class="oui-label">Lanterns</span>
-                <b id="score-value">0</b>
-                <span class="oui-label">Time</span>
-                <b id="time-value">1:30</b>
-            </div>
-            <div class="oui-panel" id="board" data-hud="board"></div>
-            <p
-                class="oui-panel chip oui-text--small"
-                id="notice"
-                data-hud="notice"
-                role="status"
-            ></p>
-            <div class="row" id="arrival-row" data-hud="arrival-row">
-                <button class="oui-button" id="lobby">Lobby</button>
-                <button class="oui-button" id="avatar" hidden>Avatar</button>
-                <button class="oui-button oui-button--white" id="start">
-                    Start a round
-                </button>
-            </div>
-            <div class="row" id="match-row" data-hud="match-row">
-                <button class="oui-button" id="leave-round">Leave round</button>
-            </div>
-            <p class="oui-panel chip oui-text--small" id="hint" data-hud="hint">
-                Walk up to a lit lantern to catch it
-            </p>
-        </div>
-
-        <div id="menu" class="screen">
-            <div class="oui-panel card oui-stack" data-hud="menu-card">
-                <h2 class="oui-title">Start a round</h2>
-                <p class="oui-text--small" id="menu-text"></p>
-                <div class="oui-list" id="options"></div>
-                <div class="oui-actions">
-                    <button class="oui-button" id="menu-back">Back</button>
-                    <button class="oui-button oui-button--white" id="menu-go">
-                        Start
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <div id="results" class="screen">
-            <div class="oui-panel card oui-stack" data-hud="results-card">
-                <span class="oui-label">Round over</span>
-                <h2 class="oui-title" id="results-title"></h2>
-                <div class="oui-stack--tight" id="results-board"></div>
-                <p class="oui-text" id="results-best"></p>
-                <div class="oui-actions">
-                    <button class="oui-button" id="results-lobby">Lobby</button>
-                    <button
-                        class="oui-button oui-button--white"
-                        id="results-done"
-                    >
-                        Back to the courtyard
-                    </button>
-                </div>
-            </div>
-        </div>
 
     </body>
 </html>

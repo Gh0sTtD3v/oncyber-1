@@ -1,0 +1,12 @@
+/* Bangers: comic-book loud, slanted capitals. A display face from the kit's shelf
+   (games/kits/ui/type/README.md), for a game's own interface:
+   `font-family: "Bangers"`, weights 400 only. Latin only.
+   SIL Open Font License 1.1 (bangers/OFL.txt): a game that ships it credits it
+   (bangers/credit.json, docs/games/credits.md). */
+@font-face {
+    font-family: "Bangers";
+    src: url("./bangers/Bangers-latin.woff2") format("woff2");
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}

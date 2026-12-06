@@ -18,6 +18,7 @@ export const BRIEF_SECTIONS = [
     "Formats",
     "Arrival",
     "Devices",
+    "Interface",
     "Kits",
     "Sound and pausing",
     "Leaving and results",
@@ -77,7 +78,9 @@ export function briefFindings(markdown: string | null): BriefFinding[] {
     if (empty.length)
         findings.push({
             code: "BRIEF_INCOMPLETE",
-            message: `fill in: ${empty.join(", ")}`,
+            message: `fill in: ${empty.join(
+                ", "
+            )}. What each section says is in the template, games/BRIEF.md`,
         });
     if (!empty.includes("Inspect")) {
         const keys = briefInspectKeys(markdown);
