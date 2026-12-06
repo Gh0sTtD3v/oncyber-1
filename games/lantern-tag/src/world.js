@@ -1,6 +1,16 @@
 // The courtyard at night, all of it made here from code: flagstones, four
 // low walls with an arch in each, a well in the middle, a moon, stars, and
 // twelve lantern posts. Nothing is loaded from a file.
+//
+// Each thing is a function that returns it, so it can be looked at alone
+// while it is shaped, in seconds:
+//
+//   npx oncyber look src/world.js createLantern
+//   npx oncyber look src/world.js createLantern --args '{ "level": 1 }'
+//   npx oncyber look src/world.js createWorld --span 30
+//
+// That draws it from six sides beside a visitor and says its size, its
+// triangles and what will draw wrong: `npx oncyber docs shapes`.
 import * as THREE from "three";
 import { LIFE, POSTS, WELL, YARD } from "./round.js";
 
@@ -66,6 +76,87 @@ function glowTexture() {
 
 /** How high a lantern's lamp hangs on its post, in metres. */
 export const LAMP_HEIGHT = 2.1;
+
+/**
+ * The shapes and the paint every lantern post shares: twelve posts are one
+ * pole geometry and one iron, not twelve of each.
+ */
+function lanternKit() {
+    return {
+        pole: new THREE.CylinderGeometry(0.05, 0.07, LAMP_HEIGHT, 8),
+        lamp: new THREE.OctahedronGeometry(0.26, 0),
+        hat: new THREE.ConeGeometry(0.34, 0.2, 6),
+        pool: new THREE.CircleGeometry(1.4, 20),
+        iron: new THREE.MeshLambertMaterial({ color: 0x1c1f2c }),
+        glow: glowTexture(),
+    };
+}
+
+/**
+ * One lantern post: a pole, a hat, and a lamp that glows when lit, with
+ * the pool of light it throws on the stones. It stands on y = 0 with its
+ * origin under the pole, and is 2.52 m to the top of the hat.
+ *
+ * `level` is how brightly it burns, 0 (out) to 1. `kit` is what the posts
+ * of one world share; alone, it makes its own.
+ */
+export function createLantern({ level = 0, kit } = {}) {
+    const own = kit ? null : (kit = lanternKit());
+    const root = new THREE.Group();
+    root.name = "lantern";
+    const pole = new THREE.Mesh(kit.pole, kit.iron);
+    pole.position.y = LAMP_HEIGHT / 2;
+    const hat = new THREE.Mesh(kit.hat, kit.iron);
+    hat.position.y = LAMP_HEIGHT + 0.32;
+    // The lamp, the halo and the pool have paint of their own: each post
+    // burns at its own level.
+    const lampMaterial = new THREE.MeshBasicMaterial({ color: DARK.clone() });
+    const lamp = new THREE.Mesh(kit.lamp, lampMaterial);
+    lamp.name = "lamp";
+    lamp.position.y = LAMP_HEIGHT;
+    const haloMaterial = new THREE.SpriteMaterial({
+        map: kit.glow,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+        opacity: 0,
+    });
+    const halo = new THREE.Sprite(haloMaterial);
+    halo.position.y = LAMP_HEIGHT;
+    halo.scale.setScalar(3.2);
+    // The pool of light on the stones: where to stand to catch it.
+    const poolMaterial = new THREE.MeshBasicMaterial({
+        map: kit.glow,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+        opacity: 0,
+    });
+    const pool = new THREE.Mesh(kit.pool, poolMaterial);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.y = 0.03;
+    root.add(pole, hat, lamp, halo, pool);
+
+    const lantern = {
+        root,
+        lamp,
+        level: 0,
+        /** Burn this brightly, 0 (out) to 1. */
+        glow(to) {
+            lantern.level = to;
+            lampMaterial.color.copy(DARK).lerp(WARM, to);
+            haloMaterial.opacity = to * 0.95;
+            poolMaterial.opacity = to * 0.55;
+        },
+        dispose() {
+            for (const thing of [lampMaterial, haloMaterial, poolMaterial])
+                thing.dispose();
+            if (own) Object.values(own).forEach((thing) => thing.dispose());
+        },
+    };
+    lantern.glow(level);
+    return lantern;
+}
 
 export function createWorld() {
     const group = new THREE.Group();
@@ -192,53 +283,14 @@ export function createWorld() {
     );
     group.add(sky);
 
-    // Lantern posts: a pole, a cage and a lamp that glows when lit.
-    const poleGeometry = keep(new THREE.CylinderGeometry(0.05, 0.07, 2.1, 8));
-    const lampGeometry = keep(new THREE.OctahedronGeometry(0.26, 0));
-    const hatGeometry = keep(new THREE.ConeGeometry(0.34, 0.2, 6));
-    const poolGeometry = keep(new THREE.CircleGeometry(1.4, 20));
-    const iron = lambert(0x1c1f2c);
-    const glow = keep(glowTexture());
+    // The lantern posts, where the round puts them.
+    const lanternShapes = lanternKit();
+    Object.values(lanternShapes).forEach(keep);
     const lanterns = POSTS.map(([x, z]) => {
-        const post = new THREE.Group();
-        post.position.set(x, 0, z);
-        const pole = new THREE.Mesh(poleGeometry, iron);
-        pole.position.y = 1.05;
-        const hat = new THREE.Mesh(hatGeometry, iron);
-        hat.position.y = 2.42;
-        const lampMaterial = keep(
-            new THREE.MeshBasicMaterial({ color: DARK.clone() })
-        );
-        const lamp = new THREE.Mesh(lampGeometry, lampMaterial);
-        lamp.position.y = LAMP_HEIGHT;
-        const haloMaterial = keep(
-            new THREE.SpriteMaterial({
-                map: glow,
-                blending: THREE.AdditiveBlending,
-                depthWrite: false,
-                transparent: true,
-                opacity: 0,
-            })
-        );
-        const halo = new THREE.Sprite(haloMaterial);
-        halo.position.y = LAMP_HEIGHT;
-        halo.scale.setScalar(3.2);
-        // The pool of light on the stones: where to stand to catch it.
-        const poolMaterial = keep(
-            new THREE.MeshBasicMaterial({
-                map: glow,
-                blending: THREE.AdditiveBlending,
-                depthWrite: false,
-                transparent: true,
-                opacity: 0,
-            })
-        );
-        const pool = new THREE.Mesh(poolGeometry, poolMaterial);
-        pool.rotation.x = -Math.PI / 2;
-        pool.position.y = 0.03;
-        post.add(pole, hat, lamp, halo, pool);
-        group.add(post);
-        return { lamp, lampMaterial, haloMaterial, poolMaterial, level: 0 };
+        const lantern = keep(createLantern({ kit: lanternShapes }));
+        lantern.root.position.set(x, 0, z);
+        group.add(lantern.root);
+        return lantern;
     });
 
     let time = 0;
@@ -260,12 +312,10 @@ export function createWorld() {
                             : 1;
                     target = Math.max(0.15, Math.min(1, 0.3 + left)) * flicker;
                 }
-                lantern.level +=
-                    (target - lantern.level) * Math.min(1, seconds * 10);
-                const level = lantern.level;
-                lantern.lampMaterial.color.copy(DARK).lerp(WARM, level);
-                lantern.haloMaterial.opacity = level * 0.95;
-                lantern.poolMaterial.opacity = level * 0.55;
+                lantern.glow(
+                    lantern.level +
+                        (target - lantern.level) * Math.min(1, seconds * 10)
+                );
                 lantern.lamp.rotation.y = time * 0.6 + post;
             });
         },
@@ -287,11 +337,14 @@ export function createBearer(height) {
     const skin = new THREE.MeshLambertMaterial({ color: 0xf0c9a8 });
     const trim = new THREE.MeshLambertMaterial({ color: 0xffb454 });
     const body = new THREE.Group();
+    // The cloak ends a finger inside the head, at any height: a head that
+    // floats over its shoulders is the gap `oncyber look` tells of.
+    const shoulders = height * 0.86 - 0.14;
     const cloak = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.17, 0.36, height * 0.74, 12),
+        new THREE.CylinderGeometry(0.17, 0.36, shoulders, 12),
         cloth
     );
-    cloak.position.y = height * 0.37;
+    cloak.position.y = shoulders / 2;
     const sash = new THREE.Mesh(
         new THREE.TorusGeometry(0.24, 0.035, 6, 16),
         trim

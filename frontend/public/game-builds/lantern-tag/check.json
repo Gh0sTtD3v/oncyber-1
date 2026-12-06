@@ -1,16 +1,16 @@
 {
   "version": 1,
   "game": "lantern-tag",
-  "checkedAt": "2026-12-06T14:31:38.509Z",
-  "seconds": 81,
+  "checkedAt": "2026-12-06T20:17:18.416Z",
+  "seconds": 95,
   "status": "passed",
   "scope": "scenario",
   "files": {
     "count": 12,
-    "bytes": 1778623,
+    "bytes": 1778864,
     "largest": {
-      "path": "assets/index-CVkzZK03.js",
-      "bytes": 1141929
+      "path": "assets/index-DQb5gUEH.js",
+      "bytes": 1142170
     }
   },
   "avatars": {
@@ -18,7 +18,7 @@
     "party": 2,
     "findings": [],
     "skipped": [],
-    "ms": 4902,
+    "ms": 5700,
     "facts": {
       "arrival": {
         "booted": true,
@@ -120,9 +120,9 @@
           },
           {
             "id": "hint",
-            "x": 389.9,
-            "y": 666.6,
-            "width": 500.2,
+            "x": 389.8,
+            "y": 666.5,
+            "width": 500.4,
             "height": 41.1
           },
           {
@@ -195,7 +195,7 @@
         "audioInput": 0,
         "audioLevel": 0,
         "hostPhase": "entered",
-        "hostFrames": 16,
+        "hostFrames": 13,
         "hostArrival": "lobby",
         "hostParty": 2,
         "hostPartyArrived": 2,
@@ -316,7 +316,7 @@
         "audioInput": 0,
         "audioLevel": 0,
         "hostPhase": "entered",
-        "hostFrames": 20,
+        "hostFrames": 16,
         "hostArrival": "lobby",
         "hostParty": 2,
         "hostPartyArrived": 2,
@@ -437,7 +437,7 @@
         "audioInput": 0,
         "audioLevel": 0,
         "hostPhase": "entered",
-        "hostFrames": 43,
+        "hostFrames": 40,
         "hostArrival": "lobby",
         "hostParty": 2,
         "hostPartyArrived": 2,
@@ -509,18 +509,18 @@
   "hosted": {
     "status": "passed",
     "backend": "local",
-    "release": "898b1faff5fa8bdd",
+    "release": "51fe25f05c76af83",
     "files": 12,
     "verified": 12,
-    "bootMs": 551,
-    "ms": 796
+    "bootMs": 745,
+    "ms": 1064
   },
   "findings": [],
   "loading": {
     "status": "passed",
-    "firstFrameMs": 478,
+    "firstFrameMs": 1037,
     "firstFrameBudgetMs": 5000,
-    "gameFirstFrameMs": 202,
+    "gameFirstFrameMs": 489,
     "progress": {
       "messages": 2,
       "labels": [
@@ -561,7 +561,7 @@
   "social": {
     "stage": "social",
     "status": "passed",
-    "ms": 2962,
+    "ms": 3487,
     "facts": {
       "chatCarried": true,
       "chatDelivered": true,
@@ -910,10 +910,10 @@
       {
         "dropped": "host",
         "packetsPerSecond": {
-          "a": 30.3,
-          "b": 0.6
+          "a": 29.8,
+          "b": 0
         },
-        "largestPacket": 106,
+        "largestPacket": 105,
         "refused": 0,
         "after": {
           "role": "authority",
@@ -927,12 +927,12 @@
   "scene": {
     "version": 1,
     "start": {
-      "bytes": 1144011,
+      "bytes": 1144252,
       "files": 3,
       "largest": [
         {
-          "path": "assets/index-CVkzZK03.js",
-          "bytes": 1141929
+          "path": "assets/index-DQb5gUEH.js",
+          "bytes": 1142170
         },
         {
           "path": "index.html",
@@ -943,15 +943,15 @@
           "bytes": 144
         }
       ],
-      "hereMs": 478,
+      "hereMs": 1037,
       "downloadMs": 1017,
-      "estimatedMs": 1495,
+      "estimatedMs": 2054,
       "budgetMs": 5000,
       "referenceMbit": 9
     },
     "frame": {
       "api": "webgl2",
-      "frames": 311,
+      "frames": 315,
       "triangles": {
         "usual": 1892,
         "heavy": 1976,
@@ -1016,7 +1016,7 @@
   },
   "results": [
     {
-      "match": "lt-drlbv44ymxbxvhjt",
+      "match": "lt-78xxrrq5mxca7wy4",
       "format": "solo",
       "durationSeconds": 19.9,
       "teams": [
@@ -1100,17 +1100,17 @@
           "version": 1,
           "status": "passed",
           "backend": "webgl2",
-          "bootMs": 754,
+          "bootMs": 924,
           "stages": [
             {
               "stage": "boot",
               "status": "passed",
-              "ms": 754
+              "ms": 924
             },
             {
               "stage": "scenario",
               "status": "passed",
-              "ms": 11612
+              "ms": 12863
             },
             {
               "stage": "lifecycle",
@@ -1120,14 +1120,14 @@
             {
               "stage": "frames",
               "status": "passed",
-              "ms": 15019
+              "ms": 18530
             }
           ],
           "frames": {
             "count": 180,
-            "medianMs": 83.3,
-            "p95Ms": 100.1,
-            "worstMs": 150.1
+            "medianMs": 100,
+            "p95Ms": 133.3,
+            "worstMs": 150
           },
           "inspect": {
             "booted": true,
@@ -1147,7 +1147,7 @@
             "phase": "playing",
             "score": 0,
             "missed": 2,
-            "left": 75,
+            "left": 73,
             "lanterns": 2,
             "lanternsLit": true,
             "players": 1,
@@ -1172,8 +1172,8 @@
             "audioDucked": false,
             "audioSuspended": false,
             "audioGain": 1,
-            "audioInput": 0.1086,
-            "audioLevel": 0.1086,
+            "audioInput": 0.116,
+            "audioLevel": 0.116,
             "hostPhase": "entered",
             "hostFrames": 307,
             "hostArrival": "lobby",
@@ -1196,17 +1196,17 @@
           "version": 1,
           "status": "passed",
           "backend": "webgl2",
-          "bootMs": 694,
+          "bootMs": 879,
           "stages": [
             {
               "stage": "boot",
               "status": "passed",
-              "ms": 694
+              "ms": 879
             },
             {
               "stage": "scenario",
               "status": "passed",
-              "ms": 7008
+              "ms": 7922
             },
             {
               "stage": "lifecycle",
@@ -1216,13 +1216,13 @@
             {
               "stage": "frames",
               "status": "passed",
-              "ms": 10123
+              "ms": 11524
             }
           ],
           "frames": {
             "count": 180,
-            "medianMs": 50,
-            "p95Ms": 83.3,
+            "medianMs": 66.6,
+            "p95Ms": 83.4,
             "worstMs": 100.1
           },
           "inspect": {
@@ -1243,8 +1243,8 @@
             "phase": "playing",
             "score": 0,
             "missed": 2,
-            "left": 80,
-            "lanterns": 1,
+            "left": 78,
+            "lanterns": 2,
             "lanternsLit": true,
             "players": 1,
             "best": 0,
@@ -1285,25 +1285,25 @@
   },
   "saved": {
     "status": "passed",
-    "ms": 2513,
+    "ms": 3314,
     "keys": 1,
     "runs": [
       {
         "run": "first visit",
         "booted": true,
-        "ms": 635,
+        "ms": 858,
         "requests": 3
       },
       {
         "run": "reload",
         "booted": true,
-        "ms": 496,
+        "ms": 681,
         "requests": 2
       },
       {
         "run": "unreadable version 0 saves",
         "booted": true,
-        "ms": 445,
+        "ms": 701,
         "outcomes": {
           "best": "reset"
         },
@@ -1312,7 +1312,7 @@
       {
         "run": "saves from a future version",
         "booted": true,
-        "ms": 465,
+        "ms": 538,
         "outcomes": {
           "best": "reset"
         },
@@ -1362,17 +1362,17 @@
     "version": 1,
     "status": "passed",
     "backend": "webgl2",
-    "bootMs": 482,
+    "bootMs": 788,
     "stages": [
       {
         "stage": "boot",
         "status": "passed",
-        "ms": 482
+        "ms": 788
       },
       {
         "stage": "scenario",
         "status": "passed",
-        "ms": 5951
+        "ms": 7873
       },
       {
         "stage": "lifecycle",
@@ -1382,12 +1382,12 @@
       {
         "stage": "frames",
         "status": "passed",
-        "ms": 8785
+        "ms": 11012
       },
       {
         "stage": "sound",
         "status": "passed",
-        "ms": 3596,
+        "ms": 3802,
         "facts": {
           "audioState": "running",
           "audioRouted": true,
@@ -1396,18 +1396,18 @@
           "audioVolume": 1,
           "audioDucked": false,
           "audioSuspended": false,
-          "audioGain": 0.968,
-          "audioInput": 0.1275,
-          "audioLevel": 0.1234
+          "audioGain": 0.97,
+          "audioInput": 0.1131,
+          "audioLevel": 0.1093
         }
       },
       {
         "stage": "departure",
         "status": "passed",
-        "ms": 1801,
+        "ms": 1950,
         "departure": {
-          "answerMs": 480.8,
-          "frameMs": 52.75,
+          "answerMs": 539.9,
+          "frameMs": 61.117,
           "lobbyFrame": "projected",
           "view": {
             "cameraOffset": {
@@ -1441,20 +1441,20 @@
             {
               "ms": 42,
               "phase": "playing",
-              "lit": 0.748
+              "lit": 0.741
             },
             {
-              "ms": 845,
+              "ms": 933,
               "phase": "leaving",
               "lit": 0.017
             },
             {
-              "ms": 1263,
+              "ms": 1416,
               "phase": "last",
               "lit": 0.017
             },
             {
-              "ms": 1736,
+              "ms": 1879,
               "phase": "held",
               "lit": 0.017
             }
@@ -1464,14 +1464,14 @@
       {
         "stage": "results",
         "status": "passed",
-        "ms": 23322
+        "ms": 23591
       }
     ],
     "frames": {
       "count": 180,
-      "medianMs": 50,
-      "p95Ms": 66.7,
-      "worstMs": 83.4
+      "medianMs": 66.6,
+      "p95Ms": 83.3,
+      "worstMs": 116.6
     },
     "inspect": {
       "booted": true,
@@ -1490,9 +1490,9 @@
       "role": "solo",
       "phase": "playing",
       "score": 0,
-      "missed": 1,
-      "left": 81,
-      "lanterns": 1,
+      "missed": 2,
+      "left": 79,
+      "lanterns": 2,
       "lanternsLit": true,
       "players": 1,
       "best": 0,
@@ -1519,7 +1519,7 @@
       "audioInput": 0,
       "audioLevel": 0,
       "hostPhase": "entered",
-      "hostFrames": 307,
+      "hostFrames": 306,
       "hostArrival": "lobby",
       "hostParty": 0,
       "hostPartyArrived": 0,
@@ -1557,10 +1557,10 @@
   },
   "locomotion": {
     "status": "passed",
-    "seconds": 2.05,
-    "wallSeconds": 2.062,
-    "metres": 5.764,
-    "lobbyMetres": 5.764,
+    "seconds": 2.017,
+    "wallSeconds": 2.043,
+    "metres": 5.658,
+    "lobbyMetres": 5.658,
     "tolerance": 0.05
   },
   "process": {
@@ -1615,7 +1615,7 @@
     "video": null,
     "log": [
       {
-        "at": 0.7,
+        "at": 0.9,
         "event": "revealed",
         "answered": true,
         "screen": "arrival",
@@ -1630,29 +1630,29 @@
         }
       },
       {
-        "at": 3.8,
+        "at": 4.1,
         "event": "arrival",
         "status": "passed"
       },
       {
-        "at": 29.2,
+        "at": 29.5,
         "event": "play",
         "status": "passed"
       },
       {
-        "at": 30.8,
+        "at": 31.2,
         "event": "leave",
         "status": "passed"
       },
       {
-        "at": 31.9,
+        "at": 32.2,
         "event": "facts",
         "facts": {
           "booted": true,
           "screen": "arrival",
           "position": [
-            -2.62,
-            -0.41
+            -2.73,
+            -0.15
           ],
           "arrival": {
             "distance": 4.78,
@@ -1698,10 +1698,10 @@
           "audioDucked": false,
           "audioSuspended": false,
           "audioGain": 1,
-          "audioInput": 0.1195,
-          "audioLevel": 0.1195,
+          "audioInput": 0.112,
+          "audioLevel": 0.112,
           "hostPhase": "entered",
-          "hostFrames": 1872,
+          "hostFrames": 1864,
           "hostArrival": "lobby",
           "hostParty": 0,
           "hostPartyArrived": 0,
