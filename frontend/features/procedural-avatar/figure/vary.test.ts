@@ -11,9 +11,21 @@ import {
     bodyOf,
     builtAs,
     complexionOf,
+    figurePerson,
+    madeFigure,
+    madeSuit,
+    madeTall,
     variedFigure,
     variedLook,
 } from "./vary";
+import { BODYSUIT } from "./style";
+import {
+    EYE_COLOURS,
+    HAIR_COLOURS,
+    MADE_SLIDERS,
+    SUIT_COLOURS,
+    madeDefault,
+} from "../made";
 
 /** How light a colour looks, 0 to 1. */
 const light = (hex: string) => {
@@ -197,5 +209,86 @@ describe("a person's complexion", () => {
             light(variedLook(STAGEHAND_STYLE, seed).skin.blush);
         expect(blush(fair)).toBeGreaterThan(light(STAGEHAND_STYLE.skin.blush));
         expect(blush(deep)).toBeLessThan(light(STAGEHAND_STYLE.skin.blush));
+    });
+});
+
+describe("a character as a visitor made it with the sliders", () => {
+    const start = madeDefault("figure");
+
+    it("is the character as drawn, but for its slider colours, at the start", () => {
+        const made = madeFigure(STAGEHAND_STYLE, start);
+        expect(made.skin.tone).toBe(STAGEHAND_STYLE.skin.tone);
+        expect(shapeKeyOf(made)).toBe(shapeKeyOf(STAGEHAND_STYLE));
+        expect(madeTall(start)).toBe(1);
+    });
+
+    it("runs its skin from the fairest to the deepest", () => {
+        const own = light(STAGEHAND_STYLE.skin.tone);
+        const fair = madeFigure(STAGEHAND_STYLE, { ...start, skin: -10 });
+        const deep = madeFigure(STAGEHAND_STYLE, { ...start, skin: 10 });
+        expect(light(fair.skin.tone)).toBeGreaterThan(own);
+        expect(light(fair.skin.tone)).toBeCloseTo(light(FAIREST_SKIN), 1);
+        expect(light(deep.skin.tone)).toBeLessThan(own);
+        expect(light(deep.skin.tone)).toBeCloseTo(light(DEEPEST_SKIN), 1);
+    });
+
+    it("wears the hair, eyes and bodysuit colours it chose", () => {
+        const made = { ...start, hair: 7, eyes: 6, suit: 8 };
+        const style = madeFigure(STAGEHAND_STYLE, made);
+        // A worn head of hair takes the brows' colour.
+        expect(style.brows.colour).toBe(HAIR_COLOURS[7].colour);
+        expect(style.eyes.iris).toBe(EYE_COLOURS[6].iris);
+        const suit = madeSuit(BODYSUIT, made);
+        expect(suit.colour).toBe(SUIT_COLOURS[8].colour);
+        expect(suit.accent).toBe(SUIT_COLOURS[8].accent);
+        expect(madeSuit(BODYSUIT, null)).toBe(BODYSUIT);
+    });
+
+    it("changes shape only by build and weight, in few enough steps to share", () => {
+        const keys = new Set<string>();
+        const builds = MADE_SLIDERS.find((slider) => slider.key === "build");
+        const weights = MADE_SLIDERS.find((slider) => slider.key === "weight");
+        for (let build = builds.min; build <= builds.max; build++)
+            for (let weight = weights.min; weight <= weights.max; weight++)
+                for (const colours of [{}, { skin: 6, hair: 9, suit: 3 }])
+                    keys.add(
+                        shapeKeyOf(
+                            madeFigure(STAGEHAND_STYLE, {
+                                ...start,
+                                ...colours,
+                                build,
+                                weight,
+                                height: 5,
+                            })
+                        )
+                    );
+        expect(keys.size).toBe(
+            (builds.max - builds.min + 1) * (weights.max - weights.min + 1)
+        );
+    });
+
+    it("is broader, heavier and taller as asked", () => {
+        const broad = madeFigure(STAGEHAND_STYLE, { ...start, build: 2 });
+        const heavy = madeFigure(STAGEHAND_STYLE, { ...start, weight: 3 });
+        const own = STAGEHAND_STYLE.shape.build;
+        expect(broad.shape.build.muscle).toBeGreaterThan(own.muscle);
+        expect(broad.shape.build.frame.shoulders).toBeGreaterThan(1);
+        expect(heavy.shape.build.fat).toBeGreaterThan(own.fat ?? 0);
+        expect(madeTall({ ...start, height: 5 })).toBeGreaterThan(1.05);
+        expect(madeTall({ ...start, height: -5 })).toBeLessThan(0.95);
+    });
+
+    it("is the person its address says, the same each time", () => {
+        const made = { ...start, skin: 3, height: 2 };
+        const one = figurePerson(USHER_STYLE, { look: 0, made });
+        const two = figurePerson(USHER_STYLE, { look: 0, made });
+        expect(one).toEqual(two);
+        expect(one.tall).toBe(madeTall(made));
+        expect(one.seed).toBeGreaterThanOrEqual(0);
+        expect(one.seed).toBeLessThan(1);
+        // With nothing made, a variation as before.
+        const varied = figurePerson(USHER_STYLE, { look: 12 });
+        expect(varied.style).toEqual(variedFigure(USHER_STYLE, 12));
+        expect(varied.tall).toBe(bodyOf(12).tall);
     });
 });

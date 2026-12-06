@@ -5,7 +5,11 @@ import {
     PROCEDURAL_AVATARS,
     figureAvatarUrl,
     figureLookFor,
+    madeAvatarOf,
 } from "@features/procedural-avatar/catalogue";
+
+/** What the picker and the lobby call an avatar made with the sliders. */
+export const MADE_AVATAR_NAME = "Yours";
 
 export interface LobbyAvatarIdentity {
     settings?: { vrm?: string; default_vrm_scale?: number };
@@ -94,6 +98,8 @@ export async function resolveLobbyAvatar(
     if (!id) id = defaultAvatarId(identity);
     else if (id === "square" || id === "check") id = pfpAvatarId(identity);
     if (id === "square") return { ...fallback, scale };
+    // An avatar made with the sliders is saved as its address.
+    if (madeAvatarOf(id)) return { id, name: MADE_AVATAR_NAME, url: id, scale };
     const builtin = Object.values(catalogue).find((avatar) => avatar.id === id);
     if (builtin)
         return { id: builtin.id, name: builtin.name, url: builtin.url, scale };

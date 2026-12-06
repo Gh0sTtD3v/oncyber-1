@@ -32,6 +32,7 @@ import { createProceduralRig } from "../proceduralRig";
 import {
     PROCEDURAL_AVATARS,
     figureAvatarOf,
+    madeAvatarOf,
     proceduralAvatarId,
 } from "@features/procedural-avatar/catalogue";
 import * as THREE from "three/webgpu";
@@ -230,6 +231,8 @@ export async function resolveLobbyAvatar(
     if (!id) id = defaultAvatarId(identity);
     else if (id === "square" || id === "check") id = pfpAvatarId(identity);
     if (id === "square") return { ...fallback, scale };
+    // An avatar made with the sliders is saved as its address.
+    if (madeAvatarOf(id)) return { id, name: "Yours", url: id, scale };
     const builtin = Object.values(catalogue).find((avatar) => avatar.id === id);
     if (builtin)
         return { id: builtin.id, name: builtin.name, url: builtin.url, scale };
@@ -462,12 +465,15 @@ async function buildFigureAvatar(
     const base = spec
         ? figures.FIGURE_STYLES[spec.style] || figures.STAGEHAND_STYLE
         : figures.PLAIN_STYLE;
+    const person = figures.figurePerson(base, {
+        look: spec?.look ?? 0,
+        made: spec?.made,
+    });
     // Its hair is worn from the file, on a head with none of its own.
-    const bald = figures.styleWearing(
-        figures.variedFigure(base, spec?.look ?? 0),
-        null
-    );
-    const style = spec ? { ...bald, suit: figures.BODYSUIT } : bald;
+    const bald = figures.styleWearing(person.style, null);
+    const style = spec
+        ? { ...bald, suit: figures.madeSuit(figures.BODYSUIT, spec.made) }
+        : bald;
     vrm.scene.updateMatrixWorld(true);
     const figure = figures.styleFigure(
         vrm as unknown as Parameters<typeof figures.styleFigure>[0],
@@ -475,11 +481,11 @@ async function buildFigureAvatar(
         { form: "basic" }
     );
     vrm.figure = figure;
-    vrm.tall = figures.bodyOf(spec?.look ?? 0).tall;
+    vrm.tall = person.tall;
     // Hair rides the head bone, one draw, so a crowd still bakes it.
     if (spec) await figures.wearHair(figure, DEFAULT_HAIR, style.brows.colour);
     // Blink on a clock of its own, so a crowd doesn't blink as one.
-    const seed = ((spec?.look ?? 0) * 0.618) % 1;
+    const { seed } = person;
     let clock = 0;
     const update = vrm.update.bind(vrm);
     vrm.update = (delta: number) => {

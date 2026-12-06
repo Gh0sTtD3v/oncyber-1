@@ -388,7 +388,7 @@ test("free and owned avatars sit on their own tabs, opening on the one being wor
         Array.from(container.querySelectorAll('[role="tab"]')).map(
             (element) => element.textContent
         )
-    ).toEqual(["Free", "Owned"]);
+    ).toEqual(["Free", "Owned", "Custom"]);
     expect(shown()).toEqual(items.map((item) => item.name));
     focused("Roller Pepe");
     const panel = container.querySelector('[role="tabpanel"]');
@@ -437,6 +437,8 @@ test("switching tabs browses without choosing, and keeps the keyboard on the tab
     key(tab("Owned"), "Home");
     expect(tab("Free").getAttribute("aria-selected")).toBe("true");
     key(tab("Free"), "ArrowLeft");
+    expect(tab("Custom").getAttribute("aria-selected")).toBe("true");
+    key(tab("Custom"), "ArrowLeft");
     expect(tab("Owned").getAttribute("aria-selected")).toBe("true");
     expect(onSelect).not.toHaveBeenCalled();
     click(card("Wallet one"));

@@ -67,4 +67,19 @@ describe("a catalogue avatar's address for a visitor", () => {
             )
         );
     });
+
+    it("is what a visitor who saved an avatar made with the sliders comes back as", async () => {
+        const made = "/avatars/procedural/figure?made=1.4.7.6.8.1.0.2";
+        const avatar = await resolveLobbyAvatar({
+            walletId: WALLET,
+            settings: { vrm: made },
+        });
+        expect(avatar).toEqual({
+            id: made,
+            name: "Yours",
+            url: made,
+            scale: 1,
+        });
+        expect(figureAvatarOf(avatar.url).made).toMatchObject({ skin: 4 });
+    });
 });

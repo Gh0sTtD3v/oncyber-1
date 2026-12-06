@@ -475,6 +475,19 @@ head of hair every figure avatar wears. Its URL names a variation,
 `/avatars/procedural/figure?look=7` (`figureAvatarUrl` in `catalogue.ts`), so
 everyone who sees it builds the same one.
 
+A visitor can also make their own on the picker's **Custom** tab
+(`lobby/MadeAvatarPanel.tsx`): start from the Stagehand or the Usher, then
+sliders for skin (fairest to deepest through the character's own), hair,
+eyes and bodysuit colours, build, weight and height (`procedural-avatar/made.ts`).
+The address holds every slider,
+`/avatars/procedural/figure?made=1.<skin>.<hair>.<eyes>.<suit>.<build>.<weight>.<height>`,
+and is what is saved as the visitor's avatar, so everyone builds the same
+person (`madeFigure` in `figure/vary.ts`). Colours and height are a figure's
+look and cost nothing per figure. Build and weight change its shape, so they
+come in a few whole steps (30 shapes a character at most), and visitors who
+pick the same steps share one in a crowd. Spaces show the default avatar in
+its place, as for every figure avatar.
+
 A variation is a person of the character (`figure/vary.ts`,
 `variedFigure`): the same face and hair, with a complexion, a body and a
 height of its own. Which person a visitor is comes from who they are (their

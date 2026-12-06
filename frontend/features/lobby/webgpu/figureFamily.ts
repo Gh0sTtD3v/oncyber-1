@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import { vec4 } from "three/tsl";
 import type { figureAvatarOf } from "@features/procedural-avatar/catalogue";
+import { madeCode } from "@features/procedural-avatar/made";
 import type {
     CastStage,
     CastWorn,
@@ -228,24 +229,25 @@ export async function createFigureFamily(
             return poses.capacity * bones * 64;
         },
         wear(spec) {
-            const key = `${spec.style}/${spec.look}`;
+            const key = spec.made
+                ? `${spec.style}/made/${madeCode(spec.made)}`
+                : `${spec.style}/${spec.look}`;
             let wearer = wearers.get(key);
             if (!wearer) {
                 const base =
                     figures.FIGURE_STYLES[spec.style] ||
                     figures.STAGEHAND_STYLE;
+                // Each variation is a person of its own: a look, one of
+                // the bodies its character comes in, and a height; or the
+                // person a visitor made with the sliders.
+                const person = figures.figurePerson(base, spec);
                 // Its hair is worn from the file, on a head with none of
                 // its own; and it wears the bodysuit.
-                // Each variation is a person of its own: a look, one of
-                // the bodies its character comes in, and a height.
                 const look = {
-                    ...figures.styleWearing(
-                        figures.variedFigure(base, spec.look),
-                        null
-                    ),
-                    suit: figures.BODYSUIT,
+                    ...figures.styleWearing(person.style, null),
+                    suit: figures.madeSuit(figures.BODYSUIT, spec.made),
                 };
-                const { tall } = figures.bodyOf(spec.look);
+                const { tall, seed } = person;
                 wearer = Promise.all([
                     maker.make(look),
                     head >= 0 ? hairFile(DEFAULT_HAIR) : null,
@@ -255,7 +257,7 @@ export async function createFigureFamily(
                         character,
                         look,
                         hair,
-                        seed: (spec.look * 0.618) % 1,
+                        seed,
                         scale: scale * tall,
                         lift,
                         tall,

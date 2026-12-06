@@ -3,6 +3,9 @@ import styled, { keyframes } from "styled-components";
 import Icon from "../landing-carousel/components/Icon";
 import { avatarThumb, warmAvatarThumbs } from "./avatarThumb";
 import useClickAway from "./useClickAway";
+import MadeAvatarPanel from "./MadeAvatarPanel";
+import { MADE_AVATAR_NAME } from "./avatarSelection";
+import { madeAvatarOf } from "@features/procedural-avatar/catalogue";
 import { baseTokens as base, lobbyTokens as lobby } from "@styles/tokens";
 import {
     lobbyPanelTokens,
@@ -32,10 +35,12 @@ type Props = {
     onClose: () => void;
 };
 
-export type AvatarTab = "free" | "owned";
+export type AvatarTab = "free" | "owned" | "custom";
 const TABS: { id: AvatarTab; label: string }[] = [
     { id: "free", label: "Free" },
     { id: "owned", label: "Owned" },
+    // A figure avatar made with sliders (MadeAvatarPanel.tsx).
+    { id: "custom", label: "Custom" },
 ];
 const tabOf = (item: LobbyAvatarChoice): AvatarTab =>
     item.owned ? "owned" : "free";
@@ -109,7 +114,12 @@ export default function AvatarCarousel({
     onClose,
 }: Props) {
     const selected = allItems.find((item) => item.id === selectedId);
-    const selectedTab = selected ? tabOf(selected) : undefined;
+    const made = !!madeAvatarOf(selectedId);
+    const selectedTab: AvatarTab | undefined = made
+        ? "custom"
+        : selected
+        ? tabOf(selected)
+        : undefined;
     const [tab, setTab] = useState<AvatarTab>(selectedTab || "free");
     // Once the visitor picks a tab it stays theirs; until then the picker
     // opens on the tab holding the avatar they wear, which for a wallet
@@ -206,6 +216,11 @@ export default function AvatarCarousel({
         // scroll to the worn avatar, or back to the start.
         const switched = shownTab.current !== tab && tabChosen.current;
         shownTab.current = tab;
+        // The sliders keep the keyboard while what they make is worn.
+        if (tab === "custom") {
+            mounted.current = true;
+            return;
+        }
         // Typing a search or stepping along the labels keeps the keyboard
         // where it is; the cards only scroll.
         const busy =
@@ -488,9 +503,11 @@ export default function AvatarCarousel({
                         ))}
                     </div>
                     <span className="avatar-hint">
-                        Scroll to browse · click to choose
+                        {tab === "custom"
+                            ? "Worn as you slide"
+                            : "Scroll to browse · click to choose"}
                     </span>
-                    <nav aria-label="Browse avatars">
+                    <nav aria-label="Browse avatars" hidden={tab === "custom"}>
                         <button
                             className="arrow"
                             type="button"
@@ -517,6 +534,18 @@ export default function AvatarCarousel({
                     role="tabpanel"
                     aria-labelledby={`${ids}tab-${tab}`}
                 >
+                    {tab === "custom" && (
+                        <MadeAvatarPanel
+                            selectedId={selectedId}
+                            onMake={(url) =>
+                                onSelect({
+                                    id: url,
+                                    name: MADE_AVATAR_NAME,
+                                    url,
+                                })
+                            }
+                        />
+                    )}
                     {!items.length && (needle || tab === "owned") && (
                         <p className="avatar-empty">
                             {needle
@@ -536,7 +565,10 @@ export default function AvatarCarousel({
                     )}
                     <div
                         className="strip"
-                        hidden={!items.length && (!!needle || tab === "owned")}
+                        hidden={
+                            tab === "custom" ||
+                            (!items.length && (!!needle || tab === "owned"))
+                        }
                         // A handful of avatars reads left to right on one
                         // row; the panel keeps its two-row height.
                         style={
@@ -600,58 +632,70 @@ export default function AvatarCarousel({
                     >
                         <Icon name="close" size={16} />
                     </button>
-                    <span className="search-mark" aria-hidden>
-                        <Icon name="search" size={18} />
-                    </span>
-                    <form
-                        role="search"
-                        aria-label="Search avatars"
-                        onSubmit={(event) => event.preventDefault()}
-                    >
-                        <input
-                            ref={search}
-                            type="search"
-                            aria-label="Search avatars by name"
-                            placeholder="Search avatars…"
-                            enterKeyHint="search"
-                            autoComplete="off"
-                            value={query}
-                            onChange={(event) => setQuery(event.target.value)}
-                            onKeyDown={(event) => {
-                                if (
-                                    event.nativeEvent.isComposing ||
-                                    event.keyCode === 229
-                                )
-                                    return;
-                                if (event.key === "ArrowDown") {
-                                    const card = cards.current.get(
-                                        items.find(
-                                            (item) => item.id === focusedId
-                                        )?.id ?? items[0]?.id
-                                    );
-                                    if (!card) return;
-                                    event.preventDefault();
-                                    event.stopPropagation();
-                                    card.focus({ preventScroll: true });
-                                }
-                            }}
-                        />
-                        {query ? (
-                            <button
-                                type="button"
-                                className="search-clear"
-                                aria-label="Clear avatar search"
-                                onClick={() => {
-                                    setQuery("");
-                                    search.current?.focus();
-                                }}
+                    {tab === "custom" && (
+                        <span className="made-note">
+                            Everyone in the lobby sees it as you made it
+                        </span>
+                    )}
+                    {tab !== "custom" && (
+                        <>
+                            <span className="search-mark" aria-hidden>
+                                <Icon name="search" size={18} />
+                            </span>
+                            <form
+                                role="search"
+                                aria-label="Search avatars"
+                                onSubmit={(event) => event.preventDefault()}
                             >
-                                <Icon name="close" size={14} />
-                            </button>
-                        ) : (
-                            <kbd aria-hidden="true">/</kbd>
-                        )}
-                    </form>
+                                <input
+                                    ref={search}
+                                    type="search"
+                                    aria-label="Search avatars by name"
+                                    placeholder="Search avatars…"
+                                    enterKeyHint="search"
+                                    autoComplete="off"
+                                    value={query}
+                                    onChange={(event) =>
+                                        setQuery(event.target.value)
+                                    }
+                                    onKeyDown={(event) => {
+                                        if (
+                                            event.nativeEvent.isComposing ||
+                                            event.keyCode === 229
+                                        )
+                                            return;
+                                        if (event.key === "ArrowDown") {
+                                            const card = cards.current.get(
+                                                items.find(
+                                                    (item) =>
+                                                        item.id === focusedId
+                                                )?.id ?? items[0]?.id
+                                            );
+                                            if (!card) return;
+                                            event.preventDefault();
+                                            event.stopPropagation();
+                                            card.focus({ preventScroll: true });
+                                        }
+                                    }}
+                                />
+                                {query ? (
+                                    <button
+                                        type="button"
+                                        className="search-clear"
+                                        aria-label="Clear avatar search"
+                                        onClick={() => {
+                                            setQuery("");
+                                            search.current?.focus();
+                                        }}
+                                    >
+                                        <Icon name="close" size={14} />
+                                    </button>
+                                ) : (
+                                    <kbd aria-hidden="true">/</kbd>
+                                )}
+                            </form>
+                        </>
+                    )}
                     <span
                         className="panel-status"
                         role="status"
@@ -671,7 +715,10 @@ export default function AvatarCarousel({
                                     <strong>
                                         {allItems.find(
                                             (item) => item.id === activeId
-                                        )?.name || "Choose an avatar"}
+                                        )?.name ||
+                                            (made
+                                                ? MADE_AVATAR_NAME
+                                                : "Choose an avatar")}
                                     </strong>
                                     {items.length > 1 &&
                                         ` · ${items.length} avatars`}
@@ -1061,6 +1108,19 @@ const Shell = styled.section`
     }
     /* The status line is for screen readers, and shows only while
        something is loading. */
+    .avatar-heading nav[hidden] {
+        display: none;
+    }
+    footer .made-note {
+        flex: 1;
+        min-width: 0;
+        padding: 0 8px;
+        overflow: hidden;
+        color: ${lobby.color.secondary};
+        font-size: 12px;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
     footer .panel-status {
         flex: 0 0 auto;
         padding: 0 6px 0 0;

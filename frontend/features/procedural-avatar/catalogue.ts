@@ -1,3 +1,5 @@
+import { isMadeBase, madeCode, readMadeCode, type MadeFigure } from "./made";
+
 /**
  * The procedural avatars a visitor can pick. Kept free of the generator's
  * code so menus can list them without loading it.
@@ -118,12 +120,31 @@ export function figureAvatarOf(url: string | undefined | null) {
     const entry = id && PROCEDURAL_AVATARS.find((item) => item.id === id);
     if (!entry?.figure) return null;
     let look = 0;
+    let made: MadeFigure | null = null;
     try {
         const query = new URL(url, "https://oncyber.invalid").searchParams;
         const n = Number(query.get("look"));
         if (Number.isInteger(n) && n > 0 && n <= FIGURE_LOOKS) look = n;
+        if (isMadeBase(entry.id))
+            made = readMadeCode(query.get("made"), entry.id);
     } catch {
         look = 0;
     }
-    return { id: entry.id, style: entry.figure, look };
+    // A made avatar is the person its sliders say, not a variation.
+    return made
+        ? { id: entry.id, style: entry.figure, look: 0, made }
+        : { id: entry.id, style: entry.figure, look };
 }
+
+/**
+ * The address of an avatar made with the sliders (made.ts): its
+ * character's, saying how it was made. It is also what the avatar is
+ * saved as.
+ */
+export function madeAvatarUrl(made: MadeFigure) {
+    return `${PATH}${made.base}?made=${madeCode(made)}`;
+}
+
+/** What an address says was made with the sliders, or null. */
+export const madeAvatarOf = (url: string | undefined | null) =>
+    figureAvatarOf(url)?.made ?? null;

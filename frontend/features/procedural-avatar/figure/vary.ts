@@ -1,5 +1,19 @@
 import * as THREE from "three/webgpu";
-import type { FigureBuild, FigureFrame, FigureStyle } from "./style";
+import type {
+    FigureBuild,
+    FigureFrame,
+    FigureStyle,
+    FigureSuit,
+} from "./style";
+import {
+    DEEPEST_SKIN,
+    EYE_COLOURS,
+    FAIREST_SKIN,
+    HAIR_COLOURS,
+    SUIT_COLOURS,
+    madeCode,
+    type MadeFigure,
+} from "../made";
 
 /** A number from 0 to 1 that looks unrelated to the two it is made from. */
 function chance(seed: number, salt: number) {
@@ -64,8 +78,7 @@ function fromLab([L, a, b]: Lab) {
  * A complexion is a place on the line from one, through the character's
  * own, to the other.
  */
-export const FAIREST_SKIN = "#f1cfb6";
-export const DEEPEST_SKIN = "#6a4230";
+export { FAIREST_SKIN, DEEPEST_SKIN };
 
 /**
  * How far along that line figures are spread: 0 leaves every figure its
@@ -301,4 +314,110 @@ export function variedFigure(style: FigureStyle, seed: number): FigureStyle {
     return build === style.shape.build
         ? look
         : { ...look, shape: { ...look.shape, build } };
+}
+
+/** How much taller a made avatar stands for each step of its height. */
+export const MADE_HEIGHT_STEP = 0.012;
+
+/**
+ * A character as a visitor made it with the sliders (../made.ts). Its
+ * colours are the slider's own; its skin is its character's moved towards
+ * the fairest or the deepest; its build and weight are steps of muscle,
+ * fat and frame, few enough that visitors who pick the same share one
+ * shape in a crowd. How tall it stands is `madeTall`, for whoever places
+ * the figure to apply.
+ */
+export function madeFigure(style: FigureStyle, made: MadeFigure): FigureStyle {
+    const { tone } = style.skin;
+    const towards = Math.max(-1, Math.min(1, made.skin / 10));
+    const hair = HAIR_COLOURS[made.hair]?.colour ?? style.brows.colour;
+    const eyes = EYE_COLOURS[made.eyes];
+    const b = made.build;
+    const w = made.weight;
+    const heavy = Math.max(0, w);
+    const lean = Math.min(0, w);
+    // Only what moves, so the character as drawn stays its own shape.
+    const frame = Object.fromEntries(
+        (
+            [
+                ["shoulders", 1 + b * 0.025],
+                ["chest", 1 + b * 0.02],
+                ["neck", 1 + b * 0.025 + heavy * 0.015],
+                ["arms", 1 + b * 0.02 + lean * 0.03],
+                ["waist", 1 + lean * 0.03],
+                ["hips", 1 + lean * 0.02],
+                ["legs", 1 + lean * 0.02],
+            ] as [keyof FigureFrame, number][]
+        ).filter(([, by]) => by !== 1)
+    ) as FigureFrame;
+    const body: FigureBody = {
+        name: "made",
+        share: 0,
+        ...(b ? { muscle: b * 0.125 } : {}),
+        ...(heavy ? { fat: heavy * 0.1 } : {}),
+        ...(Object.keys(frame).length ? { frame } : {}),
+    };
+    const build = builtAs(style.shape.build, body);
+    return {
+        ...style,
+        skin: {
+            ...style.skin,
+            tone: complexioned(tone, tone, towards),
+            blush: complexioned(style.skin.blush, tone, towards, 0.8),
+        },
+        eyes: eyes
+            ? { ...style.eyes, iris: eyes.iris, irisLight: eyes.light }
+            : style.eyes,
+        // Lid lines are the hair's colour, darker.
+        lids: { ...style.lids, colour: shifted(hair, 0, 1, 0.6) },
+        // A worn head of hair takes its wearer's brows' colour.
+        brows: { ...style.brows, colour: hair },
+        hair: style.hair && { ...style.hair, colour: hair, tip: hair },
+        shape: { ...style.shape, build },
+    };
+}
+
+/** A bodysuit in the colours a made avatar chose for it, if it chose. */
+export function madeSuit(suit: FigureSuit, made?: MadeFigure | null) {
+    const colours = made && SUIT_COLOURS[made.suit];
+    return colours
+        ? {
+              ...suit,
+              colour: colours.colour,
+              accent: colours.accent,
+              shoes: colours.shoes,
+          }
+        : suit;
+}
+
+/** How tall a made avatar stands beside its character (1 is as tall). */
+export const madeTall = (made: MadeFigure) =>
+    1 + made.height * MADE_HEIGHT_STEP;
+
+/**
+ * A figure avatar's person, from what its address says (catalogue.ts,
+ * `figureAvatarOf`): its style before it wears anything, how tall it
+ * stands beside its character, and a number from 0 to 1 for its own
+ * clock (when it blinks).
+ */
+export function figurePerson(
+    base: FigureStyle,
+    spec: { look: number; made?: MadeFigure | null }
+): { style: FigureStyle; tall: number; seed: number } {
+    if (spec.made) {
+        const code = madeCode(spec.made);
+        let hash = 0;
+        for (let i = 0; i < code.length; i++)
+            hash = (Math.imul(hash, 31) + code.charCodeAt(i)) | 0;
+        return {
+            style: madeFigure(base, spec.made),
+            tall: madeTall(spec.made),
+            seed: chance(hash, 13),
+        };
+    }
+    return {
+        style: variedFigure(base, spec.look),
+        tall: bodyOf(spec.look).tall,
+        seed: (spec.look * 0.618) % 1,
+    };
 }

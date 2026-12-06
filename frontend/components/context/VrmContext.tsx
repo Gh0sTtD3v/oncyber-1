@@ -453,7 +453,10 @@ function VrmProvider_Child({ children, isSceneLoaded, vrmUrl }) {
                     ? travelling
                     : null;
             let vrmId = travellingAvatar?.id || userData?.settings?.vrm;
-            if (PROCEDURAL_AVATARS.some((item) => item.id === vrmId))
+            if (
+                PROCEDURAL_AVATARS.some((item) => item.id === vrmId) ||
+                proceduralAvatarId(vrmId)
+            )
                 vrmId = undefined;
 
             let customVrms, avatar;
