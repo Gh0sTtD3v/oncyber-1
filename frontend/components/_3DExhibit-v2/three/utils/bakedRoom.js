@@ -48,7 +48,7 @@ import {
     vec4,
 } from 'three/tsl'
 
-import { METER_AVATAR_SIZE } from './avatarHeight'
+import { avatarHeightToSize } from './avatarHeight'
 
 const SAFE_SLUG = /^[a-z0-9-]{1,64}$/
 
@@ -79,8 +79,17 @@ function sheenAmount(facing, roughness) {
     return facing.mul(a).add(b).exp().clamp(0, 1)
 }
 
-/** Where the generated rooms are served from. */
 const SLOT_UNITS_PER_METRE = 100
+
+/**
+ * Generated rooms are built in metres. The engine sizes an avatar by its
+ * rest-pose box, which comes out about a sixth short of where the head
+ * really ends, so asking for 1.5 makes a visitor stand about 1.75 m: a
+ * person's height next to a door, a work at eye level and a 3.4 m ceiling.
+ */
+const VISITOR_SIZE = avatarHeightToSize(1.5)
+
+/** Where the generated rooms are served from. */
 
 export const BAKED_ROOMS_BASE = '/generated-rooms'
 
@@ -129,7 +138,7 @@ export function withBakedRoom(destination, room) {
         type: undefined,
         version: 2,
         // Built in metres: avatars stand at a person's height.
-        avatarSize: METER_AVATAR_SIZE,
+        avatarSize: VISITOR_SIZE,
         user_height: 2.3,
         scale: 1,
         // Slots are unit quads scaled to the work's size in metres.

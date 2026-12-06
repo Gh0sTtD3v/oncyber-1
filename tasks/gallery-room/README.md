@@ -26,6 +26,13 @@ python -m http.server -d bundle 8766    # http://localhost:8766/#sage-hall
 A 1600 lightmap at 192 samples takes about twelve minutes on four CPU
 cores; `--size 512 --samples 32` takes two and is enough to set light levels.
 
+## Scale
+
+Rooms are built in metres for a visitor about 1.75 m tall. Oncyber's follow
+camera sits above and behind the visitor, so a ceiling under about 3.2 m
+feels cramped: 3.4 m and up reads well. Works hang with their centre near
+1.5 m, and the spawn point needs about 7.5 m of room behind it.
+
 ## How the light is baked
 
 -   **Charts are laid out in code, not unwrapped.** Every flat face is a

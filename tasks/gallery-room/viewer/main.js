@@ -70,7 +70,7 @@ scene.background = new THREE.Color(0x000000);
 const camera = new THREE.PerspectiveCamera(
     60,
     innerWidth / innerHeight,
-    0.03,
+    0.1, // nearer than this and far walls lose depth precision
     120
 );
 
