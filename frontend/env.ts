@@ -48,7 +48,7 @@ export const nodeEnv = {
     // so reads go to the collection contracts themselves.
     COSMOS_REST: (
         process.env.NEXT_PUBLIC_COSMOS_REST ||
-        "https://rest.cosmoshub-main.ccvalidators.com"
+        "https://cosmos-rest.publicnode.com"
     ).replace(/\/+$/, ""),
     // Collections (cosmos1… contracts, comma separated) the studio searches
     // when it lists the NFTs a Cosmos wallet owns.

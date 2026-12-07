@@ -263,7 +263,7 @@ export function AddAnyNftContent({ togglerRef }) {
             </div>
 
             <SupportedLinks id="nft-link-sources">
-                {tx("OpenSea · Objkt · Xchain")}
+                {tx("OpenSea · Objkt · Xchain · Stargaze")}
             </SupportedLinks>
             {query ? (
                 <AddAsset query={query} chain={openSeaColChain} />

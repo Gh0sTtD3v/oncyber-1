@@ -160,8 +160,13 @@ describe("fetchCosmosAssetById", () => {
             collection: { name: "Clay Pals" },
             external_link: `https://www.stargaze.zone/m/${COLLECTION}/1`,
         });
-        expect(result.asset.image_url).toMatch(/QmImages\/1\.png$/);
-        expect(result.asset.image_url.startsWith("ipfs://")).toBe(false);
+        expect(result.asset.image_url).toBe(
+            "https://cyber.mypinata.cloud/ipfs/QmImages/1.png"
+        );
+        // The studio's media check reads the IPFS hash from this form.
+        expect(result.asset.image_original_url).toBe(
+            "https://ipfs.io/ipfs/QmImages/1.png"
+        );
     });
 
     it("reports a missing token as a failure", async () => {
@@ -265,5 +270,92 @@ describe("gating", () => {
         await expect(
             api.fetchCosmosCollection("clay pals")
         ).resolves.toMatchObject({ success: false });
+    });
+});
+
+describe("public servers that rate-limit", () => {
+    const ok = (data: any) => ({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ data }),
+    });
+    const tooMany = {
+        ok: false,
+        status: 429,
+        // A short Retry-After keeps the test fast.
+        headers: {
+            get: (name: string) => (name === "retry-after" ? "0.01" : null),
+        },
+        json: async () => ({ message: "rate limited" }),
+    };
+
+    it("waits and asks again when told to (429)", async () => {
+        const fetchMock = jest
+            .fn()
+            .mockResolvedValueOnce(tooMany)
+            .mockResolvedValueOnce(ok({ count: 9995 }));
+        global.fetch = fetchMock as any;
+        await expect(
+            api.smartQuery(COLLECTION, { num_tokens: {} })
+        ).resolves.toEqual({ count: 9995 });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("gives up after a few retries", async () => {
+        const fetchMock = jest.fn().mockResolvedValue(tooMany);
+        global.fetch = fetchMock as any;
+        await expect(
+            api.smartQuery(COLLECTION, { num_tokens: {} })
+        ).rejects.toThrow("rate limited");
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    it("keeps at most four requests in flight", async () => {
+        let now = 0;
+        let most = 0;
+        global.fetch = jest.fn(async () => {
+            most = Math.max(most, ++now);
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            now--;
+            return ok({ count: 1 });
+        }) as any;
+        await Promise.all(
+            Array.from({ length: 12 }, () =>
+                api.smartQuery(COLLECTION, { num_tokens: {} })
+            )
+        );
+        expect(most).toBe(4);
+    });
+
+    it("browses a collection without asking each token's owner", async () => {
+        const fetchMock = chain(collectionAnswers(["1", "2"]));
+        const page = await api.fetchCosmosCollectionAssets(COLLECTION);
+        expect(page.assets).toHaveLength(2);
+        expect(sent(fetchMock).some(({ msg }) => msg.owner_of)).toBe(false);
+    });
+
+    it("says why when no token of a page can be read", async () => {
+        chain((_, msg) =>
+            msg.all_tokens ? { tokens: ["1", "2"] } : undefined
+        );
+        await expect(
+            api.fetchCosmosCollectionAssets(COLLECTION)
+        ).rejects.toThrow(
+            "Could not read the collection's tokens: query failed"
+        );
+    });
+});
+
+describe("token metadata", () => {
+    it("reads an IPFS token_uri through Oncyber's gateway first", () => {
+        expect(api.metadataUrls("ipfs://QmMeta/1")).toEqual([
+            "https://cyber.mypinata.cloud/ipfs/QmMeta/1",
+            "https://ipfs.io/ipfs/QmMeta/1",
+            "https://dweb.link/ipfs/QmMeta/1",
+        ]);
+        expect(api.metadataUrls("https://example.com/1.json")).toEqual([
+            "https://example.com/1.json",
+        ]);
     });
 });

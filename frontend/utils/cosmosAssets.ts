@@ -8,7 +8,7 @@ import { isCosmosContract, toCosmosAddress } from "./cosmosAddress";
 import { Failure, Result, Success } from "./js";
 import { getMimeType } from "./mimeUtils";
 import { stargazeCollectionUrl, stargazeTokenUrl } from "./stargazeLinks";
-import { ipfsToHttp } from "./urlUtils";
+import { IPFS, ipfsCID, ipfsToHttp } from "./urlUtils";
 
 /**
  * Stargaze NFTs, read from the chain. Since Stargaze moved to the Cosmos Hub
@@ -32,6 +32,40 @@ const ACCOUNT_BASE_URL = "https://www.mintscan.io/cosmos/address";
 
 export class CosmosQueryError extends Error {}
 
+/**
+ * Public REST servers rate-limit hard (HTTP 429 after a handful of requests
+ * at once), and a page of tokens is dozens of queries: at most this many are
+ * in flight, the rest wait their turn.
+ */
+const MAX_IN_FLIGHT = 4;
+/** Times a query asked to wait (429) is sent again. */
+const MAX_RETRIES = 2;
+/** Longest wait honoured from a Retry-After header. */
+const MAX_RETRY_WAIT_MS = 5000;
+
+let inFlight = 0;
+const waiting: Array<() => void> = [];
+
+async function limited<T>(task: () => Promise<T>): Promise<T> {
+    if (inFlight >= MAX_IN_FLIGHT)
+        await new Promise<void>((resolve) => waiting.push(resolve));
+    inFlight++;
+    try {
+        return await task();
+    } finally {
+        inFlight--;
+        waiting.shift()?.();
+    }
+}
+
+function retryDelay(res: Response, attempt: number) {
+    const seconds = Number(res.headers?.get?.("retry-after"));
+    const ms = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0;
+    return Math.min(ms || 1000 * 2 ** attempt, MAX_RETRY_WAIT_MS);
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 /** A CosmWasm smart query; resolves to the contract's `data`. */
 export async function smartQuery<T>(
     contract: string,
@@ -44,13 +78,20 @@ export async function smartQuery<T>(
     const url = `${
         nodeEnv.COSMOS_REST
     }/cosmwasm/wasm/v1/contract/${contract}/smart/${encodeURIComponent(query)}`;
-    const res = await fetch(url, { signal });
-    const body = await res.json().catch(() => null);
-    if (!res.ok || body == null || !("data" in body))
-        throw new CosmosQueryError(
-            body?.message || `Query failed (${res.status})`
-        );
-    return body.data as T;
+
+    for (let attempt = 0; ; attempt++) {
+        const res = await limited(() => fetch(url, { signal }));
+        if (res.status === 429 && attempt < MAX_RETRIES) {
+            await sleep(retryDelay(res, attempt));
+            continue;
+        }
+        const body = await res.json().catch(() => null);
+        if (!res.ok || body == null || !("data" in body))
+            throw new CosmosQueryError(
+                body?.message || `Query failed (${res.status})`
+            );
+        return body.data as T;
+    }
 }
 
 interface NftInfo {
@@ -128,13 +169,39 @@ async function readMetadata(
     const extension = info.extension || {};
     if (extension.image || extension.animation_url) return extension;
     if (!info.token_uri || typeof window === "undefined") return extension;
-    try {
-        const res = await fetch(ipfsToHttp(info.token_uri), { signal });
-        if (!res.ok) return extension;
-        return { ...extension, ...(await res.json()) };
-    } catch {
-        return extension;
+    let failure = "";
+    for (const url of metadataUrls(info.token_uri)) {
+        try {
+            const res = await fetch(url, { signal });
+            if (res.ok) return { ...extension, ...(await res.json()) };
+            failure = `${url} answered ${res.status}`;
+        } catch (err) {
+            if (signal?.aborted) throw err;
+            failure = `${url}: ${err?.message || err}`;
+        }
     }
+    // Without its metadata a token has no image, and the studio can only
+    // say "Failed to fetch media info": name the real cause here.
+    console.warn("[Stargaze] could not read token metadata", failure);
+    return extension;
+}
+
+/**
+ * Where a token_uri can be read. Oncyber's own IPFS gateway comes first: in
+ * the browser, public gateways (ipfs.io, dweb.link) refuse these requests
+ * outright, as seen with Stargaze collections.
+ */
+export function metadataUrls(tokenUri: string): string[] {
+    const cid = ipfsCID(tokenUri);
+    if (!cid) return [tokenUri];
+    return [IPFS.cyber(cid), IPFS.ipfs(cid), `https://dweb.link/ipfs/${cid}`];
+}
+
+/** An IPFS link as the browser loads it: through Oncyber's gateway. */
+function viewUrl(uri?: string) {
+    if (!uri) return undefined;
+    const cid = ipfsCID(uri);
+    return cid ? IPFS.cyber(cid) : uri;
 }
 
 /** An Oncyber asset from a token's on-chain data. */
@@ -151,8 +218,14 @@ export function formatCosmosAsset({
     collection: CollectionInfo;
     owner?: string;
 }): FetchedAsset & { mimeType?: string } {
-    const image = metadata.image ? ipfsToHttp(metadata.image) : undefined;
-    const animation = metadata.animation_url
+    // Shown through Oncyber's gateway; the "original" fields keep the plain
+    // IPFS form, from which the studio's media check tries its own gateways.
+    const image = viewUrl(metadata.image);
+    const animation = viewUrl(metadata.animation_url);
+    const imageOriginal = metadata.image
+        ? ipfsToHttp(metadata.image)
+        : undefined;
+    const animationOriginal = metadata.animation_url
         ? ipfsToHttp(metadata.animation_url)
         : undefined;
     const mime =
@@ -168,10 +241,10 @@ export function formatCosmosAsset({
         description: metadata.description || "",
         image_url: image,
         image_preview_url: image,
-        image_original_url: image,
+        image_original_url: imageOriginal,
         image_original_preview_url: image,
         animation_url: animation,
-        animation_original_url: animation,
+        animation_original_url: animationOriginal,
         mime_type: mime,
         // formatAsset (utils/formatAssets) reads this spelling.
         mimeType: mime,
@@ -183,9 +256,7 @@ export function formatCosmosAsset({
         external_link: link,
         collection: {
             name: collection.name,
-            image_url: collection.image
-                ? ipfsToHttp(collection.image)
-                : undefined,
+            image_url: viewUrl(collection.image),
             external_url: stargazeCollectionUrl(contract),
         },
         owner: owner ? { address: owner, user: {} } : undefined,
@@ -196,10 +267,14 @@ export function formatCosmosAsset({
     };
 }
 
+/**
+ * One token. `owner` is its holder when known; `null` skips asking the chain
+ * (browsing a collection, where a query per token would double the load).
+ */
 async function loadToken(
     contract: string,
     tokenId: string,
-    owner: string | undefined,
+    owner: string | null | undefined,
     signal?: AbortSignal
 ) {
     const [info, collection, ownerOf] = await Promise.all([
@@ -209,8 +284,8 @@ async function loadToken(
             signal
         ),
         fetchCollectionInfo(contract, signal),
-        owner
-            ? Promise.resolve({ owner })
+        owner !== undefined
+            ? Promise.resolve(owner ? { owner } : null)
             : smartQuery<{ owner: string }>(
                   contract,
                   { owner_of: { token_id: tokenId } },
@@ -320,11 +395,20 @@ export async function fetchCosmosCollectionAssets(
         },
         signal
     );
+    let firstError: Error | null = null;
     const assets = await Promise.all(
         tokens.map((id) =>
-            loadToken(contract, id, undefined, signal).catch(() => null)
+            loadToken(contract, id, null, signal).catch((err) => {
+                firstError ??= err;
+                return null;
+            })
         )
     );
+    // Every token failing is the server, not the tokens: say so.
+    if (tokens.length > 0 && !assets.some(Boolean))
+        throw new CosmosQueryError(
+            `Could not read the collection's tokens: ${firstError?.message}`
+        );
     return {
         assets: assets.filter(Boolean),
         hasMore: tokens.length === COLLECTION_PAGE,

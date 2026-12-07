@@ -364,6 +364,11 @@ export async function fetcher([
                 tokenId,
                 abortController?.signal
             );
+            if (data.success === false)
+                console.error(
+                    "[Stargaze] could not load the token",
+                    data.error
+                );
             if (data.success === true) {
                 return {
                     assets: [formatAsset(data.asset)],
@@ -377,7 +382,11 @@ export async function fetcher([
             addr,
             continuation,
             abortController?.signal
-        );
+        ).catch((err) => {
+            // The panel only says "Artwork unavailable"; the reason is here.
+            console.error("[Stargaze] could not load the collection", err);
+            throw err;
+        });
         return {
             assets: page.assets.map((it) => formatAsset(it)),
             hasMore: page.hasMore,
