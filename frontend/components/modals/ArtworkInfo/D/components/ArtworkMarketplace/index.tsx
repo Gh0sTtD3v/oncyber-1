@@ -178,6 +178,7 @@ const MARKETPLACE_ICONS: Record<
         color: "#2081e2",
     },
     objkt: { src: "/images/icons/tezos.svg" },
+    stargaze: { src: "/images/icons/cosmos.svg" },
     magiceden: { src: "/images/icons/solana.png" },
 };
 

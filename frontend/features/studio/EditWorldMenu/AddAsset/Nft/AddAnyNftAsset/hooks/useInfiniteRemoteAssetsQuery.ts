@@ -14,6 +14,11 @@ import { fetchSolanaAssetById } from "@utils/solanaAssets";
 import { OpenSeaChain } from "@uitypes/Asset";
 import { fetchCounterPartyAssetById } from "@utils/counterpartyAssets";
 import {
+    fetchCosmosAssetById,
+    fetchCosmosCollectionAssets,
+} from "@utils/cosmosAssets";
+import { isCosmosContract } from "@utils/cosmosAddress";
+import {
     fetchTezosAssetById,
     fetchTezosCollectionAssets,
     formatTezosAsset,
@@ -36,6 +41,37 @@ export const OS_COLLECTION_PREFIX = "https://opensea.io/collection/";
 export const OBJKT_ASSET_PREFIX = "https://objkt.com/tokens/";
 
 export const OBJKT_COLLECTION_PREFIX = "https://objkt.com/collections/";
+
+/** stargaze.zone/m/<collection>[/<token id> | /tokens] */
+const STARGAZE_LINK =
+    /^https:\/\/(?:www\.)?stargaze\.zone\/m\/([a-z0-9]+)(?:\/([^/?#]+))?/;
+
+/**
+ * A Stargaze collection or token: a stargaze.zone link, a cosmos1… collection
+ * contract, or `<contract>/<token id>`.
+ */
+export function parseStargazeQuery(id: string) {
+    let contract: string;
+    let tokenId: string | null = null;
+    const link = id.match(STARGAZE_LINK);
+    if (link) {
+        contract = link[1];
+        if (link[2] && link[2] !== "tokens")
+            tokenId = decodeURIComponent(link[2]);
+    } else {
+        const [first, second] = id.trim().split("/");
+        contract = first;
+        tokenId = second || null;
+    }
+    if (!isCosmosContract(contract)) return null;
+    return {
+        blockchain: "cosmos" as const,
+        collection: contract,
+        tokenId,
+        provider: "stargaze",
+        type: tokenId ? "asset" : "collection",
+    };
+}
 
 const OPEN_SEA_CHAIN_SLUGS = new Set([
     "ethereum",
@@ -175,6 +211,9 @@ export function parseQuery(
         };
     }
 
+    const stargaze = parseStargazeQuery(id);
+    if (stargaze) return stargaze;
+
     if (id.startsWith(OBJKT_ASSET_PREFIX)) {
         id = id.slice(OBJKT_ASSET_PREFIX.length);
 
@@ -197,7 +236,6 @@ export async function fetcher([
     url,
     [keys, previousPageData, index, abortController],
 ]) {
-
     const [blockchain, addr, tokenId, provider, type] = keys;
 
     let continuation = null;
@@ -225,7 +263,6 @@ export async function fetcher([
                 return res;
             }
         } else if (blockchain === "ethereum") {
-
             if (!tokenId) {
                 const data = await fetchChainCollection(
                     blockchain as OpenSeaChain,
@@ -318,6 +355,34 @@ export async function fetcher([
                 next: null,
             };
         }
+    }
+
+    if (provider === "stargaze") {
+        if (tokenId) {
+            const data = await fetchCosmosAssetById(
+                addr,
+                tokenId,
+                abortController?.signal
+            );
+            if (data.success === true) {
+                return {
+                    assets: [formatAsset(data.asset)],
+                    hasMore: false,
+                    next: null,
+                };
+            }
+            return emptyResult.data;
+        }
+        const page = await fetchCosmosCollectionAssets(
+            addr,
+            continuation,
+            abortController?.signal
+        );
+        return {
+            assets: page.assets.map((it) => formatAsset(it)),
+            hasMore: page.hasMore,
+            next: page.next,
+        };
     }
 
     if (provider === "objkt") {

@@ -1,0 +1,269 @@
+import { base64 } from "@scure/base";
+
+import { cosmosAddressFromBytes } from "./cosmosAddress";
+
+const REST = "https://rest.example";
+const COLLECTION = cosmosAddressFromBytes(new Uint8Array(32).fill(3));
+const OTHER_COLLECTION = cosmosAddressFromBytes(new Uint8Array(32).fill(4));
+const OWNER = cosmosAddressFromBytes(new Uint8Array(20).fill(5));
+
+jest.mock("@env", () => ({
+    nodeEnv: {
+        COSMOS_REST: "https://rest.example",
+        COSMOS_NFT_COLLECTIONS: [] as string[],
+    },
+}));
+
+/** The @env mock the freshly loaded module reads (modules reset per test). */
+const env = () => jest.requireMock("@env").nodeEnv;
+
+type Answer = (contract: string, msg: any) => any;
+
+/** Answers smart queries; anything else fails like a missing contract. */
+function chain(answer: Answer) {
+    const fetchMock = jest.fn(async (url: string) => {
+        const match = url.match(
+            /^https:\/\/rest\.example\/cosmwasm\/wasm\/v1\/contract\/([a-z0-9]+)\/smart\/(.+)$/
+        );
+        if (!match) {
+            return { ok: false, status: 404, json: async () => ({}) };
+        }
+        const msg = JSON.parse(
+            new TextDecoder().decode(
+                base64.decode(decodeURIComponent(match[2]))
+            )
+        );
+        const data = answer(match[1], msg);
+        if (data === undefined) {
+            return {
+                ok: false,
+                status: 500,
+                json: async () => ({ message: "query failed" }),
+            };
+        }
+        return { ok: true, status: 200, json: async () => ({ data }) };
+    });
+    global.fetch = fetchMock as any;
+    return fetchMock;
+}
+
+/** The messages sent, as `{ contract, msg }`. */
+function sent(fetchMock: jest.Mock) {
+    return fetchMock.mock.calls.map(([url]) => {
+        const [, contract, query] = url.match(
+            /contract\/([^/]+)\/smart\/(.+)$/
+        );
+        return {
+            contract,
+            msg: JSON.parse(
+                new TextDecoder().decode(
+                    base64.decode(decodeURIComponent(query))
+                )
+            ),
+        };
+    });
+}
+
+function collectionAnswers(tokenIds: string[]): Answer {
+    return (contract, msg) => {
+        if (msg.contract_info) return { name: "Clay Pals", symbol: "CLAY" };
+        if (msg.collection_info)
+            return {
+                creator: OWNER,
+                description: "A collection",
+                image: "ipfs://QmCollection/logo.png",
+            };
+        if (msg.num_tokens) return { count: tokenIds.length };
+        if (msg.nft_info)
+            return {
+                token_uri: null,
+                extension: {
+                    name: `Pal ${msg.nft_info.token_id}`,
+                    image: `ipfs://QmImages/${msg.nft_info.token_id}.png`,
+                },
+            };
+        if (msg.owner_of) return { owner: OWNER, approvals: [] };
+        if (msg.tokens) {
+            const start = msg.tokens.start_after
+                ? tokenIds.indexOf(msg.tokens.start_after) + 1
+                : 0;
+            return {
+                tokens: tokenIds.slice(start, start + msg.tokens.limit),
+            };
+        }
+        if (msg.all_tokens) {
+            const start = msg.all_tokens.start_after
+                ? tokenIds.indexOf(msg.all_tokens.start_after) + 1
+                : 0;
+            return {
+                tokens: tokenIds.slice(start, start + msg.all_tokens.limit),
+            };
+        }
+        return undefined;
+    };
+}
+
+let api: typeof import("./cosmosAssets");
+
+beforeEach(() => {
+    jest.resetModules();
+    api = require("./cosmosAssets");
+    env().COSMOS_NFT_COLLECTIONS = [];
+});
+
+describe("smartQuery", () => {
+    it("asks the contract through the Hub's REST endpoint", async () => {
+        const fetchMock = chain(() => ({ count: 3 }));
+        await expect(
+            api.smartQuery(COLLECTION, { num_tokens: {} })
+        ).resolves.toEqual({ count: 3 });
+        expect(fetchMock.mock.calls[0][0].startsWith(`${REST}/cosmwasm/`)).toBe(
+            true
+        );
+        expect(sent(fetchMock)).toEqual([
+            { contract: COLLECTION, msg: { num_tokens: {} } },
+        ]);
+    });
+
+    it("refuses an address that is not a contract, without a request", async () => {
+        const fetchMock = chain(() => ({}));
+        await expect(api.smartQuery(OWNER, {})).rejects.toThrow(
+            "Not a Cosmos contract"
+        );
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("carries the chain's error message", async () => {
+        chain(() => undefined);
+        await expect(api.smartQuery(COLLECTION, {})).rejects.toThrow(
+            "query failed"
+        );
+    });
+});
+
+describe("fetchCosmosAssetById", () => {
+    it("formats a Stargaze token", async () => {
+        chain(collectionAnswers(["1"]));
+        const result = await api.fetchCosmosAssetById(COLLECTION, "1");
+        expect(result.success).toBe(true);
+        if (result.success !== true) return;
+        expect(result.asset).toMatchObject({
+            blockchain: "cosmos",
+            marketplace: "stargaze",
+            name: "Pal 1",
+            contract_address: COLLECTION,
+            token_id: "1",
+            mime_type: "image/png",
+            mimeType: "image/png",
+            owner: { address: OWNER },
+            creator: { address: OWNER },
+            collection: { name: "Clay Pals" },
+            external_link: `https://www.stargaze.zone/m/${COLLECTION}/1`,
+        });
+        expect(result.asset.image_url).toMatch(/QmImages\/1\.png$/);
+        expect(result.asset.image_url.startsWith("ipfs://")).toBe(false);
+    });
+
+    it("reports a missing token as a failure", async () => {
+        chain(() => undefined);
+        await expect(
+            api.fetchCosmosAssetById(COLLECTION, "404")
+        ).resolves.toMatchObject({ success: false });
+    });
+});
+
+describe("owned tokens", () => {
+    it("pages through a collection with start_after", async () => {
+        const ids = Array.from({ length: 150 }, (_, i) => String(i + 1));
+        const fetchMock = chain(collectionAnswers(ids));
+        await expect(
+            api.fetchOwnedTokenIds(COLLECTION, OWNER)
+        ).resolves.toEqual(ids);
+        expect(
+            sent(fetchMock).map(({ msg }) => msg.tokens.start_after)
+        ).toEqual([undefined, "100"]);
+    });
+
+    it("lists one configured collection per page", async () => {
+        env().COSMOS_NFT_COLLECTIONS = [COLLECTION, OTHER_COLLECTION];
+        chain(collectionAnswers(["1", "2"]));
+        const first = await api.fetchOwnedCosmosAssets(OWNER, 0);
+        expect(first).toMatchObject({ hasMore: true });
+        expect((first as any).assets.map((it) => it.token_id)).toEqual([
+            "1",
+            "2",
+        ]);
+        await expect(
+            api.fetchOwnedCosmosAssets(OWNER, 1)
+        ).resolves.toMatchObject({ hasMore: false });
+        await expect(api.fetchOwnedCosmosAssets(OWNER, 2)).resolves.toEqual({
+            assets: [],
+            hasMore: false,
+        });
+    });
+
+    it("lists nothing when no collections are configured", async () => {
+        const fetchMock = chain(() => ({}));
+        await expect(api.fetchOwnedCosmosAssets(OWNER, 0)).resolves.toEqual({
+            assets: [],
+            hasMore: false,
+        });
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("pages a whole collection by its last token id", async () => {
+        const ids = Array.from({ length: 31 }, (_, i) => String(i + 1));
+        chain(collectionAnswers(ids));
+        const page = await api.fetchCosmosCollectionAssets(COLLECTION);
+        expect(page.assets).toHaveLength(30);
+        expect(page.next).toBe("30");
+        const last = await api.fetchCosmosCollectionAssets(COLLECTION, "30");
+        expect(last.assets.map((it) => it.token_id)).toEqual(["31"]);
+        expect(last.next).toBeNull();
+    });
+});
+
+describe("gating", () => {
+    it("knows whether a wallet holds a token of the collection", async () => {
+        const fetchMock = chain((_, msg) =>
+            msg.tokens.owner === OWNER ? { tokens: ["9"] } : { tokens: [] }
+        );
+        await expect(
+            api.isOwnerOfCosmosNft(OWNER, { address: COLLECTION })
+        ).resolves.toEqual({ success: true, value: true });
+        await expect(
+            api.isOwnerOfCosmosNft(
+                cosmosAddressFromBytes(new Uint8Array(20).fill(6)),
+                { address: COLLECTION }
+            )
+        ).resolves.toEqual({ success: true, value: false });
+        expect(sent(fetchMock)[0].msg).toEqual({
+            tokens: { owner: OWNER, limit: 1 },
+        });
+    });
+
+    it("fails rather than guessing when the chain can't be read", async () => {
+        chain(() => undefined);
+        await expect(
+            api.isOwnerOfCosmosNft(OWNER, { address: COLLECTION })
+        ).resolves.toMatchObject({ success: false });
+    });
+
+    it("finds a collection by contract, and refuses anything else", async () => {
+        chain(collectionAnswers(["1"]));
+        await expect(api.fetchCosmosCollection(COLLECTION)).resolves.toEqual({
+            success: true,
+            value: [
+                expect.objectContaining({
+                    address: COLLECTION,
+                    slug: COLLECTION,
+                    name: "Clay Pals",
+                    blockchain: "cosmos",
+                }),
+            ],
+        });
+        await expect(
+            api.fetchCosmosCollection("clay pals")
+        ).resolves.toMatchObject({ success: false });
+    });
+});

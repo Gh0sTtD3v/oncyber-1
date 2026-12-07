@@ -18,6 +18,14 @@ import {
     fetchOwnedEthereumAssets,
     isOwnerOfEtherumNft,
 } from "./ethereumAssets";
+import {
+    fetchCosmosAssetById,
+    fetchCosmosCollection,
+    fetchCosmosUserCollections,
+    fetchOwnedCosmosAssets,
+    isOwnerOfCosmosNft,
+} from "./cosmosAssets";
+import { isCosmosContract } from "./cosmosAddress";
 import { getAddrType } from "./getAddrType";
 import { delay, Failure, Result, Success } from "./js";
 import {
@@ -51,6 +59,7 @@ export async function fetchCreatedAssets(
         case "tezos":
             return fetchCreatedTezosAssets(creatorId);
         case "solana":
+        case "cosmos":
             throw new Error("Unavailable at the moment");
         // return fetchCreatedSolanaAssets(creatorId);
         case "counterparty":
@@ -75,6 +84,8 @@ export async function fetchOwnedAssets(ownerId: string, page: any) {
         // return fetchOwnedSolanaAssets(ownerId, page);
         case "counterparty":
             return fetchOwnedCounterpartyAssets(ownerId, page);
+        case "cosmos":
+            return fetchOwnedCosmosAssets(ownerId, page);
         default:
             throw new Error("Unkown blockchain " + blockchain);
     }
@@ -87,6 +98,9 @@ export async function fetchAssetById(
     marketplace?: string,
     customData?: any
 ) {
+    // A Stargaze token is known by its collection, whoever's wallet asks.
+    if (marketplace === "stargaze" || isCosmosContract(address))
+        return fetchCosmosAssetById(address, tokenId);
 
     const blockchain = getAddrType(walletId);
     switch (blockchain) {
@@ -150,6 +164,8 @@ export async function isOwnerOfNftCollection(
         // return isOwnerOfSolanaNft(userAddress, filter);
         case "counterparty":
             return isOwnerOfCounterpartyNft(userAddress, filter);
+        case "cosmos":
+            return isOwnerOfCosmosNft(userAddress, filter);
         default:
             return Failure(
                 "No ownership check support for blockchain " + filter.blockchain
@@ -168,6 +184,8 @@ export async function fetchCollections(
             return fetchTezosCollection(collection);
         case "counterparty":
             return fetchCounterpartyCollections(collection);
+        case "cosmos":
+            return fetchCosmosCollection(collection);
         // case "solana":
         //     return fetchSolanaCollection(collection);
         default:
@@ -190,6 +208,8 @@ export async function fetchUserCollections(
             return fetchTezosUserCollections(wallet);
         case "counterparty":
             return fetchCounterpartyUserCollections(wallet);
+        case "cosmos":
+            return fetchCosmosUserCollections(wallet);
         // case "solana":
         //     return fetchSolanaUserCollections(wallet);
 

@@ -41,6 +41,7 @@ const icons: Record<Blockchain, string> = {
     tezos: "/v2/icons/tezos.svg",
     solana: "/v2/icons/solana.svg",
     counterparty: "/v2/icons/counterparty.svg",
+    cosmos: "/v2/icons/cosmos.svg",
 };
 
 const FREE_ACCOUNTS_KEY = "free-accounts";

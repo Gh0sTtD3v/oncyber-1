@@ -1,4 +1,8 @@
-import type { EthereumConnection, SolanaWallet } from "@dapp/connect";
+import type {
+    CosmosConnection,
+    EthereumConnection,
+    SolanaWallet,
+} from "@dapp/connect";
 import { onGnosisSignEvent } from "@utils/auth/gnosis";
 import { delay } from "@utils/js";
 
@@ -14,6 +18,13 @@ export type Signature =
     | {
           type: "tezos";
           publicKey: string;
+          sig: string;
+      }
+    | {
+          type: "cosmos";
+          /** base64 compressed secp256k1 key. */
+          publicKey: string;
+          /** base64 64-byte signature over the ADR-36 sign doc. */
           sig: string;
       };
 
@@ -81,6 +92,24 @@ export async function signSolana(
 /** Same packing as the server's tezosLoginPayload (utils/auth/loginNonce). */
 export function tezosLoginPayload(nonce: string) {
     const bytes = new TextEncoder().encode(`Tezos Signed Message: ${nonce}`);
-    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
+        ""
+    );
     return `0501${bytes.length.toString(16).padStart(8, "0")}${hex}`;
+}
+
+const COSMOS_KEY_TYPE = "tendermint/PubKeySecp256k1";
+
+/** An ADR-36 signature of the nonce, checked by utils/auth/cosmosLogin. */
+export async function signCosmos(
+    nonce: string,
+    connection: CosmosConnection
+): Promise<Signature> {
+    const { pub_key, signature } = await connection.signArbitrary(nonce);
+    if (pub_key?.type !== COSMOS_KEY_TYPE)
+        throw Object.assign(
+            new Error("This Cosmos account's key type cannot sign in"),
+            { code: "wallet/cannot-sign" }
+        );
+    return { type: "cosmos", publicKey: pub_key.value, sig: signature };
 }

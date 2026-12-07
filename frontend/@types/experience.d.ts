@@ -131,6 +131,7 @@ export interface CollectionData {
         | "tezos"
         | "counterparty"
         | "solana"
+        | "cosmos"
         | "base"
         | "shape";
     verified?: boolean;

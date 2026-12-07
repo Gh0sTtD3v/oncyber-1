@@ -26,6 +26,8 @@ import InstanceUserName from './instanceusername'
 
 import UserNameGenerator from './instanceusername/generator'
 
+import UserNameWrapper from './instanceusername/wrapper.js'
+
 import GLTF from "@3gltf"
 
 import { formatWalletAddress } from '@utils/format'
@@ -87,6 +89,25 @@ export class Players {
 
     }
 
+    /**
+     * A name label in the atlas, with its wrapper from the start. The name
+     * renderer (InstanceUserName) only lives between initUsername and
+     * disposeAll, and labels made outside that window (the studio's spawn
+     * marker, while a space loads) would otherwise have no wrapper, which
+     * every reader of `username.wrapper` expects.
+     */
+    addUserNameBlock( image, name, opts ){
+
+        const block = this.atlasUserName.addImage( image, name, opts )
+
+        if( block.wrapper == null ) {
+
+            block.wrapper = new UserNameWrapper()
+        }
+
+        return block
+    }
+
     initUsername(){
         // This factory survives route changes; disposeAll disables its avatar
         // updates. Every new native space must resume them before creating players.
@@ -137,7 +158,7 @@ export class Players {
 
         const distance = this.main == null ? 0 : temp1.distanceTo( this.main.position )
 
-        var userNameBlock = this.atlasUserName.addImage( UserNameGenerator.get( name, defaultImage ), name, { distance: distance }  )
+        var userNameBlock = this.addUserNameBlock( UserNameGenerator.get( name, defaultImage ), name, { distance: distance }  )
 
         const instance = new InstancePlayer( opts, avatarBlock, userNameBlock )
 
@@ -301,7 +322,7 @@ export class Players {
 
             // if trying to call the same url than before
 
-            var newUserNameBlock = this.atlasUserName.addImage( UserNameGenerator.get( name, avatar, null, textOnly ), name  )
+            var newUserNameBlock = this.addUserNameBlock( UserNameGenerator.get( name, avatar, null, textOnly ), name  )
 
             this.disposeUserName( usernameBlock )
 

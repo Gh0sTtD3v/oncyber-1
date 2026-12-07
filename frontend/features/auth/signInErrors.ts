@@ -193,6 +193,8 @@ export function isRequestRejected(error: any): boolean {
     // only send the standard sentence.
     return (
         error?.message === "DENIED" ||
+        // Keplr, when its window is closed.
+        error?.message === "Request rejected" ||
         !!error?.message?.includes?.("User rejected the request")
     );
 }

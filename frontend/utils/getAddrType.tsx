@@ -5,6 +5,7 @@ import {
     isCounterpartyAddress,
     isValidBTCAddress,
 } from "./counterpartyAddress";
+import { isCosmosAddress } from "./cosmosAddress";
 
 export function getAddrType(addr: string = ""): WalletConnection["type"] {
     if (!addr) return null;
@@ -13,6 +14,7 @@ export function getAddrType(addr: string = ""): WalletConnection["type"] {
     // Chain addresses never hold "@"; account ids that do (such as the old
     // "name@niftygateway" sign-ins) name no wallet to read.
     if (addr.includes("@")) return null;
+    if (isCosmosAddress(addr)) return "cosmos";
     if (isTezosAddress(addr)) return "tezos";
     if (isSolanaAddress(addr)) return "solana";
     return null;
@@ -23,6 +25,7 @@ export function isValidAddress(addr: string) {
         isEthereumAddress(addr) ||
         isTezosAddress(addr) ||
         isSolanaAddress(addr) ||
+        isCosmosAddress(addr) ||
         isValidBTCAddress(addr)
     );
 }

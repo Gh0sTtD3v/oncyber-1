@@ -43,6 +43,21 @@ export const nodeEnv = {
     SOLANA_NETWORK:
         process.env.NEXT_PUBLIC_SOLANA_RPC ||
         "https://api.mainnet-beta.solana.com",
+    // Cosmos Hub REST (LCD) endpoint for CosmWasm queries. Stargaze NFT
+    // collections are CW721 contracts on the Hub; there is no public index,
+    // so reads go to the collection contracts themselves.
+    COSMOS_REST: (
+        process.env.NEXT_PUBLIC_COSMOS_REST ||
+        "https://rest.cosmoshub-main.ccvalidators.com"
+    ).replace(/\/+$/, ""),
+    // Collections (cosmos1… contracts, comma separated) the studio searches
+    // when it lists the NFTs a Cosmos wallet owns.
+    COSMOS_NFT_COLLECTIONS: (
+        process.env.NEXT_PUBLIC_COSMOS_NFT_COLLECTIONS || ""
+    )
+        .split(",")
+        .map((it) => it.trim())
+        .filter(Boolean),
     OPENSEA_API:
         process.env.NODE_ENV === "development"
             ? // ? "https://testnets-api.opensea.io/api"

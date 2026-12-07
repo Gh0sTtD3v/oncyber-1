@@ -60,6 +60,7 @@ parts) from IPFS, so the first visit needs an internet connection.
 pnpm dev:local              # start; keeps what you changed last time
 pnpm dev:local --reset      # throw away local changes, reseed from fixtures/
 pnpm dev:local --no-lobby   # don't start the lobby server
+pnpm dev:local --windows    # on Windows: start npx, npm and pnpm through the shell
 node local-dev/seed.mjs     # reseed into emulators that are already running
 ```
 

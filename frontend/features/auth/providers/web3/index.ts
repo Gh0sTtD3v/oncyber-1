@@ -1,6 +1,12 @@
 import { WalletConnection } from "@dapp/connect";
 
-import { Signature, signEthereum, signSolana, tezosLoginPayload } from "./sign";
+import {
+    Signature,
+    signCosmos,
+    signEthereum,
+    signSolana,
+    tezosLoginPayload,
+} from "./sign";
 
 import AccountsApi from "@api/accounts/_api";
 
@@ -39,7 +45,8 @@ export async function signInOrLinkWeb3({
         if (
             connection.type === "ethereum" ||
             connection.type === "solana" ||
-            connection.type === "tezos"
+            connection.type === "tezos" ||
+            connection.type === "cosmos"
         ) {
             // TODO: !MOVE TO V2 API!
             const result = await fetch("/api/user/nonce").then((res) =>
@@ -74,6 +81,8 @@ export async function signInOrLinkWeb3({
                 publicKey: connection.publicKey,
                 sig: await connection.signPayload(tezosLoginPayload(nonce)),
             };
+        } else if (connection.type === "cosmos") {
+            sig = await signCosmos(nonce, connection);
         } else {
             throw signInErrorFor(
                 "wallet/cannot-sign",

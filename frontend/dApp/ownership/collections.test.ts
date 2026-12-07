@@ -32,6 +32,7 @@ jest.mock("@env", () => ({
 jest.mock("@utils/ethereumAssets", () => ({ isOwnerOfEtherumNft: jest.fn() }));
 jest.mock("@utils/tezosAssets", () => ({ isOwnerOfTezosNft: jest.fn() }));
 jest.mock("@utils/solanaAssets", () => ({ isOwnerOfSolanaNft: jest.fn() }));
+jest.mock("@utils/cosmosAssets", () => ({ isOwnerOfCosmosNft: jest.fn() }));
 
 const wallet = "0x" + "a".repeat(40);
 const collection = {
@@ -128,4 +129,39 @@ test("without a slug a refused log scan is reported, not guessed", async () => {
         error: "query exceeds max block range 10000",
     });
     expect(isOwnerOfEtherumNft).not.toHaveBeenCalled();
+});
+
+describe("Stargaze (Cosmos Hub) collections", () => {
+    const { isOwnerOfCosmosNft } = jest.requireMock("@utils/cosmosAssets");
+    const cosmosCollection = {
+        slug: "clay",
+        address: "cosmos1contract",
+        blockchain: "cosmos",
+    } as any;
+
+    it("asks the chain for a Cosmos wallet", async () => {
+        const { cosmosAddressFromBytes } = jest.requireActual(
+            "@utils/cosmosAddress"
+        );
+        const owner = cosmosAddressFromBytes(new Uint8Array(20).fill(1));
+        isOwnerOfCosmosNft.mockResolvedValueOnce({
+            success: true,
+            value: true,
+        });
+        await expect(
+            isCollectionOwner(owner, cosmosCollection)
+        ).resolves.toEqual({ success: true, value: true });
+        expect(isOwnerOfCosmosNft).toHaveBeenCalledWith(
+            owner,
+            cosmosCollection
+        );
+    });
+
+    it("answers no for other wallets, so they don't fail the gate", async () => {
+        isOwnerOfCosmosNft.mockClear();
+        await expect(
+            isCollectionOwner(wallet, cosmosCollection)
+        ).resolves.toEqual({ success: true, value: false });
+        expect(isOwnerOfCosmosNft).not.toHaveBeenCalled();
+    });
 });

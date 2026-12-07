@@ -14,6 +14,9 @@ describe("getAddrType", () => {
             "tezos"
         );
         expect(getAddrType("someone@counterparty")).toBe("counterparty");
+        expect(
+            getAddrType("cosmos1qyqszqgpqyqszqgpqyqszqgpqyqszqgpjnp7du")
+        ).toBe("cosmos");
     });
 
     it.each([

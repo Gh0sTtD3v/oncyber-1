@@ -31,7 +31,13 @@ export type TezosProvider = "tezos";
 
 export type SolanaProvider = "solana";
 
-export type Provider = EthereumProvider | TezosProvider | SolanaProvider;
+export type CosmosProvider = "keplr";
+
+export type Provider =
+    | EthereumProvider
+    | TezosProvider
+    | SolanaProvider
+    | CosmosProvider;
 
 export interface EthereumConnection {
     type: "ethereum";
@@ -59,6 +65,21 @@ export interface SolanaConnection {
     walletId: string;
 }
 
+/** An ADR-36 signature, as Keplr's `signArbitrary` returns it. */
+export interface CosmosSignature {
+    pub_key: { type: string; value: string };
+    signature: string;
+}
+
+export interface CosmosConnection {
+    type: "cosmos";
+    provider: CosmosProvider;
+    /** The `cosmos1…` account on the Cosmos Hub. */
+    walletId: string;
+    /** Signs `data` (ADR-36, off-chain) with the connected account. */
+    signArbitrary: (data: string) => Promise<CosmosSignature>;
+}
+
 export interface CounterpartyConnection {
     type: "counterparty";
     walletId: string;
@@ -67,7 +88,8 @@ export interface CounterpartyConnection {
 export type SignedConnection =
     | EthereumConnection
     | TezosConnection
-    | SolanaConnection;
+    | SolanaConnection
+    | CosmosConnection;
 
 export type WalletConnection = SignedConnection | CounterpartyConnection;
 
@@ -262,10 +284,7 @@ export async function connectCoinbaseMobile(): Promise<EthereumConnection> {
         appLogoUrl: siteUrl("/images/logo-black.png"),
         darkMode: false,
     });
-    let eth = walletLink.makeWeb3Provider(
-        nodeEnv.ETH_RPC,
-        1
-    );
+    let eth = walletLink.makeWeb3Provider(nodeEnv.ETH_RPC, 1);
     let ethersProvider = await createEthersProvider(eth);
     const accounts = await eth.request({
         method: "eth_requestAccounts",
@@ -544,11 +563,71 @@ export async function connectSolana(): Promise<SolanaConnection> {
     };
 }
 
+/** Stargaze NFTs live on the Cosmos Hub; Keplr signs for it there. */
+export const COSMOS_CHAIN_ID = "cosmoshub-4";
+
+interface KeplrWindow {
+    keplr?: {
+        enable(chainId: string): Promise<void>;
+        getKey(chainId: string): Promise<{ bech32Address: string }>;
+        signArbitrary(
+            chainId: string,
+            signer: string,
+            data: string
+        ): Promise<CosmosSignature>;
+    };
+}
+
+/** Keplr's own wording when the visitor closes its window. */
+function isKeplrRejection(err: any) {
+    return /request rejected/i.test(err?.message || "");
+}
+
+export async function connectKeplr(): Promise<CosmosConnection> {
+    const keplr =
+        typeof window !== "undefined"
+            ? (window as unknown as KeplrWindow).keplr
+            : undefined;
+    if (!keplr)
+        throw walletError("wallet/not-installed", "Keplr is not installed");
+
+    let walletId: string;
+    try {
+        await keplr.enable(COSMOS_CHAIN_ID);
+        walletId = (await keplr.getKey(COSMOS_CHAIN_ID)).bech32Address;
+    } catch (err) {
+        if (isKeplrRejection(err))
+            throw walletError("wallet/request-rejected", err.message);
+        throw err;
+    }
+
+    return {
+        type: "cosmos",
+        provider: "keplr",
+        walletId,
+        signArbitrary: async (data: string) => {
+            try {
+                return await keplr.signArbitrary(
+                    COSMOS_CHAIN_ID,
+                    walletId,
+                    data
+                );
+            } catch (err) {
+                if (isKeplrRejection(err))
+                    throw walletError("wallet/signature-rejected", err.message);
+                throw err;
+            }
+        },
+    };
+}
+
 export const connectors: {
     [Key in Provider]: Key extends TezosProvider
         ? () => Promise<TezosConnection>
         : Key extends EthereumProvider
         ? () => Promise<EthereumConnection>
+        : Key extends CosmosProvider
+        ? () => Promise<CosmosConnection>
         : () => Promise<SolanaConnection>;
 } = {
     metamask: connectMetamask,
@@ -558,6 +637,7 @@ export const connectors: {
     bitski: connectBitski,
     tezos: connectTezos,
     solana: connectSolana,
+    keplr: connectKeplr,
 };
 
 type BlockchainConnection<B extends Blockchain> = B extends "ethereum"
@@ -566,6 +646,8 @@ type BlockchainConnection<B extends Blockchain> = B extends "ethereum"
     ? TezosConnection
     : B extends "solana"
     ? SolanaConnection
+    : B extends "cosmos"
+    ? CosmosConnection
     : never;
 
 export function connectDefault(blockchain: Blockchain) {
@@ -573,6 +655,7 @@ export function connectDefault(blockchain: Blockchain) {
         if (blockchain === "ethereum") return connectMetamask();
         if (blockchain === "tezos") return connectTezos();
         if (blockchain === "solana") return connectSolana();
+        if (blockchain === "cosmos") return connectKeplr();
     } catch (err) {
         console.error(err);
         return null;

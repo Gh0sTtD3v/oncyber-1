@@ -1,6 +1,8 @@
 import type { FetchedAsset } from "@uitypes/Asset";
+// Not cosmosAssets: that module pulls in the chain client.
+import { stargazeTokenUrl } from "@utils/stargazeLinks";
 
-export type MarketplaceId = "opensea" | "objkt" | "magiceden";
+export type MarketplaceId = "opensea" | "objkt" | "magiceden" | "stargaze";
 
 export interface MarketplaceLink {
     id: MarketplaceId;
@@ -42,12 +44,14 @@ const MARKETPLACE_HOSTS: Record<string, MarketplaceId> = {
     "opensea.io": "opensea",
     "objkt.com": "objkt",
     "magiceden.io": "magiceden",
+    "stargaze.zone": "stargaze",
 };
 
 const NAMES: Record<MarketplaceId, string> = {
     opensea: "OpenSea",
     objkt: "objkt",
     magiceden: "Magic Eden",
+    stargaze: "Stargaze",
 };
 
 function link(id: MarketplaceId, href: string): MarketplaceLink {
@@ -70,7 +74,7 @@ function knownPermalink(url?: string): MarketplaceLink | null {
 
 /**
  * Where the artwork can be bought or browsed: OpenSea for EVM chains, objkt
- * for Tezos, Magic Eden for Solana. Returns null when there is no marketplace
+ * for Tezos, Magic Eden for Solana, Stargaze for Cosmos Hub NFTs. Returns null when there is no marketplace
  * page we can point to (POAPs, Counterparty, uploads, and artworks from
  * marketplaces that have shut down, such as Nifty Gateway).
  */
@@ -94,6 +98,12 @@ export function marketplaceLink(
             );
         }
         return knownPermalink(asset.openSeaLink);
+    }
+
+    if (chain === "cosmos" || market === "stargaze") {
+        return contract && token != null
+            ? link("stargaze", stargazeTokenUrl(contract, token))
+            : null;
     }
 
     if (chain === "solana") {

@@ -141,6 +141,18 @@ async function SOLANA_isCollectionOwner(
     return isOwnerOfSolanaNft(walletId, collection);
 }
 
+async function COSMOS_isCollectionOwner(
+    walletId: string,
+    collection: CollectionData
+): Promise<Result<boolean>> {
+    // Every linked wallet is asked; only a Cosmos one can hold the token.
+    const { isCosmosAddress } = await import("@utils/cosmosAddress");
+    if (!isCosmosAddress(walletId)) return Success(false);
+
+    const { isOwnerOfCosmosNft } = await import("@utils/cosmosAssets");
+    return isOwnerOfCosmosNft(walletId, collection);
+}
+
 export async function isCollectionOwner(
     walletId: string,
     collection: CollectionData
@@ -156,6 +168,8 @@ export async function isCollectionOwner(
             return await TEZOS_isCollectionOwner(walletId, collection);
         } else if (blockchain === "solana") {
             return await SOLANA_isCollectionOwner(walletId, collection);
+        } else if (blockchain === "cosmos") {
+            return await COSMOS_isCollectionOwner(walletId, collection);
         } else {
             return Failure("Invalid blockchain param " + blockchain);
         }

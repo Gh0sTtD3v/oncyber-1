@@ -22,6 +22,12 @@ export const walletProviders = [
         logo: "/images/icons/solana.png",
     },
     {
+        // Stargaze NFTs live on the Cosmos Hub; Keplr signs for it.
+        key: "keplr",
+        title: "Keplr (Cosmos, Stargaze)",
+        logo: "/images/icons/cosmos.svg",
+    },
+    {
         key: "fortmatic",
         title: "Fortmatic",
         onlyEthereum: true,

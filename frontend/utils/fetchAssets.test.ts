@@ -20,6 +20,14 @@ jest.mock("./tezosAssets", () => ({ fetchTezosAssetById: jest.fn() }));
 jest.mock("./counterpartyAssets", () => ({
     fetchCounterPartyAssetById: jest.fn(),
 }));
+jest.mock("./cosmosAssets", () => ({
+    fetchCosmosAssetById: jest.fn(),
+    fetchOwnedCosmosAssets: jest.fn(),
+    isOwnerOfCosmosNft: jest.fn(),
+}));
+jest.mock("./cosmosAddress", () => ({
+    isCosmosContract: (addr: string) => addr.startsWith("cosmos1contract"),
+}));
 
 const load = () => require("./fetchAssets") as typeof import("./fetchAssets");
 beforeEach(() => {
@@ -177,4 +185,37 @@ test("unsupported Solana ownership and creation stay fail-closed", async () => {
         "Unavailable at the moment"
     );
     expect(mockSolanaLoaded).not.toHaveBeenCalled();
+});
+
+test("a Stargaze token is read from its collection, whichever wallet asks", async () => {
+    const { fetchAssetById } = load();
+    const lookup = jest.requireMock("./cosmosAssets").fetchCosmosAssetById;
+    const result = { success: true, asset: { name: "Stargaze artwork" } };
+    lookup.mockResolvedValue(result);
+    await expect(
+        fetchAssetById("ethereum", "cosmos1contract", "7")
+    ).resolves.toBe(result);
+    await expect(
+        fetchAssetById("cosmos", "anything", "8", "stargaze")
+    ).resolves.toBe(result);
+    expect(lookup.mock.calls).toEqual([
+        ["cosmos1contract", "7"],
+        ["anything", "8"],
+    ]);
+});
+
+test("Cosmos wallets list owned assets and check collection ownership", async () => {
+    const api = load();
+    const cosmos = jest.requireMock("./cosmosAssets");
+    const owned = { assets: [], hasMore: false };
+    cosmos.fetchOwnedCosmosAssets.mockResolvedValue(owned);
+    cosmos.isOwnerOfCosmosNft.mockResolvedValue({ success: true, value: true });
+    await expect(api.fetchOwnedAssets("cosmos", 2)).resolves.toBe(owned);
+    expect(cosmos.fetchOwnedCosmosAssets).toHaveBeenCalledWith("cosmos", 2);
+    await expect(
+        api.isOwnerOfNftCollection("cosmos", {
+            blockchain: "cosmos",
+            address: "cosmos1contract",
+        })
+    ).resolves.toEqual({ success: true, value: true });
 });

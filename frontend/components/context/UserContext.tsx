@@ -96,6 +96,11 @@ export type Signature =
     | {
           type: "tezos";
           publicKey: string;
+      }
+    | {
+          type: "cosmos";
+          publicKey: string;
+          sig: string;
       };
 
 export interface Account {

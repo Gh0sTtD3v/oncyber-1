@@ -12,13 +12,25 @@ jest.mock("./instanceusername", () => ({
 }));
 jest.mock("./instanceusername/generator", () => ({
     __esModule: true,
-    default: { CANVAS_SIZE: 64 },
+    default: { CANVAS_SIZE: 64, get: jest.fn(() => ({})) },
+}));
+jest.mock("./instanceusername/wrapper.js", () => ({
+    __esModule: true,
+    default: jest.fn(function () {
+        this.visible = true;
+    }),
 }));
 jest.mock(
     "@3factory/atlas",
     () => ({
         __esModule: true,
-        default: { get: () => ({ reset: jest.fn() }) },
+        default: {
+            get: () => ({
+                reset: jest.fn(),
+                remove: jest.fn(),
+                addImage: jest.fn(() => ({})),
+            }),
+        },
     }),
     { virtual: true }
 );
@@ -55,4 +67,24 @@ test("reusing the player factory resumes avatar rendering after every space exit
     }
     players.initUsername();
     expect(mockAvatars.enabled).toBe(true);
+});
+
+test("a name set before the name renderer exists still gets its wrapper", async () => {
+    const { Players } = require("./index");
+    const players = new Players();
+    // The studio's spawn marker labels itself while the space loads, before
+    // initUsername creates the renderer that used to attach wrappers.
+    const instance: any = { visible: false };
+    await expect(
+        players.updateUserName(
+            instance,
+            null,
+            "Where visitors will spawn",
+            null,
+            true
+        )
+    ).resolves.toBeUndefined();
+    expect(instance.username.wrapper).toBeDefined();
+    expect(instance.username.wrapper.visible).toBe(false);
+    expect(instance.nameTagTextOnly).toBe(true);
 });

@@ -2,7 +2,6 @@ const ethUtil = require("ethereumjs-util");
 
 import { auth } from "@utils/firebaseAdmin";
 
-
 import { ethers } from "ethers";
 
 var nacl = require("tweetnacl");
@@ -18,6 +17,8 @@ import { isValidGnosisSignature } from "../../../../../../utils/auth/gnosis";
 import { nodeEnv } from "@env";
 
 import { openNonce, tezosLoginPayload } from "@utils/auth/loginNonce";
+
+import { verifyCosmos } from "@utils/auth/cosmosLogin";
 
 export function toHex(s) {
     let hex = "";
@@ -125,7 +126,8 @@ const tezosAddrToCurve = {
  */
 export async function verifyTezos(publicKey, owner, signature, nonce) {
     if (!publicKey || !signature || !nonce) return false;
-    if (!publicKey.startsWith("edpk") || !owner?.startsWith("tz1")) return false;
+    if (!publicKey.startsWith("edpk") || !owner?.startsWith("tz1"))
+        return false;
 
     const key = b58cdecode(publicKey, prefix.edpk);
     if (b58cencode(hash(key, 20), prefix.tz1) !== owner) return false;
@@ -176,12 +178,23 @@ export async function validateSig({ sig, owner, req }) {
         isValid = verifySolana(arrSig, nonce, owner);
     } else if (sig.type === "tezos") {
         try {
-            isValid = await verifyTezos(sig.publicKey, owner, sig.sig, getNonce(req));
+            isValid = await verifyTezos(
+                sig.publicKey,
+                owner,
+                sig.sig,
+                getNonce(req)
+            );
         } catch (err) {
             console.error(err);
 
             throw new Error("Invalid tezos credentials");
         }
+    } else if (sig.type === "cosmos") {
+        isValid = verifyCosmos(
+            { publicKey: sig.publicKey, sig: sig.sig },
+            owner,
+            getNonce(req)
+        );
     } else if (sig.type === "web2") {
         try {
             const adminAuth = auth();

@@ -7,6 +7,7 @@
 //   pnpm dev:local            keep what you changed last time
 //   pnpm dev:local --reset    start again from the fixtures
 //   pnpm dev:local --no-lobby skip the lobby server
+//   pnpm dev:local --windows  start npx/npm/pnpm through the Windows shell
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
@@ -19,6 +20,20 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
 const DATA = join(HERE, ".emulator-data");
 const args = new Set(process.argv.slice(2));
+
+// npx, npm and pnpm are .cmd scripts on Windows, which Node starts only
+// through the shell (and refuses outright since Node 20.12). `--windows`
+// starts them that way; without it nothing below changes.
+const WINDOWS_SHELL = args.has("--windows");
+const shellOption = WINDOWS_SHELL ? { shell: true } : {};
+
+/** The shell joins arguments with spaces: quote any it would split or read. */
+function shellSafe(cmdArgs) {
+    if (!WINDOWS_SHELL) return cmdArgs;
+    return cmdArgs.map((a) =>
+        /[\s"&|<>^()%!]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a
+    );
+}
 
 // Pinned so every contributor runs the same emulators.
 const FIREBASE_TOOLS = "firebase-tools@15.34.2";
@@ -55,14 +70,21 @@ function waitForPort(hostPort, timeoutMs = 120_000) {
 
 const children = [];
 function run(name, cmd, cmdArgs, options = {}) {
-    const child = spawn(cmd, cmdArgs, {
+    const child = spawn(cmd, shellSafe(cmdArgs), {
         stdio: "inherit",
         cwd: ROOT,
         // Own process group, so stop() reaches everything it starts (npx ->
         // firebase -> the Java emulators), not just the first process.
         detached: process.platform !== "win32",
+        ...shellOption,
         ...options,
     });
+    if (WINDOWS_SHELL) {
+        child.on("error", (err) => {
+            log(`${name} could not start: ${err.message}`);
+            stop(1);
+        });
+    }
     child.on("exit", (code, signal) => {
         if (!stopping) {
             log(`${name} stopped (${signal || code}); shutting down.`);
@@ -80,6 +102,16 @@ function stop(code = 0) {
     // SIGINT lets the emulators save their data before they exit.
     for (const { child } of children) {
         if (child.exitCode != null) continue;
+        if (WINDOWS_SHELL) {
+            // Ctrl+C already reached every process in this console. When one
+            // piece fails instead, end what its shell started too (firebase,
+            // the Java emulators), not the shell alone.
+            if (code !== 0 && child.pid != null)
+                spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+                    stdio: "ignore",
+                });
+            continue;
+        }
         try {
             process.kill(-child.pid, "SIGINT");
         } catch {
@@ -179,10 +211,11 @@ async function main() {
             log("installing the lobby server (first run only)");
             const install = spawnSync(
                 "npm",
-                ["--prefix", "multiplayer", "ci"],
+                shellSafe(["--prefix", "multiplayer", "ci"]),
                 {
                     cwd: ROOT,
                     stdio: "inherit",
+                    ...shellOption,
                 }
             );
             if (install.status !== 0) {

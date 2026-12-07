@@ -82,6 +82,21 @@ describe("marketplaceLink", () => {
         ).toBe("https://magiceden.io/item-details/Mint111");
     });
 
+    it("links Stargaze NFTs on the Cosmos Hub to Stargaze", () => {
+        expect(
+            marketplaceLink({
+                blockchain: "cosmos",
+                marketplace: "stargaze",
+                contract_address: "cosmos1contract",
+                token_id: "12",
+            })
+        ).toEqual({
+            id: "stargaze",
+            name: "Stargaze",
+            href: "https://www.stargaze.zone/m/cosmos1contract/12",
+        });
+    });
+
     it("returns null when there is no marketplace page", () => {
         expect(marketplaceLink(null)).toBeNull();
         expect(

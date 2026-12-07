@@ -55,6 +55,11 @@ const items: Array<NftOptions> = [
         disabled: false,
         value: "tezos",
     },
+    {
+        title: "Stargaze (Cosmos)",
+        disabled: false,
+        value: "cosmos",
+    },
     // Keep disabled until we have authenticated counterparty users
     // {
     //     title: "Counterparty",
@@ -92,6 +97,7 @@ const icons: Record<NftSource, string> = {
     counterparty: "/v2/icons/counterparty.svg",
     mycollections: "",
     solana: "/v2/icons/solana.svg",
+    cosmos: "/v2/icons/cosmos.svg",
 };
 
 const labels: Record<NftSource, string> = {
@@ -102,7 +108,11 @@ const labels: Record<NftSource, string> = {
     counterparty: "Search in offical xchain cards",
     mycollections: "Search in your NFT collections",
     solana: "Enter mint address",
+    cosmos: "Enter the Stargaze collection URL or cosmos1… contract",
 };
+
+/** The contract in a stargaze.zone collection or token link. */
+const STARGAZE_LINK = /^https:\/\/(?:www\.)?stargaze\.zone\/m\/([a-z0-9]+)/;
 
 function collectionsEq(c1: CollectionData, c2: CollectionData): boolean {
     if (c1.blockchain !== c2.blockchain) return false;
@@ -214,6 +224,8 @@ export function SpaceGatingNfts({ initState, onClose }: GatingUIProps) {
                     query.startsWith(OBJKT_COLLECTION_URL_PREFIX)
                 ) {
                     query = query.slice(OBJKT_COLLECTION_URL_PREFIX.length);
+                } else if (nftSource === "cosmos") {
+                    query = query.match(STARGAZE_LINK)?.[1] || query;
                 }
 
                 // @ts-ignore
