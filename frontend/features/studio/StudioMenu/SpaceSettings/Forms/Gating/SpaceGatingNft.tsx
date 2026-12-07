@@ -3,6 +3,7 @@ import Dropdown from "@ui/components/Dropdown";
 import { CollectionData, Experience } from "@uitypes/experience";
 import Spinner from "@ui/components/Spinner";
 import { fetchCollections, fetchUserCollections } from "@utils/fetchAssets";
+import { stargazeContract } from "@utils/stargazeContract";
 import { KeyboardEvent, useContext, useEffect, useState } from "react";
 import styled from "styled-components";
 import { useSpaceGatingEditor } from "../context/SpaceGatingContext";
@@ -112,7 +113,8 @@ const labels: Record<NftSource, string> = {
 };
 
 /** The contract in a stargaze.zone collection or token link. */
-const STARGAZE_LINK = /^https:\/\/(?:www\.)?stargaze\.zone\/m\/([a-z0-9]+)/;
+/** The collection in a stargaze.zone link: its contract or its name. */
+const STARGAZE_LINK = /^https:\/\/(?:www\.)?stargaze\.zone\/m\/([a-z0-9_-]+)/i;
 
 function collectionsEq(c1: CollectionData, c2: CollectionData): boolean {
     if (c1.blockchain !== c2.blockchain) return false;
@@ -225,7 +227,10 @@ export function SpaceGatingNfts({ initState, onClose }: GatingUIProps) {
                 ) {
                     query = query.slice(OBJKT_COLLECTION_URL_PREFIX.length);
                 } else if (nftSource === "cosmos") {
-                    query = query.match(STARGAZE_LINK)?.[1] || query;
+                    const linked = query.match(STARGAZE_LINK)?.[1];
+                    // stargaze.zone links name the collection; look up its
+                    // contract (utils/stargazeContract).
+                    if (linked) query = await stargazeContract(linked);
                 }
 
                 // @ts-ignore

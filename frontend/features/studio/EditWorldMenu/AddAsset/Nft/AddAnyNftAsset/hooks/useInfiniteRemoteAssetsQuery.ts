@@ -18,6 +18,8 @@ import {
     fetchCosmosCollectionAssets,
 } from "@utils/cosmosAssets";
 import { isCosmosContract } from "@utils/cosmosAddress";
+import { isStargazeName } from "@utils/stargazeNames";
+import { stargazeContract } from "@utils/stargazeContract";
 import {
     fetchTezosAssetById,
     fetchTezosCollectionAssets,
@@ -44,29 +46,44 @@ export const OBJKT_COLLECTION_PREFIX = "https://objkt.com/collections/";
 
 /** stargaze.zone/m/<collection>[/<token id> | /tokens] */
 const STARGAZE_LINK =
-    /^https:\/\/(?:www\.)?stargaze\.zone\/m\/([a-z0-9]+)(?:\/([^/?#]+))?/;
+    /^https:\/\/(?:www\.)?stargaze\.zone\/m\/([a-z0-9_-]+)(?:\/([^/?#]+))?/i;
+
+/** Tabs of a collection page, not token ids: /m/badkids/activity, ... */
+const STARGAZE_COLLECTION_PAGES = new Set([
+    "tokens",
+    "offers",
+    "activity",
+    "analytics",
+    "holders",
+    "from-creator",
+]);
 
 /**
- * A Stargaze collection or token: a stargaze.zone link, a cosmos1… collection
- * contract, or `<contract>/<token id>`.
+ * A Stargaze collection or token: a stargaze.zone link (by contract or by
+ * the collection's name, as the site links them), a cosmos1… collection
+ * contract, or `<contract>/<token id>`. A name is turned into its contract
+ * when the collection loads (stargazeContract).
  */
 export function parseStargazeQuery(id: string) {
-    let contract: string;
+    let collection: string;
     let tokenId: string | null = null;
     const link = id.match(STARGAZE_LINK);
     if (link) {
-        contract = link[1];
-        if (link[2] && link[2] !== "tokens")
+        collection = link[1];
+        if (link[2] && !STARGAZE_COLLECTION_PAGES.has(link[2]))
             tokenId = decodeURIComponent(link[2]);
+        // Only a link may name a collection: plain text is a contract.
+        if (!isCosmosContract(collection) && !isStargazeName(collection))
+            return null;
     } else {
         const [first, second] = id.trim().split("/");
-        contract = first;
+        collection = first;
         tokenId = second || null;
+        if (!isCosmosContract(collection)) return null;
     }
-    if (!isCosmosContract(contract)) return null;
     return {
         blockchain: "cosmos" as const,
-        collection: contract,
+        collection,
         tokenId,
         provider: "stargaze",
         type: tokenId ? "asset" : "collection",
@@ -358,17 +375,20 @@ export async function fetcher([
     }
 
     if (provider === "stargaze") {
+        // A link by name: ask the server for the contract first.
+        const contract = await stargazeContract(addr).catch((err) => {
+            console.warn("[Stargaze] could not find the collection", err);
+            throw err;
+        });
         if (tokenId) {
             const data = await fetchCosmosAssetById(
-                addr,
+                contract,
                 tokenId,
                 abortController?.signal
             );
-            if (data.success === false)
-                console.error(
-                    "[Stargaze] could not load the token",
-                    data.error
-                );
+            // A warning: Next shows console.error as a full-page error.
+            if (data.success === false && !abortController?.signal?.aborted)
+                console.warn("[Stargaze] could not load the token", data.error);
             if (data.success === true) {
                 return {
                     assets: [formatAsset(data.asset)],
@@ -379,12 +399,15 @@ export async function fetcher([
             return emptyResult.data;
         }
         const page = await fetchCosmosCollectionAssets(
-            addr,
+            contract,
             continuation,
             abortController?.signal
         ).catch((err) => {
             // The panel only says "Artwork unavailable"; the reason is here.
-            console.error("[Stargaze] could not load the collection", err);
+            // Cancelled requests are routine (the panel re-fetches), and a
+            // warning, unlike console.error, doesn't take over the page.
+            if (!abortController?.signal?.aborted)
+                console.warn("[Stargaze] could not load the collection", err);
             throw err;
         });
         return {

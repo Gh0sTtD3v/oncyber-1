@@ -8,7 +8,7 @@ import { isCosmosContract, toCosmosAddress } from "./cosmosAddress";
 import { Failure, Result, Success } from "./js";
 import { getMimeType } from "./mimeUtils";
 import { stargazeCollectionUrl, stargazeTokenUrl } from "./stargazeLinks";
-import { IPFS, ipfsCID, ipfsToHttp } from "./urlUtils";
+import { IPFS, ipfsCID, ipfsToHttp, STARGAZE_IPFS_GATEWAYS } from "./urlUtils";
 
 /**
  * Stargaze NFTs, read from the chain. Since Stargaze moved to the Cosmos Hub
@@ -43,20 +43,31 @@ const MAX_RETRIES = 2;
 /** Longest wait honoured from a Retry-After header. */
 const MAX_RETRY_WAIT_MS = 5000;
 
-let inFlight = 0;
-const waiting: Array<() => void> = [];
-
-async function limited<T>(task: () => Promise<T>): Promise<T> {
-    if (inFlight >= MAX_IN_FLIGHT)
-        await new Promise<void>((resolve) => waiting.push(resolve));
-    inFlight++;
-    try {
-        return await task();
-    } finally {
-        inFlight--;
-        waiting.shift()?.();
-    }
+/** Runs tasks with at most `max` of them in flight; the rest wait. */
+function limiter(max: number) {
+    let inFlight = 0;
+    const waiting: Array<() => void> = [];
+    return async function limited<T>(task: () => Promise<T>): Promise<T> {
+        if (inFlight >= max)
+            await new Promise<void>((resolve) => waiting.push(resolve));
+        inFlight++;
+        try {
+            return await task();
+        } finally {
+            inFlight--;
+            waiting.shift()?.();
+        }
+    };
 }
+
+const limited = limiter(MAX_IN_FLIGHT);
+
+/**
+ * Token metadata reads, kept apart from chain queries. Public IPFS gateways
+ * refuse bursts too (Filebase answers 429 past one or two at a time).
+ */
+const MAX_METADATA_IN_FLIGHT = 6;
+const metadataLimited = limiter(MAX_METADATA_IN_FLIGHT);
 
 function retryDelay(res: Response, attempt: number) {
     const seconds = Number(res.headers?.get?.("retry-after"));
@@ -171,13 +182,24 @@ async function readMetadata(
     if (!info.token_uri || typeof window === "undefined") return extension;
     let failure = "";
     for (const url of metadataUrls(info.token_uri)) {
+        // A gateway still searching IPFS can hang for half a minute: give
+        // each one a limit and move on to the next.
+        const attempt = new AbortController();
+        const onAbort = () => attempt.abort();
+        signal?.addEventListener("abort", onAbort);
+        const timer = setTimeout(onAbort, METADATA_TIMEOUT_MS);
         try {
-            const res = await fetch(url, { signal });
+            const res = await metadataLimited(() =>
+                fetch(url, { signal: attempt.signal })
+            );
             if (res.ok) return { ...extension, ...(await res.json()) };
             failure = `${url} answered ${res.status}`;
         } catch (err) {
             if (signal?.aborted) throw err;
             failure = `${url}: ${err?.message || err}`;
+        } finally {
+            clearTimeout(timer);
+            signal?.removeEventListener("abort", onAbort);
         }
     }
     // Without its metadata a token has no image, and the studio can only
@@ -186,22 +208,23 @@ async function readMetadata(
     return extension;
 }
 
+const METADATA_TIMEOUT_MS = 10_000;
+
 /**
- * Where a token_uri can be read. Oncyber's own IPFS gateway comes first: in
- * the browser, public gateways (ipfs.io, dweb.link) refuse these requests
- * outright, as seen with Stargaze collections.
+ * Where a token_uri can be read, in the order of STARGAZE_IPFS_GATEWAYS
+ * (utils/urlUtils), which says why.
  */
 export function metadataUrls(tokenUri: string): string[] {
     const cid = ipfsCID(tokenUri);
     if (!cid) return [tokenUri];
-    return [IPFS.cyber(cid), IPFS.ipfs(cid), `https://dweb.link/ipfs/${cid}`];
+    return IPFS.gateway(cid, ...STARGAZE_IPFS_GATEWAYS);
 }
 
-/** An IPFS link as the browser loads it: through Oncyber's gateway. */
+/** An IPFS link as the browser loads it: the first Stargaze gateway. */
 function viewUrl(uri?: string) {
     if (!uri) return undefined;
     const cid = ipfsCID(uri);
-    return cid ? IPFS.cyber(cid) : uri;
+    return cid ? IPFS.gateway(cid, STARGAZE_IPFS_GATEWAYS[0])[0] : uri;
 }
 
 /** An Oncyber asset from a token's on-chain data. */
@@ -374,7 +397,7 @@ export async function fetchOwnedCosmosAssets(owner: string, page: any = 0) {
             hasMore: index + 1 < collections.length,
         };
     } catch (error) {
-        console.error("Could not read Cosmos NFTs", error);
+        console.warn("[Stargaze] could not read Cosmos NFTs", error);
         return { hasError: true, error };
     }
 }
@@ -404,6 +427,9 @@ export async function fetchCosmosCollectionAssets(
             })
         )
     );
+    // A cancelled page (the panel moved on) is not a failure: pass it on
+    // as the cancellation it is.
+    signal?.throwIfAborted();
     // Every token failing is the server, not the tokens: say so.
     if (tokens.length > 0 && !assets.some(Boolean))
         throw new CosmosQueryError(

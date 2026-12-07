@@ -3,6 +3,7 @@ import { api } from "@utils/rpc/server";
 import { getMediaInfo } from "./getMediaInfo";
 import { getPoapAssets } from "./getPoapAssets";
 import { getPoapOwners } from "./getPoapOwners";
+import { resolveStargazeCollection } from "./resolveStargazeName";
 import {
     uploadOverwriteAsset,
     getSharedAssets,
@@ -23,6 +24,7 @@ const AssetService = {
     getAssets,
     getChainAssets,
     uploadVideoPreview,
+    resolveStargazeCollection,
     //...
 };
 

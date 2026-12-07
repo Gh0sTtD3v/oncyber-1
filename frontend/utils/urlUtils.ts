@@ -61,7 +61,7 @@ export function ipfsHttpCID(url: string) {
     return null;
 }
 
-export type IPFSGateway = "ipfs" | "cyber" | "autograph";
+export type IPFSGateway = "ipfs" | "cyber" | "autograph" | "filebase" | "lens";
 
 export const IPFS = {
     ipfs(cid: string) {
@@ -76,6 +76,19 @@ export const IPFS = {
         return `https://gateway.autograph.io/ipfs/${cid}`;
     },
 
+    /**
+     * A public gateway that finds files Oncyber's own doesn't hold (Pinata
+     * gives up on those after about 30 s) and allows browser reads (CORS).
+     */
+    filebase(cid: string) {
+        return `https://ipfs.filebase.io/ipfs/${cid}`;
+    },
+
+    /** A public gateway that serves a page of requests at once (CORS too). */
+    lens(cid: string) {
+        return `https://gw.ipfs-lens.dev/ipfs/${cid}`;
+    },
+
     gateway(cid: string, ...types: IPFSGateway[]) {
         //
         let urls = [];
@@ -87,12 +100,28 @@ export const IPFS = {
                 urls.push(IPFS.cyber(cid));
             } else if (type === "ipfs") {
                 urls.push(IPFS.ipfs(cid));
+            } else if (type === "filebase") {
+                urls.push(IPFS.filebase(cid));
+            } else if (type === "lens") {
+                urls.push(IPFS.lens(cid));
             }
         });
 
         return urls;
     },
 };
+
+/**
+ * Gateways for Stargaze (Cosmos) NFT files, in order. Most of these files
+ * are not on Oncyber's Pinata gateway, which searches ~30 s before a 404;
+ * ipfs.io and dweb.link refuse automated reads (429); Filebase serves them
+ * but only one or two at a time. ipfs-lens serves a full page at once.
+ */
+export const STARGAZE_IPFS_GATEWAYS: IPFSGateway[] = [
+    "lens",
+    "filebase",
+    "cyber",
+];
 
 let WRES_RE = /w_\d+/;
 

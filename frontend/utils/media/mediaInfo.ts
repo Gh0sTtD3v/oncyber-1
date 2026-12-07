@@ -2,7 +2,7 @@ import { MediaInfo } from "@uitypes/mediaInfo";
 import { FetchedAsset } from "@uitypes/Asset";
 import { getMime } from "../formatAssets";
 import { isUploadable, supportedMimes, withCover } from "../mimeUtils";
-import { IPFS, ipfsCID, relay } from "../urlUtils";
+import { IPFS, ipfsCID, relay, STARGAZE_IPFS_GATEWAYS } from "../urlUtils";
 
 // On the server, asset URLs come from users: probe them through publicFetch.
 async function head(url: string): Promise<Response> {
@@ -162,7 +162,13 @@ function preprocessUrl(asset: FetchedAsset, url: string, field: string) {
 
     if (cid != null) {
         //
-        alts.push(...IPFS.gateway(cid, "cyber", "autograph", "ipfs"));
+        // Stargaze files are mostly not on Oncyber's gateway, which takes
+        // ~30 s to say so: they have their own gateway order.
+        alts.push(
+            ...(asset.blockchain === "cosmos"
+                ? IPFS.gateway(cid, ...STARGAZE_IPFS_GATEWAYS)
+                : IPFS.gateway(cid, "cyber", "autograph", "ipfs", "filebase"))
+        );
     } else {
         //
         alts.push(url);

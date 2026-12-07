@@ -161,7 +161,7 @@ describe("fetchCosmosAssetById", () => {
             external_link: `https://www.stargaze.zone/m/${COLLECTION}/1`,
         });
         expect(result.asset.image_url).toBe(
-            "https://cyber.mypinata.cloud/ipfs/QmImages/1.png"
+            "https://gw.ipfs-lens.dev/ipfs/QmImages/1.png"
         );
         // The studio's media check reads the IPFS hash from this form.
         expect(result.asset.image_original_url).toBe(
@@ -348,14 +348,44 @@ describe("public servers that rate-limit", () => {
 });
 
 describe("token metadata", () => {
-    it("reads an IPFS token_uri through Oncyber's gateway first", () => {
+    it("reads an IPFS token_uri through the Stargaze gateways in order", () => {
         expect(api.metadataUrls("ipfs://QmMeta/1")).toEqual([
+            "https://gw.ipfs-lens.dev/ipfs/QmMeta/1",
+            "https://ipfs.filebase.io/ipfs/QmMeta/1",
             "https://cyber.mypinata.cloud/ipfs/QmMeta/1",
-            "https://ipfs.io/ipfs/QmMeta/1",
-            "https://dweb.link/ipfs/QmMeta/1",
         ]);
         expect(api.metadataUrls("https://example.com/1.json")).toEqual([
             "https://example.com/1.json",
         ]);
+    });
+});
+
+describe("cancelled requests", () => {
+    it("rejects as a cancellation, not as a collection failure", async () => {
+        const controller = new AbortController();
+        global.fetch = jest.fn(async (url: string) => {
+            // The all_tokens query (base64 of {"all_tokens":...}) answers.
+            if (url.includes("eyJhbGxfdG9rZW5z"))
+                return {
+                    ok: true,
+                    status: 200,
+                    headers: { get: () => null },
+                    json: async () => ({ data: { tokens: ["1", "2"] } }),
+                };
+            controller.abort();
+            throw new DOMException(
+                "signal is aborted without reason",
+                "AbortError"
+            );
+        }) as any;
+        const error = await api
+            .fetchCosmosCollectionAssets(
+                COLLECTION,
+                undefined,
+                controller.signal
+            )
+            .catch((err) => err);
+        expect(error.name).toBe("AbortError");
+        expect(error.message).not.toMatch(/Could not read the collection/);
     });
 });
