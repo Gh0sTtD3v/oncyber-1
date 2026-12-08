@@ -336,7 +336,7 @@ export class VRControls extends AbstractControls {
 
     tmpNormal = new Vector3()
 
-    /** Shows the menu's button when looking down; dwell counts as a click. */
+    /** Shows the menu's button after a steady look down; dwell counts as a click. */
     updateMenu(deltaTime) {
 
         if (!this.menu) return
@@ -350,6 +350,10 @@ export class VRControls extends AbstractControls {
             type: 'frame',
 
             pitch,
+
+            look: this.tmpForward,
+
+            headAims: this.pointer === this.camera,
 
             hover: this.menu.hit(this.pointer),
 

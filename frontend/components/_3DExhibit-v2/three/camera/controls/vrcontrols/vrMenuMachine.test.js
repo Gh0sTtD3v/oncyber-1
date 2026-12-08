@@ -5,16 +5,46 @@ import {
     transitionVRMenu,
 } from "./vrMenuMachine";
 
-const DOWN = -60 * (Math.PI / 180);
+const DEGREE = Math.PI / 180;
+const DOWN = -60 * DEGREE;
 const AHEAD = 0;
-const frame = (pitch, hover = null, dt = 0.016) => ({
+// The head's forward direction at a pitch, turned `yaw` to the side.
+const lookAt = (pitch, yaw = 0) => ({
+    x: Math.cos(pitch) * Math.sin(yaw),
+    y: Math.sin(pitch),
+    z: -Math.cos(pitch) * Math.cos(yaw),
+});
+const frame = (
+    pitch,
+    hover = null,
+    dt = 0.016,
+    { yaw = 0, headAims = true } = {}
+) => ({
     type: "frame",
     pitch,
+    look: lookAt(pitch, yaw),
+    headAims,
     hover,
     dt,
 });
 const select = (hover = null) => ({ type: "select", hover });
-const state = (phase, hover = null, dwell = 0) => ({ phase, hover, dwell });
+const state = (phase, hover = null, dwell = 0) => ({
+    phase,
+    hover,
+    dwell,
+    held: 0,
+    anchor: null,
+});
+/** Frames of `dt` seconds until the phase changes or `seconds` pass. */
+const run = (from, seconds, event) => {
+    let s = from;
+    let t = 0;
+    while (s.phase === from.phase && t < seconds - 1e-9) {
+        s = transitionVRMenu(s, event(t));
+        t += 0.1;
+    }
+    return { s, t };
+};
 
 describe("transitionVRMenu", () => {
     test.each([
@@ -24,8 +54,25 @@ describe("transitionVRMenu", () => {
             frame(AHEAD),
             "hidden",
         ],
-        ["looking down shows the button", state("hidden"), frame(DOWN), "icon"],
+        [
+            "a glance down does not show the button",
+            state("hidden"),
+            frame(DOWN),
+            "hidden",
+        ],
         ["a slight tilt does not", state("hidden"), frame(-0.5), "hidden"],
+        [
+            "a controller taking over hides the button",
+            state("icon"),
+            frame(DOWN, null, 0.016, { headAims: false }),
+            "hidden",
+        ],
+        [
+            "the open menu stays for a controller",
+            state("open"),
+            frame(AHEAD, null, 0.016, { headAims: false }),
+            "open",
+        ],
         [
             "looking back up hides the button",
             state("icon"),
@@ -80,6 +127,45 @@ describe("transitionVRMenu", () => {
         ["nothing happens after exit", state("exit"), select("close"), "exit"],
     ])("%s", (_, from, event, phase) => {
         expect(transitionVRMenu(from, event).phase).toBe(phase);
+    });
+
+    test("looking down steadily for long enough shows the button", () => {
+        const { s, t } = run(state("hidden"), 10, () => frame(DOWN, null, 0.1));
+        expect(s.phase).toBe("icon");
+        expect(t).toBeGreaterThan(VR_MENU.HOLD - 0.01);
+        expect(t).toBeLessThan(VR_MENU.HOLD + 0.21);
+    });
+
+    test("a small drift keeps counting", () => {
+        const drift = (t) =>
+            frame(DOWN + (t % 1) * 5 * DEGREE, null, 0.1, {
+                yaw: (t % 1) * 5 * DEGREE,
+            });
+        expect(run(state("hidden"), 10, drift).s.phase).toBe("icon");
+    });
+
+    test("a big move starts the count again", () => {
+        // Turning 60 degrees after 2 s (looking 60 degrees down, the gaze moves
+        // about 29): the button comes 3 s after the turn.
+        const turn = (t) =>
+            frame(DOWN, null, 0.1, { yaw: t < 2 ? 0 : 60 * DEGREE });
+        const { s, t } = run(state("hidden"), 10, turn);
+        expect(s.phase).toBe("icon");
+        expect(t).toBeGreaterThan(2 + VR_MENU.HOLD - 0.01);
+    });
+
+    test("looking back up starts the count again", () => {
+        let s = run(state("hidden"), 2, () => frame(DOWN, null, 0.1)).s;
+        expect(s.held).toBeGreaterThan(1.5);
+        s = transitionVRMenu(s, frame(AHEAD));
+        expect(s).toBe(VR_MENU_START);
+    });
+
+    test("with a controller pointing, looking down never shows it", () => {
+        const { s } = run(VR_MENU_START, 10, () =>
+            frame(DOWN, null, 0.1, { headAims: false })
+        );
+        expect(s).toBe(VR_MENU_START);
     });
 
     test("keeping the head on a target long enough chooses it", () => {
