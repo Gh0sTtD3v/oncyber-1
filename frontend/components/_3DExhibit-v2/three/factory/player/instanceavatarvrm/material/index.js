@@ -71,6 +71,8 @@ import {
 
 	positionView,
 
+	positionWorld,
+
 	screenCoordinate,
 
 	normalLocal,
@@ -91,6 +93,7 @@ import { avatarLighting } from '@features/lobby/webgpu/avatarLighting'
 import Shared from '@3shared'
 
 import { compactTravelAvatarFadeScale } from '@features/lobby/worldTravelCamera'
+import { WHOLE_NEAR_CAMERA, ownBodyCut } from '../nearCamera'
 
 
 /*
@@ -367,9 +370,21 @@ function avatarUv( material ) {
 	return vUv
 }
 
+/** The instance's opacity, without the near-camera flag (nearCamera.js). */
+function instanceOpacity() {
+
+	const raw = attribute( 'opacity', 'float' )
+
+	return raw.sub( step( WHOLE_NEAR_CAMERA - 0.5, raw ).mul( WHOLE_NEAR_CAMERA ) )
+}
+
 function fadeDiscard( material ) {
 
-	const vOpacity = attribute( 'opacity', 'float' )
+	const raw = attribute( 'opacity', 'float' )
+
+	const wholeNearCamera = step( WHOLE_NEAR_CAMERA - 0.5, raw )
+
+	const vOpacity = instanceOpacity()
 
 	const fadeScale = material.uniforms.avatarCameraFadeScale
 
@@ -386,7 +401,13 @@ function fadeDiscard( material ) {
 		abs( mod( positionView.negate(), level ).sub( halfLevel ) ).div( halfLevel )
 	) )
 
-	If( min( fades.x.mul( fades.y ).mul( fades.z ), vOpacity ).lessThan( 0.01 ), () => {
+	If( min( max( fades.x.mul( fades.y ).mul( fades.z ), wholeNearCamera ), vOpacity ).lessThan( 0.01 ), () => {
+
+		Discard()
+	} )
+
+	// The own body in VR stops at the neck: the head is where the eyes are.
+	If( wholeNearCamera.greaterThan( 0.5 ).and( positionWorld.y.greaterThan( ownBodyCut ) ), () => {
 
 		Discard()
 	} )
@@ -421,7 +442,7 @@ function setupAvatar( material ) {
 
 	if( material.lighting ) {
 
-		const vOpacity = attribute( 'opacity', 'float' )
+		const vOpacity = instanceOpacity()
 
 		const color = Fn( () => {
 

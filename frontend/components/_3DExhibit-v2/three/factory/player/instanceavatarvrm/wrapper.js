@@ -119,6 +119,9 @@ export default class AnimatedWrapper {
 
 		this._opacity   = 1
 
+		// The visitor's own body in VR: drawn whole near the camera, without its head (nearCamera.js).
+		this.wholeNearCamera = false
+
 		this.opacity = 1
 
 

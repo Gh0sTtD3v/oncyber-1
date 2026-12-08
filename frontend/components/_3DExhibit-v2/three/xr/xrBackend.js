@@ -61,7 +61,9 @@ export function xrSessionInit({ isWebGPUBackend = false } = {}) {
  * How sharp the headset's picture is: three's fixed foveation (0 to 1: how
  * coarse the edges of each eye's view are drawn; three starts at 1, the
  * coarsest, which shows as blocky, jagged edges on a Quest 2) and the
- * framebuffer scale (1: the headset's recommended size). Both can be set
+ * framebuffer scale (1: the headset's recommended size, which on a Quest 2
+ * is 1440 by 1584 an eye, under its 1832 by 1920 screen: thin edges such as
+ * frames and bars then shimmer whatever the antialiasing). Both can be set
  * from the page's address, `?vrFoveation=0.2&vrScale=1.2`, to try values on
  * a headset; anything out of range keeps the default.
  *
@@ -77,12 +79,15 @@ export function xrDrawing({ search = "" } = {}) {
     };
     return {
         foveation: read("vrFoveation", XR_FOVEATION, 0, 1),
-        scale: read("vrScale", 1, 0.5, 2),
+        scale: read("vrScale", XR_SCALE, 0.5, 2),
     };
 }
 
 /** The default foveation: edges a little coarser than the centre, not blocky. */
 export const XR_FOVEATION = 0.5;
+
+/** The default framebuffer scale: about a Quest 2's own screen. */
+export const XR_SCALE = 1.25;
 
 /**
  * Asks for an immersive session and hands it to three's XR manager, the

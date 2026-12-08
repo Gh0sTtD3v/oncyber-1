@@ -1,7 +1,7 @@
 
 // @ts-check
 
-import { Group, Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three'
+import { CircleGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 
 import Events from '@3events'
 
@@ -38,6 +38,19 @@ import { choosePointer, floorTarget, holdsController, pointsByItself } from "./v
 import { VRDiagnostics, describeDrawing } from "./vrDiagnostics"
 
 import { amplitude_logAnalyticsEvent } from "@utils/analytics"
+
+import Players from "@3factory/player"
+
+import { VR_MENU } from "./vrMenuMachine"
+
+import { BODY, FLOOR_DWELL_START, bodyFit, followHead, scaleFor, stepFloorDwell, vrWorldScale } from "./vrLook"
+
+import { MINIMUM_MIX_RATIO } from "@3constants"
+
+import { ownBodyCut } from "@3factory/player/instanceavatarvrm/nearCamera"
+
+/** World units: nearer than this is not drawn (the body is close to the eyes). */
+const VR_NEAR = 0.05
 
 const DOWN = new Vector3(0, -1, 0)
 
@@ -106,6 +119,21 @@ export class VRControls extends AbstractControls {
 
         /** Whether a volume button is held as a click. */
         this.volumeHeld = false
+
+        /** Moving by looking at the floor (vrLook.js). */
+        this.floorDwell = FLOOR_DWELL_START
+
+        /** Whether a click came while the head aimed: then it has a button, and looking does not move. */
+        this.headClicked = false
+
+        /** The visitor's body heading in VR (radians), or null before the first frame. */
+        this.bodyYaw = null
+
+        /** How the avatar is drawn bigger or smaller in VR, to undo (fitBody). */
+        this.bodyFitted = null
+
+        /** The avatar's opacity before VR showed it, to give back. */
+        this.bodyOpacity = null
 
         /** @type { Group } */
         this.controllerGrip1 = null
@@ -188,6 +216,33 @@ export class VRControls extends AbstractControls {
         this.mouseCursor = DiskCursor.get({ roomParameters: this.roomParameters })
 
         this.currentSpace.scene.add(this.mouseCursor)
+
+        // Fills as a look at the floor counts towards moving there.
+        this.dwellFill = new Mesh(
+
+            new CircleGeometry(0.5, 32),
+
+            new MeshBasicMaterial({
+
+                color: 0xffffff,
+
+                transparent: true,
+
+                opacity: 0.45,
+
+                depthWrite: false,
+
+                polygonOffset: true,
+
+                polygonOffsetFactor: -3.0,
+
+                polygonOffsetUnits: -10.0,
+            })
+        )
+
+        this.dwellFill.visible = false
+
+        this.mouseCursor.add(this.dwellFill)
     }
 
     /** @param { PerspectiveCamera } camera */
@@ -217,6 +272,9 @@ export class VRControls extends AbstractControls {
         if (pointsByItself(event?.target)) this.lastPointer = event.target
 
         this.aim()
+
+        // A button that clicks while the head aims: it moves you, looking need not.
+        if (this.pointer === this.camera && event?.target != null) this.headClicked = true
 
         if (menuTakesSelect(this.menuState, this.menuHover())) {
 
@@ -391,6 +449,187 @@ export class VRControls extends AbstractControls {
         }
     }
 
+    /**
+     * Moves by looking: with the head aiming and no button, a steady look at
+     * the floor moves there (vrLook.js); the cursor fills as it counts.
+     */
+    lookToMove(deltaTime) {
+
+        const pitch = Math.asin(Math.max(-1, Math.min(1, this.headForward.y)))
+
+        const looking = this.pointer === this.camera && !this.headClicked &&
+
+            this.menuState.phase === 'hidden' && pitch > VR_MENU.SHOW_PITCH
+
+        if (!looking) {
+
+            this.floorDwell = FLOOR_DWELL_START
+
+            this.dwellFill.visible = false
+
+            return
+        }
+
+        const step = stepFloorDwell(this.floorDwell, {
+
+            look: this.headForward,
+
+            onFloor: this.floorPoint != null,
+
+            dt: deltaTime,
+        })
+
+        this.floorDwell = step.state
+
+        this.dwellFill.visible = step.progress > 0 && !step.move
+
+        this.dwellFill.scale.setScalar(Math.max(0.001, step.progress))
+
+        if (step.move && this.floorPoint) this.moveTo(this.floorPoint.clone())
+    }
+
+    /**
+     * The visitor's own avatar under them: a little behind the eyes, turning
+     * with the head, so looking down shows the body (vrLook.js).
+     */
+    placeBody() {
+
+        const player = Players.main
+
+        const avatar = player?.avatar3D
+
+        if (!avatar || player.deactivated) return
+
+        if (!avatar.visible) avatar.visible = true
+
+        // Drawn whole under the eyes: no fade near the camera (instanceavatarvrm/nearCamera.js).
+        avatar.wholeNearCamera = true
+
+        // First person fades the own avatar out; keep what to give back.
+        if (this.bodyOpacity == null) this.bodyOpacity = avatar.opacity
+
+        if (avatar.opacity !== 1) avatar.opacity = 1
+
+        this.fitBody(avatar)
+
+        this.camera.getWorldPosition(this.tmpVec3)
+
+        const headYaw = Math.atan2(-this.headForward.x, -this.headForward.z)
+
+        // Looking straight up or down there is no heading: keep the body's.
+        const flat = Math.hypot(this.headForward.x, this.headForward.z) > 0.1
+
+        if (this.bodyYaw == null) this.bodyYaw = headYaw
+
+        else if (flat) this.bodyYaw = followHead(this.bodyYaw, headYaw)
+
+        const height = (this.world.collisions?.collider_height ?? 0) / BODY.EYES
+
+        const back = BODY.BACK * height
+
+        player.position.x = this.tmpVec3.x + Math.sin(this.bodyYaw) * back
+
+        player.position.z = this.tmpVec3.z + Math.cos(this.bodyYaw) * back
+
+        player.rotation.y = this.bodyYaw
+
+        // No head: the eyes are there (vrLook.js: BODY.NECK).
+        ownBodyCut.value = height > 0 ? player.position.y + height * BODY.NECK : 1e9
+    }
+
+    /**
+     * Draws the avatar with its head at the eyes (vrLook.js: bodyFit). Only
+     * how it is drawn here: its size for the space and for others is kept,
+     * and put back when VR ends.
+     */
+    fitBody(avatar) {
+
+        const factor = bodyFit({
+
+            eye: this.world.collisions?.collider_height,
+
+            head: avatar.headPosition?.y,
+        })
+
+        const fit = this.bodyFitted
+
+        const unchanged = fit && fit.avatar === avatar && fit.factor === factor && fit.applied() === fit.value
+
+        if (unchanged) return
+
+        this.unfitBody()
+
+        if (factor === 1) return
+
+        if (avatar.isHighQuality && avatar.highQualityMeshes) {
+
+            const meshes = avatar.highQualityMeshes
+
+            const before = meshes.scale.x
+
+            meshes.scale.setScalar(before * factor)
+
+            this.bodyFitted = { avatar, factor, value: meshes.scale.x, applied: () => meshes.scale.x, undo: () => meshes.scale.setScalar(before) }
+
+            return
+        }
+
+        // The instanced draw reads `scale` alone; `setScale` would also move the head the eyes follow.
+        const before = avatar.scale
+
+        avatar.scale = scaleFor(before, factor, MINIMUM_MIX_RATIO)
+
+        this.bodyFitted = { avatar, factor, value: avatar.scale, applied: () => avatar.scale, undo: () => { avatar.scale = before } }
+    }
+
+    unfitBody() {
+
+        if (this.bodyFitted && this.bodyFitted.applied() === this.bodyFitted.value) this.bodyFitted.undo()
+
+        this.bodyFitted = null
+    }
+
+    /** Puts the visitor's avatar back as the page had it (hidden in first person). */
+    releaseBody() {
+
+        this.unfitBody()
+
+        const player = Players.main
+
+        if (player?.avatar3D) {
+
+            player.avatar3D.visible = player.visible
+
+            player.avatar3D.wholeNearCamera = false
+
+            ownBodyCut.value = 1e9
+
+            if (this.bodyOpacity != null) player.avatar3D.opacity = this.bodyOpacity
+        }
+
+        this.bodyOpacity = null
+
+        this.bodyYaw = null
+    }
+
+    /**
+     * Sizes the visitor to the space: eyes at a person's height in the
+     * headset, whatever units the space is in (vrLook.js).
+     */
+    fitToSpace() {
+
+        this.cameraWrapper.scale.setScalar(vrWorldScale(this.world.collisions?.collider_height))
+
+        if (this.camera.near === VR_NEAR) return
+
+        this.camera.near = VR_NEAR
+
+        this.camera.updateProjectionMatrix()
+    }
+
+    /** The head's forward direction, this frame. */
+    headForward = new Vector3(0, 0, -1)
+
     tmpForward = new Vector3()
 
     tmpNormal = new Vector3()
@@ -444,9 +683,16 @@ export class VRControls extends AbstractControls {
 
     update = (deltaTime, elapsedTime) => {
 
+        // Each frame: a portal can bring another space, with its own units and near plane.
+        this.fitToSpace()
+
+        this.headForward.set(0, 0, -1).applyQuaternion(this.camera.getWorldQuaternion(this.tmpQuaternion))
+
         this.aim()
 
         this.updateMenu(deltaTime)
+
+        this.lookToMove(deltaTime)
 
         // The floor cursor; none while the menu is up or pointed at.
         this.findFloor()
@@ -491,6 +737,10 @@ export class VRControls extends AbstractControls {
 
 
         this.world.update(deltaTime, elapsedTime, 1)
+
+        this.placeBody()
+
+        this.diagnostics?.frame(deltaTime)
     }
 
 
@@ -542,6 +792,8 @@ export class VRControls extends AbstractControls {
         })
 
         this.connectControllers()
+
+        this.fitToSpace()
     }
 
     removeEvents() {
@@ -554,6 +806,10 @@ export class VRControls extends AbstractControls {
         })
 
         this.disconnectControllers()
+
+        this.releaseBody()
+
+        this.cameraWrapper.scale.setScalar(1)
     }
 
     connectControllers() {

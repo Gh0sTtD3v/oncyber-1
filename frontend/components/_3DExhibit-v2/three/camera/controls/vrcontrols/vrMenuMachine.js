@@ -45,7 +45,7 @@ export const VR_MENU = {
     /** Looking back above this hides it again (unless it is pointed at). */
     HIDE_PITCH: -25 * DEGREE,
     /** Seconds of looking down, without a big move, that show the button. */
-    HOLD: 3,
+    HOLD: 1.5,
     /** A move bigger than this (radians) from where the look settled starts the count again. */
     STEADY: 15 * DEGREE,
     /** Seconds of looking at a target that count as a click. */

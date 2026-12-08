@@ -145,18 +145,21 @@ describe("transitionVRMenu", () => {
     });
 
     test("a big move starts the count again", () => {
-        // Turning 60 degrees after 2 s (looking 60 degrees down, the gaze moves
-        // about 29): the button comes 3 s after the turn.
+        // Turning 60 degrees part way (looking 60 degrees down, the gaze moves
+        // about 29): the button comes `VR_MENU.HOLD` after the turn.
+        const at = VR_MENU.HOLD * 0.7;
         const turn = (t) =>
-            frame(DOWN, null, 0.1, { yaw: t < 2 ? 0 : 60 * DEGREE });
+            frame(DOWN, null, 0.1, { yaw: t < at ? 0 : 60 * DEGREE });
         const { s, t } = run(state("hidden"), 10, turn);
         expect(s.phase).toBe("icon");
-        expect(t).toBeGreaterThan(2 + VR_MENU.HOLD - 0.01);
+        expect(t).toBeGreaterThan(at + VR_MENU.HOLD - 0.11);
     });
 
     test("looking back up starts the count again", () => {
-        let s = run(state("hidden"), 2, () => frame(DOWN, null, 0.1)).s;
-        expect(s.held).toBeGreaterThan(1.5);
+        let s = run(state("hidden"), VR_MENU.HOLD * 0.7, () =>
+            frame(DOWN, null, 0.1)
+        ).s;
+        expect(s.held).toBeGreaterThan(VR_MENU.HOLD * 0.5);
         s = transitionVRMenu(s, frame(AHEAD));
         expect(s).toBe(VR_MENU_START);
     });

@@ -25,6 +25,9 @@ const VOLUME_KEY_CODES = new Set([174, 175]);
 /** Input source change reports per session: a pinch adds and removes one each time. */
 const MAX_INPUT_REPORTS = 10;
 
+/** Seconds: a frame slower than this missed the headset's rate (under 50 a second). */
+const SLOW_FRAME = 0.02;
+
 /** Keys are read before the page sees them. An options object, not `true`: some EventTarget implementations only match it on removal. */
 const CAPTURE = { capture: true };
 
@@ -91,6 +94,8 @@ export class VRDiagnostics {
         this.ended = false;
         /** @type {{ selects: Record<string, number>, keys: Record<string, number>, menu: Record<string, number>, moves: number }} */
         this.counts = { selects: {}, keys: {}, menu: {}, moves: 0 };
+        /** Frames drawn, their seconds, and those slower than `SLOW_FRAME`. */
+        this.frames = { count: 0, seconds: 0, slow: 0 };
 
         session?.addEventListener?.("inputsourceschange", this.onInputs);
         session?.addEventListener?.("selectstart", this.onSelect);
@@ -140,6 +145,14 @@ export class VRDiagnostics {
         this.counts.moves += 1;
     }
 
+    /** @param {number} seconds - this frame's time */
+    frame(seconds) {
+        if (!(seconds > 0) || seconds > 1) return;
+        this.frames.count += 1;
+        this.frames.seconds += seconds;
+        if (seconds > SLOW_FRAME) this.frames.slow += 1;
+    }
+
     end() {
         if (this.ended) return;
         this.ended = true;
@@ -153,6 +166,15 @@ export class VRDiagnostics {
         this.log("vr session ended", {
             seconds: Math.round((this.now() - this.startedAt) / 1000),
             ...this.counts,
+            fps:
+                this.frames.seconds > 0
+                    ? Math.round(this.frames.count / this.frames.seconds)
+                    : null,
+            slowFrames:
+                this.frames.count > 0
+                    ? Math.round((100 * this.frames.slow) / this.frames.count) /
+                      100
+                    : null,
         });
     }
 }

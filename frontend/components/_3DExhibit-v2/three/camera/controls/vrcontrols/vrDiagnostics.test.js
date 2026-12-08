@@ -116,10 +116,24 @@ test("other keys are counted, not used", () => {
         keys: { Enter: 1 },
         menu: { icon: 1 },
         moves: 1,
+        fps: null,
+        slowFrames: null,
     });
     expect(
         log.mock.calls.filter(([name]) => name === "vr session ended")
     ).toHaveLength(1);
+});
+
+test("the frame rate, and the share of frames that missed it", () => {
+    const { diagnostics, log } = setup();
+    for (let i = 0; i < 90; i++) diagnostics.frame(1 / 72);
+    for (let i = 0; i < 10; i++) diagnostics.frame(1 / 30);
+    diagnostics.frame(5); // a pause, not a frame
+    diagnostics.end();
+    expect(log).toHaveBeenLastCalledWith(
+        "vr session ended",
+        expect.objectContaining({ fps: 63, slowFrames: 0.1 })
+    );
 });
 
 test("stops listening once ended", () => {
