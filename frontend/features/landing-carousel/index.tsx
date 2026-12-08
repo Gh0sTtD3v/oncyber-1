@@ -696,7 +696,6 @@ function LandingContent(props: LandingPageProps) {
 
     return (
         <LobbyPage
-            $gallery={step === "gallery"}
             data-in-lobby={(inLobby && !lobbyClosing) || undefined}
             data-lobby-closing={lobbyClosing || undefined}
             data-lobby-ready={(lobbyReady && !lobbyClosing) || undefined}
@@ -1254,7 +1253,9 @@ const LobbyPage = styled(Page)`
         }
         &[data-in-lobby] > header .brand,
         &[data-in-lobby] > header .account-actions {
-            transform: translateY(calc(44px - 10svh));
+            transform: translateY(
+                calc(44px - var(--landing-header-height) / 2)
+            );
         }
     }
     /* A phone: the same slim gutters as a space's top bar. */
