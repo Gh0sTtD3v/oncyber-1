@@ -103,8 +103,8 @@ const NEW_WORLD_CARD: LandingCard = {
     buildStatus: "From a template",
     actionLabel: "Create a new world from a template",
 };
-/** Phones show one column of two cards instead of the 2×2 grid. */
-const MOBILE_GRID = { columns: 1, rows: 2 };
+/** Phones show one card at a time instead of the 2×2 grid. */
+const MOBILE_GRID = { columns: 1, rows: 1 };
 const MOBILE_QUERY = MOBILE_GRID_QUERY;
 
 function useMobileLayout() {
