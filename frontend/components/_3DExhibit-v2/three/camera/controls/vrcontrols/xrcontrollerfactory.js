@@ -62,6 +62,9 @@ class XRControllerFactory {
             // A controller or hand ray, or a headset's gaze (vrPointer.js).
             controller.userData.targetRayMode = event.data.targetRayMode
 
+            // A tracked hand, not a controller held in it (vrPointer.js).
+            controller.userData.hand = Boolean(event.data.hand)
+
             console.log(`controller ${index} connected`, event)
             if(event.data.gamepad) {
                 console.log("detected gamedpad on controller ", index)
@@ -91,6 +94,8 @@ class XRControllerFactory {
             controller.userData.connected = false
 
             controller.userData.targetRayMode = null
+
+            controller.userData.hand = false
 
             if(controller.userData.gamepad) {
                 controller.userData.gamepad.dispose()

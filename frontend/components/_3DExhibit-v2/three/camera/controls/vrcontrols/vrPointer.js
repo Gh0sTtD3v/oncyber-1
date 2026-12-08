@@ -22,6 +22,18 @@ export function pointsByItself(controller) {
 }
 
 /**
+ * Whether a controller is in hand: a connected input source with its own
+ * ray that is not a tracked hand. A headset whose controllers are put down
+ * reports hands (or nothing), and is used as one without controllers: the
+ * look-down menu and the volume buttons as a click.
+ *
+ * @param { any[] } controllers - three XR controllers (target-ray groups)
+ */
+export function holdsController(controllers) {
+    return controllers.some((controller) => pointsByItself(controller) && controller.userData.hand !== true)
+}
+
+/**
  * The object whose world matrix aims (its -Z axis): the controller that
  * clicked last if it still points, else the first one that points, else the
  * head.

@@ -2,10 +2,10 @@
 
 /**
  * The menu a visitor opens in VR on a headset without controllers (the head
- * aims): keep looking down, without a big move, for `VR_MENU.HOLD` seconds
+ * or a tracked hand aims): keep looking down, without a big move, for `VR_MENU.HOLD` seconds
  * and a button appears below you; look at it and click, or keep looking at
  * it, and the menu opens in front of you. From there: leave VR, or close it.
- * With a controller pointing the button never appears (the controller and
+ * With a controller in hand the button never appears (the controller and
  * the headset have their own menus), so looking down at the floor stays
  * free.
  *
@@ -30,11 +30,11 @@
  *   type: 'frame',
  *   pitch: number,
  *   look: Direction,
- *   headAims: boolean,
+ *   noController: boolean,
  *   hover: VRMenuTarget,
  *   dt: number,
  * } | { type: 'select', hover: VRMenuTarget }} VRMenuEvent - `look`: the
- *   head's forward direction (unit); `headAims`: no controller points
+ *   head's forward direction (unit); `noController`: no controller in hand
  */
 
 const DEGREE = Math.PI / 180
@@ -71,7 +71,7 @@ function angleBetween(a, b) {
  * @returns { VRMenuState }
  */
 function holdLook(state, event) {
-    if (!event.headAims || event.pitch > VR_MENU.SHOW_PITCH) {
+    if (!event.noController || event.pitch > VR_MENU.SHOW_PITCH) {
         return state.anchor === null && state.held === 0 ? state : VR_MENU_START
     }
     if (state.anchor === null || angleBetween(state.anchor, event.look) > VR_MENU.STEADY) {
@@ -121,9 +121,9 @@ export function transitionVRMenu(state, event) {
 
     if (state.phase === 'hidden') return holdLook(state, event)
 
-    // The button goes when a controller takes over, or when the visitor
+    // The button goes when a controller is picked up, or when the visitor
     // looks back up without looking at it.
-    if (state.phase === 'icon' && (!event.headAims || (hover === null && event.pitch > VR_MENU.HIDE_PITCH))) {
+    if (state.phase === 'icon' && (!event.noController || (hover === null && event.pitch > VR_MENU.HIDE_PITCH))) {
         return VR_MENU_START
     }
 

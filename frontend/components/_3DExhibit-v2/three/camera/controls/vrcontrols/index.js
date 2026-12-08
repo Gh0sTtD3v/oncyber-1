@@ -33,7 +33,11 @@ import { VRMenu } from "./vrMenu"
 
 import { VR_MENU_START, menuTakesSelect, transitionVRMenu } from "./vrMenuMachine"
 
-import { choosePointer, floorTarget, pointsByItself } from "./vrPointer"
+import { choosePointer, floorTarget, holdsController, pointsByItself } from "./vrPointer"
+
+import { VRDiagnostics, describeDrawing } from "./vrDiagnostics"
+
+import { amplitude_logAnalyticsEvent } from "@utils/analytics"
 
 const DOWN = new Vector3(0, -1, 0)
 
@@ -96,6 +100,12 @@ export class VRControls extends AbstractControls {
 
         /** The floor the pointer is on, where a click moves to (or null). */
         this.floorPoint = null
+
+        /** What this VR visit reports (vrDiagnostics.js). */
+        this.diagnostics = null
+
+        /** Whether a volume button is held as a click. */
+        this.volumeHeld = false
 
         /** @type { Group } */
         this.controllerGrip1 = null
@@ -208,7 +218,7 @@ export class VRControls extends AbstractControls {
 
         this.aim()
 
-        if (menuTakesSelect(this.menuState, this.menu?.hit(this.pointer) ?? null)) {
+        if (menuTakesSelect(this.menuState, this.menuHover())) {
 
             this.menuPress = true
 
@@ -230,7 +240,7 @@ export class VRControls extends AbstractControls {
 
                 type: 'select',
 
-                hover: this.menu?.hit(this.pointer) ?? null,
+                hover: this.menuHover(),
             }))
 
             return
@@ -263,6 +273,53 @@ export class VRControls extends AbstractControls {
         user.position.set(target.x, below ? target.y + height : user.position.y, target.z)
 
         this.playerState.veclocity?.set(0, 0, 0)
+
+        this.diagnostics?.moved()
+    }
+
+    /**
+     * What on the menu is aimed at: by the pointer, or, without a controller
+     * in hand, by the head too (a tracked hand need not point at it).
+     */
+    menuHover() {
+
+        if (!this.menu) return null
+
+        const hover = this.menu.hit(this.pointer)
+
+        if (hover !== null || this.pointer === this.camera || this.holdsController()) return hover
+
+        return this.menu.hit(this.camera)
+    }
+
+    /** Whether a controller is in hand (not a tracked hand, not the head). */
+    holdsController() {
+
+        return holdsController([this.controller1, this.controller2])
+    }
+
+    /**
+     * A volume button as the click, on a headset used without controllers
+     * (the head or a hand aims). With a controller in hand, the button is
+     * left to the volume.
+     *
+     * @param { boolean } down
+     * @returns { boolean } whether the button was used as a click
+     */
+    onVolume = (down) => {
+
+        if (down && this.holdsController()) return false
+
+        // A repeat of a held button stays ours; a release we never took is not.
+        if (down === this.volumeHeld) return down
+
+        this.volumeHeld = down
+
+        if (down) this.onSelectStart({ target: null })
+
+        else this.onSelectEnd()
+
+        return true
     }
 
     /** What floor the pointer is on: the world's collision mesh along its ray. */
@@ -321,6 +378,8 @@ export class VRControls extends AbstractControls {
 
         if (state === this.menuState) return
 
+        if (state.phase !== this.menuState.phase) this.diagnostics?.menu(state.phase)
+
         this.menuState = state
 
         this.menu?.update(state, this.camera)
@@ -353,9 +412,9 @@ export class VRControls extends AbstractControls {
 
             look: this.tmpForward,
 
-            headAims: this.pointer === this.camera,
+            noController: !this.holdsController(),
 
-            hover: this.menu.hit(this.pointer),
+            hover: this.menuHover(),
 
             dt: deltaTime,
         }))
@@ -516,6 +575,22 @@ export class VRControls extends AbstractControls {
             this.cameraWrapper.add(this.menu.group)
         }
 
+        const session = Renderer.xr?.getSession?.()
+
+        if (session && this.diagnostics == null) {
+
+            this.diagnostics = new VRDiagnostics({
+
+                session,
+
+                log: (name, properties) => { amplitude_logAnalyticsEvent(name, properties) },
+
+                drawing: describeDrawing(Renderer),
+
+                onVolume: this.onVolume,
+            })
+        }
+
 
         this.cameraWrapper.add(this.controller1)
 
@@ -537,6 +612,12 @@ export class VRControls extends AbstractControls {
         this.controller2.removeEventListener("selectstart", this.onSelectStart)
 
         this.controller2.removeEventListener("selectend", this.onSelectEnd)
+
+        this.diagnostics?.end()
+
+        this.diagnostics = null
+
+        this.volumeHeld = false
 
         this.menu?.dispose()
 

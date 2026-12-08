@@ -4,6 +4,8 @@ import {
     postProcessingOn,
     setRenderLoop,
     startXRSession,
+    XR_FOVEATION,
+    xrDrawing,
     xrSessionInit,
 } from "./xrBackend";
 
@@ -189,5 +191,33 @@ describe("postProcessingOn", () => {
     it("stays off where the space has none", () => {
         expect(postProcessingOn({ enabled: false })).toBe(false);
         expect(postProcessingOn()).toBe(false);
+    });
+});
+
+describe("xrDrawing", () => {
+    it("draws the edges less coarsely than three does, at the headset's size", () => {
+        expect(xrDrawing({ search: "" })).toEqual({
+            foveation: XR_FOVEATION,
+            scale: 1,
+        });
+        expect(XR_FOVEATION).toBeLessThan(1);
+    });
+
+    it("takes values to try from the address", () => {
+        expect(xrDrawing({ search: "?vrFoveation=0&vrScale=1.3" })).toEqual({
+            foveation: 0,
+            scale: 1.3,
+        });
+    });
+
+    it("keeps the default for anything out of range or not a number", () => {
+        expect(xrDrawing({ search: "?vrFoveation=2&vrScale=abc" })).toEqual({
+            foveation: XR_FOVEATION,
+            scale: 1,
+        });
+        expect(xrDrawing({ search: "?vrFoveation=&vrScale=9" })).toEqual({
+            foveation: XR_FOVEATION,
+            scale: 1,
+        });
     });
 });

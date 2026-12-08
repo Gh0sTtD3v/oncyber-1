@@ -104,7 +104,7 @@ import { RENDER_ON_DEMAND, RenderDemand } from './utils/renderDemand'
 
 import { createRenderGate } from './utils/renderDemandGate'
 
-import { startXRSession, xrSessionInit } from './xr/xrBackend'
+import { startXRSession, xrDrawing, xrSessionInit } from './xr/xrBackend'
 
 import XRControllerFactory from './camera/controls/vrcontrols/xrcontrollerfactory'
 
@@ -702,6 +702,13 @@ export default class World3D {
             // VR keeps full MSAA whatever the quality (IS_VR is already set);
             // the XR layer reads the count when the session starts.
             syncAntialias()
+
+            // Foveation and resolution, read when the session starts.
+            const drawing = xrDrawing({ search: window.location.search })
+
+            Renderer.xr.setFoveation(drawing.foveation)
+
+            Renderer.xr.setFramebufferScaleFactor(drawing.scale)
 
 
             const sessionInit = xrSessionInit({

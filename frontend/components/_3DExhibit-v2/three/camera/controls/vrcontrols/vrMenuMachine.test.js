@@ -18,12 +18,12 @@ const frame = (
     pitch,
     hover = null,
     dt = 0.016,
-    { yaw = 0, headAims = true } = {}
+    { yaw = 0, noController = true } = {}
 ) => ({
     type: "frame",
     pitch,
     look: lookAt(pitch, yaw),
-    headAims,
+    noController,
     hover,
     dt,
 });
@@ -64,13 +64,13 @@ describe("transitionVRMenu", () => {
         [
             "a controller taking over hides the button",
             state("icon"),
-            frame(DOWN, null, 0.016, { headAims: false }),
+            frame(DOWN, null, 0.016, { noController: false }),
             "hidden",
         ],
         [
             "the open menu stays for a controller",
             state("open"),
-            frame(AHEAD, null, 0.016, { headAims: false }),
+            frame(AHEAD, null, 0.016, { noController: false }),
             "open",
         ],
         [
@@ -163,7 +163,7 @@ describe("transitionVRMenu", () => {
 
     test("with a controller pointing, looking down never shows it", () => {
         const { s } = run(VR_MENU_START, 10, () =>
-            frame(DOWN, null, 0.1, { headAims: false })
+            frame(DOWN, null, 0.1, { noController: false })
         );
         expect(s).toBe(VR_MENU_START);
     });

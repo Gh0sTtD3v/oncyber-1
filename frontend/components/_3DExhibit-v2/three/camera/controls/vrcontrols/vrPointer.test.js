@@ -2,6 +2,7 @@ import {
     TELEPORT_REACH,
     choosePointer,
     floorTarget,
+    holdsController,
     pointsByItself,
 } from "./vrPointer";
 
@@ -68,5 +69,33 @@ describe("floorTarget", () => {
         ["nothing", null, null],
     ])("%s", (_, hit, target) => {
         expect(floorTarget(hit)).toBe(target);
+    });
+});
+
+describe("holdsController", () => {
+    const hand = () => ({
+        userData: {
+            connected: true,
+            targetRayMode: "tracked-pointer",
+            hand: true,
+        },
+    });
+
+    test("a controller in hand", () => {
+        expect(holdsController([controller("tracked-pointer"), null])).toBe(
+            true
+        );
+        expect(holdsController([hand(), controller("tracked-pointer")])).toBe(
+            true
+        );
+    });
+
+    test("tracked hands, a gaze source or nothing: no controller", () => {
+        expect(holdsController([hand(), hand()])).toBe(false);
+        expect(holdsController([controller("gaze"), null])).toBe(false);
+        expect(holdsController([null, null])).toBe(false);
+        expect(
+            holdsController([controller("tracked-pointer", false), null])
+        ).toBe(false);
     });
 });

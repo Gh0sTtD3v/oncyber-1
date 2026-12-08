@@ -46,11 +46,43 @@ export function canPresentXR({ isWebGPUBackend = false } = {}) {
 export function xrSessionInit({ isWebGPUBackend = false } = {}) {
     /** @type {XRSessionInit} */
     const init = {
-        optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking", "layers"],
+        optionalFeatures: [
+            "local-floor",
+            "bounded-floor",
+            "hand-tracking",
+            "layers",
+        ],
     };
     if (isWebGPUBackend) init.requiredFeatures = ["webgpu"];
     return init;
 }
+
+/**
+ * How sharp the headset's picture is: three's fixed foveation (0 to 1: how
+ * coarse the edges of each eye's view are drawn; three starts at 1, the
+ * coarsest, which shows as blocky, jagged edges on a Quest 2) and the
+ * framebuffer scale (1: the headset's recommended size). Both can be set
+ * from the page's address, `?vrFoveation=0.2&vrScale=1.2`, to try values on
+ * a headset; anything out of range keeps the default.
+ *
+ * @param {{ search?: string }} options - `location.search`
+ * @returns {{ foveation: number, scale: number }}
+ */
+export function xrDrawing({ search = "" } = {}) {
+    const params = new URLSearchParams(search);
+    const read = (name, fallback, min, max) => {
+        const text = params.get(name);
+        const value = text === null || text.trim() === "" ? NaN : Number(text);
+        return value >= min && value <= max ? value : fallback;
+    };
+    return {
+        foveation: read("vrFoveation", XR_FOVEATION, 0, 1),
+        scale: read("vrScale", 1, 0.5, 2),
+    };
+}
+
+/** The default foveation: edges a little coarser than the centre, not blocky. */
+export const XR_FOVEATION = 0.5;
 
 /**
  * Asks for an immersive session and hands it to three's XR manager, the
@@ -80,32 +112,41 @@ export function xrSessionInit({ isWebGPUBackend = false } = {}) {
  * }} options
  * @returns {Promise<any>} the session, presenting
  */
-export async function startXRSession({ xr, request, makeControllers, onSession, onEnd }) {
-    let session = null
-    let started = false
-    let endedWhileStarting = false
+export async function startXRSession({
+    xr,
+    request,
+    makeControllers,
+    onSession,
+    onEnd,
+}) {
+    let session = null;
+    let started = false;
+    let endedWhileStarting = false;
     const ended = () => {
-        session?.removeEventListener?.('end', ended)
-        if (started) onEnd?.()
-        else endedWhileStarting = true
-    }
+        session?.removeEventListener?.("end", ended);
+        if (started) onEnd?.();
+        else endedWhileStarting = true;
+    };
     try {
-        session = await request()
-        session.addEventListener?.('end', ended)
-        onSession?.(session)
-        makeControllers?.()
-        await xr.setSession(session)
-        if (endedWhileStarting) throw new Error('The headset ended the VR session while it was starting')
-        started = true
-        return session
+        session = await request();
+        session.addEventListener?.("end", ended);
+        onSession?.(session);
+        makeControllers?.();
+        await xr.setSession(session);
+        if (endedWhileStarting)
+            throw new Error(
+                "The headset ended the VR session while it was starting"
+            );
+        started = true;
+        return session;
     } catch (error) {
-        xr.enabled = false
+        xr.enabled = false;
         try {
-            await session?.end?.()
+            await session?.end?.();
         } catch {
             // Already ended.
         }
-        throw error
+        throw error;
     }
 }
 
@@ -142,5 +183,5 @@ export function setRenderLoop(renderer, callback) {
  * @param {{ enabled?: boolean, presenting?: boolean }} options
  */
 export function postProcessingOn({ enabled = false, presenting = false } = {}) {
-    return enabled === true && presenting !== true
+    return enabled === true && presenting !== true;
 }
