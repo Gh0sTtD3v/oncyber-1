@@ -284,6 +284,24 @@ describe("cylindrical grid", () => {
         }
     );
     it.each([
+        [320, 294],
+        [390, 378],
+        [430, 444],
+        [430, 640],
+    ])(
+        "leaves a phone's one card room above and below in a %i×%i viewport",
+        (width, height) => {
+            const metrics = cylinderMetrics(width, height, 1, 1);
+            // Room for a section's label over the card, and as much under.
+            expect(metrics.cardHeight).toBeLessThanOrEqual(height - 64);
+            expect(metrics.cardWidth).toBeCloseTo(width * 0.86);
+            // The picture is never taller than it is wide.
+            expect(
+                metrics.cardHeight - metrics.captionHeight
+            ).toBeLessThanOrEqual(metrics.cardWidth);
+        }
+    );
+    it.each([
         [2, 2],
         [1, 1],
     ])(
