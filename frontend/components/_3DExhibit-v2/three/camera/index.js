@@ -926,6 +926,9 @@ class Camera extends Augmented {
 
     async exitVR() {
 
+        // Never entered VR (the session ended while starting): nothing to give back.
+        if (!this.preVRCamera) return
+
         this.current = this.preVRCamera
 
         this.preVRCamera = null

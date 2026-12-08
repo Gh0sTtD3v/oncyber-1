@@ -4,32 +4,37 @@
  * Which renderer backend a VR visit can use, and the session it asks for.
  * Kept pure (no renderer, no navigator) so it can be tested.
  *
- * three's XRManager draws a WebGPU-backed session only when the browser has
- * the WebXR/WebGPU binding (`XRGPUBinding`) and the session was started with
- * the `webgpu` feature; otherwise `setSession` throws. Headset browsers that
- * have WebGPU but not the binding would pick WebGPU at load and then fail
- * at "enter VR", so they render on the WebGL2 backend from the start, as the
- * old build did.
+ * Headset browsers render on the WebGL2 backend from the start, as the old
+ * build did, whether or not they have WebGPU. A WebGPU-backed session needs
+ * the WebXR/WebGPU binding (`XRGPUBinding`) and a GPU device made for XR,
+ * and three asks for such a device only if XR is already on when the
+ * renderer starts, which it is not until "enter VR". Quest browsers from
+ * Chrome 156 have the binding, so they picked WebGPU and then could not
+ * enter VR ("WebGPU device must be created by an XR compatible adapter", or
+ * "session configuration is not supported").
  */
 
 /** Headset browsers, where a visit is meant to end up in VR. */
 const HEADSET_BROWSER = /OculusBrowser|Mobile VR|Pico|Wolvic/i;
 
 /**
- * @param {{ userAgent?: string, hasGPUBinding?: boolean }} options
+ * @param {{ userAgent?: string }} options
  * @returns {boolean} whether the renderer should start on WebGL2
  */
-export function forceWebGLForXR({ userAgent = "", hasGPUBinding = false } = {}) {
-    return HEADSET_BROWSER.test(userAgent) && !hasGPUBinding;
+export function forceWebGLForXR({ userAgent = "" } = {}) {
+    return HEADSET_BROWSER.test(userAgent);
 }
 
 /**
- * Whether an immersive session can be drawn by this backend.
+ * Whether an immersive session can be drawn by this backend: only WebGL2.
+ * three makes its WebGPU device for XR only if XR is on when the renderer
+ * starts, which it never is here, so a WebGPU-backed page cannot present
+ * even where the browser has the WebXR/WebGPU binding.
  *
- * @param {{ isWebGPUBackend?: boolean, hasGPUBinding?: boolean }} options
+ * @param {{ isWebGPUBackend?: boolean }} options
  */
-export function canPresentXR({ isWebGPUBackend = false, hasGPUBinding = false } = {}) {
-    return !isWebGPUBackend || hasGPUBinding;
+export function canPresentXR({ isWebGPUBackend = false } = {}) {
+    return !isWebGPUBackend;
 }
 
 /**
@@ -59,23 +64,39 @@ export function xrSessionInit({ isWebGPUBackend = false } = {}) {
  *
  * If the request or the hand-over fails, the XR manager is switched off again
  * (and a session already granted is ended), so the next "enter VR" starts
- * from scratch instead of finding XR on with no session behind it.
+ * from scratch instead of finding XR on with no session behind it. A session
+ * the headset ends before the hand-over is done counts as a failure too.
+ *
+ * `onEnd` is called when a session that started ends (the visitor left VR),
+ * never for one that failed to start: that one is the caller's failure to
+ * undo, not an exit from VR.
  *
  * @param {{
  *   xr: any,
  *   request: () => Promise<any>,
  *   makeControllers?: () => void,
  *   onSession?: (session: any) => void,
+ *   onEnd?: () => void,
  * }} options
  * @returns {Promise<any>} the session, presenting
  */
-export async function startXRSession({ xr, request, makeControllers, onSession }) {
+export async function startXRSession({ xr, request, makeControllers, onSession, onEnd }) {
     let session = null
+    let started = false
+    let endedWhileStarting = false
+    const ended = () => {
+        session?.removeEventListener?.('end', ended)
+        if (started) onEnd?.()
+        else endedWhileStarting = true
+    }
     try {
         session = await request()
+        session.addEventListener?.('end', ended)
         onSession?.(session)
         makeControllers?.()
         await xr.setSession(session)
+        if (endedWhileStarting) throw new Error('The headset ended the VR session while it was starting')
+        started = true
         return session
     } catch (error) {
         xr.enabled = false

@@ -448,15 +448,13 @@ export default class Api extends EditorApi {
 
             IS_VR_SUPPORTED == null ? isVRSupported().then(async ( val )=>{
 
-                // A WebGPU backend can present only with the WebXR/WebGPU
-                // binding; without it the VR button would fail (xrBackend.js).
+                // Only the WebGL2 backend can present; on WebGPU the VR
+                // button would fail (xrBackend.js).
                 const { default: Renderer } = await import("@3renderer")
 
                 SET_VR_SUPPORTED(!!val && canPresentXR({
 
                     isWebGPUBackend: /** @type { any } */ (Renderer.backend)?.isWebGPUBackend === true,
-
-                    hasGPUBinding: typeof globalThis.XRGPUBinding !== "undefined",
                 }))
 
                 if(DEBUG) {

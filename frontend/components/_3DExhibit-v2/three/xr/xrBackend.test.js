@@ -9,6 +9,9 @@ import {
 
 const QUEST =
     "Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/40.0 Chrome/140.0 Mobile VR Safari/537.36";
+// A Quest 2 browser that has WebGPU and the WebXR/WebGPU binding.
+const QUEST_2_WEBGPU =
+    "Mozilla/5.0 (X11; Linux x86_64; Quest 2) AppleWebKit/537.36 (KHTML, like Gecko) OculusBrowser/157.0.0.22.15.1116689667 Chrome/157.0.8103.38 VR Safari/537.36";
 const DESKTOP =
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
 
@@ -17,8 +20,9 @@ describe("forceWebGLForXR", () => {
         expect(forceWebGLForXR({ userAgent: QUEST })).toBe(true);
     });
 
-    it("keeps WebGPU on a headset that has the WebXR/WebGPU binding", () => {
-        expect(forceWebGLForXR({ userAgent: QUEST, hasGPUBinding: true })).toBe(false);
+    it("starts on WebGL2 also where the headset has WebGPU and its XR binding", () => {
+        // A WebGPU device three made at load cannot be handed to a session.
+        expect(forceWebGLForXR({ userAgent: QUEST_2_WEBGPU })).toBe(true);
     });
 
     it("leaves desktop browsers alone", () => {
@@ -31,16 +35,19 @@ describe("canPresentXR", () => {
         expect(canPresentXR({ isWebGPUBackend: false })).toBe(true);
     });
 
-    it("needs the binding on WebGPU", () => {
+    it("never presents on WebGPU", () => {
         expect(canPresentXR({ isWebGPUBackend: true })).toBe(false);
-        expect(canPresentXR({ isWebGPUBackend: true, hasGPUBinding: true })).toBe(true);
     });
 });
 
 describe("xrSessionInit", () => {
     it("asks for the webgpu feature only on WebGPU", () => {
-        expect(xrSessionInit({ isWebGPUBackend: false }).requiredFeatures).toBeUndefined();
-        expect(xrSessionInit({ isWebGPUBackend: true }).requiredFeatures).toEqual(["webgpu"]);
+        expect(
+            xrSessionInit({ isWebGPUBackend: false }).requiredFeatures
+        ).toBeUndefined();
+        expect(
+            xrSessionInit({ isWebGPUBackend: true }).requiredFeatures
+        ).toEqual(["webgpu"]);
     });
 
     it("keeps the optional features the old build asked for", () => {
@@ -80,15 +87,22 @@ describe("setRenderLoop", () => {
 });
 
 describe("startXRSession", () => {
-    const setup = ({ refuse = null, failHandOver = null } = {}) => {
+    const setup = ({
+        refuse = null,
+        failHandOver = null,
+        endWhileStarting = false,
+    } = {}) => {
         const calls = [];
-        const session = {
-            end: jest.fn(async () => calls.push("end")),
-        };
+        const session = new EventTarget();
+        session.end = jest.fn(async () => {
+            calls.push("end");
+            session.dispatchEvent(new Event("end"));
+        });
         const xr = {
             enabled: true,
             setSession: jest.fn(async () => {
                 calls.push("setSession");
+                if (endWhileStarting) session.dispatchEvent(new Event("end"));
                 if (failHandOver) throw failHandOver;
             }),
         };
@@ -101,6 +115,7 @@ describe("startXRSession", () => {
             }),
             makeControllers: jest.fn(() => calls.push("makeControllers")),
             onSession: jest.fn(() => calls.push("onSession")),
+            onEnd: jest.fn(() => calls.push("onEnd")),
         };
         return { calls, session, xr, options };
     };
@@ -110,7 +125,12 @@ describe("startXRSession", () => {
         // inputsourceschange and never connect: no thumbsticks in VR.
         const { calls, session, xr, options } = setup();
         await expect(startXRSession(options)).resolves.toBe(session);
-        expect(calls).toEqual(["request", "onSession", "makeControllers", "setSession"]);
+        expect(calls).toEqual([
+            "request",
+            "onSession",
+            "makeControllers",
+            "setSession",
+        ]);
         expect(xr.setSession).toHaveBeenCalledWith(session);
         expect(xr.enabled).toBe(true);
     });
@@ -130,16 +150,40 @@ describe("startXRSession", () => {
         expect(session.end).toHaveBeenCalled();
         expect(calls[calls.length - 1]).toBe("end");
         expect(xr.enabled).toBe(false);
+        // A failed start is not an exit from VR.
+        expect(options.onEnd).not.toHaveBeenCalled();
+    });
+
+    it("fails when the headset ends the session while it is starting", async () => {
+        const { xr, options } = setup({ endWhileStarting: true });
+        await expect(startXRSession(options)).rejects.toThrow(
+            /ended the VR session while it was starting/
+        );
+        expect(xr.enabled).toBe(false);
+        expect(options.onEnd).not.toHaveBeenCalled();
+    });
+
+    it("reports the end of a session that started, once", async () => {
+        const { session, options } = setup();
+        await startXRSession(options);
+        expect(options.onEnd).not.toHaveBeenCalled();
+        await session.end();
+        session.dispatchEvent(new Event("end"));
+        expect(options.onEnd).toHaveBeenCalledTimes(1);
     });
 });
 
 describe("postProcessingOn", () => {
     it("runs a space's effects in the browser", () => {
-        expect(postProcessingOn({ enabled: true, presenting: false })).toBe(true);
+        expect(postProcessingOn({ enabled: true, presenting: false })).toBe(
+            true
+        );
     });
 
     it("draws straight to the eyes in VR", () => {
-        expect(postProcessingOn({ enabled: true, presenting: true })).toBe(false);
+        expect(postProcessingOn({ enabled: true, presenting: true })).toBe(
+            false
+        );
     });
 
     it("stays off where the space has none", () => {

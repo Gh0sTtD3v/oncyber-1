@@ -125,6 +125,9 @@ export default class World3D {
 
         this.currentExpositionIndex = -1
 
+        /** @type { Promise<void> | null } entering VR, while it runs */
+        this.vrEntering = null
+
         this.perfnow  = performance.now()
 
         this.time = 0
@@ -592,7 +595,22 @@ export default class World3D {
 
     }
 
-    async enterVR() {
+    /**
+     * Enters VR. An exit that comes while this runs (the headset ended the
+     * session as it started) waits for it, so the camera is never switched
+     * back while it is still switching in.
+     */
+    enterVR() {
+
+        this.vrEntering ??= this.startVR().finally(() => {
+
+            this.vrEntering = null
+        })
+
+        return this.vrEntering
+    }
+
+    async startVR() {
 
         if(IS_VR) return
 
@@ -651,6 +669,9 @@ export default class World3D {
 
     async exitVR() {
 
+        // Entering still: let it finish (or fail and undo itself) first.
+        await this.vrEntering?.catch(() => {})
+
         if(!IS_VR) return
 
         SET_VR(false)
@@ -688,11 +709,9 @@ export default class World3D {
                 isWebGPUBackend: /** @type { any } */ (Renderer.backend)?.isWebGPUBackend === true,
             })
 
-            let session = null
-
+            // Only a session that started: one that ends while starting is
+            // a failed start, undone by enterVR, not an exit from VR.
             const onSessionEnded = () => {
-
-                session.removeEventListener( 'end', onSessionEnded )
 
                 Emitter.emit(Events.VR_SESSION_END, {})
 
@@ -713,12 +732,7 @@ export default class World3D {
 
                 makeControllers: () => XRControllerFactory.getControllers(),
 
-                onSession: (granted) => {
-
-                    session = granted
-
-                    session.addEventListener( 'end', onSessionEnded )
-                },
+                onEnd: onSessionEnded,
             })
 
             console.log("Immersive mode enabled")

@@ -18,6 +18,8 @@ import Emitter from "@3emitter"
 
 import Events from "@3events"
 
+import { reportError } from "@utils/analytics"
+
 
 class States {
 
@@ -378,6 +380,8 @@ class States {
 
                 // VR could not start; the space still plays, in the browser.
                 console.error("[VR] could not enter VR", error)
+
+                reportError(error, { where: "enter VR" })
             }
         }
 

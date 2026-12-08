@@ -40,10 +40,7 @@ import { stabiliseWebGLUniformBufferNames } from "./utils/glslUniformBufferNames
 // xr/xrBackend.js).
 const FORCE_WEBGL = typeof window !== "undefined" && (
 	new URLSearchParams(window.location.search).get("renderer") === "webgl" ||
-	forceWebGLForXR({
-		userAgent: navigator.userAgent,
-		hasGPUBinding: typeof globalThis.XRGPUBinding !== "undefined",
-	})
+	forceWebGLForXR({ userAgent: navigator.userAgent })
 )
 
 const renderer = new WebGPURenderer({
