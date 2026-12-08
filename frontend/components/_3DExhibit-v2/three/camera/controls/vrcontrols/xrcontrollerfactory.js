@@ -68,7 +68,7 @@ class XRControllerFactory {
             console.log(`controller ${index} connected`, event)
             if(event.data.gamepad) {
                 console.log("detected gamedpad on controller ", index)
-                const gamedpadController = new GamePadController(event.data.gamepad)
+                const gamedpadController = new GamePadController(event.data.gamepad, event.data.handedness)
                 // setTimeout(() => {
                 //     gamedpadController.pulse()
                 // }, 1000)

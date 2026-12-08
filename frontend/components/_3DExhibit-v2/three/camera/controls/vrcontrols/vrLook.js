@@ -122,16 +122,21 @@ export function ringArcIndices(progress, segments) {
 /** Metres: where a standing person's eyes are. */
 export const EYE_METRES = 1.65;
 
+/** The most units of a space to a metre (an eye 26 units up). */
+export const VR_SCALE_MAX = 16;
+
 /**
  * How many units of the space make a metre in the headset: the space's eye
  * height (units above the floor) over a person's. Kept within reason for
- * spaces with odd heights.
+ * spaces with odd heights. Older spaces put the eyes 11 to 22 units up, so
+ * up to about 13 units make a metre; held to 4, as it was, a visitor there
+ * felt 3 to 5 metres tall.
  *
  * @param { number } eyeHeight - world units
  */
 export function vrWorldScale(eyeHeight) {
     if (!(eyeHeight > 0)) return 1;
-    return Math.min(4, Math.max(0.5, eyeHeight / EYE_METRES));
+    return Math.min(VR_SCALE_MAX, Math.max(0.5, eyeHeight / EYE_METRES));
 }
 
 export const BODY = {

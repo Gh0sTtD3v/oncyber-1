@@ -21,7 +21,6 @@ import { AbstractControls } from '../abstract'
 
 import { Physics } from '../physics';
 
-import { TWO_PI } from '@utils/js'
 
 
 
@@ -45,14 +44,18 @@ import { VR_MENU } from "./vrMenuMachine"
 
 import { BODY, FLOOR_DWELL_START, bodyFit, followHead, ringArcIndices, scaleFor, stepFloorDwell, vrWorldScale } from "./vrLook"
 
+import { STICK, easeStep, readSticks, walkFactor } from "./vrComfort"
+
+import { LEGACY_PACE } from "../physics/groundMotion"
+
 import { MINIMUM_MIX_RATIO } from "@3constants"
 
 import { ownBodyCut } from "@3factory/player/instanceavatarvrm/nearCamera"
 
-/** World units: nearer than this is not drawn (the body is close to the eyes). */
 /** The look-to-move ring on the floor cursor (radius 0.5). */
 const DWELL_RING = { INNER: 0.42, SEGMENTS: 64 }
 
+/** World units: nearer than this is not drawn (the body is close to the eyes). */
 const VR_NEAR = 0.05
 
 const DOWN = new Vector3(0, -1, 0)
@@ -144,16 +147,17 @@ export class VRControls extends AbstractControls {
         /** @type { Group } */
         this.controllerGrip2 = null
 
-        this.speed = this.roomParameters?.playerSpeed || 100;
+        /** Whether the turning stick has come back since its last turn (vrComfort.js). */
+        this.turnArmed = true
 
-        // 360deg in 8s
-        this.angularSpeed = 8
+        /** How far the eyes are shown above the body's eye height, easing over a step (units). */
+        this.stepOffset = 0
 
-        // Move if the angle ove joystick is 60deg (30deg from vertical axis)
-        this.minRatioToMove = Math.tan(Math.PI / 6)
+        /** The rig's height as last shown, or null: anything else moved it since. */
+        this.shownY = null
 
-        // Move if the angle ove joystick is 30deg from horizontal axis
-        this.minRatioToRotate = Math.tan(Math.PI / 3)
+        /** The body's height before this frame's moves. */
+        this.bodyY = 0
 
         this.initCamera()
 
@@ -341,6 +345,11 @@ export class VRControls extends AbstractControls {
         const height = below ? user.position.y - below.position.y : 0
 
         user.position.set(target.x, below ? target.y + height : user.position.y, target.z)
+
+        // A move by pointing or looking is not a step: nothing to ease.
+        this.stepOffset = 0
+
+        this.bodyY = user.position.y
 
         this.playerState.veclocity?.set(0, 0, 0)
 
@@ -690,13 +699,14 @@ export class VRControls extends AbstractControls {
 
     tmpQuaternion = new Quaternion()
 
-    state = {}
-
 
     update = (deltaTime, elapsedTime) => {
 
         // Each frame: a portal can bring another space, with its own units and near plane.
         this.fitToSpace()
+
+        // Moves below start from the body's own height, not the eased one.
+        this.unshowStep()
 
         this.headForward.set(0, 0, -1).applyQuaternion(this.camera.getWorldQuaternion(this.tmpQuaternion))
 
@@ -726,29 +736,22 @@ export class VRControls extends AbstractControls {
             this.mouseCursor.visible = false
         }
 
-        this.state.keyStates = {}
-        this.state.speed = 0
-        this.state.rotationY = 0
+        const sticks = this.sticksNow()
 
-        if(this.gamepad1) {
+        this.turnArmed = sticks.armed
 
-            this.updateGamepadState(this.gamepad1, this.state, deltaTime)
-        }
+        if (sticks.turn !== 0) this.turnAboutHead(sticks.turn)
 
-        if(this.gamepad2) {
+        this.playerState.keyStates = sticks.keyStates
 
-            this.updateGamepadState(this.gamepad2, this.state, deltaTime)
-        }
+        this.playerState.stick = sticks.walk
 
-        this.playerState.keyStates = this.state.keyStates
+        this.playerState.rampTime = STICK.RAMP
 
-        this.playerState.speed = this.state.speed
+        // A full push walks STICK.WALK metres a second, whatever the space's units and speed.
+        this.world.update(deltaTime, elapsedTime, walkFactor(this.world.speed, this.cameraWrapper.scale.x, LEGACY_PACE))
 
-        this.cameraWrapper.rotation.y += this.state.rotationY
-
-
-
-        this.world.update(deltaTime, elapsedTime, 1)
+        this.showStep(deltaTime)
 
         this.placeBody()
 
@@ -756,35 +759,97 @@ export class VRControls extends AbstractControls {
     }
 
 
-    updateGamepadState(gamepad, state, deltaTime) {
+    /**
+     * What the controllers ask for this frame: where the sticks walk and
+     * turn (vrComfort.js), and A jumps.
+     */
+    sticksNow() {
 
-        gamepad.update()
+        const sticks = []
 
-        state.speed = this.speed
+        const keyStates = {}
 
-        // playerState.joystickState.pan.copy(gamepad1.pan)
+        for (const controller of [this.controller1, this.controller2]) {
 
-        const ratioXY = Math.abs(gamepad.pan.z / gamepad.pan.x)
+            const gamepad = controller?.userData?.gamepad
 
-        if(ratioXY >= this.minRatioToMove) {
+            // A tracked hand has no stick.
+            if (!gamepad || controller.userData.hand) continue
 
-            const key = gamepad.pan.z < 0 ? "KeyS" : "KeyW"
+            gamepad.update()
 
-            state.keyStates[key] = true
-        }
-        else if(ratioXY <= this.minRatioToRotate ) {
+            sticks.push({ hand: gamepad.hand, x: gamepad.pan.x, z: gamepad.pan.z })
 
-            const sense = -Math.sign(gamepad.pan.x)
-
-            state.rotationY += (TWO_PI / this.angularSpeed) * deltaTime * sense
-
-        }
-
-        if(gamepad.buttons[this.BUTTONS.A]?.pressed) {
-
-            state.keyStates["Space"] = true
+            if (gamepad.buttons[this.BUTTONS.A]?.pressed) keyStates["Space"] = true
         }
 
+        return { ...readSticks(sticks, this.turnArmed), keyStates }
+    }
+
+    /**
+     * Turns the visitor `angle` radians to the left about their head, which
+     * stays where it is: turned about the rig's middle instead, a head a
+     * step away from it swung through an arc.
+     *
+     * @param { number } angle
+     */
+    turnAboutHead(angle) {
+
+        const wrapper = this.cameraWrapper
+
+        const before = this.camera.getWorldPosition(this.tmpVec3)
+
+        const x = before.x
+
+        const z = before.z
+
+        wrapper.rotation.y += angle
+
+        const after = this.camera.getWorldPosition(this.tmpVec3)
+
+        wrapper.position.x += x - after.x
+
+        wrapper.position.z += z - after.z
+
+        wrapper.updateMatrixWorld(true)
+
+        // The body turns with the visitor.
+        if (this.bodyYaw != null) this.bodyYaw += angle
+    }
+
+    /**
+     * Takes away the eased offset `showStep` showed, so this frame moves
+     * from the body's own height; if anything else moved the rig since
+     * (a portal, a spawn), there is nothing to ease.
+     */
+    unshowStep() {
+
+        const position = this.cameraWrapper.position
+
+        if (this.shownY !== null && position.y === this.shownY) position.y -= this.stepOffset
+
+        else this.stepOffset = 0
+
+        this.shownY = null
+
+        this.bodyY = position.y
+    }
+
+    /**
+     * Shows the eyes easing over a step the body took this frame
+     * (vrComfort.js: easeStep).
+     *
+     * @param { number } deltaTime
+     */
+    showStep(deltaTime) {
+
+        const position = this.cameraWrapper.position
+
+        this.stepOffset = easeStep(this.stepOffset, position.y - this.bodyY, deltaTime, this.cameraWrapper.scale.y)
+
+        position.y += this.stepOffset
+
+        this.shownY = position.y
     }
 
     playFeedback() {
@@ -820,6 +885,12 @@ export class VRControls extends AbstractControls {
         this.disconnectControllers()
 
         this.releaseBody()
+
+        this.unshowStep()
+
+        this.playerState.stick = null
+
+        this.playerState.rampTime = undefined
 
         this.cameraWrapper.scale.setScalar(1)
     }

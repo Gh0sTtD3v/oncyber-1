@@ -9,6 +9,7 @@ import {
     ringArcIndices,
     stepFloorDwell,
     vrWorldScale,
+    VR_SCALE_MAX,
 } from "./vrLook";
 
 const DOWN_20 = { x: 0, y: -Math.sin(0.35), z: -Math.cos(0.35) };
@@ -71,8 +72,14 @@ describe("vrWorldScale", () => {
     test("odd heights stay within reason", () => {
         expect(vrWorldScale(0)).toBe(1);
         expect(vrWorldScale(undefined)).toBe(1);
-        expect(vrWorldScale(100)).toBe(4);
+        expect(vrWorldScale(100)).toBe(VR_SCALE_MAX);
         expect(vrWorldScale(0.1)).toBe(0.5);
+    });
+
+    test("the older spaces' eye heights (11 to 22 units) are all sized to a person", () => {
+        for (const eye of [11, 12, 15, 17, 18, 22]) {
+            expect(vrWorldScale(eye) * EYE_METRES).toBeCloseTo(eye);
+        }
     });
 });
 

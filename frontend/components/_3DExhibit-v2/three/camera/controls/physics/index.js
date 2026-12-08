@@ -262,7 +262,7 @@ export class Physics {
                 state.veclocity.y += state.veclocity.y * damping
                 state.veclocity.x = impulse.beforeX
                 state.veclocity.z = impulse.beforeZ
-                applyGroundMotion(state.veclocity, impulse, deltaTime, state.speed)
+                applyGroundMotion(state.veclocity, impulse, deltaTime, state.speed, state.rampTime)
             }
             else {
 
