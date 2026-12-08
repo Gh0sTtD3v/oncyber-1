@@ -1,7 +1,9 @@
 import {
     canPresentXR,
     forceWebGLForXR,
+    postProcessingOn,
     setRenderLoop,
+    startXRSession,
     xrSessionInit,
 } from "./xrBackend";
 
@@ -74,5 +76,74 @@ describe("setRenderLoop", () => {
         expect(renderer.xr._currentAnimationLoop).toBe(loop);
         setRenderLoop(renderer, null);
         expect(renderer.xr._currentAnimationLoop).toBeNull();
+    });
+});
+
+describe("startXRSession", () => {
+    const setup = ({ refuse = null, failHandOver = null } = {}) => {
+        const calls = [];
+        const session = {
+            end: jest.fn(async () => calls.push("end")),
+        };
+        const xr = {
+            enabled: true,
+            setSession: jest.fn(async () => {
+                calls.push("setSession");
+                if (failHandOver) throw failHandOver;
+            }),
+        };
+        const options = {
+            xr,
+            request: jest.fn(async () => {
+                calls.push("request");
+                if (refuse) throw refuse;
+                return session;
+            }),
+            makeControllers: jest.fn(() => calls.push("makeControllers")),
+            onSession: jest.fn(() => calls.push("onSession")),
+        };
+        return { calls, session, xr, options };
+    };
+
+    it("makes the controllers before three gets the session", async () => {
+        // Controllers made after setSession miss the session's first
+        // inputsourceschange and never connect: no thumbsticks in VR.
+        const { calls, session, xr, options } = setup();
+        await expect(startXRSession(options)).resolves.toBe(session);
+        expect(calls).toEqual(["request", "onSession", "makeControllers", "setSession"]);
+        expect(xr.setSession).toHaveBeenCalledWith(session);
+        expect(xr.enabled).toBe(true);
+    });
+
+    it("turns XR off again when the browser refuses the session", async () => {
+        const refused = new Error("NotAllowedError");
+        const { xr, options } = setup({ refuse: refused });
+        await expect(startXRSession(options)).rejects.toBe(refused);
+        expect(xr.setSession).not.toHaveBeenCalled();
+        expect(xr.enabled).toBe(false);
+    });
+
+    it("ends a granted session that three could not take", async () => {
+        const failed = new Error("setSession failed");
+        const { calls, session, xr, options } = setup({ failHandOver: failed });
+        await expect(startXRSession(options)).rejects.toBe(failed);
+        expect(session.end).toHaveBeenCalled();
+        expect(calls[calls.length - 1]).toBe("end");
+        expect(xr.enabled).toBe(false);
+    });
+});
+
+describe("postProcessingOn", () => {
+    it("runs a space's effects in the browser", () => {
+        expect(postProcessingOn({ enabled: true, presenting: false })).toBe(true);
+    });
+
+    it("draws straight to the eyes in VR", () => {
+        expect(postProcessingOn({ enabled: true, presenting: true })).toBe(false);
+    });
+
+    it("stays off where the space has none", () => {
+        expect(postProcessingOn({ enabled: false })).toBe(false);
+        expect(postProcessingOn()).toBe(false);
     });
 });

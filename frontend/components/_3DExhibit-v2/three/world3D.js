@@ -104,7 +104,9 @@ import { RENDER_ON_DEMAND, RenderDemand } from './utils/renderDemand'
 
 import { createRenderGate } from './utils/renderDemandGate'
 
-import { xrSessionInit } from './xr/xrBackend'
+import { startXRSession, xrSessionInit } from './xr/xrBackend'
+
+import XRControllerFactory from './camera/controls/vrcontrols/xrcontrollerfactory'
 
 import { waitForArtworks } from './utils/waitForArtworks'
 
@@ -611,7 +613,27 @@ export default class World3D {
 
         SET_VR(true)
 
-        await this.enableImmersiveVR()
+        try {
+
+            await this.enableImmersiveVR()
+        }
+        catch( error ) {
+
+            // No session (refused, or the hand-over failed): back to the
+            // view the visitor had, so the space keeps running.
+            SET_VR(false)
+
+            syncAntialias()
+
+            if(this.wasThirdPerson) {
+
+                await Camera.setThirdPerson()
+            }
+
+            Raycaster.active = true
+
+            throw error
+        }
 
         await Camera.enterVR()
 
@@ -666,10 +688,7 @@ export default class World3D {
                 isWebGPUBackend: /** @type { any } */ (Renderer.backend)?.isWebGPUBackend === true,
             })
 
-            // @ts-ignore
-            const session = await navigator.xr.requestSession( 'immersive-vr', sessionInit )
-
-            console.log("xr session aquired")
+            let session = null
 
             const onSessionEnded = () => {
 
@@ -683,9 +702,24 @@ export default class World3D {
                 })
             }
 
-            session.addEventListener( 'end', onSessionEnded );
+            // Controllers before the session, or they never connect; XR off
+            // again if it fails (xr/xrBackend.js).
+            await startXRSession({
 
-            await Renderer.xr.setSession(session)
+                xr: Renderer.xr,
+
+                // @ts-ignore
+                request: () => navigator.xr.requestSession( 'immersive-vr', sessionInit ),
+
+                makeControllers: () => XRControllerFactory.getControllers(),
+
+                onSession: (granted) => {
+
+                    session = granted
+
+                    session.addEventListener( 'end', onSessionEnded )
+                },
+            })
 
             console.log("Immersive mode enabled")
 
