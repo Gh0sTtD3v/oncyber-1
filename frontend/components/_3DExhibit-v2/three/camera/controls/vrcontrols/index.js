@@ -1,7 +1,7 @@
 
 // @ts-check
 
-import { CircleGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, Vector3 } from 'three'
+import { Group, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Quaternion, RingGeometry, Vector3 } from 'three'
 
 import Events from '@3events'
 
@@ -43,13 +43,16 @@ import Players from "@3factory/player"
 
 import { VR_MENU } from "./vrMenuMachine"
 
-import { BODY, FLOOR_DWELL_START, bodyFit, followHead, scaleFor, stepFloorDwell, vrWorldScale } from "./vrLook"
+import { BODY, FLOOR_DWELL_START, bodyFit, followHead, ringArcIndices, scaleFor, stepFloorDwell, vrWorldScale } from "./vrLook"
 
 import { MINIMUM_MIX_RATIO } from "@3constants"
 
 import { ownBodyCut } from "@3factory/player/instanceavatarvrm/nearCamera"
 
 /** World units: nearer than this is not drawn (the body is close to the eyes). */
+/** The look-to-move ring on the floor cursor (radius 0.5). */
+const DWELL_RING = { INNER: 0.42, SEGMENTS: 64 }
+
 const VR_NEAR = 0.05
 
 const DOWN = new Vector3(0, -1, 0)
@@ -217,10 +220,11 @@ export class VRControls extends AbstractControls {
 
         this.currentSpace.scene.add(this.mouseCursor)
 
-        // Fills as a look at the floor counts towards moving there.
-        this.dwellFill = new Mesh(
+        // The cursor's border fills round, like a clock hand, as a look at
+        // the floor counts towards moving there: a faint track, then the arc.
+        const ring = (opacity) => new Mesh(
 
-            new CircleGeometry(0.5, 32),
+            new RingGeometry(DWELL_RING.INNER, 0.5, DWELL_RING.SEGMENTS, 1, Math.PI / 2),
 
             new MeshBasicMaterial({
 
@@ -228,7 +232,7 @@ export class VRControls extends AbstractControls {
 
                 transparent: true,
 
-                opacity: 0.45,
+                opacity,
 
                 depthWrite: false,
 
@@ -240,9 +244,17 @@ export class VRControls extends AbstractControls {
             })
         )
 
-        this.dwellFill.visible = false
+        this.dwellTrack = ring(0.2)
 
-        this.mouseCursor.add(this.dwellFill)
+        this.dwellFill = ring(0.85)
+
+        this.dwellFill.renderOrder = 1
+
+        this.dwellTrack.add(this.dwellFill)
+
+        this.dwellTrack.visible = false
+
+        this.mouseCursor.add(this.dwellTrack)
     }
 
     /** @param { PerspectiveCamera } camera */
@@ -465,7 +477,7 @@ export class VRControls extends AbstractControls {
 
             this.floorDwell = FLOOR_DWELL_START
 
-            this.dwellFill.visible = false
+            this.dwellTrack.visible = false
 
             return
         }
@@ -481,9 +493,9 @@ export class VRControls extends AbstractControls {
 
         this.floorDwell = step.state
 
-        this.dwellFill.visible = step.progress > 0 && !step.move
+        this.dwellTrack.visible = step.progress > 0 && !step.move
 
-        this.dwellFill.scale.setScalar(Math.max(0.001, step.progress))
+        this.dwellFill.geometry.setDrawRange(0, ringArcIndices(step.progress, DWELL_RING.SEGMENTS))
 
         if (step.move && this.floorPoint) this.moveTo(this.floorPoint.clone())
     }

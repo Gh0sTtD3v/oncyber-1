@@ -107,6 +107,18 @@ export function stepFloorDwell(state, { look, onFloor, dt }) {
     };
 }
 
+/**
+ * How many indices of a RingGeometry with one ring of `segments` segments
+ * draw the share `progress` of it: each segment is two triangles, six
+ * indices, listed in order round the circle.
+ * @param { number } progress 0 to 1
+ * @param { number } segments
+ */
+export function ringArcIndices(progress, segments) {
+    const share = Math.min(1, Math.max(0, progress || 0));
+    return Math.round(share * segments) * 6;
+}
+
 /** Metres: where a standing person's eyes are. */
 export const EYE_METRES = 1.65;
 

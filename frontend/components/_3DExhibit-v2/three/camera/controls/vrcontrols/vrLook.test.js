@@ -6,6 +6,7 @@ import {
     FLOOR_DWELL,
     FLOOR_DWELL_START,
     followHead,
+    ringArcIndices,
     stepFloorDwell,
     vrWorldScale,
 } from "./vrLook";
@@ -129,5 +130,23 @@ describe("scaleFor", () => {
                 drawn(scale) * factor
             );
         }
+    });
+});
+
+describe("ringArcIndices", () => {
+    it("draws nothing at the start and the whole ring at the end", () => {
+        expect(ringArcIndices(0, 64)).toBe(0);
+        expect(ringArcIndices(1, 64)).toBe(64 * 6);
+    });
+
+    it("draws whole segments in proportion", () => {
+        expect(ringArcIndices(0.5, 64)).toBe(32 * 6);
+        expect(ringArcIndices(1.4 / 1.5, 64)).toBe(60 * 6);
+    });
+
+    it("keeps out-of-range progress inside the ring", () => {
+        expect(ringArcIndices(-1, 64)).toBe(0);
+        expect(ringArcIndices(2, 64)).toBe(64 * 6);
+        expect(ringArcIndices(undefined, 64)).toBe(0);
     });
 });
