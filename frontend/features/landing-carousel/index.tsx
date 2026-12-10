@@ -103,8 +103,8 @@ const NEW_WORLD_CARD: LandingCard = {
     buildStatus: "From a template",
     actionLabel: "Create a new world from a template",
 };
-/** Phones show one column of two cards instead of the 2×2 grid. */
-const MOBILE_GRID = { columns: 1, rows: 2 };
+/** Phones show one card at a time instead of the 2×2 grid. */
+const MOBILE_GRID = { columns: 1, rows: 1 };
 const MOBILE_QUERY = MOBILE_GRID_QUERY;
 
 function useMobileLayout() {
@@ -696,7 +696,6 @@ function LandingContent(props: LandingPageProps) {
 
     return (
         <LobbyPage
-            $gallery={step === "gallery"}
             data-in-lobby={(inLobby && !lobbyClosing) || undefined}
             data-lobby-closing={lobbyClosing || undefined}
             data-lobby-ready={(lobbyReady && !lobbyClosing) || undefined}
@@ -1254,7 +1253,9 @@ const LobbyPage = styled(Page)`
         }
         &[data-in-lobby] > header .brand,
         &[data-in-lobby] > header .account-actions {
-            transform: translateY(calc(44px - 10svh));
+            transform: translateY(
+                calc(44px - var(--landing-header-height) / 2)
+            );
         }
     }
     /* A phone: the same slim gutters as a space's top bar. */

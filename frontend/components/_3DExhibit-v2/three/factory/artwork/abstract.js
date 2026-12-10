@@ -26,7 +26,7 @@ import { VideoController } from "./controllers/videocontroller"
 
 import { TYPES } from "./constants"
 
-import { normalizeFrame } from "@3factory/border/galleryFrame"
+import { BARE_FRAME, normalizeFrame } from "@3factory/border/galleryFrame"
 
 /** Media that can take the gallery frame: flat pictures with a known size. */
 const GALLERY_FRAME_TYPES = [TYPES.IMAGE, TYPES.VIDEO, TYPES.PANORAMA]
@@ -273,7 +273,7 @@ export class SpaceArtwork extends SpaceItem {
 
         if(this.instancedBorder) {
 
-            this.instancedBorder.visible = gallery == null && this.artworkData?.borderColor != "transparent-borderless"
+            this.instancedBorder.visible = this.showsFlatBacking(gallery)
         }
 
         this.galleryFrames?.set(this)
@@ -282,6 +282,23 @@ export class SpaceArtwork extends SpaceItem {
     get hasBorder() {
 
         return this.borderColor !== "transparent-borderless" && this.borderColor !== "black-borderless"
+    }
+
+    /**
+     * Whether the flat border (or, borderless, the plain backing behind the
+     * art) is drawn. "Transparent, no frame" draws nothing behind the art:
+     * the wall shows through a PNG and its back can't be seen. A black
+     * backing stays under a frameless artwork that keeps a wall label.
+     *
+     * @param { import("@3factory/border/galleryFrame").GalleryFrame | null } gallery
+     */
+    showsFlatBacking(gallery = this.galleryFrame) {
+
+        const color = this.artworkData?.borderColor
+
+        if(color === "transparent-borderless") return false
+
+        return gallery == null || (gallery.style === BARE_FRAME && color === "black-borderless")
     }
 
     get instancedBorderOpts() {
@@ -551,7 +568,8 @@ export class SpaceArtwork extends SpaceItem {
 
             // if (  artworkData.borderColor != 'transparent-borderless' ){
 
-                const colorStr = artworkData.borderColor ? artworkData.borderColor : "#000000"
+                // borderless backings are black (transparent ones are hidden)
+                const colorStr = artworkData.borderColor && !artworkData.borderColor.endsWith?.("-borderless") ? artworkData.borderColor : "#000000"
 
                 const borderWidthSize = artworkData.hasBorder ? BORDER_SIZE   : 0;
 
@@ -579,7 +597,7 @@ export class SpaceArtwork extends SpaceItem {
                         z: depth
                     },
 
-                    _visible: artworkData.borderColor != 'transparent-borderless' && this.galleryFrame == null,
+                    _visible: this.showsFlatBacking(),
 
                     scale: {
                         x: artworkScaledWidth,

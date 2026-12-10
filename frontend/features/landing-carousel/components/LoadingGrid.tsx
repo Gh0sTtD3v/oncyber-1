@@ -164,7 +164,7 @@ const Shell = styled.div<{ $single: boolean; $reserveFooter: boolean }>`
             margin-block: 0;
         }
         .loading-actions {
-            height: 12svh;
+            height: 56px;
         }
         .loading-footer {
             height: 18svh;

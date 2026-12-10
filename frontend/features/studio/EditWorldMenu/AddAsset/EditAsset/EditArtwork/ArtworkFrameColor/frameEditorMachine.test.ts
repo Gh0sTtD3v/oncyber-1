@@ -341,3 +341,52 @@ describe("no frame with a wall label", () => {
         });
     });
 });
+
+describe("what is behind a frameless artwork", () => {
+    it("No frame is transparent: nothing behind the art", () => {
+        const step = transition(framed, { type: "style", style: "none" });
+        expect(step.effect).toMatchObject({
+            color: "transparent-borderless",
+        });
+    });
+
+    it("a black backing and back to transparent", () => {
+        const black = transition(none, {
+            type: "color",
+            color: "black-borderless",
+        });
+        expect(black.state).toEqual({
+            name: "none",
+            color: "black-borderless",
+        });
+        expect(black.effect).toEqual({
+            type: "border",
+            color: "black-borderless",
+        });
+        const back = transition(black.state, {
+            type: "color",
+            color: "transparent-borderless",
+        });
+        expect(back.effect).toEqual({
+            type: "border",
+            color: "transparent-borderless",
+        });
+    });
+
+    it("the backing is kept with a wall label", () => {
+        const bare = frameEditorState(
+            { style: "bare", label: true },
+            "transparent-borderless"
+        );
+        const step = transition(bare, {
+            type: "color",
+            color: "black-borderless",
+        });
+        expect(pickedStyle(step.state)).toBe("none");
+        expect(step.effect).toMatchObject({
+            type: "save",
+            frame: { style: "bare", label: true },
+            color: "black-borderless",
+        });
+    });
+});

@@ -101,6 +101,12 @@ export class PlayerState {
         this.direction = new Vector3();
         this.spherical = new Spherical();
         this.keyStates = {};
+        /** A VR thumbstick's push, x to the right and z ahead, each -1 to 1
+         * (vrcontrols/vrComfort.js), or null. @type {{ x: number, z: number } | null} */
+        this.stick = null;
+        /** Seconds to reach the pace from rest, or undefined for the
+         * space's (groundMotion.js). @type {number | undefined} */
+        this.rampTime = undefined;
         this.joystickStates = {};
         this.joystickState.pan = new Vector3()
         this.playerOnFloor = false;
@@ -280,6 +286,21 @@ export class PlayerState {
             this.veclocity.add(
                 this.getSideVector(camera).multiplyScalar(
                     (speed / 1.2) * deltaTime
+                )
+            );
+        }
+
+        // A VR thumbstick walks where the head faces, any way it is pushed,
+        // as far as it is pushed.
+        if (this.stick && (this.stick.x !== 0 || this.stick.z !== 0)) {
+            this.veclocity.add(
+                this.getForwardVector(camera).multiplyScalar(
+                    this.stick.z * speed * deltaTime
+                )
+            );
+            this.veclocity.add(
+                this.getSideVector(camera).multiplyScalar(
+                    this.stick.x * speed * deltaTime
                 )
             );
         }

@@ -46,8 +46,6 @@ import {
 
 	sRGBTransferEOTF,
 
-	screenUV,
-
 	texture,
 
 	uniform,
@@ -63,6 +61,8 @@ import Emitter from '@3emitter'
 import Events from '@3events'
 
 import PipeLineMesh from '@3abstract/pipelinemesh'
+
+import { HeadsetReflection, headsetEyes } from '../reflector/stereo.js'
 
 // `.sample()` re-enables the texture's uv transform; these coordinates are raw.
 const sampleRaw = ( node, coord ) => node.sample( coord ).setUpdateMatrix( false )
@@ -187,6 +187,9 @@ export default class Water extends PipeLineMesh {
 
 		const mirrorSampler = reflector( {} )
 
+		// Both eyes' reflections, side by side, on a headset (reflector/stereo.js).
+		const headset = new HeadsetReflection( { width: textureWidth, height: textureHeight } )
+
 		const shade = ( shadowMask ) => Fn( () => {
 
 			const noise = getNoise( positionWorld.xz.mul( uniforms.size ) )
@@ -220,7 +223,7 @@ export default class Water extends PipeLineMesh {
 			)
 
 			// mirror texel under this pixel; distortion is in the WebGL texture's y-up space
-			mirrorSampler.uvNode = screenUV.flipX().add( vec2( distortion.x, distortion.y.negate() ) )
+			mirrorSampler.uvNode = headset.uvNode( vec2( distortion.x, distortion.y.negate() ) )
 
 			// the WebGL shader wrote this value straight out, with no colour conversion
 			return sRGBTransferEOTF( albedo.mul( mix( 0.5, 1.0, shadowMask ) ) )
@@ -265,6 +268,8 @@ export default class Water extends PipeLineMesh {
 
 		let renderTarget = null
 
+		this.headsetReflection = headset
+
 		this.mirrorSampler = mirrorSampler
 
 		// WebGL used a fixed-size target, not the drawing buffer size
@@ -288,7 +293,16 @@ export default class Water extends PipeLineMesh {
 			// the whole world a second time for nothing.
 			if( renderer.isOccluded?.( scope ) ) return
 
-			renderTarget = this.getRenderTarget( this.getVirtualCamera( camera ) )
+			const eyes = headsetEyes( camera )
+
+			if( eyes ) {
+
+				renderTarget = headset.getTarget()
+			}
+			else {
+
+				renderTarget = this.getRenderTarget( this.getVirtualCamera( camera ) )
+			}
 
 			// expose the current target like the WebGL clone did
 			scope.renderTarget = renderTarget
@@ -311,7 +325,14 @@ export default class Water extends PipeLineMesh {
 
 			scope.visible = false
 
-			updateBefore.call( this, frame )
+			if( eyes ) {
+
+				headset.update( this, frame, eyes )
+			}
+			else {
+
+				updateBefore.call( this, frame )
+			}
 
 			Emitter.emit(Events.MIRROR, false)
 
@@ -335,6 +356,10 @@ export default class Water extends PipeLineMesh {
 		this.mirrorSampler?.dispose()
 
 		this.mirrorSampler = null
+
+		this.headsetReflection?.dispose()
+
+		this.headsetReflection = null
 
 		this.renderTarget = null
 

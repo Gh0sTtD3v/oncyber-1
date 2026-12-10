@@ -44,13 +44,37 @@ const STYLE_TITLES: Record<PickedStyle, string> = {
 };
 
 const STYLE_DESCRIPTIONS: Record<PickedStyle, string> = {
-    none: "Just the artwork, edge to edge.",
+    none: "Just the artwork, edge to edge, with nothing or a black backing behind it.",
     flat: "A thin flat border right against the art.",
     gallery: "A slim moulding and a wide mat, like a museum wall.",
     lobby: "Carved gilded wood, like an old master painting.",
     shadowbox: "A deep box that sets the art back behind a mat.",
     metal: "A fine polished metal edge, for photos and prints.",
 };
+
+/**
+ * What sits behind a frameless artwork, as the old frame swatches offered:
+ * nothing (a PNG shows the wall through it and can't be seen from behind)
+ * or a black backing.
+ */
+const BACKINGS = [
+    ["transparent-borderless", "Transparent"],
+    ["black-borderless", "Black"],
+] as const;
+
+type Backing = (typeof BACKINGS)[number][0];
+
+const BACKING_HINTS: Record<Backing, string> = {
+    "transparent-borderless":
+        "Nothing behind the art: transparent images show what's behind them, and the back can't be seen.",
+    "black-borderless": "A black backing behind the art, seen from behind too.",
+};
+
+function backingOf(color: string): Backing {
+    return color === "black-borderless"
+        ? "black-borderless"
+        : "transparent-borderless";
+}
 
 /** Slider steps: width in 0.1 %, depth in % of the style's own relief. */
 const SLIDER_FACTOR: Record<SliderKey, number> = {
@@ -243,7 +267,44 @@ export function ArtworkFramePicker({
             </Hint>
 
             {picked === "none" ? (
-                <GalleryControls>{labelControls}</GalleryControls>
+                <GalleryControls>
+                    <Label className="component-label" id="frame-backing-label">
+                        {tx("Behind the art")}
+                    </Label>
+                    <Segmented
+                        role="group"
+                        aria-labelledby="frame-backing-label"
+                        data-testid="frame-backing"
+                    >
+                        {BACKINGS.map(([backing, title]) => {
+                            const selected =
+                                backing === "black-borderless"
+                                    ? color === backing
+                                    : color !== "black-borderless";
+                            return (
+                                <SegmentButton
+                                    key={backing}
+                                    type="button"
+                                    aria-pressed={selected}
+                                    disabled={disabled}
+                                    $selected={selected}
+                                    data-backing={backing}
+                                    onClick={() =>
+                                        dispatch({
+                                            type: "color",
+                                            color: backing,
+                                        })
+                                    }
+                                >
+                                    <BackingSwatch $backing={backing} />
+                                    {tx(title)}
+                                </SegmentButton>
+                            );
+                        })}
+                    </Segmented>
+                    <Hint as="p">{tx(BACKING_HINTS[backingOf(color)])}</Hint>
+                    {labelControls}
+                </GalleryControls>
             ) : null}
             {picked !== "none" ? (
                 <GalleryControls data-testid="gallery-frame-controls">
@@ -453,6 +514,25 @@ const SegmentButton = styled.button<{ $selected: boolean }>`
         $selected
             ? `var(--studio-selected, ${studio.color.selected})`
             : "transparent"};
+`;
+
+const BackingSwatch = styled.span<{ $backing: Backing }>`
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-right: 6px;
+    vertical-align: -2px;
+    border-radius: 3px;
+    border: 1px solid var(--studio-line, ${studio.color.line});
+    ${({ $backing }) =>
+        $backing === "black-borderless"
+            ? css`
+                  background: black; /* tokens-ok: the backing's own paint */
+              `
+            : css`
+                  background: url(/images/checker.png);
+                  background-size: 12px;
+              `}
 `;
 
 const StyleGrid = styled.div`

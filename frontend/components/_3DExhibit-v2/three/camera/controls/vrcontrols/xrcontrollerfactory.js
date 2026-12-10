@@ -59,10 +59,16 @@ class XRControllerFactory {
 
             controller.userData.connected = true
 
+            // A controller or hand ray, or a headset's gaze (vrPointer.js).
+            controller.userData.targetRayMode = event.data.targetRayMode
+
+            // A tracked hand, not a controller held in it (vrPointer.js).
+            controller.userData.hand = Boolean(event.data.hand)
+
             console.log(`controller ${index} connected`, event)
             if(event.data.gamepad) {
                 console.log("detected gamedpad on controller ", index)
-                const gamedpadController = new GamePadController(event.data.gamepad)
+                const gamedpadController = new GamePadController(event.data.gamepad, event.data.handedness)
                 // setTimeout(() => {
                 //     gamedpadController.pulse()
                 // }, 1000)
@@ -71,7 +77,14 @@ class XRControllerFactory {
             else {
                 console.log("No gamedpad on controller ", index)
             }
-            this.add(self.buildGamepadController(event.data));
+            const ray = self.buildGamepadController(event.data)
+
+            if(ray) {
+
+                ray.name = "xr-input-ray"
+
+                this.add(ray)
+            }
         })
 
         controller.addEventListener("disconnected", function () {
@@ -80,10 +93,17 @@ class XRControllerFactory {
 
             controller.userData.connected = false
 
+            controller.userData.targetRayMode = null
+
+            controller.userData.hand = false
+
             if(controller.userData.gamepad) {
                 controller.userData.gamepad.dispose()
+                controller.userData.gamepad = null
             }
-            this.remove(this.children[0]);
+            const ray = this.getObjectByName("xr-input-ray")
+
+            if(ray) this.remove(ray)
         })
 
         return controller

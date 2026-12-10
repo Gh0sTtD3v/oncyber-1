@@ -22,7 +22,6 @@ import {
 	positionView,
 	positionWorld,
 	reflector,
-	screenUV,
 	select,
 	step,
 	texture,
@@ -46,6 +45,8 @@ import Events from "@3events"
 
 import PipeLineMesh from '@3abstract/pipelinemesh'
 
+import { HeadsetReflection, headsetEyes } from './stereo.js'
+
 // `.sample()` re-enables the texture's uv transform; these coordinates are raw.
 const sampleRaw = ( node, coord ) => node.sample( coord ).setUpdateMatrix( false )
 
@@ -67,7 +68,8 @@ let inMirror = false;
  * - fixed `textureWidth` x `textureHeight` target, like the WebGL clone;
  * - `Events.MIRROR` swaps every pipeline mesh to its mirror variant/visibility;
  * - no shadow map updates, no matrix auto updates, no XR during the pass;
- * - the optional `BlurPass` blur on the target afterwards.
+ * - the optional `BlurPass` blur on the target afterwards;
+ * - on a headset, one reflection per eye (stereo.js).
  * Render targets are linear and never tone mapped, so the old
  * outputColorSpace/toneMapping toggles are implicit.
  */
@@ -127,6 +129,9 @@ class Reflector extends PipeLineMesh {
 
 		let renderTarget = null
 
+		// Both eyes' reflections, side by side, on a headset.
+		const headset = new HeadsetReflection( { width: textureWidth, height: textureHeight, samples: multisample } )
+
 		// WebGL used a fixed-size target, not the drawing buffer size
 		// Every target this reflector owns is fixed-size, from its first frame:
 		// resizing later would destroy a texture already bound for this frame.
@@ -148,7 +153,16 @@ class Reflector extends PipeLineMesh {
 			// the whole world a second time for nothing.
 			if( renderer.isOccluded?.( scope ) ) return
 
-			renderTarget = this.getRenderTarget( this.getVirtualCamera( camera ) )
+			const eyes = headsetEyes( camera )
+
+			if( eyes ) {
+
+				renderTarget = headset.getTarget()
+			}
+			else {
+
+				renderTarget = this.getRenderTarget( this.getVirtualCamera( camera ) )
+			}
 
 			inMirror = true
 
@@ -169,7 +183,14 @@ class Reflector extends PipeLineMesh {
 			// the MIRROR event shows pipeline meshes, hide ourselves again
 			scope.visible = false
 
-			updateBefore.call( this, frame )
+			if( eyes ) {
+
+				headset.update( this, frame, eyes )
+			}
+			else {
+
+				updateBefore.call( this, frame )
+			}
 
 			Emitter.emit(Events.MIRROR, false )
 
@@ -181,9 +202,11 @@ class Reflector extends PipeLineMesh {
 
 			if( scope.isBlur && this.hasOutput ) {
 
-				BlurPass.blur( renderTarget, tempTarget )
+				const temp = eyes ? headset.getBlurTarget() : tempTarget
 
-				BlurPass.blur( renderTarget, tempTarget )
+				BlurPass.blur( renderTarget, temp )
+
+				BlurPass.blur( renderTarget, temp )
 			}
 
 			scope.visible = true;
@@ -213,17 +236,15 @@ class Reflector extends PipeLineMesh {
 		// world xz, tiled, for the normal map
 		const vPosition = positionWorld.xz.mul( uniforms.tiles )
 
-		// the reflection texel under this pixel (the mirror image is flipped in x)
-		const screen = screenUV.flipX()
-
-		// Offsets below are in the WebGL texture's space (y up); screen uvs run down.
+		// The reflection texel under this pixel (headset.uvNode). Offsets below
+		// are in the WebGL texture's space (y up); screen uvs run down.
 
 		if( isCyberCity ) {
 
 			const nn = sampleRaw( uniforms.normalMap, fract( vPosition ) ).xyz
 
 			// texture2DProj( tDiffuse, vUv + vec4( 0, 2r + 2b, 0, 0 ) ): the offset is divided by w = -viewZ
-			reflection.uvNode = screen.add( vec2( 0, nn.r.mul( 2.0 ).add( nn.b.mul( 2.0 ) ).div( positionView.z ) ) )
+			reflection.uvNode = headset.uvNode( vec2( 0, nn.r.mul( 2.0 ).add( nn.b.mul( 2.0 ) ).div( positionView.z ) ) )
 
 			material.colorNode = reflection.rgb.mul( nn.g.oneMinus() ).mul( nn.r ).mul( 3.5 )
 
@@ -242,7 +263,7 @@ class Reflector extends PipeLineMesh {
 
 			const offset = myNormal.xz.mul( depth ).mul( uniforms.normalStrength ).mul( 0.2 )
 
-			reflection.uvNode = select( needsNormal.greaterThan( 0.0 ), screen.add( vec2( offset.x, offset.y.negate() ) ), screen )
+			reflection.uvNode = headset.uvNode( select( needsNormal.greaterThan( 0.0 ), vec2( offset.x, offset.y.negate() ), vec2( 0.0, 0.0 ) ) )
 
 			// blendOverlay( reflection, color )
 			const reflected = reflection.rgb
@@ -273,6 +294,7 @@ class Reflector extends PipeLineMesh {
 
 			reflection.dispose()
 			tempTarget.dispose()
+			headset.dispose()
 			scope.material.dispose()
 
 			if (typeof _destroy === 'function') {

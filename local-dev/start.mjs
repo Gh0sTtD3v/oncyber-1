@@ -7,10 +7,9 @@
 //   pnpm dev:local            keep what you changed last time
 //   pnpm dev:local --reset    start again from the fixtures
 //   pnpm dev:local --no-lobby skip the lobby server
-//   pnpm dev:local --windows  start npx/npm/pnpm through the Windows shell
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { connect } from "node:net";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,19 +20,10 @@ const ROOT = join(HERE, "..");
 const DATA = join(HERE, ".emulator-data");
 const args = new Set(process.argv.slice(2));
 
-// npx, npm and pnpm are .cmd scripts on Windows, which Node starts only
-// through the shell (and refuses outright since Node 20.12). `--windows`
-// starts them that way; without it nothing below changes.
-const WINDOWS_SHELL = args.has("--windows");
-const shellOption = WINDOWS_SHELL ? { shell: true } : {};
-
-/** The shell joins arguments with spaces: quote any it would split or read. */
-function shellSafe(cmdArgs) {
-    if (!WINDOWS_SHELL) return cmdArgs;
-    return cmdArgs.map((a) =>
-        /[\s"&|<>^()%!]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a
-    );
-}
+// On Windows npm, npx and pnpm are .cmd scripts, which only start through a
+// shell, and Ctrl+C reaches every process in the console at once, so the
+// children are started and stopped differently there.
+const WINDOWS = process.platform === "win32";
 
 // Pinned so every contributor runs the same emulators.
 const FIREBASE_TOOLS = "firebase-tools@15.34.2";
@@ -68,23 +58,46 @@ function waitForPort(hostPort, timeoutMs = 120_000) {
     });
 }
 
+function waitForPortClosed(hostPort, timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+    const attempt = () =>
+        waitForPort(hostPort, 0).then(
+            () =>
+                Date.now() > deadline
+                    ? false
+                    : new Promise((r) => setTimeout(r, 500)).then(attempt),
+            () => true
+        );
+    return attempt();
+}
+
+/** One command line for cmd.exe, each argument quoted where it needs it. */
+const winQuote = (arg) =>
+    /[\s"&|<>^()%!]/.test(arg) ? `"${arg.replace(/"/g, '""')}"` : arg;
+const commandLine = (cmd, cmdArgs) => [cmd, ...cmdArgs].map(winQuote).join(" ");
+
+/** spawn(), but able to start npm, npx and pnpm on Windows. */
+function start(cmd, cmdArgs, options = {}, sync = false) {
+    if (!WINDOWS) return (sync ? spawnSync : spawn)(cmd, cmdArgs, options);
+    return (sync ? spawnSync : spawn)(commandLine(cmd, cmdArgs), {
+        ...options,
+        shell: true,
+        windowsHide: true,
+    });
+}
+
 const children = [];
 function run(name, cmd, cmdArgs, options = {}) {
-    const child = spawn(cmd, shellSafe(cmdArgs), {
-        stdio: "inherit",
+    const child = start(cmd, cmdArgs, {
+        // No stdin on Windows: none of these read it, and cmd.exe would stop
+        // on Ctrl+C to ask "Terminate batch job (Y/N)?".
+        stdio: WINDOWS ? ["ignore", "inherit", "inherit"] : "inherit",
         cwd: ROOT,
         // Own process group, so stop() reaches everything it starts (npx ->
         // firebase -> the Java emulators), not just the first process.
-        detached: process.platform !== "win32",
-        ...shellOption,
+        detached: !WINDOWS,
         ...options,
     });
-    if (WINDOWS_SHELL) {
-        child.on("error", (err) => {
-            log(`${name} could not start: ${err.message}`);
-            stop(1);
-        });
-    }
     child.on("exit", (code, signal) => {
         if (!stopping) {
             log(`${name} stopped (${signal || code}); shutting down.`);
@@ -95,23 +108,24 @@ function run(name, cmd, cmdArgs, options = {}) {
     return child;
 }
 
+const EMULATORS = "Firebase emulators";
+const emulatorCli = (command, rest = []) => [
+    "--yes",
+    FIREBASE_TOOLS,
+    command,
+    "--project",
+    PROJECT_ID,
+    ...rest,
+];
+
 let stopping = false;
-function stop(code = 0) {
+function stop(code = 0, { interrupted = false } = {}) {
     if (stopping) return;
     stopping = true;
+    if (WINDOWS) return stopWindows(code, interrupted);
     // SIGINT lets the emulators save their data before they exit.
     for (const { child } of children) {
         if (child.exitCode != null) continue;
-        if (WINDOWS_SHELL) {
-            // Ctrl+C already reached every process in this console. When one
-            // piece fails instead, end what its shell started too (firebase,
-            // the Java emulators), not the shell alone.
-            if (code !== 0 && child.pid != null)
-                spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
-                    stdio: "ignore",
-                });
-            continue;
-        }
         try {
             process.kill(-child.pid, "SIGINT");
         } catch {
@@ -129,7 +143,125 @@ function stop(code = 0) {
         new Promise((resolve) => setTimeout(resolve, 20_000)),
     ]).then(() => process.exit(code));
 }
-process.on("SIGINT", () => stop(0));
+
+// Windows has no process groups to signal. Ctrl+C already reached every
+// child, so the emulators save their data and exit on their own; wait for
+// them. When something else stopped the run, save the data through the
+// emulators first, then end each child's whole process tree.
+async function stopWindows(code, interrupted) {
+    const ours = children.find(
+        ({ name, child }) => name === EMULATORS && child.exitCode == null
+    );
+    const alive = () => children.filter(({ child }) => child.exitCode == null);
+    const killTrees = (which = () => true) => {
+        for (const { child } of alive().filter(({ child }) => which(child)))
+            spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+                stdio: "ignore",
+            });
+    };
+
+    if (ours && !interrupted) {
+        log("saving the emulator data");
+        const exportArgs = emulatorCli("emulators:export", [DATA, "--force"]);
+        const saved = start(
+            "npx",
+            exportArgs,
+            { cwd: HERE, stdio: "inherit" },
+            true
+        );
+        if (saved.error || saved.signal || saved.status !== 0) {
+            // Ending the emulators now would lose every change since the
+            // last save, so stop the rest and leave them running to retry.
+            const why =
+                saved.error?.message ||
+                (saved.signal
+                    ? `signal ${saved.signal}`
+                    : `exit ${saved.status}`);
+            killTrees((child) => child !== ours.child);
+            console.error(
+                `\nSaving the emulator data failed (${why}), so the emulators` +
+                    " are still running with your changes. Save them with:\n" +
+                    `  ${commandLine("npx", exportArgs)}\n` +
+                    leftoverHint()
+            );
+            process.exit(code || 1);
+        }
+    }
+    if (!interrupted) killTrees();
+
+    const exited = Promise.all(
+        alive().map(({ child }) => new Promise((r) => child.on("exit", r)))
+    );
+    // cmd.exe can exit before the emulators it started, so wait for their
+    // hub to close too.
+    const closed = ours
+        ? Promise.all(
+              [HOSTS.firestore, HOSTS.database, HUB].map((h) =>
+                  waitForPortClosed(h, 30_000)
+              )
+          ).then((all) => all.every(Boolean))
+        : true;
+    const done = await Promise.race([
+        Promise.all([exited, closed]).then(([, c]) => c),
+        new Promise((r) => setTimeout(() => r(false), 30_000)),
+    ]);
+    if (!done) {
+        killTrees();
+        if (ours) console.error(`\n${leftoverHint()}`);
+    }
+    process.exit(code);
+}
+
+// The emulator UI, hub, logging and its websocket, as firebase.json sets them.
+const HUB = "127.0.0.1:4400";
+const EMULATOR_PORTS = [
+    ...Object.values(HOSTS).map((h) => h.split(":")[1]),
+    "4000",
+    "4400",
+    "4500",
+    "9150",
+].join(",");
+
+function leftoverHint() {
+    const ports = EMULATOR_PORTS;
+    return WINDOWS
+        ? "If the emulators are still running, stop them from PowerShell with:\n" +
+              `  Get-NetTCPConnection -State Listen -LocalPort ${ports} | % { Stop-Process -Force -Id $_.OwningProcess }\n`
+        : `Stop them with:\n  lsof -ti tcp:${ports} | xargs kill\n`;
+}
+
+// A save goes to a firebase-export-* folder here and writes its metadata
+// file last; then the CLI deletes .emulator-data and moves the folder into
+// its place. So a folder without the metadata is a save cut off midway, and
+// one with it is complete: the only copy if the run stopped between that
+// delete and the move. Remove the first kind; restore or keep the second.
+const EXPORT_METADATA = "firebase-export-metadata.json";
+function recoverExports() {
+    const complete = [];
+    for (const name of readdirSync(HERE)) {
+        if (!name.startsWith("firebase-export-")) continue;
+        const dir = join(HERE, name);
+        if (existsSync(join(dir, EXPORT_METADATA))) {
+            complete.push({ dir, time: statSync(dir).mtimeMs });
+            continue;
+        }
+        rmSync(dir, { recursive: true, force: true });
+        log(`removed ${name}, an export a stopped run left unfinished`);
+    }
+    complete.sort((a, b) => b.time - a.time);
+    if (complete.length && !existsSync(DATA) && !args.has("--reset")) {
+        const { dir } = complete.shift();
+        renameSync(dir, DATA);
+        log(`restored your last save from ${dir}`);
+    }
+    for (const { dir } of complete)
+        log(
+            `kept ${dir}, a complete save that was never put in place. To use` +
+                ` it, stop here and replace ${DATA} with it.`
+        );
+}
+
+process.on("SIGINT", () => stop(0, { interrupted: true }));
 process.on("SIGTERM", () => stop(0));
 
 async function main() {
@@ -151,21 +283,6 @@ async function main() {
         log("cleared saved emulator data");
     }
 
-    const emulatorArgs = [
-        "--yes",
-        FIREBASE_TOOLS,
-        "emulators:start",
-        "--project",
-        PROJECT_ID,
-        "--config",
-        join(HERE, "firebase.json"),
-        "--only",
-        "auth,firestore,database",
-        "--export-on-exit",
-        DATA,
-    ];
-    if (existsSync(DATA)) emulatorArgs.push("--import", DATA);
-
     const listening = await Promise.all(
         Object.values(HOSTS).map((h) =>
             waitForPort(h, 0).then(
@@ -180,14 +297,30 @@ async function main() {
         const taken = Object.values(HOSTS).filter((_, i) => listening[i]);
         console.error(
             `\nPorts ${taken.join(", ")} are in use, most likely by emulators` +
-                " left over from an earlier run. Stop them with:\n" +
-                "  lsof -ti tcp:8085,9099,9000,4000,4400,4500,9150 | xargs kill\n"
+                ` left over from an earlier run. ${leftoverHint()}`
         );
         process.exit(1);
     } else {
+        // Only when no emulator hub is up to be writing one: a second
+        // launcher must not touch the save of another's emulators.
+        const hubUp = await waitForPort(HUB, 0).then(
+            () => true,
+            () => false
+        );
+        if (!hubUp) recoverExports();
+
+        const emulatorArgs = emulatorCli("emulators:start", [
+            "--config",
+            join(HERE, "firebase.json"),
+            "--only",
+            "auth,firestore,database",
+            "--export-on-exit",
+            DATA,
+        ]);
+        if (existsSync(DATA)) emulatorArgs.push("--import", DATA);
         log("starting the Firebase emulators (the first run downloads them)");
         // cwd here so their debug logs land in local-dev/ (ignored by git).
-        run("Firebase emulators", "npx", emulatorArgs, { cwd: HERE });
+        run(EMULATORS, "npx", emulatorArgs, { cwd: HERE });
         await Promise.all(Object.values(HOSTS).map((h) => waitForPort(h)));
     }
 
@@ -209,14 +342,11 @@ async function main() {
         // The lobby server is its own npm package; install it on first run.
         if (!existsSync(join(ROOT, "multiplayer/node_modules/ts-node"))) {
             log("installing the lobby server (first run only)");
-            const install = spawnSync(
+            const install = start(
                 "npm",
-                shellSafe(["--prefix", "multiplayer", "ci"]),
-                {
-                    cwd: ROOT,
-                    stdio: "inherit",
-                    ...shellOption,
-                }
+                ["--prefix", "multiplayer", "ci"],
+                { cwd: ROOT, stdio: "inherit" },
+                true
             );
             if (install.status !== 0) {
                 throw new Error(

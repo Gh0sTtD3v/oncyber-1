@@ -104,7 +104,9 @@ import { RENDER_ON_DEMAND, RenderDemand } from './utils/renderDemand'
 
 import { createRenderGate } from './utils/renderDemandGate'
 
-import { xrSessionInit } from './xr/xrBackend'
+import { startXRSession, xrDrawing, xrSessionInit } from './xr/xrBackend'
+
+import XRControllerFactory from './camera/controls/vrcontrols/xrcontrollerfactory'
 
 import { waitForArtworks } from './utils/waitForArtworks'
 
@@ -122,6 +124,9 @@ export default class World3D {
         this.opts = null
 
         this.currentExpositionIndex = -1
+
+        /** @type { Promise<void> | null } entering VR, while it runs */
+        this.vrEntering = null
 
         this.perfnow  = performance.now()
 
@@ -590,7 +595,22 @@ export default class World3D {
 
     }
 
-    async enterVR() {
+    /**
+     * Enters VR. An exit that comes while this runs (the headset ended the
+     * session as it started) waits for it, so the camera is never switched
+     * back while it is still switching in.
+     */
+    enterVR() {
+
+        this.vrEntering ??= this.startVR().finally(() => {
+
+            this.vrEntering = null
+        })
+
+        return this.vrEntering
+    }
+
+    async startVR() {
 
         if(IS_VR) return
 
@@ -611,7 +631,27 @@ export default class World3D {
 
         SET_VR(true)
 
-        await this.enableImmersiveVR()
+        try {
+
+            await this.enableImmersiveVR()
+        }
+        catch( error ) {
+
+            // No session (refused, or the hand-over failed): back to the
+            // view the visitor had, so the space keeps running.
+            SET_VR(false)
+
+            syncAntialias()
+
+            if(this.wasThirdPerson) {
+
+                await Camera.setThirdPerson()
+            }
+
+            Raycaster.active = true
+
+            throw error
+        }
 
         await Camera.enterVR()
 
@@ -628,6 +668,9 @@ export default class World3D {
     }
 
     async exitVR() {
+
+        // Entering still: let it finish (or fail and undo itself) first.
+        await this.vrEntering?.catch(() => {})
 
         if(!IS_VR) return
 
@@ -660,20 +703,22 @@ export default class World3D {
             // the XR layer reads the count when the session starts.
             syncAntialias()
 
+            // Foveation and resolution, read when the session starts.
+            const drawing = xrDrawing({ search: window.location.search })
+
+            Renderer.xr.setFoveation(drawing.foveation)
+
+            Renderer.xr.setFramebufferScaleFactor(drawing.scale)
+
 
             const sessionInit = xrSessionInit({
 
                 isWebGPUBackend: /** @type { any } */ (Renderer.backend)?.isWebGPUBackend === true,
             })
 
-            // @ts-ignore
-            const session = await navigator.xr.requestSession( 'immersive-vr', sessionInit )
-
-            console.log("xr session aquired")
-
+            // Only a session that started: one that ends while starting is
+            // a failed start, undone by enterVR, not an exit from VR.
             const onSessionEnded = () => {
-
-                session.removeEventListener( 'end', onSessionEnded )
 
                 Emitter.emit(Events.VR_SESSION_END, {})
 
@@ -683,9 +728,19 @@ export default class World3D {
                 })
             }
 
-            session.addEventListener( 'end', onSessionEnded );
+            // Controllers before the session, or they never connect; XR off
+            // again if it fails (xr/xrBackend.js).
+            await startXRSession({
 
-            await Renderer.xr.setSession(session)
+                xr: Renderer.xr,
+
+                // @ts-ignore
+                request: () => navigator.xr.requestSession( 'immersive-vr', sessionInit ),
+
+                makeControllers: () => XRControllerFactory.getControllers(),
+
+                onEnd: onSessionEnded,
+            })
 
             console.log("Immersive mode enabled")
 

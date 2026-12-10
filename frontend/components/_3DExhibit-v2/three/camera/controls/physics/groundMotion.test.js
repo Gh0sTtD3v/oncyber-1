@@ -54,6 +54,17 @@ describe("lobby acceleration", () => {
     test("a space authored much faster still reaches its pace in under a second", () => {
         expect(-run(0.95, 1 / 60, 400, { x: 0, z: 0 }, 400).z).toBeGreaterThan(395 * LEGACY_PACE);
     });
+
+    test("a shorter ramp (VR) reaches the pace in a fraction of the time", () => {
+        // a 2 m/s walk in an older space sized 10 units to the metre
+        const rate = (2 * 10) / LEGACY_PACE;
+        const v = { x: 0, z: 0 };
+        for (let t = 0; t < 0.3 - 1e-9; t += 1 / 72)
+            applyGroundMotion(v, { x: 0, z: (-rate) / 72 }, 1 / 72, rate, 0.15);
+        expect(-v.z).toBeGreaterThan(0.95 * 20);
+        // the default ramp is still on its way at that point
+        expect(-run(0.3, 1 / 72, rate, { x: 0, z: 0 }, rate).z).toBeLessThan(0.5 * 20);
+    });
 });
 
 describe("lobby facing", () => {

@@ -1705,7 +1705,7 @@ const FeaturedActions = styled.div`
         background: var(--oc-surface);
     }
     @media (max-width: 700px) {
-        height: 12svh;
+        height: 56px;
         .scroll-hint {
             display: none;
         }
