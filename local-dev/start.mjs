@@ -7,8 +7,6 @@
 //   pnpm dev:local            keep what you changed last time
 //   pnpm dev:local --reset    start again from the fixtures
 //   pnpm dev:local --no-lobby skip the lobby server
-//   pnpm dev:local --windows  Windows process handling (on by itself on
-//                             Windows; the flag forces it)
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, rmSync } from "node:fs";
@@ -25,7 +23,7 @@ const args = new Set(process.argv.slice(2));
 // On Windows npm, npx and pnpm are .cmd scripts, which only start through a
 // shell, and Ctrl+C reaches every process in the console at once, so the
 // children are started and stopped differently there.
-const WINDOWS = process.platform === "win32" || args.has("--windows");
+const WINDOWS = process.platform === "win32";
 
 // Pinned so every contributor runs the same emulators.
 const FIREBASE_TOOLS = "firebase-tools@15.34.2";

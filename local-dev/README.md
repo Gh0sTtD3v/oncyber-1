@@ -23,8 +23,7 @@ there (an RPC URL, Pinata, ...) still apply.
 -   Node 22 and pnpm, as for the rest of the repository.
 -   Windows works as is: the launcher notices it and starts npm, npx and
     pnpm through the shell, saves the emulator data itself on the way out
-    and stops each child's whole process tree. `pnpm dev:local --windows`
-    forces that handling. A run cut off mid-save leaves a
+    and stops each child's whole process tree. A run cut off mid-save leaves a
     `local-dev/firebase-export-*` folder; the next run removes it.
 -   Java 21 or newer, which the Firestore and Database emulators run on. If
     none is installed (or only an older one), the first run downloads a
