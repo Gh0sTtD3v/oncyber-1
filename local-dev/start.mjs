@@ -155,8 +155,8 @@ async function stopWindows(code, interrupted) {
         ({ name, child }) => name === EMULATORS && child.exitCode == null
     );
     const alive = () => children.filter(({ child }) => child.exitCode == null);
-    const killTrees = () => {
-        for (const { child } of alive())
+    const killTrees = (which = () => true) => {
+        for (const { child } of alive().filter(({ child }) => which(child)))
             spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
                 stdio: "ignore",
             });
@@ -164,12 +164,30 @@ async function stopWindows(code, interrupted) {
 
     if (ours && !interrupted) {
         log("saving the emulator data");
-        start(
+        const exportArgs = emulatorCli("emulators:export", [DATA, "--force"]);
+        const saved = start(
             "npx",
-            emulatorCli("emulators:export", [DATA, "--force"]),
+            exportArgs,
             { cwd: HERE, stdio: "inherit" },
             true
         );
+        if (saved.error || saved.signal || saved.status !== 0) {
+            // Ending the emulators now would lose every change since the
+            // last save, so stop the rest and leave them running to retry.
+            const why =
+                saved.error?.message ||
+                (saved.signal
+                    ? `signal ${saved.signal}`
+                    : `exit ${saved.status}`);
+            killTrees((child) => child !== ours.child);
+            console.error(
+                `\nSaving the emulator data failed (${why}), so the emulators` +
+                    " are still running with your changes. Save them with:\n" +
+                    `  ${commandLine("npx", exportArgs)}\n` +
+                    leftoverHint()
+            );
+            process.exit(code || 1);
+        }
     }
     if (!interrupted) killTrees();
 
@@ -180,7 +198,7 @@ async function stopWindows(code, interrupted) {
     // hub to close too.
     const closed = ours
         ? Promise.all(
-              [HOSTS.firestore, HOSTS.database, "127.0.0.1:4400"].map((h) =>
+              [HOSTS.firestore, HOSTS.database, HUB].map((h) =>
                   waitForPortClosed(h, 30_000)
               )
           ).then((all) => all.every(Boolean))
@@ -196,8 +214,18 @@ async function stopWindows(code, interrupted) {
     process.exit(code);
 }
 
+// The emulator UI, hub, logging and its websocket, as firebase.json sets them.
+const HUB = "127.0.0.1:4400";
+const EMULATOR_PORTS = [
+    ...Object.values(HOSTS).map((h) => h.split(":")[1]),
+    "4000",
+    "4400",
+    "4500",
+    "9150",
+].join(",");
+
 function leftoverHint() {
-    const ports = "8085,9099,9000,9199,4000,4400,4500,9150";
+    const ports = EMULATOR_PORTS;
     return WINDOWS
         ? "If the emulators are still running, stop them from PowerShell with:\n" +
               `  Get-NetTCPConnection -State Listen -LocalPort ${ports} | % { Stop-Process -Force -Id $_.OwningProcess }\n`
@@ -226,13 +254,6 @@ async function main() {
         log("cleared saved emulator data");
     }
 
-    // An emulator stopped mid-save leaves its half-written export behind.
-    for (const name of readdirSync(HERE)) {
-        if (!name.startsWith("firebase-export-")) continue;
-        rmSync(join(HERE, name), { recursive: true, force: true });
-        log(`removed ${name}, an export a stopped run left unfinished`);
-    }
-
     const emulatorArgs = emulatorCli("emulators:start", [
         "--config",
         join(HERE, "firebase.json"),
@@ -257,15 +278,24 @@ async function main() {
         const taken = Object.values(HOSTS).filter((_, i) => listening[i]);
         console.error(
             `\nPorts ${taken.join(", ")} are in use, most likely by emulators` +
-<<<<<<< Updated upstream
-                " left over from an earlier run. Stop them with:\n" +
-                "  lsof -ti tcp:8085,9099,9000,4000,4400,4500,9150 | xargs kill\n"
-=======
                 ` left over from an earlier run. ${leftoverHint()}`
->>>>>>> Stashed changes
         );
         process.exit(1);
     } else {
+        // An emulator stopped mid-save leaves its half-written export here.
+        // Clear them only when no emulator hub is up to be writing one: a
+        // second launcher must not delete the save of another's emulators.
+        const hubUp = await waitForPort(HUB, 0).then(
+            () => true,
+            () => false
+        );
+        if (!hubUp) {
+            for (const name of readdirSync(HERE)) {
+                if (!name.startsWith("firebase-export-")) continue;
+                rmSync(join(HERE, name), { recursive: true, force: true });
+                log(`removed ${name}, an export a stopped run left unfinished`);
+            }
+        }
         log("starting the Firebase emulators (the first run downloads them)");
         // cwd here so their debug logs land in local-dev/ (ignored by git).
         run(EMULATORS, "npx", emulatorArgs, { cwd: HERE });
