@@ -23,8 +23,11 @@ there (an RPC URL, Pinata, ...) still apply.
 -   Node 22 and pnpm, as for the rest of the repository.
 -   Windows works as is: the launcher notices it and starts npm, npx and
     pnpm through the shell, saves the emulator data itself on the way out
-    and stops each child's whole process tree. A run cut off mid-save leaves a
-    `local-dev/firebase-export-*` folder; the next run removes it.
+    and stops each child's whole process tree.
+-   A run cut off mid-save leaves a `local-dev/firebase-export-*` folder.
+    The next run removes it if the save was unfinished. If the save was
+    complete and `.emulator-data` is missing, it puts the folder in its
+    place; otherwise it keeps the folder and prints where it is.
 -   Java 21 or newer, which the Firestore and Database emulators run on. If
     none is installed (or only an older one), the first run downloads a
     private copy of Eclipse Temurin 21 (a 50 MB download, 150 MB unpacked) into `local-dev/.java/`
