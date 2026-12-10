@@ -9,7 +9,7 @@
 //   pnpm dev:local --no-lobby skip the lobby server
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { connect } from "node:net";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -230,6 +230,37 @@ function leftoverHint() {
         : `Stop them with:\n  lsof -ti tcp:${ports} | xargs kill\n`;
 }
 
+// A save goes to a firebase-export-* folder here and writes its metadata
+// file last; then the CLI deletes .emulator-data and moves the folder into
+// its place. So a folder without the metadata is a save cut off midway, and
+// one with it is complete: the only copy if the run stopped between that
+// delete and the move. Remove the first kind; restore or keep the second.
+const EXPORT_METADATA = "firebase-export-metadata.json";
+function recoverExports() {
+    const complete = [];
+    for (const name of readdirSync(HERE)) {
+        if (!name.startsWith("firebase-export-")) continue;
+        const dir = join(HERE, name);
+        if (existsSync(join(dir, EXPORT_METADATA))) {
+            complete.push({ dir, time: statSync(dir).mtimeMs });
+            continue;
+        }
+        rmSync(dir, { recursive: true, force: true });
+        log(`removed ${name}, an export a stopped run left unfinished`);
+    }
+    complete.sort((a, b) => b.time - a.time);
+    if (complete.length && !existsSync(DATA) && !args.has("--reset")) {
+        const { dir } = complete.shift();
+        renameSync(dir, DATA);
+        log(`restored your last save from ${dir}`);
+    }
+    for (const { dir } of complete)
+        log(
+            `kept ${dir}, a complete save that was never put in place. To use` +
+                ` it, stop here and replace ${DATA} with it.`
+        );
+}
+
 process.on("SIGINT", () => stop(0, { interrupted: true }));
 process.on("SIGTERM", () => stop(0));
 
@@ -252,16 +283,6 @@ async function main() {
         log("cleared saved emulator data");
     }
 
-    const emulatorArgs = emulatorCli("emulators:start", [
-        "--config",
-        join(HERE, "firebase.json"),
-        "--only",
-        "auth,firestore,database",
-        "--export-on-exit",
-        DATA,
-    ]);
-    if (existsSync(DATA)) emulatorArgs.push("--import", DATA);
-
     const listening = await Promise.all(
         Object.values(HOSTS).map((h) =>
             waitForPort(h, 0).then(
@@ -280,20 +301,23 @@ async function main() {
         );
         process.exit(1);
     } else {
-        // An emulator stopped mid-save leaves its half-written export here.
-        // Clear them only when no emulator hub is up to be writing one: a
-        // second launcher must not delete the save of another's emulators.
+        // Only when no emulator hub is up to be writing one: a second
+        // launcher must not touch the save of another's emulators.
         const hubUp = await waitForPort(HUB, 0).then(
             () => true,
             () => false
         );
-        if (!hubUp) {
-            for (const name of readdirSync(HERE)) {
-                if (!name.startsWith("firebase-export-")) continue;
-                rmSync(join(HERE, name), { recursive: true, force: true });
-                log(`removed ${name}, an export a stopped run left unfinished`);
-            }
-        }
+        if (!hubUp) recoverExports();
+
+        const emulatorArgs = emulatorCli("emulators:start", [
+            "--config",
+            join(HERE, "firebase.json"),
+            "--only",
+            "auth,firestore,database",
+            "--export-on-exit",
+            DATA,
+        ]);
+        if (existsSync(DATA)) emulatorArgs.push("--import", DATA);
         log("starting the Firebase emulators (the first run downloads them)");
         // cwd here so their debug logs land in local-dev/ (ignored by git).
         run(EMULATORS, "npx", emulatorArgs, { cwd: HERE });
