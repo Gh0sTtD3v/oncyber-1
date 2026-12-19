@@ -13,6 +13,34 @@ jest.mock("./ColyseusSignaling", () => ({
         }
     },
 }));
+jest.mock("./micMix", () => ({
+    MicMix: class {
+        static made: any[] = [];
+        micEnabled = true;
+        extras: any[] = [];
+        mic: any;
+        track: any;
+        disposed = false;
+        constructor(mic: any) {
+            this.mic = mic;
+            // A stand-in for the mixed track (Track is defined below).
+            this.track = new (globalThis as any).__TestTrack();
+            (this.constructor as any).made.push(this);
+        }
+        setMicEnabled(on: boolean) {
+            this.micEnabled = on;
+        }
+        setExtras(streams: any[]) {
+            this.extras = streams;
+        }
+        setMic(mic: any) {
+            this.mic = mic;
+        }
+        dispose() {
+            this.disposed = true;
+        }
+    },
+}));
 jest.mock("./WebRTCClient", () => {
     const { EventEmitter } = require("events");
     const events = new EventEmitter();
@@ -87,6 +115,7 @@ class Track {
         return { displaySurface: "browser" };
     }
 }
+(globalThis as any).__TestTrack = Track;
 class Stream {
     constructor(private tracks: Track[] = []) {}
     getTracks() {
@@ -499,4 +528,97 @@ test("a channel cannot install stale listeners after leave or retain duplicate c
     await channel.leave();
     expect(cleanup).toHaveBeenCalledTimes(1);
     expect(first.getTracks()[0].readyState).toBe("ended");
+});
+
+describe("AI voices in the mic", () => {
+    const { MicMix } = jest.requireMock("./micMix");
+    const voice = () => new Stream([new Track()]) as any;
+
+    beforeEach(() => {
+        MicMix.made.length = 0;
+    });
+
+    async function publishing() {
+        await provider.join(options(), null);
+        const published = mic();
+        getUserMedia.mockResolvedValueOnce(published);
+        await provider.setMuted(false);
+        return published;
+    }
+
+    test("needs a published mic", async () => {
+        await provider.join(options(), null);
+        expect(await provider.setExtraMicAudio([voice()])).toBe(false);
+        expect(MicMix.made).toHaveLength(0);
+    });
+
+    test("publishes the mix, and muting mutes only the visitor", async () => {
+        const published = await publishing();
+        getUserMedia.mockResolvedValueOnce(mic());
+        const ai = voice();
+        expect(await provider.setExtraMicAudio([ai])).toBe(true);
+        const mix = MicMix.made[0];
+        // Same published stream, now carrying the mixed track.
+        expect(provider.localMicStream).toBe(published);
+        expect(published.getTracks()).toEqual([mix.track]);
+        expect(mix.extras).toEqual([ai]);
+
+        await provider.setMuted(true);
+        expect(provider.isMuted()).toBe(true);
+        expect(mix.micEnabled).toBe(false);
+        expect(mix.track.enabled).toBe(true);
+
+        await provider.setMuted(false);
+        expect(provider.isMuted()).toBe(false);
+        expect(mix.micEnabled).toBe(true);
+
+        // More voices: the same mix.
+        const another = voice();
+        expect(await provider.setExtraMicAudio([ai, another])).toBe(true);
+        expect(MicMix.made).toHaveLength(1);
+        expect(mix.extras).toEqual([ai, another]);
+    });
+
+    test("starts muted when the visitor is muted", async () => {
+        await publishing();
+        await provider.setMuted(true);
+        getUserMedia.mockResolvedValueOnce(mic());
+        await provider.setExtraMicAudio([voice()]);
+        expect(MicMix.made[0].micEnabled).toBe(false);
+        expect(provider.isMuted()).toBe(true);
+    });
+
+    test("no voices puts the plain mic back, keeping the mute", async () => {
+        const published = await publishing();
+        getUserMedia.mockResolvedValueOnce(mic());
+        await provider.setExtraMicAudio([voice()]);
+        const mix = MicMix.made[0];
+        await provider.setMuted(true);
+
+        const plain = mic();
+        getUserMedia.mockResolvedValueOnce(plain);
+        expect(await provider.setExtraMicAudio([])).toBe(true);
+        expect(mix.disposed).toBe(true);
+        expect(published.getTracks()).toEqual(plain.getTracks());
+        expect(plain.getTracks()[0].enabled).toBe(false);
+        expect(provider.isMuted()).toBe(true);
+    });
+
+    test("a new microphone goes into the mix", async () => {
+        await publishing();
+        getUserMedia.mockResolvedValueOnce(mic());
+        await provider.setExtraMicAudio([voice()]);
+        const next = mic();
+        getUserMedia.mockResolvedValueOnce(next);
+        await provider.setMicrophoneDevice("usb");
+        expect(MicMix.made[0].mic).toBe(next);
+    });
+
+    test("turning voice off or leaving ends the mix", async () => {
+        await publishing();
+        getUserMedia.mockResolvedValueOnce(mic());
+        await provider.setExtraMicAudio([voice()]);
+        await provider.disableVoice();
+        expect(MicMix.made[0].disposed).toBe(true);
+    });
 });

@@ -1,0 +1,199 @@
+import { RealtimeVoice, REALTIME_URL } from "./RealtimeVoice";
+import { FakeStream } from "@utils/voiceChat/audioFakes";
+
+class FakeChannel {
+    readyState = "open";
+    sent: any[] = [];
+    onopen: () => void;
+    onmessage: (e: any) => void;
+    send(data: string) {
+        this.sent.push(JSON.parse(data));
+    }
+    close = jest.fn();
+}
+
+class FakePeer {
+    channel = new FakeChannel();
+    connectionState = "new";
+    iceGatheringState = "complete";
+    localDescription: any = null;
+    remote: any = null;
+    tracks: any[] = [];
+    ontrack: (e: any) => void;
+    onconnectionstatechange: () => void;
+    addTrack(track: any) {
+        this.tracks.push(track);
+    }
+    createDataChannel() {
+        return this.channel;
+    }
+    async createOffer() {
+        return { type: "offer", sdp: "offer-sdp" };
+    }
+    async setLocalDescription(d: any) {
+        this.localDescription = d;
+    }
+    async setRemoteDescription(d: any) {
+        this.remote = d;
+    }
+    addEventListener() {}
+    removeEventListener() {}
+    close = jest.fn();
+}
+
+const session = {
+    token: "ek_1",
+    model: "gpt-realtime",
+    name: "Romy",
+    nameGated: true,
+    triggers: ["romy"],
+    otherTriggers: ["maya"],
+};
+
+function setup(overrides: any = {}) {
+    const peer = new FakePeer();
+    const calls = {
+        output: jest.fn(),
+        status: jest.fn(),
+        caption: jest.fn(),
+        usage: jest.fn(),
+        animation: jest.fn(),
+    };
+    const fetchImpl = jest.fn(async () => ({
+        ok: true,
+        text: async () => "answer-sdp",
+    }));
+    const voice = new RealtimeVoice({
+        session: { ...session, ...overrides },
+        input: new FakeStream() as any,
+        onOutput: calls.output,
+        onStatus: calls.status,
+        onCaption: calls.caption,
+        onUsage: calls.usage,
+        onAnimation: calls.animation,
+        fetchImpl: fetchImpl as any,
+        createPeer: () => peer as any,
+    });
+    return { voice, peer, calls, fetchImpl };
+}
+
+it("offers the room's audio to the model with the one-minute token", async () => {
+    const { voice, peer, fetchImpl, calls } = setup();
+    await voice.start();
+    expect(peer.tracks).toHaveLength(1);
+    expect(fetchImpl).toHaveBeenCalledWith(
+        `${REALTIME_URL}?model=gpt-realtime`,
+        expect.objectContaining({
+            method: "POST",
+            headers: expect.objectContaining({ Authorization: "Bearer ek_1" }),
+            body: "offer-sdp",
+        })
+    );
+    expect(peer.remote).toEqual({ type: "answer", sdp: "answer-sdp" });
+
+    peer.connectionState = "connected";
+    peer.onconnectionstatechange();
+    expect(calls.status).toHaveBeenLastCalledWith("live", undefined);
+
+    const stream = new FakeStream();
+    peer.ontrack({ streams: [stream] });
+    expect(calls.output).toHaveBeenCalledWith(stream);
+});
+
+it("adds only the animation tool when the channel opens", async () => {
+    const { voice, peer } = setup();
+    await voice.start();
+    peer.channel.onopen();
+    const update = peer.channel.sent[0];
+    expect(update.type).toBe("session.update");
+    expect(update.session.tools.map((t: any) => t.name)).toEqual([
+        "play_animation",
+    ]);
+    // Instructions and voice come from the console, not from here.
+    expect(update.session.instructions).toBeUndefined();
+});
+
+it("answers only when named first, if the bot is name gated", async () => {
+    const { voice, peer } = setup();
+    await voice.start();
+    const heard = (transcript: string) =>
+        voice.handle({
+            type: "conversation.item.input_audio_transcription.completed",
+            transcript,
+        });
+    heard("what is this painting?");
+    heard("Maya and Romy, hello");
+    expect(peer.channel.sent).toEqual([]);
+    heard("Romy, what is this?");
+    expect(peer.channel.sent).toEqual([{ type: "response.create" }]);
+});
+
+it("answers everything when not gated", async () => {
+    const { voice, peer } = setup({ nameGated: false });
+    await voice.start();
+    voice.handle({
+        type: "conversation.item.input_audio_transcription.completed",
+        transcript: "hello",
+    });
+    expect(peer.channel.sent).toEqual([{ type: "response.create" }]);
+});
+
+it("reports captions and usage", async () => {
+    const { voice, calls } = setup();
+    voice.handle({
+        type: "response.output_audio_transcript.done",
+        transcript: " This is  Dusk. ",
+    });
+    voice.handle({
+        type: "response.done",
+        response: { usage: { total_tokens: 321 } },
+    });
+    voice.handle({ type: "response.done", response: {} });
+    expect(calls.caption).toHaveBeenCalledWith("This is Dusk.");
+    expect(calls.usage).toHaveBeenCalledTimes(1);
+    expect(calls.usage).toHaveBeenCalledWith(321);
+});
+
+it("plays known animations and answers the call either way", async () => {
+    const { voice, peer, calls } = setup();
+    await voice.start();
+    voice.handle({
+        type: "response.function_call_arguments.done",
+        name: "play_animation",
+        call_id: "c1",
+        arguments: '{"animation":"wave"}',
+    });
+    voice.handle({
+        type: "response.function_call_arguments.done",
+        name: "play_animation",
+        call_id: "c2",
+        arguments: '{"animation":"moonwalk"}',
+    });
+    expect(calls.animation).toHaveBeenCalledTimes(1);
+    expect(calls.animation).toHaveBeenCalledWith("wave");
+    const outputs = peer.channel.sent.filter(
+        (e) => e.type === "conversation.item.create"
+    );
+    expect(outputs.map((e) => JSON.parse(e.item.output).success)).toEqual([
+        true,
+        false,
+    ]);
+    expect(outputs.map((e) => e.item.call_id)).toEqual(["c1", "c2"]);
+});
+
+it("fails cleanly when the model refuses the offer", async () => {
+    const { voice, peer, fetchImpl, calls } = setup();
+    fetchImpl.mockResolvedValueOnce({ ok: false, status: 401 } as any);
+    jest.spyOn(console, "warn").mockImplementation(() => {});
+    await voice.start();
+    expect(calls.status).toHaveBeenCalledWith("failed", "connect");
+    expect(peer.close).toHaveBeenCalled();
+});
+
+it("reports a dropped session so it can be started again", async () => {
+    const { voice, peer, calls } = setup();
+    await voice.start();
+    peer.connectionState = "closed";
+    peer.onconnectionstatechange();
+    expect(calls.status).toHaveBeenLastCalledWith("failed", "connection");
+});

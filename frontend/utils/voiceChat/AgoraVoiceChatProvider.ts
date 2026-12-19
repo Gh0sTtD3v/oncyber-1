@@ -5,6 +5,7 @@ import { VoiceChatState, VoiceChatProvider } from "./VoiceChatProvider";
 import { AgoraChannel } from "./AgoraChannel";
 import { ColyseusSignaling } from "./ColyseusSignaling";
 import { Role, Events, ChannelType, TypedEmitter } from "./types";
+import { MicMix } from "./micMix";
 
 type VoiceJoinOptions = {
     channelId: string;
@@ -28,6 +29,9 @@ export class AgoraVoiceChatProvider extends TypedEmitter {
     private shareRequest = 0;
     private roleRequest = 0;
     private session: VoiceJoinOptions | null = null;
+    /** The mic with AI voices mixed in, while there are any (see micMix). */
+    private micMix: MicMix | null = null;
+    private mixRequest = 0;
     private joining: Promise<unknown> | null = null;
 
     private _channels: [AgoraChannel, AgoraChannel] = [
@@ -223,6 +227,7 @@ export class AgoraVoiceChatProvider extends TypedEmitter {
         this.joining = null;
         this.state = VoiceChatState.Disconnected;
         this.role = "audience";
+        this.disposeMicMix();
         return Promise.all(this._channels.map((ch) => ch.leave()));
     }
 
@@ -268,6 +273,7 @@ export class AgoraVoiceChatProvider extends TypedEmitter {
         const generation = this.generation;
         const request = ++this.roleRequest;
         if (this.state !== VoiceChatState.Connected) return;
+        this.disposeMicMix();
         await Promise.all(this._channels.map((ch) => ch.unpublish()));
         if (
             generation !== this.generation ||
@@ -448,6 +454,11 @@ export class AgoraVoiceChatProvider extends TypedEmitter {
         const channel = this._channels[0];
 
         const enabled = !b;
+        // Mixing: the mic's own gain mutes it, the AI voices go on.
+        if (this.mixIsLive()) {
+            this.micMix.setMicEnabled(enabled);
+            return;
+        }
         //
         if (enabled && !channel.hasStream) {
             //
@@ -485,6 +496,19 @@ export class AgoraVoiceChatProvider extends TypedEmitter {
 
         if (!channel.hasStream) return;
 
+        if (this.mixIsLive()) {
+            const mix = this.micMix;
+            const stream = await this._createMicrophoneStream({
+                microphoneId: deviceId,
+            });
+            if (mix !== this.micMix || generation !== this.generation) {
+                stream.getTracks().forEach((track) => track.stop());
+                return;
+            }
+            mix.setMic(stream);
+            return;
+        }
+
         const previousStream = channel.localStream;
         const enabled = channel.enabled;
 
@@ -520,7 +544,91 @@ export class AgoraVoiceChatProvider extends TypedEmitter {
     }
 
     isMuted() {
+        if (this.mixIsLive()) return !this.micMix.micEnabled;
         return !this._channels[0].enabled;
+    }
+
+    /** True while the published mic is the mix. */
+    private mixIsLive(): boolean {
+        const track = this._channels[0].localStream?.getAudioTracks()[0];
+        return !!this.micMix && !!track && track === this.micMix.track;
+    }
+
+    private disposeMicMix() {
+        this.mixRequest++;
+        this.micMix?.dispose();
+        this.micMix = null;
+    }
+
+    /**
+     * Audio the room hears through this visitor's mic besides their voice:
+     * the AI avatars' voices, on the visitor whose browser runs them. Needs
+     * a published mic; returns whether the audio is now in it. An empty list
+     * puts the plain mic back. Muting still mutes only the visitor.
+     */
+    async setExtraMicAudio(streams: MediaStream[]): Promise<boolean> {
+        const channel = this._channels[0];
+        const request = ++this.mixRequest;
+        const generation = this.generation;
+        const current = () =>
+            request === this.mixRequest &&
+            generation === this.generation &&
+            this.state === VoiceChatState.Connected;
+
+        if (this.state !== VoiceChatState.Connected || !channel.hasStream) {
+            // Nothing published (any more): drop a stale mix.
+            if (this.micMix && !this.mixIsLive()) {
+                this.micMix.dispose();
+                this.micMix = null;
+            }
+            return false;
+        }
+
+        if (streams.length === 0) {
+            if (!this.micMix) return true;
+            if (!this.mixIsLive()) {
+                this.disposeMicMix();
+                return true;
+            }
+            const mix = this.micMix;
+            const muted = this.isMuted();
+            const stream = await this._createMicrophoneStream();
+            const track = stream.getAudioTracks()[0];
+            if (!current() || mix !== this.micMix || !track) {
+                stream.getTracks().forEach((t) => t.stop());
+                return false;
+            }
+            track.enabled = !muted;
+            this.micMix = null;
+            await channel.replaceTrack(track);
+            mix.dispose();
+            return true;
+        }
+
+        if (this.mixIsLive()) {
+            this.micMix.setExtras(streams);
+            return true;
+        }
+
+        // Start mixing (or again, after the mic was published anew).
+        const muted = this.isMuted();
+        const mic = await this._createMicrophoneStream();
+        if (!current() || !channel.hasStream) {
+            mic.getTracks().forEach((t) => t.stop());
+            return false;
+        }
+        this.micMix?.dispose();
+        const mix = new MicMix(mic);
+        mix.setMicEnabled(!muted);
+        mix.setExtras(streams);
+        this.micMix = mix;
+        await channel.replaceTrack(mix.track);
+        if (!this.mixIsLive()) {
+            if (this.micMix === mix) this.micMix = null;
+            mix.dispose();
+            return false;
+        }
+        return true;
     }
 
     async setPlaying(b: boolean, audioOnly?: boolean) {

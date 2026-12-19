@@ -131,6 +131,14 @@ export interface Asset extends FetchedAsset {
         | null;
     /** Artwork details switched off in Studio (the label keeps its fields). */
     detailsHidden?: boolean;
+    /** Where a guide stands to present the artwork (see factory/artwork/guideSpot.ts). */
+    /** An avatar's AI settings (see features/ai-avatar/aiAvatarSettings.ts). */
+    ai?: Partial<
+        import("@features/ai-avatar/aiAvatarSettings").AiAvatarSettings
+    > | null;
+    guide?:
+        | import("@components/_3DExhibit-v2/three/factory/artwork/guideSpot").ArtworkGuide
+        | null;
     hasBorder?: any;
     borderColor?: any;
     /** Frame style; absent for the flat border (see factory/border/galleryFrame). */

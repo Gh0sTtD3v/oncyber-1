@@ -21,6 +21,13 @@ import SummonNotification from "../../Notification/SummonNotification";
 import { useLeavingArtwork } from "../../ArtworkInfoBulle/bulleMotion";
 import dynamic from "next/dynamic";
 
+const AiAvatarLayer = dynamic(
+    () => import("@features/ai-avatar/AiAvatarLayer"),
+    {
+        ssr: false,
+    }
+);
+
 const ArtworkInfoD = dynamic(() => import("@components/modals/ArtworkInfo/D"), {
     ssr: false,
 });
@@ -209,6 +216,11 @@ export default function MobileControlPanel({
             )}
 
             {currentTab !== "" && <Modals />}
+
+            <AiAvatarLayer
+                exhibitId={exhibit?.id}
+                active={isPlaying && currentTab === "" && !isModeMenuOpen}
+            />
 
             {/* The details, once the camera has reached the work (as on
                 desktop). A mintable work keeps its own sheet below. */}

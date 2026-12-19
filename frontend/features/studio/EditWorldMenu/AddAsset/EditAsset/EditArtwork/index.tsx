@@ -17,6 +17,8 @@ import { ArtworkCoordinates } from "./ArtworkCoordinates";
 import { ArtworkFrameColor } from "./ArtworkFrameColor";
 import { CuratorNotes } from "./CuratorNotes";
 import { ArtworkDetails } from "./ArtworkDetails";
+import { GuideSpot } from "./GuideSpot";
+import { AiAvatar } from "./AiAvatar";
 import { EnvmapEditor } from "./EnvmapEditor";
 import { ModelAnimations } from "./ModelAnimations";
 import { isNft } from "@features/studio/EditWorldMenu/utils";
@@ -164,6 +166,12 @@ export function EditArtwork() {
                 component: <ModelAnimations />,
             },
             {
+                key: "art-ai",
+                title: "AI",
+                visible: isModel && !!(mesh as any).isAvatarModel,
+                component: <AiAvatar />,
+            },
+            {
                 key: "art-size",
                 title: "Size",
                 visible:
@@ -206,6 +214,17 @@ export function EditArtwork() {
                     mesh.mediaType != TYPES.TRIGGER_ZONE &&
                     mesh.mediaType != TYPES.PLACEHOLDER,
                 component: <ArtworkDetails />,
+            },
+            {
+                key: "art-guide",
+                title: "Guide spot",
+                // Avatars are the guides, not what they present.
+                visible:
+                    !(mesh as any).isAvatarModel &&
+                    mesh.mediaType != TYPES.GLOBAL_STREAM &&
+                    mesh.mediaType != TYPES.TRIGGER_ZONE &&
+                    mesh.mediaType != TYPES.PLACEHOLDER,
+                component: <GuideSpot />,
             },
             {
                 key: "html-toggle",

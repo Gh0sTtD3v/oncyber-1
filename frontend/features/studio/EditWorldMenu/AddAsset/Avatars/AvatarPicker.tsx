@@ -21,9 +21,12 @@ export function AvatarPicker({
     onDrag,
     uploads,
     visitors,
+    options = null,
     hint = "Click or drag to place. Choose an animation after adding.",
 }: {
     hint?: string;
+    /** Settings for the avatars placed next, above the grid. */
+    options?: React.ReactNode;
     pending: string | null;
     available?: (avatar: StudioAvatar) => boolean;
     onWarm?: (avatar: StudioAvatar) => void;
@@ -78,6 +81,7 @@ export function AvatarPicker({
                         uploads
                     ) : (
                         <>
+                            {options}
                             <LibrarySearch
                                 value={query}
                                 onChange={setQuery}
