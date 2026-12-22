@@ -4,14 +4,10 @@ import { proc, NoApi } from "@utils/rpc/server";
 import { getExhibitById } from "pages/api/exhibit";
 import { attemptClientKey } from "@utils/worldPassword/attempts";
 import { reserveAvatarChatMessage } from "@utils/ai/avatarChatLimiter";
-import {
-    avatarVoiceSecretHint,
-    clearAvatarVoiceSecret,
-    getAvatarVoiceSecret,
-    isProjectSecret,
-    setAvatarVoiceSecret,
-} from "@utils/ai/avatarVoiceSecrets";
-import { reportVoiceUsage, requestVoiceSession } from "@utils/ai/aiConsole";
+import { getUserOpenAiKey } from "@utils/ai/userOpenAiKey";
+import { knowledgeFiles } from "@utils/ai/botKnowledge";
+import { getBot } from "@utils/ai/aiBots";
+import { startVoiceSession } from "@utils/ai/realtimeSession";
 import { normalizeAiAvatar } from "@features/ai-avatar/aiAvatarSettings";
 import {
     avatarChatAccess,
@@ -28,68 +24,10 @@ const ids = {
         .regex(/^[\w.@:+-]+$/),
 };
 
-/** A placed avatar with a voice, when the caller may talk to it. */
-async function voicedAvatar(
-    ctx: { userId?: string },
-    exhibitId: string,
-    avatarId: string
-) {
-    const exhibit = await getExhibitById(exhibitId);
-    const avatar = (exhibit?.artworks as any)?.[avatarId]?.data;
-    if (!exhibit || !avatar) throw new Error("Avatar not found");
-    const settings = normalizeAiAvatar(avatar.ai);
-    const access = avatarChatAccess({
-        exhibit,
-        settings,
-        userId: ctx.userId,
-    });
-    if (access !== "ok") return { refused: access };
-    if (!settings.botId) return { refused: "off" as const };
-    const secret = await getAvatarVoiceSecret(exhibitId, avatarId);
-    if (!secret) return { refused: "no-secret" as const };
-    return { botId: settings.botId, secret };
-}
-
 /**
- * Studio: whether an avatar's project secret is set, set it, or remove it.
- * Only the space's editors. The secret itself is never returned.
- */
-export const avatarVoiceSecret = proc({
-    cors: true,
-    auth: true,
-
-    schema: z.object({
-        ...ids,
-        action: z.enum(["status", "set", "clear"]),
-        secret: z.string().max(300).optional(),
-    }),
-
-    async handler({ exhibitId, avatarId, action, secret }) {
-        const exhibit = await getExhibitById(exhibitId);
-        if (!exhibit || !isEditor(exhibit, this.userId))
-            throw new Error("Only the space's editors can do this");
-
-        if (action === "set") {
-            const value = secret?.trim();
-            if (!isProjectSecret(value))
-                return { type: "invalid" as const, hint: null };
-            const hint = await setAvatarVoiceSecret(exhibitId, avatarId, value);
-            return { type: "ok" as const, hint };
-        }
-        if (action === "clear") {
-            await clearAvatarVoiceSecret(exhibitId, avatarId);
-            return { type: "ok" as const, hint: null };
-        }
-        return {
-            type: "ok" as const,
-            hint: await avatarVoiceSecretHint(exhibitId, avatarId),
-        };
-    },
-});
-
-/**
- * A voice session for one avatar: the console's one-minute token and the
- * names it answers to. Asked by the visitor who runs the room's AI voices.
+ * A voice session for a placed AI avatar, as its bot and on the bot
+ * owner's OpenAI key, when the caller may talk to it. Everything comes from
+ * the saved space and the saved bot, never from the request.
  */
 export const avatarVoiceSession = proc({
     cors: true,
@@ -99,9 +37,29 @@ export const avatarVoiceSession = proc({
     schema: z.object(ids),
 
     async handler({ exhibitId, avatarId }) {
-        const avatar = await voicedAvatar(this, exhibitId, avatarId);
-        if ("refused" in avatar)
-            return { type: "refused" as const, reason: avatar.refused };
+        const exhibit = await getExhibitById(exhibitId);
+        const artworks: Record<string, any> = (exhibit?.artworks as any) ?? {};
+        const avatar = artworks[avatarId]?.data;
+        if (!exhibit || !avatar) throw new Error("Avatar not found");
+        const settings = normalizeAiAvatar(avatar.ai);
+        const access = avatarChatAccess({
+            exhibit,
+            settings,
+            userId: this.userId,
+        });
+        if (access !== "ok")
+            return { type: "refused" as const, reason: access };
+        if (!settings.botId)
+            return { type: "refused" as const, reason: "no-bot" };
+
+        // A bot talks only in spaces its owner edits: nobody can spend
+        // someone else's key by putting their bot ID in a space.
+        const bot = await getBot(settings.botId);
+        if (!bot || !isEditor(exhibit, bot.owner))
+            return { type: "refused" as const, reason: "bot" };
+
+        const apiKey = await getUserOpenAiKey(bot.owner);
+        if (!apiKey) return { type: "refused" as const, reason: "no-key" };
 
         const visitor = this.userId
             ? `user:${this.userId.toLowerCase()}`
@@ -109,31 +67,33 @@ export const avatarVoiceSession = proc({
         if (!(await reserveAvatarChatMessage(exhibitId, visitor)))
             return { type: "refused" as const, reason: "busy" };
 
-        const result = await requestVoiceSession(avatar);
+        // The other bots in the space, so a sentence naming several only
+        // wakes the one named first.
+        const otherIds = Array.from(
+            new Set(
+                Object.entries(artworks)
+                    .filter(([id]) => id !== avatarId)
+                    .map(([, a]) => normalizeAiAvatar(a?.data?.ai))
+                    .filter((ai) => ai.enabled && ai.botId)
+                    .map((ai) => ai.botId)
+                    .filter((id) => id !== bot.id)
+            )
+        ).slice(0, 20);
+        const others = await Promise.all(otherIds.map((id) => getBot(id)));
+        const otherNames = others
+            .filter(Boolean)
+            .flatMap((other) => [other.name, ...other.altSpellings]);
+
+        const result = await startVoiceSession({
+            apiKey,
+            exhibitId,
+            character: bot,
+            knowledgeFiles: await knowledgeFiles(bot.id),
+            otherNames,
+        });
         if (result.ok === false)
             return { type: "refused" as const, reason: result.reason };
         return { type: "session" as const, ...result.value };
-    },
-});
-
-/**
- * What one spoken response cost, passed on to the console so the owner's
- * usage includes conversations in the space. The count comes from the
- * model's own report in the visitor's browser.
- */
-export const avatarVoiceUsage = proc({
-    cors: true,
-    auth: false,
-
-    schema: z.object({
-        ...ids,
-        tokens: z.number().int().min(1).max(200_000),
-    }),
-
-    async handler({ exhibitId, avatarId, tokens }) {
-        const avatar = await voicedAvatar(this, exhibitId, avatarId);
-        if ("refused" in avatar) return { ok: false };
-        return { ok: await reportVoiceUsage({ ...avatar, tokens }) };
     },
 });
 

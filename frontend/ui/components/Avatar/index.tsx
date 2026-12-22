@@ -40,8 +40,8 @@ export const SIZES = {
 export default function Avatar({
     src,
     title,
-    size,
-    style,
+    size = "medium",
+    style = {},
     onerror,
 }: AvatarProps) {
     let width = 42;
@@ -80,11 +80,6 @@ export default function Avatar({
         </Container>
     );
 }
-
-Avatar.defaultProps = {
-    size: "medium",
-    style: {},
-};
 
 // const Image = styled.img`
 //     object-fit: cover;

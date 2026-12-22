@@ -27,8 +27,13 @@ export interface RealtimeVoiceOptions {
     onOutput: (stream: MediaStream) => void;
     onStatus: (status: RealtimeStatus, detail?: string) => void;
     onCaption: (text: string) => void;
-    onUsage: (tokens: number) => void;
+    /** Tokens one response used (the model's own count). */
+    onUsage?: (tokens: number) => void;
     onAnimation: (name: string) => void;
+    /** What it heard someone in range say (for the chat transcript). */
+    onHeard?: (text: string) => void;
+    /** Someone is within its hearing range (else it doesn't answer). */
+    canAnswer?: () => boolean;
     /** Injected in tests. */
     fetchImpl?: typeof fetch;
     createPeer?: () => RTCPeerConnection;
@@ -37,6 +42,19 @@ export interface RealtimeVoiceOptions {
 export const REALTIME_URL = "https://api.openai.com/v1/realtime/calls";
 
 const ICE_WAIT_MS = 3000;
+
+/**
+ * The direction of the answer's audio line: "sendrecv" or "sendonly" when
+ * the model will send its voice, "recvonly"/"inactive" when it won't.
+ */
+export function answerAudioDirection(sdp: string): string {
+    const audio = sdp
+        .split(/\r?\nm=/)
+        .find((part) => part.replace(/^m=/, "").startsWith("audio"));
+    if (!audio) return "no audio line";
+    const match = audio.match(/\na=(sendrecv|sendonly|recvonly|inactive)/);
+    return match ? match[1] : "sendrecv";
+}
 
 export class RealtimeVoice {
     private peer: RTCPeerConnection | null = null;
@@ -61,6 +79,11 @@ export class RealtimeVoice {
         this.peer = peer;
 
         peer.ontrack = (event) => {
+            console.info(
+                `[ai-voice] ${session.name || "avatar"} sent a`,
+                event.track?.kind,
+                "track"
+            );
             const stream = event.streams?.[0] ?? new MediaStream([event.track]);
             this.opts.onOutput(stream);
         };
@@ -105,6 +128,11 @@ export class RealtimeVoice {
             if (!response.ok) throw new Error(`model ${response.status}`);
             const sdp = await response.text();
             if (this.closed) return;
+            // Whether the model will send its voice back at all.
+            console.info(
+                `[ai-voice] ${session.name || "avatar"} audio back:`,
+                answerAudioDirection(sdp)
+            );
             await peer.setRemoteDescription({ type: "answer", sdp });
         } catch (error) {
             console.warn("[ai-voice] could not connect", error);
@@ -173,26 +201,96 @@ export class RealtimeVoice {
             case "conversation.item.input_audio_transcription.completed": {
                 const heard = typeof data.transcript === "string";
                 if (!heard) return;
-                if (
-                    !session.nameGated ||
-                    isAddressed(
-                        data.transcript,
-                        session.triggers,
-                        session.otherTriggers
-                    )
-                )
-                    this.send({ type: "response.create" });
+                const near = this.opts.canAnswer?.() ?? true;
+                const addressed =
+                    near &&
+                    (!session.nameGated ||
+                        isAddressed(
+                            data.transcript,
+                            session.triggers,
+                            session.otherTriggers
+                        ));
+                // What it heard, to check that the room reaches it.
+                console.info(
+                    `[ai-voice] ${session.name || "avatar"} heard:`,
+                    data.transcript,
+                    addressed
+                        ? "(answering)"
+                        : near
+                        ? "(not named, ignored)"
+                        : "(nobody in range, ignored)"
+                );
+                if (near) this.opts.onHeard?.(data.transcript);
+                if (addressed) this.answer();
                 return;
             }
-            case "response.output_audio_transcript.done": {
-                const text = captionText(data.transcript);
+            case "input_audio_buffer.speech_started":
+                console.info(
+                    `[ai-voice] ${session.name || "avatar"} hears speech`
+                );
+                return;
+            case "session.created":
+            case "session.updated": {
+                // The server sets how it answers; text alone means visitors
+                // read it but never hear it.
+                const modes =
+                    data.session?.output_modalities ?? data.session?.modalities;
+                if (data.type === "session.created")
+                    console.info(
+                        `[ai-voice] ${
+                            session.name || "avatar"
+                        } session answers in:`,
+                        Array.isArray(modes) ? modes.join(", ") : "(not said)"
+                    );
+                if (Array.isArray(modes) && !modes.includes("audio"))
+                    console.warn(
+                        `[ai-voice] ${
+                            session.name || "avatar"
+                        } answers in text only (${modes.join(
+                            ", "
+                        )}): check the session setup on the server`
+                    );
+                return;
+            }
+            case "response.created":
+                // The model may answer on its own: not with nobody near.
+                if (this.opts.canAnswer && !this.opts.canAnswer()) {
+                    console.info(
+                        `[ai-voice] ${
+                            session.name || "avatar"
+                        } nobody in range: reply cancelled`
+                    );
+                    this.send({ type: "response.cancel" });
+                }
+                return;
+            case "response.output_audio_transcript.done":
+            case "response.output_text.done": {
+                const said = data.transcript ?? data.text;
+                if (typeof said === "string" && said.trim())
+                    console.info(
+                        `[ai-voice] ${session.name || "avatar"} said:`,
+                        said
+                    );
+                const text = captionText(said);
                 if (text) this.opts.onCaption(text);
                 return;
             }
             case "response.done": {
-                const tokens = data.response?.usage?.total_tokens;
+                const reply = data.response;
+                const kinds = (reply?.output ?? []).flatMap((item: any) =>
+                    (item?.content ?? []).map((part: any) => part?.type)
+                );
+                console.info(
+                    `[ai-voice] ${session.name || "avatar"} reply ${
+                        reply?.status ?? "done"
+                    }:`,
+                    kinds.join(", ") || "(nothing)",
+                    reply?.status_details?.reason ?? ""
+                );
+                if (kinds.includes("output_audio")) this.logReceived();
+                const tokens = reply?.usage?.total_tokens;
                 if (Number.isInteger(tokens) && tokens > 0)
-                    this.opts.onUsage(tokens);
+                    this.opts.onUsage?.(tokens);
                 return;
             }
             case "response.function_call_arguments.done":
@@ -232,6 +330,45 @@ export class RealtimeVoice {
                 output: JSON.stringify(result),
             },
         });
+        this.answer();
+    }
+
+    /**
+     * Whether its voice actually reaches this browser: packets received
+     * and how loud they were. Checked just after a spoken reply.
+     */
+    private logReceived() {
+        const peer = this.peer;
+        const name = this.opts.session.name || "avatar";
+        setTimeout(() => {
+            peer?.getStats?.()
+                .then((stats) => {
+                    let found = false;
+                    stats.forEach((report: any) => {
+                        if (report.type !== "inbound-rtp") return;
+                        if (report.kind !== "audio") return;
+                        found = true;
+                        console.info(`[ai-voice] ${name} voice received:`, {
+                            packets: report.packetsReceived,
+                            bytes: report.bytesReceived,
+                            lost: report.packetsLost,
+                            level: report.audioLevel,
+                            energy: report.totalAudioEnergy,
+                            concealed: report.concealedSamples,
+                            samples: report.totalSamplesReceived,
+                        });
+                    });
+                    if (!found)
+                        console.info(
+                            `[ai-voice] ${name} voice received: no audio stream`
+                        );
+                })
+                .catch(() => {});
+        }, 1500);
+    }
+
+    /** Asks for a reply; how it answers is set when the session starts. */
+    private answer() {
         this.send({ type: "response.create" });
     }
 

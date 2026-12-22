@@ -1,4 +1,5 @@
 import {
+    beatNames,
     captionText,
     HOST_EXPIRY_MS,
     isAddressed,
@@ -13,9 +14,15 @@ describe("pickVoiceHost", () => {
         expect(
             pickVoiceHost(
                 [
-                    { sessionId: "m", live: [], gated: [], at: now },
-                    { sessionId: "c", live: [], gated: [], at: now - 1000 },
-                    { sessionId: "x", live: [], gated: [], at: now },
+                    { sessionId: "m", live: [], gated: [], names: {}, at: now },
+                    {
+                        sessionId: "c",
+                        live: [],
+                        gated: [],
+                        names: {},
+                        at: now - 1000,
+                    },
+                    { sessionId: "x", live: [], gated: [], names: {}, at: now },
                 ],
                 now
             )
@@ -26,8 +33,14 @@ describe("pickVoiceHost", () => {
         expect(
             pickVoiceHost(
                 [
-                    { sessionId: "a", live: [], gated: [], at: now },
-                    { sessionId: "k", live: ["pup"], gated: [], at: now },
+                    { sessionId: "a", live: [], gated: [], names: {}, at: now },
+                    {
+                        sessionId: "k",
+                        live: ["pup"],
+                        gated: [],
+                        names: {},
+                        at: now,
+                    },
                 ],
                 now
             )
@@ -42,9 +55,10 @@ describe("pickVoiceHost", () => {
                         sessionId: "a",
                         live: [],
                         gated: [],
+                        names: {},
                         at: now - HOST_EXPIRY_MS - 1,
                     },
-                    { sessionId: "b", live: [], gated: [], at: now },
+                    { sessionId: "b", live: [], gated: [], names: {}, at: now },
                 ],
                 now
             )
@@ -78,6 +92,14 @@ it("maps only known animations to avatar clips", () => {
 
 it("tidies captions", () => {
     expect(captionText("  Hello\n there ")).toBe("Hello there");
-    expect(captionText("x".repeat(400))).toHaveLength(300);
+    expect(captionText("x".repeat(2400))).toHaveLength(2000);
     expect(captionText(null)).toBe("");
+});
+
+it("keeps only short string names", () => {
+    expect(
+        beatNames({ pup: "  Pip \n the pup ", bad: 3, long: "x".repeat(60) })
+    ).toEqual({ pup: "Pip the pup", long: "x".repeat(40) });
+    expect(beatNames(["Pip"])).toEqual({});
+    expect(beatNames(null)).toEqual({});
 });

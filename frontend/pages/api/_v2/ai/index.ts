@@ -9,13 +9,15 @@ import { getScript } from "./getScript";
 
 import { isWhitelisted } from "./whitelist";
 
-import { avatarChat } from "./avatarChat";
+import { avatarVoiceSession } from "./avatarVoice";
 
 import {
-    avatarVoiceSecret,
-    avatarVoiceSession,
-    avatarVoiceUsage,
-} from "./avatarVoice";
+    botKnowledge,
+    deleteBot,
+    myBots,
+    myOpenAiKey,
+    saveBot,
+} from "./aiBots";
 
 const AssetService = {
     cors: true,
@@ -27,10 +29,12 @@ const AssetService = {
 
     getScript: getScript,
 
-    avatarChat,
-    avatarVoiceSecret,
     avatarVoiceSession,
-    avatarVoiceUsage,
+    myOpenAiKey,
+    myBots,
+    saveBot,
+    deleteBot,
+    botKnowledge,
 };
 
 export default api(AssetService);

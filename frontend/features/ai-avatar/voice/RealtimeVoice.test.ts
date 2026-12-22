@@ -1,4 +1,8 @@
-import { RealtimeVoice, REALTIME_URL } from "./RealtimeVoice";
+import {
+    answerAudioDirection,
+    RealtimeVoice,
+    REALTIME_URL,
+} from "./RealtimeVoice";
 import { FakeStream } from "@utils/voiceChat/audioFakes";
 
 class FakeChannel {
@@ -196,4 +200,89 @@ it("reports a dropped session so it can be started again", async () => {
     peer.connectionState = "closed";
     peer.onconnectionstatechange();
     expect(calls.status).toHaveBeenLastCalledWith("failed", "connection");
+});
+
+it("warns when the session answers in text only", () => {
+    const { voice, calls } = setup();
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    voice.handle({
+        type: "session.created",
+        session: { output_modalities: ["text"] },
+    });
+    const textOnly = () =>
+        warn.mock.calls.some(([m]) => String(m).includes("text only"));
+    expect(textOnly()).toBe(true);
+    warn.mockClear();
+    voice.handle({
+        type: "session.updated",
+        session: { output_modalities: ["audio"] },
+    });
+    expect(textOnly()).toBe(false);
+    // Text answers still show as captions.
+    voice.handle({ type: "response.output_text.done", text: "Hi there" });
+    expect(calls.caption).toHaveBeenCalledWith("Hi there");
+    warn.mockRestore();
+});
+
+it("reads whether the model will send its voice back", () => {
+    const sdp = (audio: string) =>
+        `v=0\r\no=- 1 2 IN IP4 0.0.0.0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n${audio}m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=sendrecv\r\n`;
+    expect(answerAudioDirection(sdp("a=sendrecv\r\n"))).toBe("sendrecv");
+    expect(answerAudioDirection(sdp("a=recvonly\r\n"))).toBe("recvonly");
+    // The data channel's line doesn't count for audio.
+    expect(answerAudioDirection(sdp(""))).toBe("sendrecv");
+    expect(answerAudioDirection("v=0\r\nm=application 9\r\n")).toBe(
+        "no audio line"
+    );
+});
+
+it("doesn't answer, or cancels, with nobody in range; logs both sides", async () => {
+    let near = false;
+    const { voice, peer } = setup({ nameGated: false });
+    (voice as any).opts.canAnswer = () => near;
+    await voice.start();
+    const info = jest.spyOn(console, "info").mockImplementation(() => {});
+    voice.handle({
+        type: "conversation.item.input_audio_transcription.completed",
+        transcript: "hello",
+    });
+    expect(peer.channel.sent).toEqual([]);
+    expect(info).toHaveBeenCalledWith(
+        expect.stringContaining("heard:"),
+        "hello",
+        "(nobody in range, ignored)"
+    );
+    // A reply the model starts by itself is cancelled.
+    voice.handle({ type: "response.created" });
+    expect(peer.channel.sent).toEqual([{ type: "response.cancel" }]);
+
+    near = true;
+    voice.handle({ type: "response.created" });
+    expect(peer.channel.sent).toHaveLength(1);
+    voice.handle({
+        type: "response.output_audio_transcript.done",
+        transcript: "Hi!",
+    });
+    expect(info).toHaveBeenCalledWith(expect.stringContaining("said:"), "Hi!");
+    info.mockRestore();
+});
+
+it("reports what it heard in range, named or not", async () => {
+    const { voice } = setup();
+    const heard = jest.fn();
+    (voice as any).opts.onHeard = heard;
+    let near = true;
+    (voice as any).opts.canAnswer = () => near;
+    const info = jest.spyOn(console, "info").mockImplementation(() => {});
+    const say = (transcript: string) =>
+        voice.handle({
+            type: "conversation.item.input_audio_transcription.completed",
+            transcript,
+        });
+    say("what is this painting?");
+    expect(heard).toHaveBeenLastCalledWith("what is this painting?");
+    near = false;
+    say("far away");
+    expect(heard).toHaveBeenCalledTimes(1);
+    info.mockRestore();
 });

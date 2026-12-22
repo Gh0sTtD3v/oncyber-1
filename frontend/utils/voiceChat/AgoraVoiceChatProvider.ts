@@ -117,6 +117,15 @@ export class AgoraVoiceChatProvider extends TypedEmitter {
         return this._channels[0].localStream;
     }
 
+    /**
+     * This visitor's own mic track, never the mix with the AI avatars'
+     * voices: what those avatars hear.
+     */
+    get rawMicTrack(): MediaStreamTrack | null {
+        if (this.mixIsLive()) return this.micMix.micTrack;
+        return this._channels[0].localStream?.getAudioTracks()[0] ?? null;
+    }
+
     get localLoopbackStream() {
         return this._channels[1].localStream;
     }
@@ -610,9 +619,20 @@ export class AgoraVoiceChatProvider extends TypedEmitter {
             return true;
         }
 
-        // Start mixing (or again, after the mic was published anew).
+        // Start mixing (or again, after the mic was published anew). The
+        // mic already published is reused, cloned (swapping the published
+        // track stops it): opening the microphone a second time can make
+        // the system switch a headset's mode or turn other sound down.
         const muted = this.isMuted();
-        const mic = await this._createMicrophoneStream();
+        const published = channel.localStream?.getAudioTracks()[0];
+        let mic: MediaStream;
+        if (published?.readyState === "live") {
+            const clone = published.clone();
+            clone.enabled = true; // muting is the mix's gain
+            mic = new MediaStream([clone]);
+        } else {
+            mic = await this._createMicrophoneStream();
+        }
         if (!current() || !channel.hasStream) {
             mic.getTracks().forEach((t) => t.stop());
             return false;

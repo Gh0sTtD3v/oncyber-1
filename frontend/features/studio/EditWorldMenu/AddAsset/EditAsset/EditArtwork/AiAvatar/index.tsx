@@ -1,24 +1,24 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import styled from "styled-components";
 import { Toggle } from "@features/studio/components/Toggle";
-import { Field } from "@features/studio/styles/Field";
 import { Label } from "@features/studio/styles/Label";
-import { TextArea, TextInput } from "@features/studio/styles/Input";
+import Slider from "@features/studio/styles/Slider";
 import { studioTokens as studio } from "@styles/tokens";
 import { tx } from "@components/context/I18nContext";
 import { useSelectedArtwork } from "@features/studio/EditWorldMenu/hooks/worldHooks";
 import { useEditWorld } from "@features/studio/EditWorldMenu/context/WorldEditContext";
 import {
-    AI_AVATAR_LIMITS,
     AiAvatarSettings,
+    HEARING_RANGE,
     normalizeAiAvatar,
 } from "@features/ai-avatar/aiAvatarSettings";
-import { VoiceFields } from "./VoiceFields";
+import { BotPicker } from "./BotPicker";
 
 /**
- * AI: whether visitors can talk to this avatar, who it is, and what it may
- * do. Switches save at once; the name and character save when the field
- * loses focus (or on Enter for the name).
+ * AI: whether visitors can talk to this avatar, which bot it speaks as and
+ * how it behaves in the space. Bots (name, instructions, voice, knowledge)
+ * and the OpenAI key they use are made in the AI bots dashboard. Everything
+ * here saves at once.
  */
 export function AiAvatar() {
     const mesh = useSelectedArtwork();
@@ -27,13 +27,11 @@ export function AiAvatar() {
 }
 
 function AiAvatarEditor({ mesh }: { mesh: any }) {
-    const { handleUpdateArtworkData, exhibit } = useEditWorld();
+    const { handleUpdateArtworkData } = useEditWorld();
+    const ids = useId();
     const [settings, setSettings] = useState<AiAvatarSettings>(() =>
         normalizeAiAvatar(mesh.userData?.ai)
     );
-    const [name, setName] = useState(settings.name);
-    const [persona, setPersona] = useState(settings.persona);
-    const ids = useId();
 
     const save = (patch: Partial<AiAvatarSettings>) => {
         const next = normalizeAiAvatar({ ...settings, ...patch });
@@ -50,26 +48,6 @@ function AiAvatarEditor({ mesh }: { mesh: any }) {
         });
     };
 
-    // Closing the panel while typing: keep what was typed.
-    const pending = useRef({ name, persona });
-    pending.current = { name, persona };
-    const saveRef = useRef(save);
-    saveRef.current = save;
-    useEffect(
-        () => () => {
-            const typed = pending.current;
-            const saved = normalizeAiAvatar(mesh.userData?.ai);
-            if (
-                saved.enabled &&
-                (typed.name.trim() !== saved.name ||
-                    typed.persona.trim() !== saved.persona)
-            )
-                saveRef.current(typed);
-        },
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        []
-    );
-
     return (
         <Grid>
             <Row>
@@ -77,61 +55,26 @@ function AiAvatarEditor({ mesh }: { mesh: any }) {
                 <Toggle
                     label={tx("AI")}
                     value={settings.enabled}
-                    onChange={(on) => save({ enabled: on, name, persona })}
+                    onChange={(on) => save({ enabled: on })}
                 />
             </Row>
             {settings.enabled ? (
                 <>
                     <Hint>
                         {tx(
-                            "Visitors walk up and press T to talk. It answers in character and knows the artwork details in this space."
+                            "Visitors with a mic walk up and talk to it out loud, as the bot you choose."
                         )}
                     </Hint>
-                    <Field style={{ gap: 4 }}>
-                        <Label className="component-label" id={`${ids}name`}>
-                            {tx("Name")}
+                    <Column>
+                        <Label className="component-label" id={`${ids}bot`}>
+                            {tx("Bot")}
                         </Label>
-                        <TextInput
-                            aria-labelledby={`${ids}name`}
-                            value={name}
-                            maxLength={AI_AVATAR_LIMITS.name}
-                            placeholder={tx("eg. Ada")}
-                            autoComplete="off"
-                            onChange={(e) => setName(e.target.value)}
-                            onBlur={() => save({ name })}
-                            onKeyDown={(e) => {
-                                if (!e.repeat && e.key === "Enter")
-                                    save({ name });
-                            }}
+                        <BotPicker
+                            labelledBy={`${ids}bot`}
+                            value={settings.botId}
+                            onChange={(botId) => save({ botId })}
                         />
-                    </Field>
-                    <Field style={{ gap: 4 }}>
-                        <Label className="component-label" id={`${ids}persona`}>
-                            {tx("Character")}
-                        </Label>
-                        <TextArea
-                            aria-labelledby={`${ids}persona`}
-                            value={persona}
-                            maxLength={AI_AVATAR_LIMITS.persona}
-                            placeholder={tx(
-                                "eg. A cheerful docent who loves colour and speaks simply"
-                            )}
-                            onChange={(e) => setPersona(e.target.value)}
-                            onBlur={() => save({ persona })}
-                        />
-                    </Field>
-                    <Row>
-                        <Label className="component-label">
-                            {tx("Guide visitors to artworks")}
-                        </Label>
-                        <Toggle
-                            label={tx("Guide visitors to artworks")}
-                            value={settings.guide}
-                            onChange={(on) =>
-                                save({ guide: on, name, persona })
-                            }
-                        />
-                    </Row>
+                    </Column>
                     <Row>
                         <Label className="component-label">
                             {tx("Signed-out visitors can talk")}
@@ -139,26 +82,60 @@ function AiAvatarEditor({ mesh }: { mesh: any }) {
                         <Toggle
                             label={tx("Signed-out visitors can talk")}
                             value={settings.allowGuests}
-                            onChange={(on) =>
-                                save({ allowGuests: on, name, persona })
-                            }
+                            onChange={(on) => save({ allowGuests: on })}
                         />
                     </Row>
                     {settings.allowGuests ? (
                         <Hint>
                             {tx(
-                                "Anyone with the link can talk to it. Messages are limited per visitor and per space."
+                                "Anyone with the link can talk to it. Conversations are limited per visitor and per space."
                             )}
                         </Hint>
                     ) : null}
-                    {exhibit?.id ? (
-                        <VoiceFields
-                            exhibitId={exhibit.id}
-                            avatarId={mesh.userData?.id}
-                            botId={settings.botId}
-                            onBotId={(botId) => save({ botId, name, persona })}
+                    <Row>
+                        <Label className="component-label">
+                            {tx("Global")}
+                        </Label>
+                        <Toggle
+                            label={tx("Global")}
+                            value={settings.global}
+                            onChange={(on) => save({ global: on })}
                         />
-                    ) : null}
+                    </Row>
+                    {settings.global ? (
+                        <Hint>
+                            {tx(
+                                "It hears everyone in the space, wherever they are."
+                            )}
+                        </Hint>
+                    ) : (
+                        <Column>
+                            <Label className="component-label">
+                                {tx("Hearing range (m)")}
+                            </Label>
+                            <Slider
+                                min={HEARING_RANGE.min}
+                                max={HEARING_RANGE.max}
+                                value={settings.hearingRange}
+                                mode="dark"
+                                size="small"
+                                disabled={false}
+                                onChange={(value, dragging) =>
+                                    dragging
+                                        ? setSettings((s) => ({
+                                              ...s,
+                                              hearingRange: value,
+                                          }))
+                                        : save({ hearingRange: value })
+                                }
+                            />
+                            <Hint>
+                                {tx(
+                                    "Visitors farther away don't reach it: it doesn't hear them, answer them or cost anything."
+                                )}
+                            </Hint>
+                        </Column>
+                    )}
                 </>
             ) : null}
         </Grid>
@@ -177,6 +154,12 @@ const Row = styled.div`
     justify-content: space-between;
     gap: 12px;
     min-height: 32px;
+`;
+
+const Column = styled.div`
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
 `;
 
 const Hint = styled.p`

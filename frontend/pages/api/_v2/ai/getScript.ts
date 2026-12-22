@@ -7,7 +7,11 @@ export const getScript = proc({
     auth: true,
     schema: z.object({ prompt: z.string() }),
     async handler(_opts) {
-        return { success: false, data: "", err: "Gallery custom scripts have been retired" };
+        return {
+            success: false,
+            data: "",
+            err: "Gallery custom scripts have been retired",
+        };
     },
 });
 

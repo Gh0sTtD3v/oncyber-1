@@ -6,6 +6,7 @@ import {
     HOST_EXPIRY_MS,
     VOICE_ANIMATION_COMMAND,
     VOICE_CAPTION_COMMAND,
+    VOICE_HEARD_COMMAND,
     VOICE_HOST_COMMAND,
 } from "./voiceRules";
 
@@ -15,12 +16,10 @@ jest.mock("@components/_3DExhibit-v2/three/camera", () => ({
 }));
 
 const mockSession = jest.fn();
-const mockUsage = jest.fn((_args: any) => Promise.resolve({ ok: true }));
 jest.mock("@api/ai/_api", () => ({
     __esModule: true,
     default: {
         opts: () => ({ avatarVoiceSession: (a: any) => mockSession(a) }),
-        avatarVoiceUsage: (a: any) => mockUsage(a),
     },
 }));
 
@@ -32,17 +31,54 @@ jest.mock("./RealtimeVoice", () => ({
         return voice;
     }),
 }));
-jest.mock("./VoiceInputs", () => ({
-    VoiceInputs: jest.fn().mockImplementation(() => ({
-        inputFor: jest.fn(() => ({ id: "input" })),
-        setMic: jest.fn(),
-        setMicEnabled: jest.fn(),
-        setPeers: jest.fn(),
-        setBotVoice: jest.fn(),
-        removeBot: jest.fn(),
-        dispose: jest.fn(),
-    })),
+const mockMain = { position: { x: 0, y: 0, z: 0 } };
+jest.mock("@components/_3DExhibit-v2/three/factory/player", () => ({
+    __esModule: true,
+    default: {
+        get main() {
+            return mockMain;
+        },
+    },
 }));
+const mockPlayers: Record<string, any> = {};
+jest.mock("@components/_3DExhibit-v2/three/factory/multiplayer", () => ({
+    __esModule: true,
+    default: {
+        get players() {
+            return mockPlayers;
+        },
+    },
+}));
+
+const mockAudios: any[] = [];
+jest.mock("./BotAudio", () => ({
+    AiBus: jest.fn().mockImplementation(() => ({})),
+    BotAudio: jest.fn().mockImplementation((id: string) => {
+        const audio: any = {
+            id,
+            input: { id: `input-${id}` },
+            output: null,
+            connectRemoteAudio: jest.fn(),
+            setMicMuted: jest.fn(),
+            setHearing: jest.fn(),
+            playOutput: jest.fn((s: any) => (audio.output = s)),
+            dispose: jest.fn(),
+        };
+        mockAudios.push(audio);
+        return audio;
+    }),
+}));
+
+// jsdom has no MediaStream: the room's mic is cloned into one.
+(globalThis as any).MediaStream = class {
+    constructor(public tracks: any[]) {}
+    getTracks() {
+        return this.tracks;
+    }
+    getAudioTracks() {
+        return this.tracks;
+    }
+};
 
 const stream = (id: string) => ({
     id,
@@ -53,8 +89,13 @@ const stream = (id: string) => ({
 function pup() {
     return {
         isAvatarModel: true,
-        userData: { id: "pup", ai: { enabled: true, botId: "bot_pip" } },
+        userData: {
+            id: "pup",
+            ai: { enabled: true, botId: "bot_pip0000000000000" },
+        },
         activeAnimations: { "avatar:idle": true },
+        position: { x: 2, y: 0, z: 0, clone: () => ({}) },
+        getWorldPosition: () => ({ x: 2, y: 0, z: 0 }),
         prepareAnimations: jest.fn(() => Promise.resolve()),
         playAnimation: jest.fn(),
         stopAnimation: jest.fn(),
@@ -67,6 +108,10 @@ function room(sessionId: string) {
     const voiceChat = {
         isVoiceEnabled: jest.fn(() => true),
         localMicStream: stream("published"),
+        rawMicTrack: {
+            readyState: "live",
+            clone: () => ({ readyState: "live", stop: jest.fn() }),
+        },
         isMuted: jest.fn(() => false),
         micStreams: {},
         setExtraMicAudio: jest.fn(() => Promise.resolve(true)),
@@ -97,6 +142,13 @@ function Probe(props: any) {
     return null;
 }
 
+let chatLines: any[] = [];
+const chat = {
+    setMessages: (update: (list: any[]) => any[]) => {
+        chatLines = update(chatLines);
+    },
+};
+
 async function mount(svc: any, artworks: any[]) {
     const world = { current: { getArtworks: () => artworks } };
     await act(async () => {
@@ -104,7 +156,7 @@ async function mount(svc: any, artworks: any[]) {
             <Probe
                 world={world}
                 exhibitId="space-1"
-                multiplayer={{ MultiplayerService: { current: svc } }}
+                multiplayer={{ MultiplayerService: { current: svc }, chat }}
             />
         );
     });
@@ -122,18 +174,15 @@ beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
     mockVoices.length = 0;
+    mockAudios.length = 0;
+    chatLines = [];
     container = document.createElement("div");
     root = createRoot(container);
+    // The room's mic is all it uses: no capture of its own.
     Object.defineProperty(navigator, "mediaDevices", {
         configurable: true,
-        value: {
-            getUserMedia: jest.fn(() => Promise.resolve(stream("raw-mic"))),
-        },
+        value: { getUserMedia: jest.fn() },
     });
-    (globalThis as any).Audio = jest.fn(() => ({
-        play: jest.fn(() => Promise.resolve()),
-        pause: jest.fn(),
-    }));
     mockSession.mockResolvedValue({
         type: "session",
         token: "ek_1",
@@ -157,6 +206,7 @@ it("runs the voices when it is the only visitor with a mic on", async () => {
     expect(svc.sendCommand).toHaveBeenCalledWith(VOICE_HOST_COMMAND, {
         live: [],
         gated: [],
+        names: {},
     });
     expect(mockSession).toHaveBeenCalledWith({
         exhibitId: "space-1",
@@ -165,10 +215,22 @@ it("runs the voices when it is the only visitor with a mic on", async () => {
     expect(mockVoices).toHaveLength(1);
     const voice = mockVoices[0];
     expect(voice.start).toHaveBeenCalled();
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+    // It hears the room's mic (cloned) and plays its voice from the page.
+    const audio = mockAudios[0];
+    expect(audio.id).toBe("pup");
+    expect(voice.opts.input).toBe(audio.input);
+    await advance(1000);
+    expect(audio.connectRemoteAudio).toHaveBeenCalledWith({});
+    expect(audio.setMicMuted).toHaveBeenLastCalledWith(false);
+    // Within 5 m (the default): it hears this visitor.
+    expect(audio.setHearing).toHaveBeenLastCalledWith(true, {}, {});
+    expect(voice.opts.canAnswer()).toBe(true);
 
     // Its voice reaches the room through this visitor's mic.
     const output = stream("pip-voice");
     act(() => voice.opts.onOutput(output));
+    expect(audio.playOutput).toHaveBeenCalledWith(output);
     await advance(1000);
     expect(voiceChat.setExtraMicAudio).toHaveBeenLastCalledWith([output]);
 
@@ -178,17 +240,15 @@ it("runs the voices when it is the only visitor with a mic on", async () => {
     expect(svc.sendCommand).toHaveBeenLastCalledWith(VOICE_HOST_COMMAND, {
         live: ["pup"],
         gated: ["pup"],
+        names: { pup: "Pip" },
     });
+    // Everyone sees its name.
+    expect(latest.names).toEqual({ pup: "Pip" });
     expect(latest.live).toEqual({ pup: { gated: true } });
     expect(latest.micOn).toBe(true);
 
-    // Usage goes to the server.
-    voice.opts.onUsage(99);
-    expect(mockUsage).toHaveBeenCalledWith({
-        exhibitId: "space-1",
-        avatarId: "pup",
-        tokens: 99,
-    });
+    // No dashboard to report usage to: OpenAI bills the space's key.
+    expect(voice.opts.onUsage).toBeUndefined();
 });
 
 it("leaves the voices to a visitor already running them", async () => {
@@ -197,9 +257,16 @@ it("leaves the voices to a visitor already running them", async () => {
     expect(mockVoices).toHaveLength(1);
     act(() => mockVoices[0].opts.onOutput(stream("v")));
 
-    act(() => deliver(VOICE_HOST_COMMAND, { live: ["pup"], gated: [] }, "s5"));
+    act(() =>
+        deliver(
+            VOICE_HOST_COMMAND,
+            { live: ["pup"], gated: [], names: { pup: 42, x: "y" } },
+            "s5"
+        )
+    );
     await advance(1000);
     expect(mockVoices[0].close).toHaveBeenCalled();
+    expect(mockAudios[0].dispose).toHaveBeenCalled();
     expect(voiceChat.setExtraMicAudio).toHaveBeenLastCalledWith([]);
     expect(latest.live).toEqual({ pup: { gated: false } });
 
@@ -228,13 +295,19 @@ it("waits before trying again after a refusal", async () => {
     expect(mockSession).toHaveBeenCalledTimes(2);
 });
 
-it("plays animations and shows captions only from the visitor running the voices", async () => {
+it("plays animations and writes lines to the chat only from the visitor running the voices", async () => {
     const { svc, deliver, voiceChat } = room("s9");
     voiceChat.localMicStream = null;
     const avatar = pup();
     await mount(svc, [avatar]);
 
-    act(() => deliver(VOICE_HOST_COMMAND, { live: ["pup"], gated: [] }, "s5"));
+    act(() =>
+        deliver(
+            VOICE_HOST_COMMAND,
+            { live: ["pup"], gated: [], names: { pup: 42, x: "y" } },
+            "s5"
+        )
+    );
     await advance(1000);
 
     await act(async () => {
@@ -250,7 +323,7 @@ it("plays animations and shows captions only from the visitor running the voices
         );
     });
     expect(avatar.playAnimation).not.toHaveBeenCalled();
-    expect(latest.captions).toEqual({});
+    expect(chatLines).toEqual([]);
 
     await act(async () => {
         deliver(
@@ -260,11 +333,173 @@ it("plays animations and shows captions only from the visitor running the voices
         );
         deliver(
             VOICE_CAPTION_COMMAND,
-            { avatarId: "pup", text: "Hello!" },
+            { avatarId: "pup", name: "Pip", text: "Hello!" },
+            "s5"
+        );
+        deliver(
+            VOICE_HEARD_COMMAND,
+            { avatarId: "pup", text: "Hi Pip", speaker: "s9" },
+            "s5"
+        );
+        deliver(
+            VOICE_HEARD_COMMAND,
+            { avatarId: "pup", text: "Hey all", speaker: "" },
             "s5"
         );
     });
     expect(avatar.stopAnimation).toHaveBeenCalledWith("avatar:idle");
     expect(avatar.playAnimation).toHaveBeenCalledWith("avatar:wave");
-    expect(latest.captions.pup.text).toBe("Hello!");
+    // Newest first, as the chat keeps them.
+    expect(
+        chatLines.map(({ sessionId, username, text }) => ({
+            sessionId,
+            username,
+            text,
+        }))
+    ).toEqual([
+        {
+            sessionId: "ai:pup:near",
+            username: "Someone near Pip",
+            text: "🎤 Hey all",
+        },
+        { sessionId: "s9", username: "Visitor", text: "🎤 Hi Pip" },
+        { sessionId: "ai:pup", username: "Pip", text: "🎤 Hello!" },
+    ]);
+});
+
+it("hears and answers only who is within its hearing range", async () => {
+    const { svc, voiceChat } = room("s1");
+    (voiceChat as any).micStreams = { near: stream("n"), far: stream("f") };
+    mockPlayers.near = { position: { x: 4, y: 0, z: 3 } };
+    mockPlayers.far = { position: { x: 20, y: 0, z: 0 } };
+    mockMain.position = { x: 12, y: 0, z: 0 };
+    const avatar = pup();
+    avatar.userData.ai = { ...avatar.userData.ai, hearingRange: 4 } as any;
+    await mount(svc, [avatar]);
+    await advance(1000);
+    const audio = mockAudios[0];
+    expect(audio.setHearing).toHaveBeenLastCalledWith(
+        false,
+        { near: true, far: false },
+        {}
+    );
+    expect(mockVoices[0].opts.canAnswer()).toBe(true);
+
+    // Nobody near: it doesn't answer.
+    mockPlayers.near.position = { x: 30, y: 0, z: 0 };
+    expect(mockVoices[0].opts.canAnswer()).toBe(false);
+
+    // Global: everyone, wherever they are.
+    avatar.userData.ai = { ...avatar.userData.ai, global: true } as any;
+    expect(mockVoices[0].opts.canAnswer()).toBe(true);
+    await advance(1000);
+    expect(audio.setHearing).toHaveBeenLastCalledWith(
+        true,
+        { near: true, far: true },
+        {}
+    );
+    mockMain.position = { x: 0, y: 0, z: 0 };
+});
+
+it("characters hear each other only within range", async () => {
+    const { svc } = room("s1");
+    mockMain.position = { x: 100, y: 0, z: 0 };
+    const at = (id: string, x: number, ai: any = {}) => {
+        const a: any = pup();
+        a.userData = {
+            id,
+            ai: {
+                enabled: true,
+                botId: `bot_${id.padEnd(16, "0").slice(0, 16)}`,
+                hearingRange: 5,
+                ...ai,
+            },
+        };
+        a.position = { x, y: 0, z: 0, clone: () => ({}) };
+        a.getWorldPosition = () => ({ x, y: 0, z: 0 });
+        return a;
+    };
+    const romy = at("romy", 0);
+    const maya = at("maya", 20);
+    await mount(svc, [romy, maya]);
+    await advance(1000);
+    const [romyAudio, mayaAudio] = mockAudios;
+    expect(romyAudio.setHearing).toHaveBeenLastCalledWith(
+        false,
+        {},
+        { maya: false }
+    );
+    // Nobody near romy, maya too far: no reply either.
+    expect(mockVoices[0].opts.canAnswer()).toBe(false);
+
+    maya.getWorldPosition = () => ({ x: 4, y: 0, z: 0 });
+    await advance(1000);
+    expect(romyAudio.setHearing).toHaveBeenLastCalledWith(
+        false,
+        {},
+        { maya: true }
+    );
+    expect(mayaAudio.setHearing).toHaveBeenLastCalledWith(
+        false,
+        {},
+        { romy: true }
+    );
+    mockMain.position = { x: 0, y: 0, z: 0 };
+});
+
+it("says who it heard when only one visitor was near", async () => {
+    const { svc, voiceChat } = room("s1");
+    (voiceChat as any).micStreams = { s2: stream("two") };
+    mockPlayers.s2 = { position: { x: 50, y: 0, z: 0 } };
+    await mount(svc, [pup()]);
+    const voice = mockVoices[0];
+    act(() => voice.opts.onHeard("What is this?"));
+    expect(svc.sendCommand).toHaveBeenLastCalledWith(VOICE_HEARD_COMMAND, {
+        avatarId: "pup",
+        text: "What is this?",
+        speaker: "s1",
+    });
+    expect(chatLines[0]).toMatchObject({
+        sessionId: "s1",
+        text: "🎤 What is this?",
+    });
+
+    // Two near: nobody in particular.
+    mockPlayers.s2.position = { x: 3, y: 0, z: 0 };
+    act(() => voice.opts.onHeard("Hello"));
+    expect(svc.sendCommand).toHaveBeenLastCalledWith(VOICE_HEARD_COMMAND, {
+        avatarId: "pup",
+        text: "Hello",
+        speaker: "",
+    });
+});
+
+it("writes a long reply as several chat messages, in order", async () => {
+    const { svc, deliver } = room("s9");
+    await mount(svc, [pup()]);
+    act(() =>
+        deliver(
+            VOICE_HOST_COMMAND,
+            { live: ["pup"], gated: [], names: {} },
+            "s5"
+        )
+    );
+    await advance(1000);
+    const reply = "Here is a long answer about this work. ".repeat(10).trim();
+    act(() =>
+        deliver(
+            VOICE_CAPTION_COMMAND,
+            { avatarId: "pup", name: "Pip", text: reply },
+            "s5"
+        )
+    );
+    // Newest first in the chat: the last part on top.
+    const parts = chatLines.slice().reverse();
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts[0].text.endsWith(`(1/${parts.length})`)).toBe(true);
+    expect(
+        parts[parts.length - 1].text.endsWith(
+            `(${parts.length}/${parts.length})`
+        )
+    ).toBe(true);
 });

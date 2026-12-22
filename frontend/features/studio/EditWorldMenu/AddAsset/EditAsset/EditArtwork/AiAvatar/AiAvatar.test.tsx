@@ -9,13 +9,18 @@ import {
 } from "../../../Avatars/NewAvatarAiSwitch";
 
 jest.mock("@components/context/I18nContext", () => ({
-    tx: (text: string) => text,
+    tx: (text: string, values?: Record<string, any>) =>
+        text.replace(/\{(\w+)\}/g, (_, k) => String(values?.[k] ?? "")),
 }));
 
-jest.mock("@api/ai/_api", () => ({
-    __esModule: true,
-    default: { avatarVoiceSecret: jest.fn(() => Promise.resolve({})) },
-}));
+const mockBots = jest.fn();
+jest.mock("@api/ai/_api", () => {
+    const api = { myBots: (a: any) => mockBots(a) };
+    return { __esModule: true, default: { ...api, opts: () => api } };
+});
+
+const PIP = "bot_pip0000000000000";
+const MAYA = "bot_maya000000000000";
 
 const mockMesh: { current: any } = { current: null };
 const mockUpdate = jest.fn((opts: any) => {
@@ -25,7 +30,10 @@ jest.mock("@features/studio/EditWorldMenu/hooks/worldHooks", () => ({
     useSelectedArtwork: () => mockMesh.current,
 }));
 jest.mock("@features/studio/EditWorldMenu/context/WorldEditContext", () => ({
-    useEditWorld: () => ({ handleUpdateArtworkData: mockUpdate }),
+    useEditWorld: () => ({
+        handleUpdateArtworkData: mockUpdate,
+        exhibit: { id: "space-1" },
+    }),
 }));
 
 let container: HTMLDivElement;
@@ -36,8 +44,14 @@ beforeEach(() => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
-    mockUpdate.mockClear();
-    mockMesh.current = { userData: { id: "guide" } };
+    jest.clearAllMocks();
+    mockBots.mockResolvedValue({
+        bots: [
+            { id: PIP, name: "Pip" },
+            { id: MAYA, name: "Maya" },
+        ],
+    });
+    mockMesh.current = { userData: { id: "guide", name: "sunshine.vrm" } };
     localStorage.clear();
 });
 
@@ -49,59 +63,91 @@ afterEach(() => {
 const switchFor = (label: string) =>
     container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
 
+const flush = () => act(async () => {});
+
 function savedAi() {
     return mockUpdate.mock.calls.map(([opts]) => opts.data.ai);
 }
 
-function type(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
-    const proto =
-        el instanceof HTMLTextAreaElement
-            ? HTMLTextAreaElement.prototype
-            : HTMLInputElement.prototype;
-    const setter = Object.getOwnPropertyDescriptor(proto, "value")!.set!;
-    act(() => {
-        el.focus();
-        setter.call(el, value);
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-}
-
-it("switches AI on with guiding allowed and guests kept out", () => {
+it("switches AI on with guests kept out", async () => {
     act(() => root.render(<AiAvatar />));
-    expect(container.querySelector("textarea")).toBeNull();
+    expect(switchFor("Signed-out visitors can talk")).toBeNull();
     act(() => switchFor("AI").click());
+    await flush();
     expect(savedAi()).toEqual([
         {
             enabled: true,
-            name: "",
-            persona: "",
             allowGuests: false,
-            guide: true,
             botId: "",
+            hearingRange: 5,
+            global: false,
         },
     ]);
-    expect(container.querySelector("textarea")).not.toBeNull();
+    expect(switchFor("Signed-out visitors can talk")).not.toBeNull();
 });
 
-it("saves the name and character when they lose focus", () => {
+const caption = () =>
+    container.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')!;
+const rows = () =>
+    Array.from(
+        document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')
+    );
+
+it("picks the bot from a menu of the account's bots, by name and ID", async () => {
     mockMesh.current.userData.ai = { enabled: true };
     act(() => root.render(<AiAvatar />));
-    type(container.querySelector("input")!, " Ada ");
-    expect(mockUpdate).not.toHaveBeenCalled();
-    act(() => container.querySelector("input")!.blur());
-    type(container.querySelector("textarea")!, "A docent");
-    act(() => container.querySelector("textarea")!.blur());
-    expect(savedAi()[1]).toMatchObject({ name: "Ada", persona: "A docent" });
+    await flush();
+    expect(container.querySelector("select")).toBeNull();
+    expect(caption().textContent).toBe("Choose a bot");
+    await act(async () => caption().click());
+    expect(rows().map((r) => r.textContent)).toEqual([
+        `Pip${PIP}`,
+        `Maya${MAYA}`,
+    ]);
+    act(() => rows()[1].click());
+    expect(savedAi().at(-1)).toMatchObject({ botId: MAYA });
+    expect(caption().textContent).toBe("Maya");
 });
 
-it("lets signed-out visitors talk only when switched on", () => {
+it("shows a bot that isn't the account's own by its ID", async () => {
+    mockMesh.current.userData.ai = {
+        enabled: true,
+        botId: "bot_other00000000000",
+    };
+    act(() => root.render(<AiAvatar />));
+    await flush();
+    expect(caption().textContent).toBe("bot_other00000000000");
+    expect(container.textContent).toContain("isn't one of yours");
+});
+
+it("links to the dashboard to make bots", async () => {
+    mockBots.mockResolvedValue({ bots: [] });
     mockMesh.current.userData.ai = { enabled: true };
     act(() => root.render(<AiAvatar />));
+    await flush();
+    const link = container.querySelector("a")!;
+    expect(link.getAttribute("href")).toBe("/ai-bots");
+    expect(link.textContent).toBe("Make a bot and set your OpenAI key");
+});
+
+it("lets signed-out visitors talk only when switched on", async () => {
+    mockMesh.current.userData.ai = { enabled: true };
+    act(() => root.render(<AiAvatar />));
+    await flush();
     act(() => switchFor("Signed-out visitors can talk").click());
     expect(savedAi()[0].allowGuests).toBe(true);
     expect(container.textContent).toContain("Anyone with the link");
-    act(() => switchFor("Guide visitors to artworks").click());
-    expect(savedAi()[1].guide).toBe(false);
+});
+
+it("global hides the hearing range", async () => {
+    mockMesh.current.userData.ai = { enabled: true };
+    act(() => root.render(<AiAvatar />));
+    await flush();
+    expect(container.textContent).toContain("Hearing range (m)");
+    act(() => switchFor("Global").click());
+    expect(savedAi()[0].global).toBe(true);
+    expect(container.textContent).not.toContain("Hearing range (m)");
+    expect(container.textContent).toContain("hears everyone in the space");
 });
 
 it("the picker remembers AI for new avatars", () => {

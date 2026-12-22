@@ -1,13 +1,15 @@
 import { useWorld } from "@components/_3DExhibit-v2/hooks/useWorld";
 import { useMultiplayer } from "@components/_3DExhibit-v2/context/MultiplayerProvider";
-import { AiAvatarChat } from "./AiAvatarChat";
-import { useAiAvatarChat } from "./useAiAvatarChat";
+import { AiAvatarPrompt } from "./AiAvatarPrompt";
+import { useNearbyAiAvatar } from "./useNearbyAiAvatar";
 import { useAiVoice } from "./voice/useAiVoice";
 
 /**
  * AI avatars for visitors: mounted by the in-space panels, loaded only on
- * the client. `active` is false while editing, in menus or not yet playing;
- * voices keep running then (another visitor may be talking to them).
+ * the client. Visitors talk to them out loud as the bot chosen in Studio;
+ * the server starts each session. `active` is false while
+ * editing, in menus or not yet playing; voices keep running then (another
+ * visitor may be talking to them).
  */
 export default function AiAvatarLayer({
     exhibitId,
@@ -18,28 +20,24 @@ export default function AiAvatarLayer({
 }) {
     const world = useWorld();
     const multiplayer = useMultiplayer();
-    const chat = useAiAvatarChat({ world, exhibitId, active });
+    const nearby = useNearbyAiAvatar({ world, active });
     const voice = useAiVoice({ world, exhibitId, multiplayer });
-    if (!active) return null;
-    const id = chat.nearby?.id;
+    if (!active || !nearby) return null;
+    const id = nearby.id;
     return (
-        <AiAvatarChat
-            nearby={chat.nearby}
-            voice={
-                id && voice.live[id]
-                    ? {
-                          gated: voice.live[id].gated,
-                          micOn: voice.micOn,
-                          caption: voice.captions[id]?.text ?? "",
-                      }
-                    : null
+        <AiAvatarPrompt
+            nearby={
+                voice.names[id] ? { ...nearby, name: voice.names[id] } : nearby
             }
-            open={chat.open}
-            messages={chat.messages}
-            status={chat.status}
-            onOpen={chat.openChat}
-            onClose={chat.closeChat}
-            onSend={chat.send}
+            voice={{
+                live: !!voice.live[id],
+                gated: !!voice.live[id]?.gated,
+                micOn: voice.micOn,
+                // AI on, but no bot chosen yet.
+                problem: voice.voiced.includes(id)
+                    ? voice.problems[id] ?? ""
+                    : "no-bot",
+            }}
         />
     );
 }

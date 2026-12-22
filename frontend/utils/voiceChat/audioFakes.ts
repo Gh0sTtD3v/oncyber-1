@@ -19,8 +19,10 @@ export class FakeNode {
 export class FakeTrack {
     enabled = true;
     kind = "audio";
+    readyState = "live";
     stopped = false;
     stop() {
+        this.readyState = "ended";
         this.stopped = true;
     }
 }

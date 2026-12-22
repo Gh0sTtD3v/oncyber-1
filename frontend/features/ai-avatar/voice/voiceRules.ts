@@ -7,13 +7,32 @@
 export const VOICE_HOST_COMMAND = "AI_VOICE_HOST";
 export const VOICE_ANIMATION_COMMAND = "AI_VOICE_ANIMATION";
 export const VOICE_CAPTION_COMMAND = "AI_VOICE_CAPTION";
+/** What a voiced avatar heard, for the chat transcript. */
+export const VOICE_HEARD_COMMAND = "AI_VOICE_HEARD";
 
 /** A visitor able to run the voices says so this often… */
 export const HOST_HEARTBEAT_MS = 10_000;
 /** …and is forgotten after this long without a word. */
 export const HOST_EXPIRY_MS = 25_000;
 
-export const CAPTION_MAX = 300;
+/** A spoken line, whole (a room command carries up to 8 KB). */
+export const CAPTION_MAX = 2000;
+export const NAME_MAX = 40;
+
+/** Avatar names as sent to the room: strings only, short, one line. */
+export function beatNames(value: unknown): Record<string, string> {
+    const names: Record<string, string> = {};
+    if (!value || typeof value !== "object" || Array.isArray(value))
+        return names;
+    Object.entries(value as Record<string, unknown>)
+        .slice(0, 50)
+        .forEach(([id, name]) => {
+            if (typeof name !== "string") return;
+            const clean = name.replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
+            if (clean) names[id] = clean;
+        });
+    return names;
+}
 
 /** Animations the model may ask for, and the avatar clip each plays. */
 export const VOICE_ANIMATIONS: Record<string, string> = {
@@ -32,6 +51,8 @@ export interface HostBeat {
     live: string[];
     /** Of those, the ones that answer only when named. */
     gated: string[];
+    /** Their names from the dashboard, by avatar. */
+    names: Record<string, string>;
     at: number;
 }
 

@@ -8,8 +8,10 @@
  * Muting turns the mic's gain down instead of disabling the published track,
  * so the extra audio keeps playing to the room while the visitor is muted.
  */
+import { keepAudioRunning } from "./keepAudioRunning";
 export class MicMix {
     private context: AudioContext;
+    private stopResuming: () => void;
     private destination: MediaStreamAudioDestinationNode;
     private gain: GainNode;
     private mic: MediaStream;
@@ -23,9 +25,7 @@ export class MicMix {
             (globalThis as any).webkitAudioContext
     ) {
         this.context = new ContextClass();
-        // Created from a user's click or key press: running at once. If not,
-        // the next gesture resumes it.
-        this.context.resume?.().catch?.(() => {});
+        this.stopResuming = keepAudioRunning(this.context);
         this.destination = this.context.createMediaStreamDestination();
         this.gain = this.context.createGain();
         this.gain.connect(this.destination);
@@ -37,6 +37,11 @@ export class MicMix {
     /** The mixed track to publish. */
     get track(): MediaStreamTrack {
         return this.destination.stream.getAudioTracks()[0];
+    }
+
+    /** The microphone itself (not the mix). */
+    get micTrack(): MediaStreamTrack | null {
+        return this.mic.getAudioTracks()[0] ?? null;
     }
 
     get micEnabled() {
@@ -85,6 +90,7 @@ export class MicMix {
         this.extras.clear();
         this.micSource.disconnect();
         this.mic.getTracks().forEach((t) => t.stop());
+        this.stopResuming();
         this.context.close?.().catch?.(() => {});
     }
 }

@@ -101,6 +101,11 @@ class Track {
     });
     private handlers = new Map<string, Set<() => unknown>>();
     constructor(public kind = "audio") {}
+    clone() {
+        const copy = new Track(this.kind);
+        copy.enabled = this.enabled;
+        return copy;
+    }
     addEventListener(type: string, handler: () => unknown) {
         if (!this.handlers.has(type)) this.handlers.set(type, new Set());
         this.handlers.get(type).add(handler);
@@ -554,7 +559,6 @@ describe("AI voices in the mic", () => {
 
     test("publishes the mix, and muting mutes only the visitor", async () => {
         const published = await publishing();
-        getUserMedia.mockResolvedValueOnce(mic());
         const ai = voice();
         expect(await provider.setExtraMicAudio([ai])).toBe(true);
         const mix = MicMix.made[0];
@@ -579,10 +583,24 @@ describe("AI voices in the mic", () => {
         expect(mix.extras).toEqual([ai, another]);
     });
 
+    test("mixes the mic already open, without opening it again", async () => {
+        const published = await publishing();
+        const original = published.getTracks()[0];
+        await provider.setMuted(true);
+        getUserMedia.mockClear();
+        expect(await provider.setExtraMicAudio([voice()])).toBe(true);
+        expect(getUserMedia).not.toHaveBeenCalled();
+        const mixedMic = MicMix.made[0].mic.getTracks()[0];
+        expect(mixedMic).not.toBe(original);
+        expect(mixedMic.kind).toBe("audio");
+        // Muting is the mix's gain, not the cloned track.
+        expect(mixedMic.enabled).toBe(true);
+        expect(MicMix.made[0].micEnabled).toBe(false);
+    });
+
     test("starts muted when the visitor is muted", async () => {
         await publishing();
         await provider.setMuted(true);
-        getUserMedia.mockResolvedValueOnce(mic());
         await provider.setExtraMicAudio([voice()]);
         expect(MicMix.made[0].micEnabled).toBe(false);
         expect(provider.isMuted()).toBe(true);
@@ -590,7 +608,6 @@ describe("AI voices in the mic", () => {
 
     test("no voices puts the plain mic back, keeping the mute", async () => {
         const published = await publishing();
-        getUserMedia.mockResolvedValueOnce(mic());
         await provider.setExtraMicAudio([voice()]);
         const mix = MicMix.made[0];
         await provider.setMuted(true);
@@ -606,7 +623,6 @@ describe("AI voices in the mic", () => {
 
     test("a new microphone goes into the mix", async () => {
         await publishing();
-        getUserMedia.mockResolvedValueOnce(mic());
         await provider.setExtraMicAudio([voice()]);
         const next = mic();
         getUserMedia.mockResolvedValueOnce(next);
@@ -616,7 +632,6 @@ describe("AI voices in the mic", () => {
 
     test("turning voice off or leaving ends the mix", async () => {
         await publishing();
-        getUserMedia.mockResolvedValueOnce(mic());
         await provider.setExtraMicAudio([voice()]);
         await provider.disableVoice();
         expect(MicMix.made[0].disposed).toBe(true);

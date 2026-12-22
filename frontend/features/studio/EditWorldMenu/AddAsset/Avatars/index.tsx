@@ -31,7 +31,7 @@ export function AddAvatars() {
     // The picked avatar, with AI switched on when the picker says so.
     const assetFor = (id: string) =>
         models[id] && aiOn
-            ? { ...models[id], ai: { enabled: true, guide: true } }
+            ? { ...models[id], ai: { enabled: true } }
             : models[id];
     useEffect(() => {
         let active = true;

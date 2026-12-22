@@ -22,6 +22,8 @@ All of it is open source. You can run it, read it and make it better.
 -   [Multiplayer](/docs/multiplayer): seeing, chatting and talking with other
     people.
 -   [Avatars](/docs/avatars): the 3D character you take everywhere.
+-   [AI characters](/docs/ai-characters): avatars visitors talk to, as bots
+    you make with your own OpenAI key.
 
 :::details Where things live in the code
 
