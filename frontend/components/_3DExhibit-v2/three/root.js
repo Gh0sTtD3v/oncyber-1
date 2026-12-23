@@ -956,7 +956,10 @@ class Root extends Group {
                 release(() => object.dispose());
             }
         }
+        // Model artworks list a stand-in that only forwards update(); they
+        // stop and release their own mixer in disposeScene().
         for (const mixer of this.mixers) release(() => {
+            if (typeof mixer?.stopAllAction !== "function") return;
             mixer.stopAllAction();
             mixer.uncacheRoot(mixer.getRoot());
         });

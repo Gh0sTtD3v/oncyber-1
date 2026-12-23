@@ -9,7 +9,8 @@
  * An avatar the person picked (settings.vrm, or the one chosen in this tab)
  * always wins over this default; callers check that first.
  */
-export type DefaultAvatarId = "sunshine" | "square" | "check";
+export const GUEST_AVATAR_ID = "regulars-summer";
+export type DefaultAvatarId = typeof GUEST_AVATAR_ID | "square" | "check";
 
 export interface DefaultAvatarIdentity {
     walletId?: string;
@@ -36,5 +37,5 @@ export function pfpAvatarId(
 export function defaultAvatarId(
     identity?: DefaultAvatarIdentity | null
 ): DefaultAvatarId {
-    return hasAccount(identity) ? pfpAvatarId(identity) : "sunshine";
+    return hasAccount(identity) ? pfpAvatarId(identity) : GUEST_AVATAR_ID;
 }

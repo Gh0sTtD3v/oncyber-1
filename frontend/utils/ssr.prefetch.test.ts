@@ -2,18 +2,12 @@
 import { getExhibitByCustomLink } from "pages/api/exhibit";
 import { prefetchSlugPageData } from "./ssr";
 
-jest.mock(
-    "pages/api/exhibit",
-    () => ({
-        getExhibitByCustomLink: jest.fn(async () => null),
-        getExhibitById: jest.fn(async () => null),
-        getExhibitsByIds: jest.fn(),
-    }),
-    { virtual: true }
-);
-jest.mock("utils/artworks", () => ({ processArtworks: (a) => a }), {
-    virtual: true,
-});
+jest.mock("pages/api/exhibit", () => ({
+    getExhibitByCustomLink: jest.fn(async () => null),
+    getExhibitById: jest.fn(async () => null),
+    getExhibitsByIds: jest.fn(),
+}));
+jest.mock("utils/artworks", () => ({ processArtworks: (a) => a }));
 jest.mock("./emptyRoom", () => ({ EMPTY_ROOM: { slug: "empty" } }));
 jest.mock("./firestore/destinations", () => ({}));
 jest.mock("./firebaseAdmin", () => ({ db: {} }));

@@ -1,5 +1,7 @@
 import { ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { MY_SPACES_HREF, SPACE_FILTERS, type SpaceFilter } from "../yourSpaces";
+import { gamesPreviewEnabled } from "@features/games/gamesPreview";
+import { MY_GAMES_HREF } from "@features/games/mine/model";
 import { useRouter } from "next/router";
 import { UserContext } from "@components/context/UserContext";
 import { DiscoveryFilters } from "../types";
@@ -162,6 +164,16 @@ export default function DiscoveryHeader({
                 keywords: "account manage",
                 run: () => go("/destinations"),
             },
+            signedIn &&
+                gamesPreviewEnabled() && {
+                    id: "go-games",
+                    section: "Go to",
+                    label: "My games",
+                    detail: "Published games and drafts",
+                    icon: "game" as const,
+                    keywords: "account drafts published",
+                    run: () => go(MY_GAMES_HREF),
+                },
             !signedIn && {
                 id: "sign-in",
                 section: "Go to",

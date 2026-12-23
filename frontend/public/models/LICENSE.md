@@ -31,6 +31,20 @@ credit:
 | `summer_unlit_fixed_scaled2.vrm` | summer.jpg | NeonGlitch86 | CC0; commercial use: Allow |
 | `testscale2.vrm` | summer.jpg | NeonGlitch86 | CC0; commercial use: Allow |
 | `Seed-san.vrm` | Seed-san | VirtualCast, Inc. | VRM Public License 1.0; redistribution allowed; commercial use: corporation |
+| `regulars/haze.vrm` | Haze | Oncyber Regulars / Summer rig by NeonGlitch86 | CC0 |
+| `regulars/orbit.vrm` | Orbit | Oncyber Regulars / Summer rig by NeonGlitch86 | CC0 |
+| `regulars/lime.vrm` | Lime | Oncyber Regulars / Summer rig by NeonGlitch86 | CC0 |
+| `regulars/orange.vrm` | Orange | Oncyber Regulars / Summer rig by NeonGlitch86 | CC0 |
+| `regulars/lemon.vrm` | Lemon | Oncyber Regulars / Summer rig by NeonGlitch86 | CC0 |
+| `regulars/tide.vrm` | Tide | Oncyber Regulars / Summer rig by NeonGlitch86 | CC0 |
+| `regulars/lumen.vrm` | Lumen | Oncyber Regulars / Summer rig by NeonGlitch86 | CC0 |
+| `regulars/ember.vrm` | Ember | Oncyber Regulars / Summer rig by NeonGlitch86 | CC0 |
+| `regulars/luna.vrm` | Luna | Oncyber Regulars / Summer rig by NeonGlitch86 | CC0 |
+| `regulars/summer.vrm` | Summer | Oncyber Regulars / Summer rig by NeonGlitch86 | CC0 |
+| `regulars/luna-entrance.vrm` | Luna Entrance | Oncyber Regulars / Summer rig by NeonGlitch86 | CC0 |
+| `regulars/luna-lemonade.vrm` | Luna Lemonade | Oncyber Regulars / Summer rig by NeonGlitch86 | CC0 |
+| `regulars/luna-boats.vrm` | Luna Boats | Oncyber Regulars / Summer rig by NeonGlitch86 | CC0 |
+| `regulars/pip.vrm` | Pip | Oncyber Regulars / Summer rig by NeonGlitch86 | CC0 |
 
 ## Used by Oncyber with permission
 

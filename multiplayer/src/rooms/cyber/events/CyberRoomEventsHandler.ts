@@ -5,6 +5,7 @@ import { CyberState } from "../schema/CyberState";
 
 import fetch from "node-fetch";
 import { checkIsMod } from "../../../utils/isMod";
+import type { VoiceDirector } from "../voice/VoiceDirector";
 
 // CyberRoom carries a plain (non-schema) rtcRate Map; typed structurally to
 // avoid a circular import with the room module.
@@ -12,11 +13,13 @@ type RtcRateRoom = Room<CyberState> & {
     rtcRate: Map<string, { tokens: number; last: number }>;
 };
 
-export function PlayersEventHandlers(room: Room<CyberState>) {
+type VoiceRoom = Room<CyberState> & { voice?: VoiceDirector };
+
+export function PlayersEventHandlers(room: Room<CyberState>, game = false) {
     // Messages can race a leave/kick: the sender's player may already be gone
     // from the state map, so every handler has to tolerate a missing player.
     room.onMessage("move", (client, data) => {
-        room.state.players.get(client.sessionId)?._onMoveMessage(data);
+        room.state.players.get(client.sessionId)?._onMoveMessage(data, game);
     });
 
     room.onMessage("init", (client, data) => {
@@ -151,6 +154,9 @@ export function PlayersEventHandlers(room: Room<CyberState>) {
             return;
         }
 
+        // Two browsers on the voice plan signal only while the plan links them.
+        if ((room as VoiceRoom).voice && !(room as VoiceRoom).voice.allows(client.sessionId, to)) return;
+
         if (!takeRtcToken(room as RtcRateRoom, client.sessionId, RTC_BURST, RTC_REFILL_PER_SEC)) {
             console.warn("[rtc-signal] rate limited", client.sessionId);
             return;
@@ -163,12 +169,38 @@ export function PlayersEventHandlers(room: Room<CyberState>) {
 
     // The voice stack starts seconds after room join; this lets it announce
     // readiness so existing publishers (re)offer once it's listening.
-    room.onMessage("rtc-ready", (client) => {
+    room.onMessage("rtc-ready", (client, data) => {
+        (room as VoiceRoom).voice?.ready(client, data);
+        // `enabled: false` is a browser closing its voice; nothing to offer.
+        if (data?.enabled === false) return;
         room.broadcast(
             "rtc-join",
             { sessionId: client.sessionId },
             { except: client }
         );
+    });
+
+    // ---- Voice plan (docs/voice-crowded-worlds.md) ----
+
+    room.onMessage("voice-flags", (client, data) => {
+        (room as VoiceRoom).voice?.flags(client, data);
+    });
+
+    // A game or world marks its areas; the same list comes from every visitor.
+    room.onMessage("voice-areas", (client, data) => {
+        if (!takeRtcToken(room as RtcRateRoom, client.sessionId, RTC_BURST, RTC_REFILL_PER_SEC)) return;
+        (room as VoiceRoom).voice?.setAreas(data);
+    });
+
+    // A visitor joins (or leaves) a logical voice group: a crew, a table.
+    room.onMessage("voice-area", (client, data) => {
+        (room as VoiceRoom).voice?.join(client, data);
+    });
+
+    // Who speaks on a stage: moderators only.
+    room.onMessage("voice-stage", (client, data) => {
+        if (!room.state.players.get(client.sessionId)?.isAdmin) return;
+        (room as VoiceRoom).voice?.stage(data);
     });
 }
 

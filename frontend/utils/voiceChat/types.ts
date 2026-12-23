@@ -32,6 +32,9 @@ export const Events = {
     VOLUME_INDICATOR: "VOLUME_INDICATOR",
 
     SHARING_STOPPED: "SHARING_STOPPED",
+
+    /** The room's voice plan changed (who you hear); null when it ends. */
+    VOICE_PLAN: "VOICE_PLAN",
     //
 } as const;
 
@@ -68,6 +71,8 @@ export type EventCallbacks = {
     }) => unknown;
 
     SHARING_STOPPED: () => unknown;
+
+    VOICE_PLAN: (plan: import("./voicePlan").VoicePlan | null) => unknown;
 };
 
 export class TypedEmitter {

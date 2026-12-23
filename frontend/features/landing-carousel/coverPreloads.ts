@@ -5,7 +5,7 @@ import {
 import { coverSources } from "./coverSources";
 import type { DiscoveryFilters, LandingCard } from "./types";
 
-/** At this width and below the grid is one column of two cards. */
+/** At this width and below the grid shows one card at a time. */
 export const MOBILE_GRID_MAX_WIDTH = 700;
 export const MOBILE_GRID_QUERY = `(max-width: ${MOBILE_GRID_MAX_WIDTH}px)`;
 const WIDE_GRID_QUERY = `(min-width: ${MOBILE_GRID_MAX_WIDTH + 1}px)`;
@@ -22,8 +22,8 @@ export interface CoverPreload {
  * The cards are placed by a script that arrives after the page. Naming the
  * first covers in the HTML lets the browser download them while the scripts
  * load, so each picture is already there when its card appears. Cards fill
- * a column before the next one: a phone shows the first two, a wider screen
- * the first four.
+ * a column before the next one: a phone shows the first with the second one
+ * swipe away, a wider screen the first four.
  */
 /** What the preloads read from a card; a card may leave the optional ones out. */
 type CoverCard = Pick<LandingCard, "id" | "imageUrls"> &

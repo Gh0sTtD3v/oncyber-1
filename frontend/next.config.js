@@ -3,7 +3,16 @@
 
 const fs = require("fs");
 const path = require("path");
-const { siteOrigin } = require("./utils/siteOrigin");
+const {
+    siteOrigin,
+    previewWorldOrigin,
+    looksSameSite,
+} = require("./utils/siteOrigin");
+const {
+    GAME_BUILDS_DIR,
+    GAME_BUILDS_PATH,
+    gameNetworkHeaders,
+} = require("./features/games/publish/networkPolicy");
 const { PAGE_REDIRECTS } = require("./utils/reservedLinks");
 
 // Firebase config is env-only (see env.ts). Fail production builds early
@@ -91,14 +100,91 @@ const STATIC_REVALIDATED_SOURCES = [
     "/textures/:path*",
 ];
 
+// Branches whose previews show games before launch: games-dev, and game
+// branches cut from it that need a playable preview before they merge
+// there (gamesPreview.ts).
+const GAMES_BRANCHES = [
+    "games-dev",
+    "claude/project-thread-3tvgr1",
+    // Party Plaza; remove when the branch merges.
+    "claude/vibrant-wozniak-dlm3hj",
+    // Face Lab and live drafts; remove when the branch merges.
+    "claude/loving-wozniak-rpwrgv",
+    // The games-dev catch-up with main; remove when it merges.
+    "claude/project-thread-e57q1r",
+];
+
+// Branches whose previews use the Paris arena instead of the fallback.
+const ARENA_PREVIEW_BRANCHES = [
+    ...GAMES_BRANCHES,
+    "dev",
+    "dev-commerce",
+    // The multiplayer lag work; remove when the branch merges.
+    "claude/project-thread-w2jhut",
+];
+
 /** @type {import('next').NextConfig} */
+// The world host must be another site, not another name under this one.
+const worldOrigin =
+    process.env.NEXT_PUBLIC_WORLD_ORIGIN || previewWorldOrigin();
+if (worldOrigin && looksSameSite(siteOrigin(), worldOrigin))
+    console.warn(
+        `[worlds] NEXT_PUBLIC_WORLD_ORIGIN (${worldOrigin}) looks like the same site as ${siteOrigin()}. ` +
+            "Worlds are framed to keep them apart from the account: give the world host a domain of its own."
+    );
+
 const nextConfig = {
+    outputFileTracingIncludes: { "/api/luna-park/*": ["./luna-park.bin"] },
     // Lets a dev server run beside a production build (NEXT_DIST_DIR=.next-dev).
     distDir: process.env.NEXT_DIST_DIR || ".next",
     poweredByHeader: false,
     env: {
         NEXT_PUBLIC_LICENSED_FONTS: hasLicensedFonts ? "1" : "",
         NEXT_PUBLIC_SITE_ORIGIN: siteOrigin(),
+        // Which Vercel deployment this is, for the code that reads it
+        // (dev frames and live drafts run on previews only), whether or not
+        // the project exposes Vercel's own variables to the build.
+        NEXT_PUBLIC_GAME_HEALTH_BUILD:
+            process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) || "",
+        NEXT_PUBLIC_VERCEL_ENV:
+            process.env.NEXT_PUBLIC_VERCEL_ENV || process.env.VERCEL_ENV || "",
+        // Set in the environment, these are as set. A preview of the trial
+        // branch turns both on by itself (utils/siteOrigin.js).
+        NEXT_PUBLIC_WORLD_ORIGIN: worldOrigin,
+        // World scripts are on everywhere; "0" in the environment turns
+        // them off (features/world-scripts/basics.ts flagOn).
+        NEXT_PUBLIC_WORLD_SCRIPTS: process.env.NEXT_PUBLIC_WORLD_SCRIPTS || "1",
+        // Every preview says its load stages in the console
+        // (utils/loadTimings.ts); production never does unless asked.
+        NEXT_PUBLIC_LOAD_STAGES:
+            process.env.NEXT_PUBLIC_LOAD_STAGES ||
+            (process.env.VERCEL_ENV === "preview" ? "1" : ""),
+        // A games preview plays on the arena in Paris (Fly app
+        // oncyber-arena), which runs this branch's multiplayer code (party
+        // match channel, server physics, fast patches for small game
+        // rooms) and holds the voice relay keys. Without this a preview
+        // falls back to the old arena VM in Iowa.
+        NEXT_PUBLIC_ARENA_URL:
+            process.env.NEXT_PUBLIC_ARENA_URL ||
+            (process.env.VERCEL_ENV === "preview" &&
+            ARENA_PREVIEW_BRANCHES.includes(process.env.VERCEL_GIT_COMMIT_REF)
+                ? "https://oncyber-arena.fly.dev"
+                : ""),
+        // Café Terrace leads the staff picks on previews; production
+        // only once NEXT_PUBLIC_FEATURED_WORLDS=1 is set there.
+        NEXT_PUBLIC_FEATURED_WORLDS:
+            process.env.NEXT_PUBLIC_FEATURED_WORLDS ||
+            (process.env.VERCEL_ENV === "preview" ? "1" : ""),
+        // Games are launched: on everywhere. GAMES_PREVIEW=0 in the
+        // environment hides them again (pages, builds, publishing).
+        NEXT_PUBLIC_GAMES_PREVIEW: process.env.GAMES_PREVIEW === "0" ? "" : "1",
+        NEXT_PUBLIC_AWE_PLAYER_ORIGIN:
+            process.env.NEXT_PUBLIC_AWE_PLAYER_ORIGIN ||
+            (process.env.VERCEL_ENV === "preview" &&
+            process.env.VERCEL_GIT_COMMIT_REF ===
+                "feat/embedded-world-readiness"
+                ? "https://oo-git-feat-oncyber-guest-player-oncyber.vercel.app"
+                : ""),
     },
     experimental: {
         // The lobby imports shared TS from ../multiplayer (protocol, identity,
@@ -238,6 +324,19 @@ const nextConfig = {
             });
         }
 
+        // Where an AI agent starts, said on every page's answer, so a client
+        // that reads only headers (or a HEAD request) finds it.
+        for (const source of ["/", "/about", "/docs/:path*"])
+            headers.push({
+                source,
+                headers: [
+                    {
+                        key: "Link",
+                        value: '</llms.txt>; rel="alternate"; type="text/plain"',
+                    },
+                ],
+            });
+
         // Internal tools and sign-in helpers stay out of search results.
         for (const source of [
             "/dev/:path*",
@@ -295,6 +394,19 @@ const nextConfig = {
         ])
             headers.push({ source, headers: NO_THIRD_PARTY_FRAMES });
 
+        // Games run in an opaque-origin sandboxed frame (features/games), so
+        // the browser fetches their modules and files in CORS mode. They are
+        // public static files with no credentials.
+        headers.push({
+            source: `${GAME_BUILDS_PATH}/:id/:path*`,
+            headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
+        });
+        // A game reaches its own files and the hosts it declared, nothing
+        // else (features/games/publish/networkPolicy.js, docs/games/trust.md).
+        headers.push(
+            ...gameNetworkHeaders(path.join(__dirname, GAME_BUILDS_DIR), fs)
+        );
+
         // Browser caching for static files under public/ (Next already serves
         // /_next/static, where the engine and three.js chunks live, as
         // immutable). Without these, every file here is revalidated on each
@@ -303,6 +415,13 @@ const nextConfig = {
             headers.push({ source, headers: STATIC_REVALIDATED });
         for (const source of STATIC_IMMUTABLE_SOURCES)
             headers.push({ source, headers: STATIC_IMMUTABLE });
+
+        // Games fetch these public avatars from opaque-origin frames.
+        // Leave profile and upload routes under their own access policies.
+        headers.push({
+            source: "/models/regulars/:path*",
+            headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
+        });
 
         return headers;
     },
@@ -340,6 +459,19 @@ const nextConfig = {
                 source: "/discover",
                 destination: "/",
                 permanent: true,
+            },
+            // The old templates grid and feed still drew the previous site's
+            // header and look. Create and the landing replace them. Not
+            // permanent, so the old pages can come back.
+            {
+                source: "/templates",
+                destination: "/?create=gallery",
+                permanent: false,
+            },
+            {
+                source: "/feed",
+                destination: "/",
+                permanent: false,
             },
             ...Object.entries(PAGE_REDIRECTS).map(([from, destination]) => ({
                 source: `/${from}`,
@@ -391,11 +523,17 @@ const nextConfig = {
         // Docs as plain text for agents (see features/docs/content.ts).
         const docsRewrites = [
             { source: "/llms.txt", destination: "/api/docs/llms" },
+            { source: "/.well-known/llms.txt", destination: "/api/docs/llms" },
             {
                 source: "/llms-full.txt",
                 destination: "/api/docs/llms?full=1",
             },
             { source: "/docs.md", destination: "/api/docs/raw" },
+            // The games SDK's guide for agents (games/llms.txt).
+            {
+                source: "/games/llms.txt",
+                destination: "/api/docs/raw?slug=build-a-game",
+            },
             {
                 source: "/docs/:slug.md",
                 destination: "/api/docs/raw?slug=:slug",

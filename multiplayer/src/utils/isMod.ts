@@ -129,6 +129,14 @@ async function getExhibitModInfo(
     return info;
 }
 
+/** Oncyber's own moderators, wherever they are. A game's room has no
+ * exhibit to ask about, so these are its moderators. */
+export function isSiteAdmin(userId: string, token: string): boolean {
+    const uid = userId?.toLowerCase?.();
+
+    return !!uid && provesUser(uid, token) && ADMINS.includes(uid);
+}
+
 export async function checkIsMod(userId: string, exhibitId: string, token: string): Promise<boolean> {
     const uid = userId?.toLowerCase?.();
 

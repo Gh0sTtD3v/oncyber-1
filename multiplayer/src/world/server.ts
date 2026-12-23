@@ -13,7 +13,7 @@ import cors from "cors";
 import { issueTurnCredentials } from "../utils/turnIssuer";
 import { createSharedWorld, SharedWorld, blankPose } from "./shared";
 import { profile } from "../rooms/crowd/protocol";
-import { Member, Reservation } from "./gateway";
+import { Member, Reservation, readTravelDestination } from "./gateway";
 import { createWebTransportGateway, GatewayEndpoint } from "../transport/webtransport";
 export interface WorldOptions {
     port?: number;
@@ -200,6 +200,14 @@ export async function createWorldServer(options: WorldOptions = {}) {
                             if (stage.role(seat.id) && Date.now() - (summoned.get(seat.id) || 0) > 10000) {
                                 summoned.set(seat.id, Date.now());
                                 broadcast({ type: "summon", from: seat.id });
+                            }
+                        }
+                        else if (data.kind === "travel") {
+                            // Shares the summon's pace: one per admin every 10 s.
+                            const destination = readTravelDestination(data.destination);
+                            if (destination && stage.role(seat.id) && Date.now() - (summoned.get(seat.id) || 0) > 10000) {
+                                summoned.set(seat.id, Date.now());
+                                broadcast({ type: "travel-all", from: seat.id, destination });
                             }
                         }
                         else if (data.kind === "admin") {

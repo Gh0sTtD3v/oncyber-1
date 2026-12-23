@@ -12,6 +12,7 @@ import {
     Sphere} from 'three'
 
 import {
+	EDIT_MODE,
 	IS_FIRST_PERSON,
 	IS_TOUCH,
     IS_VR
@@ -29,6 +30,7 @@ import Players from "@3factory/player"
 import { SpaceComponent } from './factory/abstract/spacecomponent'
 
 import { artworkInfoRange } from '@utils/artworks/selection'
+import { pickUserHit } from './utils/pickUserHit'
 
 const _lookBox = new Box3()
 const _lookSize = new Vector3()
@@ -53,6 +55,29 @@ function isBigModel(spaceItem) {
 
 
 
+
+/** How often an animated model's skinned bounds are measured again, in ms. */
+const SKIN_BOUNDS_MS = 250
+
+/**
+ * A skinned mesh tests a ray against a bounding sphere cached from the pose
+ * it first had, so a part that has since moved out of it can't be hit.
+ * Measures the current pose again: on every tap or click, and at most every
+ * SKIN_BOUNDS_MS per model while the pointer only hovers.
+ * @param {any} item
+ * @param {boolean} [now] measure even if it was measured just before
+ */
+function refreshSkinnedBounds(item, now = false) {
+    if (item.mixer == null) return
+    const at = performance.now()
+    if (!now && at - (item._skinBoundsAt || 0) < SKIN_BOUNDS_MS) return
+    item._skinBoundsAt = at
+    item.scene.traverse((child) => {
+        if (!child.isSkinnedMesh) return
+        child.computeBoundingSphere()
+        if (child.boundingBox) child.computeBoundingBox()
+    })
+}
 
 const tempMatrix = new Matrix4()
 
@@ -520,29 +545,29 @@ class Raycast {
 
         // console.log("User raycasted", items[0]?.point);
 
+        // A 3D model's box holds air around it. Outside the studio a tap
+        // or hover only counts on the model itself; one that crosses only
+        // its box goes on to what is behind (a video on the wall). Before,
+        // an animated model's box covered nearby videos, and a tap on a
+        // video flew the camera to the model and out of the room.
+        const picked = pickUserHit(items, (item) => {
+            if (!item?.isModelSpaceArtwork) return undefined
+            if (EDIT_MODE && !isBigModel(item)) return undefined
+            if (!item.scene) return null
+            refreshSkinnedBounds(item, this.hasClicked)
+            return this.raycaster.intersectObject(item.scene, true)[0] || null
+        })
+
 		// we've got a space item
-		if(  items.length > 0 ) {
+		if( picked ) {
 
-            // console.log(this.containerFutureItems)
-
-            const intersect = items[0]
-
-            // console.log(intersect.object)
+            const { intersect, hit } = picked
 
             /** @type { SpaceComponent } */
             const spaceItem = intersect.object.userData.spaceItem
 
-            // console.log(spaceItem)
-            // console.log(intersect.object.userData)
-
             if(spaceItem && spaceItem.raycastCallBack ) {
 
-                // A big model's box holds a lot of air: only a hit on the
-                // model itself counts as where the pointer is on it.
-                const model = /** @type { any } */ (spaceItem).scene
-                const hit = isBigModel(spaceItem)
-                    ? (model ? this.raycaster.intersectObject(model, true)[0] : null)
-                    : intersect
                 this.currentSpaceItemPoint = hit ? hit.point.clone() : null
 
                 if( this.currentSpaceItem != spaceItem || spaceItem.isLabel ) {

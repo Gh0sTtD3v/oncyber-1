@@ -3,6 +3,9 @@ import {
     createSharpenGate,
     defaultQuality,
     MAX_FRAME_GAP_MS,
+    ARRIVAL_GRACE_MS,
+    DESKTOP_ARRIVAL_GRACE_MS,
+    arrivalGraceMs,
 } from "./frameBudget";
 
 const feed = (gate, frameMs, count) => {
@@ -200,5 +203,39 @@ describe("arrival", () => {
             if (scale != null) steps.push(scale);
         }
         expect(steps.length).toBeGreaterThan(0);
+    });
+});
+
+describe("arrivalGraceMs", () => {
+    test("desktops wait longer than phones before judging frames", () => {
+        expect(arrivalGraceMs({ isMobile: true })).toBe(ARRIVAL_GRACE_MS);
+        expect(arrivalGraceMs()).toBe(DESKTOP_ARRIVAL_GRACE_MS);
+        expect(DESKTOP_ARRIVAL_GRACE_MS).toBeGreaterThan(ARRIVAL_GRACE_MS);
+    });
+
+    test("a slow first 10 s on desktop does not lower the resolution", () => {
+        const governor = createResolutionGovernor({
+            graceMs: arrivalGraceMs(),
+        });
+        const changes = [];
+        // 10 s at 20 fps (a cold start), then a steady 60 fps.
+        for (let t = 0; t < 10000; t += 50) {
+            const scale = governor.observe(50);
+            if (scale != null) changes.push(scale);
+        }
+        for (let t = 0; t < 20000; t += 16.7) {
+            const scale = governor.observe(16.7);
+            if (scale != null) changes.push(scale);
+        }
+        expect(changes).toEqual([]);
+        expect(governor.scale).toBe(1);
+    });
+
+    test("the same start on a phone still steps down", () => {
+        const governor = createResolutionGovernor({
+            graceMs: arrivalGraceMs({ isMobile: true }),
+        });
+        for (let t = 0; t < 12000; t += 50) governor.observe(50);
+        expect(governor.scale).toBeLessThan(1);
     });
 });

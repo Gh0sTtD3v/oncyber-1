@@ -55,3 +55,20 @@ it("offers the Brand destination as a default free template without changing oth
     expect(withDefaultTemplateTags(paid)).toBe(paid);
     expect(canUseTemplate(paid, {})).toBe(false);
 });
+
+it("keeps a template with missing tags locked without breaking the picker", () => {
+    const incomplete = { slug: "legacy", contractName: "factory" } as any;
+    const free = room("starter", ["free"]);
+    const groups = roomSections([incomplete, free], {}, "template");
+    expect(groups.owned).toEqual([free]);
+    expect(groups.purchase).toEqual([{ ...incomplete, tag: [] }]);
+    expect(canUseTemplate(groups.purchase[0], {})).toBe(false);
+    expect(incomplete).not.toHaveProperty("tag");
+});
+
+it("ignores malformed tag values and preserves the approved starter", () => {
+    expect(withDefaultTemplateTags(room("other", "free")).tag).toEqual([]);
+    expect(withDefaultTemplateTags(room("cyberwarehouse", null)).tag).toEqual([
+        "free",
+    ]);
+});

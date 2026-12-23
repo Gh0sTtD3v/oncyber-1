@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import styled from "styled-components";
 import { useRouter } from "next/router";
+import { nodeEnv } from "@env";
 import { UserContext } from "@components/context/UserContext";
 import type { Experience } from "@uitypes/experience";
 import { finishSpaceEntrance } from "@utils/spaceEntrance";
@@ -19,8 +20,11 @@ import {
     registerLobbyDestinationEntry,
 } from "@utils/lobbyDestinationBridge";
 import ExperienceShell, { ExperiencePanel } from "./ExperienceShell";
+import { WorldStars } from "@features/worlds/WorldStars";
 import {
     CONTENT_SANDBOX,
+    sandboxFor,
+    frameOrigin,
     CONTENT_PERMISSIONS,
     ConnectPermissionStore,
     isTrustedContentHostWindow,
@@ -53,6 +57,9 @@ type Pending = {
     port: MessagePort;
 };
 
+/** How long a published awe.box world may stay silent after it loads. */
+export const PLAYER_READY_GRACE_MS = 4000;
+
 export default function EmbeddedExperience(props: Props) {
     // A new descriptor is a new document and permission lifecycle, including
     // when Next reuses the page during client-side navigation.
@@ -73,6 +80,9 @@ function ContentDocument({
         useContext(UserContext);
     const frame = useRef<HTMLIFrameElement>(null);
     const generation = useRef(0);
+    const playerGrace = useRef<number | undefined>(undefined);
+    const spoke = useRef(false);
+    useEffect(() => () => window.clearTimeout(playerGrace.current), []);
     const gate = useRef<ContentMessageGate>(null);
     const session = useRef("");
     const pendingRef = useRef<Pending>(null);
@@ -81,7 +91,6 @@ function ContentDocument({
     const [runtime, setRuntime] = useState<EmbeddedRuntime>(null);
     const [attempt, setAttempt] = useState(0);
     const [loaded, setLoaded] = useState(false);
-    const [ready, setReady] = useState(false);
     const [error, setError] = useState("");
     const [gateError, setGateError] = useState("");
     const [password, setPassword] = useState("");
@@ -135,16 +144,18 @@ function ContentDocument({
     const leave = useCallback(() => leaveTo("/?lobby=1"), [leaveTo]);
     // The back button of a visitor who did not come from the lobby.
     const leaveHome = useCallback(() => leaveTo("/"), [leaveTo]);
-    const failDocument = useCallback((message: string, code: string) => {
-        revokeDocument();
-        setRuntime(null);
-        setLoaded(false);
-        setReady(false);
-        setError(message);
-        document.exitPointerLock?.();
-        finishSpaceEntrance();
-        failLobbyDestination(message, code);
-    }, [revokeDocument]);
+    const failDocument = useCallback(
+        (message: string, code: string) => {
+            revokeDocument();
+            setRuntime(null);
+            setLoaded(false);
+            setError(message);
+            document.exitPointerLock?.();
+            finishSpaceEntrance();
+            failLobbyDestination(message, code);
+        },
+        [revokeDocument]
+    );
 
     useEffect(() => {
         const controller = new AbortController();
@@ -153,7 +164,6 @@ function ContentDocument({
         setPending(null);
         setRuntime(null);
         setLoaded(false);
-        setReady(false);
         setError("");
         setGateError("");
         const resolve = async () => {
@@ -188,7 +198,8 @@ function ContentDocument({
                 const next = resolveEmbeddedRuntime(
                     descriptor,
                     window.location.origin,
-                    process.env.NODE_ENV === "development"
+                    process.env.NODE_ENV === "development",
+                    nodeEnv.AWE_PLAYER_ORIGIN
                 );
                 // Only a server-admitted space may request an address in production.
                 // A supplied descriptor or URL query is not proof of admission.
@@ -200,9 +211,7 @@ function ContentDocument({
                 if (!controller.signal.aborted) setRuntime(next);
             } catch (reason) {
                 if (!controller.signal.aborted) {
-                    setError(
-                        reason.message || "This world could not load."
-                    );
+                    setError(reason.message || "This world could not load.");
                     finishSpaceEntrance();
                     failLobbyDestination(
                         "This world could not prepare. Open it to review access.",
@@ -307,11 +316,20 @@ function ContentDocument({
             }
             if (request.method === CONTENT_PROTOCOL.methods.ready) {
                 event.ports?.forEach((port) => port.close());
-                setReady(true);
+                spoke.current = true;
                 setLoaded(true);
                 setError("");
                 finishSpaceEntrance();
                 lobbyDestinationPrepared();
+                reply(request, {});
+                return;
+            }
+            if (request.method === CONTENT_PROTOCOL.methods.loading) {
+                // The world speaks: its own ready is waited for, under the
+                // host's stars, instead of the silent player's grace.
+                event.ports?.forEach((port) => port.close());
+                spoke.current = true;
+                window.clearTimeout(playerGrace.current);
                 reply(request, {});
                 return;
             }
@@ -383,14 +401,33 @@ function ContentDocument({
         pendingRef.current = null;
         setPending(null);
         setMenuOpen(false);
-        setReady(false);
         session.current = createContentSession();
-        gate.current = new ContentMessageGate(session.current);
-        setLoaded(true);
+        gate.current = new ContentMessageGate(
+            session.current,
+            Date.now,
+            runtime ? frameOrigin(runtime, window.location.origin) : "null"
+        );
+        const waitForMessage = runtime?.readyOn === "message";
+        spoke.current = false;
+        setLoaded(!waitForMessage);
         frame.current?.contentWindow?.postMessage(
             createContentInit(session.current, runtime?.capabilities),
             "*"
         );
+        if (waitForMessage && runtime?.kind === "awe-app") {
+            // The awe.box player that answers with ready is not deployed
+            // everywhere yet: a published world that never says so is shown
+            // a moment after it loads, instead of waiting out the timeout.
+            const loadedAt = generation.current;
+            window.clearTimeout(playerGrace.current);
+            playerGrace.current = window.setTimeout(() => {
+                if (generation.current !== loadedAt || spoke.current) return;
+                setLoaded(true);
+                finishSpaceEntrance();
+                lobbyDestinationPrepared();
+            }, PLAYER_READY_GRACE_MS);
+        }
+        if (waitForMessage) return;
         finishSpaceEntrance();
         // Generic sites need no SDK. 'Loaded' describes only the browser load
         // event, not a guarantee that a cross-origin game has rendered.
@@ -419,12 +456,15 @@ function ContentDocument({
     );
     useEffect(() => {
         if (!runtime || loaded) return;
-        const timer = window.setTimeout(() => {
-            failDocument(
-                "This site is taking too long to load. It may not allow embedding.",
-                "timeout"
-            );
-        }, 30000);
+        const timer = window.setTimeout(
+            () => {
+                failDocument(
+                    "This site is taking too long to load. It may not allow embedding.",
+                    "timeout"
+                );
+            },
+            runtime.readyOn === "message" ? 60000 : 30000
+        );
         return () => window.clearTimeout(timer);
     }, [runtime, loaded, failDocument]);
     useEffect(() => {
@@ -465,14 +505,25 @@ function ContentDocument({
                         ref={frame}
                         src={runtime.url}
                         title={title}
-                        sandbox={CONTENT_SANDBOX}
+                        sandbox={sandboxFor(runtime, window.location.origin)}
                         allow={CONTENT_PERMISSIONS}
                         referrerPolicy="no-referrer"
                         onLoad={onLoad}
                         onError={() =>
-                            failDocument("This site could not load in Oncyber.", "content-load")
+                            failDocument(
+                                "This site could not load in Oncyber.",
+                                "content-load"
+                            )
                         }
                         {...({ credentialless: "" } as any)}
+                    />
+                )}
+                {/* One loading screen for every world: the host's stars,
+                    until the world is shown. */}
+                {runtime && (
+                    <WorldStars
+                        phase={loaded || error ? "ready" : "loading"}
+                        gated={false}
                     />
                 )}
             </Stage>
@@ -485,7 +536,7 @@ function ContentDocument({
                         ? "Could not load"
                         : !loaded
                         ? "Loading world…"
-                        : experience
+                        : experience || runtime?.kind === "awe-app"
                         ? "External content"
                         : "Unregistered preview"
                 }

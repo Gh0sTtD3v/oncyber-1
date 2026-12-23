@@ -1,7 +1,7 @@
 import styled from "styled-components";
 import { brandFoundation } from "@styles/brand";
 
-export const Page = styled.div<{ $gallery?: boolean }>`
+export const Page = styled.div`
     ${brandFoundation}
     position: relative;
     --accent: var(--oc-accent);
@@ -86,8 +86,9 @@ export const Page = styled.div<{ $gallery?: boolean }>`
     }
     @media (max-width: 700px) {
         min-height: 560px;
-        --landing-header-height: ${({ $gallery }) =>
-            $gallery ? "190px" : "20svh"};
+        /* A phone keeps the header near the top: a little air above it and
+           the rest of the height for the card. */
+        --landing-header-height: clamp(72px, 13svh, 96px);
     }
 `;
 

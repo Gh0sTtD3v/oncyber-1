@@ -17,6 +17,10 @@ async function fixture(count: number, { speakers = [] as number[], limit = undef
             stage.leave(message.id);
             for (const gateway of gateways) gateway.remove(message.id);
         }
+        if (message.type === "stage-action" && message.data.kind === "travel") {
+            if (stage.role(message.actor)) for (const gateway of gateways) gateway.travelAll(message.actor, message.data.destination);
+            return;
+        }
         if (message.type === "stage-action" && message.data.kind === "summon") {
             if (stage.role(message.actor)) for (const gateway of gateways) gateway.summon(message.actor);
             return;
@@ -261,13 +265,13 @@ describe("shared-world voice selection", () => {
         }
     });
 
-    it("serves 200 listeners across workers beyond visual interest and replaces a departed listener", async () => {
+    it("serves 100 listeners across workers beyond visual interest and replaces a departed listener", async () => {
         const f = await fixture(210, { speakers: [1] });
         try {
             f.advance();
             const speaker = f.connection(1);
-            assert.equal(speaker.voice.length, 200);
-            assert.equal(f.last(1, "lobby-voice").speakOnly.length, 200);
+            assert.equal(speaker.voice.length, 100);
+            assert.equal(f.last(1, "lobby-voice").speakOnly.length, 100);
             const outsideView = speaker.voice.find((id) => !speaker.visible.includes(id))!;
             assert(outsideView, "audio must reach listeners beyond the visible crowd");
             assert.deepStrictEqual(f.last(outsideView, "lobby-voice").listenOnly, ["1"]);
@@ -291,7 +295,7 @@ describe("shared-world voice selection", () => {
             assert.deepStrictEqual(f.connection(waiting).voice, []);
             f.send(outsideView, "rtc-ready", { enabled: false });
             f.advance();
-            assert.equal(speaker.voice.length, 200);
+            assert.equal(speaker.voice.length, 100);
             assert(!speaker.voice.includes(outsideView));
             assert(speaker.voice.includes(waiting), "the next listener takes the freed audio slot");
             assert.deepStrictEqual(f.last(waiting, "lobby-voice").listenOnly, ["1"]);
@@ -301,6 +305,23 @@ describe("shared-world voice selection", () => {
         }
     });
 
+    it("reaches 30 listeners from a phone and fewer when the upload is slow, like stages elsewhere", async () => {
+        const f = await fixture(120, { speakers: [1] });
+        try {
+            f.send(1, "rtc-ready", { enabled: true, phone: true });
+            f.advance();
+            assert.equal(f.connection(1).voice.length, 30);
+            f.send(1, "voice-flags", { phone: false, upload: 1500 });
+            f.advance();
+            // 80% of 1500 kbps at 24 kbps a copy.
+            assert.equal(f.connection(1).voice.length, 50);
+            f.send(1, "voice-flags", { upload: 100000 });
+            f.advance();
+            assert.equal(f.connection(1).voice.length, 100);
+        } finally {
+            f.stop();
+        }
+    });
     it("bounds signaling per approved peer, keeps unrelated traffic bounded and releases peer budgets", async () => {
         const f = await fixture(3, { speakers: [1] });
         const realNow = Date.now;
@@ -388,6 +409,25 @@ describe("shared-world voice selection", () => {
             assert.equal(f.last(3, "lobby-summon"), undefined, "already within 10 m");
             f.send(2, "lobby-teleport", { sessionId: "1", radius: 10 });
             assert(Math.abs(near(2, 1) - 10) < 1e-6);
+        } finally {
+            f.stop();
+        }
+    });
+
+    it("lets an admin move everyone in the lobby to one world", async () => {
+        const f = await fixture(3);
+        try {
+            f.advance();
+            const world = { href: "/games/luna-luna-1987", title: "Luna Luna", id: "luna-luna-1987" };
+            f.send(2, "lobby-travel-all", world);
+            assert.equal(f.last(3, "lobby-travel-all"), undefined, "only admins move everyone");
+            assert.equal(f.last(2, "lobby-admin-result").ok, false);
+            for (const href of ["https://evil.example/", "//evil.example/x", "/\\evil", "javascript:alert(1)", "/a b"]) f.send(1, "lobby-travel-all", { href, title: "x" });
+            assert.equal(f.last(3, "lobby-travel-all"), undefined, "only paths on this site");
+            f.send(1, "lobby-travel-all", world);
+            assert.deepEqual(f.last(3, "lobby-travel-all").destination, world);
+            assert.equal(f.last(2, "lobby-travel-all").sessionId, "1");
+            assert.equal(f.last(1, "lobby-travel-all"), undefined, "the admin goes on their own");
         } finally {
             f.stop();
         }

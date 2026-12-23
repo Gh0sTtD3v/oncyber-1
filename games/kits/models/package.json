@@ -1,0 +1,13 @@
+{
+    "name": "@oncyber/kit-models",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "description": "Optional kit: load a game's own .glb models in three.js, with the KTX2 textures and compressed meshes `oncyber build` makes of them. JavaScript source; the game bundles it and supplies three.js.",
+    "exports": {
+        ".": "./src/index.js"
+    },
+    "peerDependencies": {
+        "three": ">=0.170.0"
+    }
+}

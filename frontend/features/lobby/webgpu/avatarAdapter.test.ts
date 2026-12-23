@@ -269,8 +269,12 @@ afterEach(() => jest.restoreAllMocks());
 
 test("saved builtins and scale survive resolution; guests use Summer and accounts use their pfp", async () => {
     const guest = await adapter.resolveLobbyAvatar();
-    expect(guest.id).toBe("sunshine");
-    expect(guest.url).toContain("filename=sunshine.glb");
+    expect(guest.id).toBe("regulars-summer");
+    expect(guest.url).toBe("/models/regulars/summer.vrm");
+    const classic = await adapter.resolveLobbyAvatar({
+        settings: { vrm: "sunshine" },
+    });
+    expect(classic.url).toContain("filename=sunshine.glb");
     const account = await adapter.resolveLobbyAvatar({ walletId: "owner" });
     expect(account.id).toBe("square");
     expect(account.url).toBe(adapter.DEFAULT_LOBBY_AVATAR_URL);

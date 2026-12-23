@@ -1,3 +1,4 @@
+import { visitorName } from "@utils/guestIdentity";
 import { tripMark } from "@utils/tripTimingMarks";
 import {
     markWorldTravelReady,
@@ -15,6 +16,7 @@ import {
     lobbyDestinationPrepared,
     lobbyDestinationProgress,
 } from "@utils/lobbyDestinationBridge";
+import { worldDocument } from "@features/worlds/worldDocument";
 import audioListener from "@3gl/globals/audioListener";
 import { loadSceneAssets } from "@utils/loadSceneAssets";
 import { finishSpaceEntrance } from "@utils/spaceEntrance";
@@ -117,7 +119,15 @@ import {
 } from "@components/context/VrmContext";
 
 import { overrideInitialCoords } from "@3utils/spaceutils";
+import { worldAvatarSize } from "@3utils/avatarHeight";
 import { observeSceneSize } from "@utils/artworks/observeSceneSize";
+import { onFirstGesture } from "@utils/media/firstGesture";
+
+/** Load progress, to whichever page is showing this world's cover. */
+function loadProgress(value: number) {
+    lobbyDestinationProgress(value);
+    worldDocument()?.progress(value);
+}
 
 export interface Scene3DProps {
     // Props from top page
@@ -380,15 +390,22 @@ export function Scene3D_Child({
             });
         };
         holdLobbyDestinationAudio(audioListener);
-        const interact = () => {
-            if (!isLobbyDestinationPreparing())
-                world.current?.setUserInteracted();
+        // Sound and video start on the first gesture once the world is
+        // ready; a tap on the 3D view counts (see onFirstGesture).
+        let stopGestureWatch: (() => void) | null = null;
+        const watchFirstGesture = () => {
+            stopGestureWatch?.();
+            stopGestureWatch = onFirstGesture(
+                window,
+                () => world.current?.setUserInteracted(),
+                () => !isLobbyDestinationPreparing()
+            );
         };
         async function initNewSpace() {
             stage = "starting";
 
             setSceneLoaded(false);
-            lobbyDestinationProgress(0.1);
+            loadProgress(0.1);
 
             SET_DEFAULT_AVATAR_PICTURE(initExhibit); //! SHOULD REFACTOR
 
@@ -566,8 +583,10 @@ export function Scene3D_Child({
                                     userData: {
                                         ...userData,
                                         ...options,
-                                        username:
-                                            userData?.username || userId || "",
+                                        username: visitorName(
+                                            userData?.username,
+                                            userId
+                                        ),
 
                                         avatar: avatarImg,
 
@@ -578,10 +597,10 @@ export function Scene3D_Child({
                                     roomParameters: inputs.destination,
                                     exhibit: initExhibit,
                                     vrmMetadata: vrm,
-                                    initialScale:
-                                        initExhibit?.params?.avatarSize ||
-                                        inputs.destination?.avatarSize ||
-                                        null,
+                                    initialScale: worldAvatarSize({
+                                        exhibit: initExhibit,
+                                        roomParameters: inputs.destination,
+                                    }),
                                 });
                             if (process.env.NODE_ENV === "development") {
                                 CANVAS?.setAttribute(
@@ -606,7 +625,7 @@ export function Scene3D_Child({
 
                         checkpoint();
 
-                        lobbyDestinationProgress(0.3);
+                        loadProgress(0.3);
                         markLoad("scene-assets-start");
                         // Record completed resources even if the avatar fails, so
                         // the session can dispose the unattached space safely.
@@ -664,14 +683,14 @@ export function Scene3D_Child({
                 cinematic = { export: spline.export };
             }
 
-            lobbyDestinationProgress(0.75);
+            loadProgress(0.75);
             await yieldLobbyLoadingWork({ signal, force: true });
             attachedSpace = true;
             await world.current.setState(APP_STATES.SPACE, {
                 userData: {
                     ...userData,
 
-                    username: userData?.username || userId || "",
+                    username: visitorName(userData?.username, userId),
 
                     avatar: avatarImg,
 
@@ -706,6 +725,13 @@ export function Scene3D_Child({
                 checkpoint();
 
                 markLoad("idle-ready");
+                if (process.env.NEXT_PUBLIC_LOAD_STAGES === "1")
+                    void Promise.all([
+                        import("@3renderer"),
+                        import("@3utils/gpuLoadMarks"),
+                    ]).then(([renderer, marks]) =>
+                        marks.markGpuGrowth(renderer.default)
+                    );
                 load.end("idle-ready", {
                     modelTier: space?.modelSource?.quality ?? null,
                     roomPrefetched,
@@ -872,14 +898,14 @@ export function Scene3D_Child({
                 checkpoint();
                 canvasContainer.current.replaceChildren(CANVAS);
                 resizeTimer = setTimeout(resize, 0);
-                window.addEventListener("click", interact, { once: true });
+                watchFirstGesture();
                 setWorldState(LoadingEndState);
                 window.top?.postMessage("cyber-scene-loaded", "*");
                 await effect();
             },
             async () => {
                 clearTimeout(resizeTimer);
-                window.removeEventListener("click", interact);
+                stopGestureWatch?.();
                 window.removeEventListener("resize", resize);
                 const safely = async (release) => {
                     try {
@@ -961,7 +987,7 @@ export function Scene3D_Child({
         });
         return () => {
             clearTimeout(resizeTimer);
-            window.removeEventListener("click", interact);
+            stopGestureWatch?.();
             window.removeEventListener("resize", resize);
             mounted = false;
             load.cancel();

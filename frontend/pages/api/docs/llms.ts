@@ -1,5 +1,10 @@
 import type { NextApiRequest, NextApiResponse } from "next";
-import { FeaturedSpace, llmsFullText, llmsText } from "@features/docs/content";
+import {
+    FeaturedSpace,
+    llmsFullText,
+    llmsText,
+    publishSite,
+} from "@features/docs/content";
 import { readLandingFeed } from "@utils/serverside/landingServerSideProps";
 
 /** The spaces the landing features, or none when they can't be read. */
@@ -31,7 +36,7 @@ export default async function handler(
     const full = req.query.full === "1";
     const text = full
         ? llmsFullText(origin)
-        : llmsText(origin, await featuredSpaces());
+        : llmsText(origin, await featuredSpaces(), publishSite(origin));
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
     // The featured spaces are read from the database: once an hour at the
     // CDN is plenty.

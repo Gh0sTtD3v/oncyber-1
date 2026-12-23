@@ -87,7 +87,10 @@ export function createNativeLobbyMotion(
         verticalVelocity: 0,
         turnRate: 0,
         walkCeiling: walkCeilingFrom(
-            typeof window === "undefined" ? "" : window.location.search
+            typeof window === "undefined" ? "" : window.location.search,
+            // A touch screen walks with the stick (groundMotion.js).
+            typeof window !== "undefined" &&
+                !!window.matchMedia?.("(pointer: coarse)").matches
         ),
     };
     const animations = [0, 0, 0, -1];

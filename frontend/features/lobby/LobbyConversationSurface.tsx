@@ -2,6 +2,8 @@ import styled from "styled-components";
 import { lobbyTokens as lobby } from "@styles/tokens";
 import { conversationStyles } from "./conversationStyles";
 import {
+    aboveDockBottom,
+    keyboardLift,
     nativeChatBottom,
     nativePhoneControlsQuery,
     phoneDockButtonSize,
@@ -19,6 +21,7 @@ const LobbyConversationSurface = styled.div`
     color: #fff;
     font-family: var(--oc-font);
     font-size: 14px;
+    ${keyboardLift}
     &[data-hidden] {
         display: none;
     }
@@ -36,9 +39,6 @@ const LobbyConversationSurface = styled.div`
         /* The space's own chat is this wide; the party chat takes its place. */
         width: ${lobby.chat.width}px;
         max-width: calc(100% - 32px);
-    }
-    &[data-collapsed] .chat-view-viewport {
-        display: none;
     }
     .lobby-chat {
         display: flex;
@@ -84,7 +84,7 @@ const LobbyConversationSurface = styled.div`
         max-width: calc(100% - 32px);
         bottom: max(20px, calc(env(safe-area-inset-bottom) + 8px));
         .chat-composer {
-            height: 44px;
+            height: ${lobby.chat.phoneComposerHeight}px;
         }
         .chat-input-bar input {
             font-size: 16px;
@@ -93,10 +93,22 @@ const LobbyConversationSurface = styled.div`
             max-height: 32vh;
         }
     }
+    /* Only the party toggle sits over a destination's own chat. Keep
+       the party input mounted for its draft, but out of the tab order. */
+    &[data-collapsed] {
+        bottom: ${aboveDockBottom};
+    }
+    &[data-collapsed] .lobby-chat {
+        display: none;
+    }
     /* Phones (the lobby): the chat is a dock button. Closed, the lines
        sit above the dock and the composer is away; open, the composer
        takes the dock's row beside the mic and close buttons. */
     @media ${nativePhoneControlsQuery} {
+        /* The destination keeps its own phone dock below the party. */
+        &[data-entered] {
+            bottom: calc(${nativeChatBottom} + ${phoneDockButtonSize} + 12px);
+        }
         &[data-phone-chat="closed"] {
             bottom: calc(
                 ${nativeChatBottom} + ${lobby.control.dockTouchSize}px + 12px

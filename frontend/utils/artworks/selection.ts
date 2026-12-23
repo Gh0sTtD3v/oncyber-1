@@ -33,3 +33,27 @@ export function hoveredArtwork(
         hitDistance ?? cameraPosition.distanceTo(candidate.position);
     return distance <= artworkInfoRange(candidate) ? candidate : null;
 }
+
+/**
+ * Whether a tap on an artwork, on a phone, may fly the camera to it.
+ * `hitDistance` is how far the tap's ray travelled to the work and
+ * `cameraOffset` how far the camera sits behind the avatar. A tap on a
+ * work across the room used to fly there, which felt like being
+ * teleported while looking around; and a 3D model whose look distance is
+ * past the info range (its box is bigger than a room) flew the camera out
+ * of the space. Those taps now only show the work's label.
+ */
+export function tapCanFlyTo(
+    artwork: any,
+    hitDistance: number | null | undefined,
+    cameraOffset = 0
+) {
+    if (!artwork || hitDistance == null || !Number.isFinite(hitDistance))
+        return false;
+    if (
+        artwork.isModelSpaceArtwork &&
+        artwork.maxLookatDistance() > ARTWORK_INFO_MAX_RANGE
+    )
+        return false;
+    return hitDistance <= artworkInfoRange(artwork) + cameraOffset;
+}

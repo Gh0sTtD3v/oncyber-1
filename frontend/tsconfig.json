@@ -87,7 +87,7 @@
         "utils/rate-limit.js",
         ".next/types/**/*.ts"
     ],
-    "exclude": ["node_modules"],
+    "exclude": ["node_modules", "public/game-builds"],
     "allowJs": true,
     "skipLibCheck": true,
     "strict": false,

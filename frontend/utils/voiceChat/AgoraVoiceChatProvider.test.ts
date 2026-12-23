@@ -7,9 +7,20 @@ import { WebRTCClient } from "./WebRTCClient";
 
 jest.mock("./ColyseusSignaling", () => ({
     ColyseusSignaling: class {
+        static last: any = null;
         room: unknown;
+        flags: any[] = [];
+        planListener: ((plan: any) => void) | null = null;
         constructor(room: unknown) {
             this.room = room;
+            (this.constructor as any).last = this;
+        }
+        onPlan(listener: (plan: any) => void) {
+            this.planListener = listener;
+            return () => {};
+        }
+        setFlags(flags: any) {
+            this.flags.push(flags);
         }
     },
 }));
@@ -636,4 +647,26 @@ describe("AI voices in the mic", () => {
         await provider.disableVoice();
         expect(MicMix.made[0].disposed).toBe(true);
     });
+});
+
+test("a room's voice plan gates the microphone per peer and turns on warm senders", async () => {
+    await provider.join(options(), null);
+    const transport = client.transport;
+    expect(transport.flags[0]).toEqual({ mic: false, phone: false });
+    transport.planListener({
+        radius: 20,
+        floor: 0,
+        unitsPerMeter: 1.9,
+        area: null,
+        peers: new Map([
+            ["a", { id: "a", hear: true, send: true, mode: "near" }],
+            ["b", { id: "b", hear: false, send: false, mode: "near" }],
+        ]),
+    });
+    expect(provider.plan?.radius).toBe(20);
+    expect(client.prewarmMic).toBe(true);
+    expect(client.setMicGated).toHaveBeenCalledWith("a", false);
+    expect(client.setMicGated).toHaveBeenCalledWith("b", true);
+    await provider.leave();
+    expect(provider.plan).toBeNull();
 });

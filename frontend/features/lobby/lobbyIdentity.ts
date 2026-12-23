@@ -1,6 +1,5 @@
 // The standard Oncyber guest portrait, kept independent of world globals.
-export const LOBBY_GUEST_PORTRAIT =
-    "https://cyber.mypinata.cloud/ipfs/QmTN7ytNn7DurPVg6J8s7sYFUKZFc1ZuCa3MMuebth894m?filename=finalsun_ipz0ru.png";
+export const LOBBY_GUEST_PORTRAIT = "/models/regulars/summer.webp";
 
 // The Cloudinary accounts that now answer 401 for everything (the same list as
 // cloudinary.isBrokenCloudinaryUrl, kept here so this file stays import-free).

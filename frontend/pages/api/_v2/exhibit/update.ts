@@ -4,7 +4,10 @@ import { firestore } from "firebase-admin";
 import { db } from "@utils/firebaseAdmin";
 import { Experience } from "@uitypes/experience";
 import { validateKitbashItem } from "@utils/worldContent/componentSchemas";
-import { GALLERY_SCRIPTS_RETIRED, isLegacyGalleryScriptPath } from "@utils/legacyGalleryScripts";
+import {
+    GALLERY_SCRIPTS_RETIRED,
+    isLegacyGalleryScriptPath,
+} from "@utils/legacyGalleryScripts";
 import {
     applySecretWrite,
     secureGatingPatches,
@@ -31,7 +34,7 @@ const infoBlackList: Array<keyof Experience["info"]> = [
     "fHeroImg",
 ];
 
-const patchSchema = z.object({
+export const patchSchema = z.object({
     op: z.union([z.literal("add"), z.literal("replace"), z.literal("remove")]),
     path: z
         .array(z.string())
@@ -44,8 +47,13 @@ const patchSchema = z.object({
                 if (!allowedFields.includes(field)) return false;
 
                 if (field === "info") {
-                    //
-                    return !infoBlackList.includes(elems[1] as any);
+                    // One field of the info at a time: a write of the
+                    // whole object would carry the fields the site keeps
+                    // for itself (its link, its room) past the list below.
+                    return (
+                        elems.length >= 2 &&
+                        !infoBlackList.includes(elems[1] as any)
+                    );
                 }
 
                 return true;
@@ -57,18 +65,17 @@ const patchSchema = z.object({
 
 type Patch = z.infer<typeof patchSchema>;
 
-const isEditor = ( exhibit: Experience, userId: string) => {
+const isEditor = (exhibit: Experience, userId: string) => {
     //
     let result = exhibit.editors?.some(
         (id) => id.toLowerCase() == userId?.toLowerCase()
     );
     return result;
-
 };
 
 function isAllowedContentEdition(exhibit: Experience, patches: Patch[]) {
     if (!exhibit?.params?.editionAllowed) return false;
-    if (patches.map(isContentUpdate).some(x=>!x)) return false;
+    if (patches.map(isContentUpdate).some((x) => !x)) return false;
     return true;
 }
 
@@ -127,7 +134,9 @@ function validatePatch(
         //
         if (!isOwner(userId, exhibit)) {
             //
-            throw new Error("Forbidden");
+            throw new Error(
+                "Forbidden: only the space's owner may change its info or settings"
+            );
         }
     }
 
@@ -197,7 +206,9 @@ export async function updateExhibit(
     patches: Patch[],
     userId: string,
     precondition = (exhibit) =>
-        (isEditor(exhibit, userId) || isAllowedContentEdition(exhibit, patches))
+        isOwner(userId, exhibit) ||
+        isEditor(exhibit, userId) ||
+        isAllowedContentEdition(exhibit, patches)
 ) {
     // Apply the same guard to trusted internal callers that bypass RPC parsing.
     if (patches.some((patch) => isLegacyGalleryScriptPath(patch.path))) {
@@ -209,7 +220,8 @@ export async function updateExhibit(
 
         const doc = await transaction.get(ref);
 
-        if (!doc.exists) return;
+        if (!doc.exists)
+            return { success: false, error: "This space doesn't exist." };
 
         const exhibit = doc.data() as Experience;
 
@@ -282,6 +294,17 @@ export async function updateExhibit(
             );
         });
 
+        // A kitbash item written makes the space read its kitbash, as the
+        // studio's own add does; without it a first item never shows.
+        if (
+            !exhibit.hasKitbash &&
+            !patches.some((patch) => patch.path[0] === "hasKitbash") &&
+            patches.some(
+                (patch) => patch.path[0] === "kitbash" && patch.op !== "remove"
+            )
+        )
+            args.push(new firestore.FieldPath("hasKitbash"), true);
+
         args.push(FIELDS.lastUpdatedAt, now);
 
         if (hasContentUpdate || exhibit.lastContentUpdatedAt == null) {
@@ -315,7 +338,11 @@ export async function updateExhibit(
 // transactions instead of one.
 const MAX_PATCHES_PER_TRANSACTION = 400;
 
-async function updateExhibitChunked(id: string, patches: Patch[], userId: string) {
+async function updateExhibitChunked(
+    id: string,
+    patches: Patch[],
+    userId: string
+) {
     if (patches.length <= MAX_PATCHES_PER_TRANSACTION) {
         return updateExhibit(id, patches, userId);
     }

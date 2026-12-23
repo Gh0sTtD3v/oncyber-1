@@ -20,6 +20,13 @@ export const nativeChatBottom =
     "max(20px, calc(env(safe-area-inset-bottom) + 8px))";
 
 /**
+ * Just above the dock, where an open panel, a notice and a game's result
+ * sit (their bottom): never on the dock's buttons.
+ */
+export const aboveDockBottom =
+    "max(82px, calc(env(safe-area-inset-bottom) + 74px))";
+
+/**
  * A dock button on a phone held upright: six share the width between the
  * gutters, each up to the phone size.
  */
@@ -131,4 +138,20 @@ export const experienceDockLabel = css`
     text-shadow: ${lobby.glass.textShadow};
     white-space: nowrap;
     pointer-events: none;
+`;
+
+/**
+ * A chat fixed to the bottom rises above a phone's keyboard on a glide
+ * (utils/browser/keyboardLift), instead of the page jolting to show it.
+ */
+export const keyboardLiftTransition =
+    "translate 240ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+export const keyboardLift = css`
+    @media (pointer: coarse) {
+        translate: 0 calc(-1 * var(--keyboard-lift, 0px));
+        transition: ${keyboardLiftTransition};
+        @media (prefers-reduced-motion: reduce) {
+            transition: none;
+        }
+    }
 `;

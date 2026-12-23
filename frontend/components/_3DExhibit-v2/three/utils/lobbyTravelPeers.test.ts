@@ -204,3 +204,58 @@ test("party members crouch through loading, stand with the leader and settle to 
     peers.dispose();
     clock.mockRestore();
 });
+
+test("a room leaving together loads in turns, hidden, then claps on one clock", async () => {
+    const { TRAVEL_PEER_LOADS_AT_ONCE } = require("./lobbyTravelPeers");
+    const scene = new THREE.Scene();
+    const made: ReturnType<typeof model>[] = [];
+    const waiting: (() => void)[] = [];
+    const factory = jest.fn(
+        () =>
+            new Promise<any>((resolve) =>
+                waiting.push(() => {
+                    const avatar = model();
+                    made.push(avatar);
+                    resolve(avatar);
+                })
+            )
+    );
+    const peers = createLobbyTravelPeers(scene, factory as any);
+    const crowd = Array.from({ length: 45 }, (_, index) => ({
+        ...snapshot,
+        id: `peer-${index}`,
+        scale: undefined,
+        offset: { x: index, y: 0, z: 0 },
+    }));
+    peers.show(false);
+    peers.prepare(crowd, { x: 0, y: 0, z: 0 }, false);
+    await flush();
+    // Never more than a few at once, and never more than 39 in all.
+    expect(factory).toHaveBeenCalledTimes(TRAVEL_PEER_LOADS_AT_ONCE);
+    while (waiting.length) {
+        waiting.shift()();
+        await flush();
+    }
+    expect(factory).toHaveBeenCalledTimes(39);
+    expect(scene.children).toHaveLength(39);
+    expect(scene.children.every((root: any) => !root.visible)).toBe(true);
+    // The trip stands them at a new size and place without loading again.
+    peers.prepare(
+        crowd.slice(0, 39).map((peer) => ({ ...peer, scale: 0.9 })),
+        { x: 10, y: 0, z: 0 },
+        false
+    );
+    peers.show(true);
+    peers.depart(700, { x: 10, y: 0, z: 0 });
+    expect(factory).toHaveBeenCalledTimes(39);
+    expect(scene.children.every((root: any) => root.visible)).toBe(true);
+    expect(made[0].root.scale.x).toBeCloseTo(0.9);
+    expect(made[0].height).toBeCloseTo(1.8 * 0.9);
+    const poses = made.map(
+        (avatar) => avatar.sampleTravelPose.mock.calls.at(-1)[0]
+    );
+    expect(poses[0].name).toBe("TRAVEL_ATTACK");
+    // One clock: the same pose at the same time for everyone.
+    for (const pose of poses) expect(pose).toEqual(poses[0]);
+    peers.dispose();
+});

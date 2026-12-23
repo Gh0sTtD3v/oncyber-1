@@ -1,0 +1,15 @@
+{
+    "version": 1,
+    "arrival": [
+        { "hold": "up", "ms": 900 },
+        { "expect": { "screen": "arrival" } }
+    ],
+    "play": [
+        { "hold": "left", "ms": 1500 },
+        { "hold": "up", "ms": 1500 },
+        { "hold": "right", "ms": 1500 },
+        { "press": "jump" },
+        { "expect": { "screen": "arrival", "sculpture": true } }
+    ],
+    "leave": []
+}

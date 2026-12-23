@@ -1,0 +1,19 @@
+/* Chakra Petch: squared and technical, for machines and space. A display face from the kit's shelf
+   (games/kits/ui/type/README.md), for a game's own interface:
+   `font-family: "Chakra Petch"`, weights 500 and 700. Latin only.
+   SIL Open Font License 1.1 (chakra-petch/OFL.txt): a game that ships it credits it
+   (chakra-petch/credit.json, docs/games/credits.md). */
+@font-face {
+    font-family: "Chakra Petch";
+    src: url("./chakra-petch/ChakraPetch-500-latin.woff2") format("woff2");
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Chakra Petch";
+    src: url("./chakra-petch/ChakraPetch-700-latin.woff2") format("woff2");
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+}

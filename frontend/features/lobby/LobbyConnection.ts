@@ -34,10 +34,16 @@ import {
 import ColyseusChatProvider from "@utils/chat/ColyseusChatProvider";
 import type { WebRTCClient } from "@utils/voiceChat/WebRTCClient";
 import { LOBBY_MIC_BITRATE } from "@utils/voiceChat/sdp";
+import {
+    readTravelAll,
+    type TravelAll,
+    type TravelDestination,
+} from "@features/social/travelAll";
 
 // A dedicated CyberRoom: matchmaking, presence, chat and voice all share it.
 export const LOBBY_ROOM = "oncyber-lobby-v1";
 /** Deployment-owned native rooms; never accept a room key from an iframe. */
+// None today: a game's room is its page's (features/games, `page.room`).
 export const NATIVE_SOCIAL_ROOMS: Readonly<Record<string, string>> = {};
 export type NativeSocialSpace = string;
 const GUEST_AVATAR = LOBBY_GUEST_PORTRAIT;
@@ -195,6 +201,8 @@ export type LobbySnapshot = {
     stage: LobbyStage | null;
     /** An admin asked everyone to come to them. */
     summon: LobbySummon | null;
+    /** An admin is taking everyone in the lobby to a world. */
+    travelAll: TravelAll | null;
     population?: number;
     groups: LobbyGroup[];
     invitations: LobbyGroupInvitation[];
@@ -222,6 +230,7 @@ export const initialLobbySnapshot = (): LobbySnapshot => ({
     voiceError: "",
     stage: null,
     summon: null,
+    travelAll: null,
     groups: [],
     invitations: [],
     groupMessages: [],
@@ -794,6 +803,10 @@ export class LobbyConnection {
                         room.onMessage("lobby-stage", this.receiveStage),
                         room.onMessage("lobby-summon", this.receiveSummon),
                         room.onMessage(
+                            "lobby-travel-all",
+                            this.receiveTravelAll
+                        ),
+                        room.onMessage(
                             "lobby-admin-result",
                             this.receiveAdminResult
                         )
@@ -1344,6 +1357,33 @@ export class LobbyConnection {
             this.update({ summon: null });
     };
     dismissSummon = () => this.update({ summon: null });
+    // The lobby's server sends this from admins only, as it does a summon.
+    private receiveTravelAll = (message: any) => {
+        const travelAll = readTravelAll(
+            message,
+            {
+                sessionId:
+                    typeof message?.sessionId === "string"
+                        ? message.sessionId.slice(0, 128)
+                        : "",
+                self: this.room?.sessionId || "",
+                moderator: true,
+            },
+            {
+                name: readName(message?.username),
+                avatar: avatarUrl(message?.avatar),
+            },
+            typeof window === "undefined" ? "" : window.location.pathname
+        );
+        if (travelAll) this.update({ travelAll });
+    };
+    dismissTravelAll = () => this.update({ travelAll: null });
+    /** Admins: take everyone in the lobby to one world. False when not sent. */
+    travelAll = (destination: TravelDestination) => {
+        if (!this.room || !this.snapshot.stage?.role) return false;
+        this.room.send("lobby-travel-all", destination);
+        return true;
+    };
     /** Admins: ask everyone further than 10 m to come here. */
     summonAll = () => {
         if (this.room && this.snapshot.stage?.role)
@@ -2088,7 +2128,7 @@ export class LobbyConnection {
             pending.resolve("The lobby connection changed.");
         }
         this.adminRequests.clear();
-        this.update({ stage: null, summon: null });
+        this.update({ stage: null, summon: null, travelAll: null });
         this.players.clear();
         this.motion.clear();
         this.legacyClock.reset();

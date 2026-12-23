@@ -19,7 +19,8 @@ export type GroupAction = (
 /** A dead profile picture shows the guest portrait, as spaces do. */
 function showGuestPortrait(event: React.SyntheticEvent<HTMLImageElement>) {
     const img = event.currentTarget;
-    if (img.src !== LOBBY_GUEST_PORTRAIT) img.src = LOBBY_GUEST_PORTRAIT;
+    if (img.getAttribute("src") !== LOBBY_GUEST_PORTRAIT)
+        img.src = LOBBY_GUEST_PORTRAIT;
 }
 
 export default function LobbyGroupsModal({

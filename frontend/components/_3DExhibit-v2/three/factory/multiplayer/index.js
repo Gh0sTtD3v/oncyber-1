@@ -782,6 +782,9 @@ class Multiplayer extends Group {
 
         if (!this.voiceService?.setMicGated || !Players.main?.position) return
 
+        // A room with the voice plan gates on the server's word instead.
+        if (this.voiceService.plan) return
+
         const main = Players.main
 
         // the sender's own range governs how far their voice carries

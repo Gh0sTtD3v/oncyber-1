@@ -1,0 +1,59 @@
+{
+    "browser": "153.0.8010.12",
+    "gpu": "software",
+    "granularity": {
+        "world": "world",
+        "options": "(default)",
+        "coldStartBigWorld": {
+            "outcome": "mounted",
+            "totalMs": 1222.2,
+            "loadMs": 99.8,
+            "prepareMs": 1122.2,
+            "commitMs": 0.2,
+            "framesDuring": 0,
+            "maxFrameGapMs": 50,
+            "keep": "0 kept / 4 rebuilt"
+        },
+        "logicEdit": {
+            "outcomes": [
+                "swapped → committed",
+                "swapped → committed",
+                "swapped → committed",
+                "swapped → committed"
+            ],
+            "prepareMs": [775.4, 683.6, 642.1, 556.4],
+            "medianPrepareMs": 683.6,
+            "maxFrameGapMs": 16.8,
+            "keep": "4 kept / 0 rebuilt"
+        },
+        "groundEdit": {
+            "outcomes": [
+                "swapped → committed",
+                "swapped → committed",
+                "swapped → committed",
+                "swapped → committed"
+            ],
+            "prepareMs": [617.8, 768.8, 678.7, 644.1],
+            "medianPrepareMs": 678.7,
+            "maxFrameGapMs": 33.3,
+            "keep": "3 kept / 1 rebuilt"
+        },
+        "end": {
+            "inspect": {
+                "score": 1,
+                "x": 52.1,
+                "y": 0,
+                "z": 0,
+                "maxY": 0,
+                "jumps": 0,
+                "t": 8.75
+            },
+            "memory": {
+                "geometries": 8,
+                "textures": 3
+            },
+            "heapMB": 28.4
+        },
+        "errors": []
+    }
+}

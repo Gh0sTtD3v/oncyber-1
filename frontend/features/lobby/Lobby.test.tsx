@@ -658,8 +658,23 @@ test("the cinematic retains the lobby connection and locks both surfaces until r
     expect(useLobbySocial).toHaveBeenLastCalledWith(
         expect.objectContaining({ enabled: true })
     );
-    journey = { ...journey, phase: "revealing", admitted: true };
+    // Staging its reveal, the destination is drawn (barely) so a framed
+    // game in it gets animation frames; not before, and not seen.
+    expect(frame.hasAttribute("data-staging")).toBe(false);
+    expect(getComputedStyle(frame).opacity).toBe("0");
+    journey = { ...journey, stagingReveal: true };
     render();
+    expect(frame.hasAttribute("data-staging")).toBe(true);
+    expect(frame.hasAttribute("data-visible")).toBe(false);
+    expect(getComputedStyle(frame).opacity).toBe("0.01");
+    journey = {
+        ...journey,
+        stagingReveal: false,
+        phase: "revealing",
+        admitted: true,
+    };
+    render();
+    expect(frame.hasAttribute("data-staging")).toBe(false);
     expect(frame.hasAttribute("data-visible")).toBe(true);
     expect(frame.hasAttribute("inert")).toBe(true);
     act(() =>

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import { brandFoundation } from "@styles/brand";
 import LobbyChat, { ConversationSocial } from "@features/lobby/LobbyChat";
@@ -6,6 +6,9 @@ import LobbyConversationSurface from "@features/lobby/LobbyConversationSurface";
 import LobbyPeoplePanel from "@features/lobby/LobbyPeoplePanel";
 import LobbyVoiceRequests from "@features/lobby/LobbyVoiceRequests";
 import LobbySummonNotice from "@features/lobby/LobbySummonNotice";
+import TravelChoiceNotice, {
+    askTravelChoice,
+} from "@features/social/TravelChoice";
 import type {
     LobbyAdminAction,
     LobbyStage,
@@ -51,6 +54,17 @@ export default function LobbyVoicePreview() {
         avatar: "",
         receivedAt: Date.now(),
     }));
+    // A moderator's travel question, as it appears in the chat.
+    useEffect(() => {
+        const ask = () =>
+            askTravelChoice({
+                destination: { href: "/games/chess", title: "Chess Club" },
+                others: 23,
+                onEveryone: ask,
+                onAlone: ask,
+            });
+        ask();
+    }, []);
     const inputRef = useRef<HTMLInputElement>(null);
     const buttonRef = useRef<HTMLButtonElement>(null);
     const onAdmin = async (action: LobbyAdminAction, id: string) => {
@@ -93,6 +107,7 @@ export default function LobbyVoicePreview() {
                     hidden={false}
                     notices={
                         <>
+                            <TravelChoiceNotice />
                             <LobbySummonNotice
                                 summon={summon}
                                 onGo={() =>

@@ -1,0 +1,12 @@
+/* Grandstander: hand-drawn and playful. A display face from the kit's shelf
+   (games/kits/ui/type/README.md), for a game's own interface:
+   `font-family: "Grandstander"`, weights 100 to 900. Latin only.
+   SIL Open Font License 1.1 (grandstander/OFL.txt): a game that ships it credits it
+   (grandstander/credit.json, docs/games/credits.md). */
+@font-face {
+    font-family: "Grandstander";
+    src: url("./grandstander/Grandstander-latin.woff2") format("woff2");
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}

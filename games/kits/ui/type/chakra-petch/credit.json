@@ -1,0 +1,10 @@
+{
+    "title": "Chakra Petch",
+    "kind": "font",
+    "files": ["assets/ChakraPetch-*.woff2"],
+    "author": "The Chakra Petch Project Authors",
+    "source": "https://github.com/m4rc1e/Chakra-Petch",
+    "license": "OFL-1.1",
+    "licenseFile": "licenses/ChakraPetch-OFL-1.1.txt",
+    "note": "From Oncyber's UI kit (games/kits/ui/type/chakra-petch)."
+}

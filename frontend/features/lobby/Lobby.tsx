@@ -59,7 +59,20 @@ import EmotePanel from "./EmotePanel";
 import LobbyGroupsModal from "./LobbyGroupsModal";
 import LobbyGroupNotices from "./LobbyGroupNotices";
 import LobbyVoiceRequests from "./LobbyVoiceRequests";
+import { useLobbySocialHandoff } from "@features/games/social/lobbySocialHandoff";
 import LobbySummonNotice from "./LobbySummonNotice";
+import TravelChoiceNotice, {
+    askTravelChoice,
+    asksTravelChoice,
+    clearTravelChoice,
+} from "@features/social/TravelChoice";
+import TravelAllNotice, {
+    useTravelAll,
+} from "@features/social/TravelAllNotice";
+import {
+    TRAVEL_ALL_LEAD_MS,
+    travelDestinationOf,
+} from "@features/social/travelAll";
 import useLobbyGroupJourney from "./useLobbyGroupJourney";
 import { conversationStyles } from "./conversationStyles";
 import LobbyDockIcon from "./LobbyDockIcon";
@@ -394,6 +407,8 @@ export default function Lobby({
             scale: (loadedAvatar || avatar)?.scale,
         },
     });
+    // A game the visitor travels into continues this chat and voice.
+    useLobbySocialHandoff(journey.frameRef, social);
     const stopFlash = useCallback(
         (nonce?: string) => {
             if (nonce && flashRef.current?.nonce !== nonce) return;
@@ -682,6 +697,56 @@ export default function Lobby({
             journey.go(destination, options);
         }
     };
+    // An admin is taking everyone in the lobby to a world: count down, then
+    // go, each on their own trip (a party is not asked a second time).
+    const travelAll = useTravelAll((destination) => {
+        setExploreOpen(false);
+        journey.go({
+            id: destination.id || destination.href,
+            title: destination.title,
+            href: destination.href,
+        });
+    });
+    useEffect(() => {
+        if (!social.travelAll) return;
+        travelAll.offer(social.travelAll);
+        social.dismissTravelAll();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [social.travelAll]);
+    const takeEveryone = (destination: LobbyDestination) => {
+        setExploreOpen(false);
+        const everyone = travelDestinationOf(destination);
+        if (!everyone || !social.sendTravelAll(everyone)) return;
+        // The admin goes along, once the lobby has the message.
+        setTimeout(() => journey.go(destination), TRAVEL_ALL_LEAD_MS);
+    };
+    // An admin travelling with others in the lobby is asked in the chat
+    // first: take everyone, or go alone.
+    useEffect(() => clearTravelChoice, []);
+    const chooseTravel = (destination: LobbyDestination) => {
+        clearTravelChoice();
+        const everyone = travelDestinationOf(destination);
+        const others = Math.max(0, population - 1);
+        if (
+            social.protocol === "v2" &&
+            asksTravelChoice({
+                moderator: !!social.stage?.role,
+                others,
+                destination: everyone,
+                forEveryone: false,
+            })
+        ) {
+            setExploreOpen(false);
+            askTravelChoice({
+                destination: everyone,
+                others,
+                onEveryone: () => takeEveryone(destination),
+                onAlone: () => openPortal(destination),
+            });
+            return;
+        }
+        openPortal(destination);
+    };
     // The party a trip chosen inside a world is proposed to: the one in the
     // chat, or the only one there is.
     const travelParty =
@@ -850,6 +915,11 @@ export default function Lobby({
         setFlashOpen(false);
         setPeopleOpen(false);
     }, []);
+    // Explore, opened by an admin to choose where everyone goes.
+    const [exploreForEveryone, setExploreForEveryone] = useState(false);
+    useEffect(() => {
+        if (!exploreOpen) setExploreForEveryone(false);
+    }, [exploreOpen]);
     const closeExplore = useCallback(() => {
         restoreExploreFocus.current = true;
         setExploreOpen(false);
@@ -1656,8 +1726,20 @@ export default function Lobby({
                                 active={exploreOpen}
                                 cards={cards}
                                 groupName={selectedGroup?.name}
+                                partyTrips={groups.flatMap((group) =>
+                                    group.travel ? [group.travel.id] : []
+                                )}
+                                heading={
+                                    exploreForEveryone
+                                        ? "Take everyone to another world"
+                                        : undefined
+                                }
                                 onClose={closeExplore}
-                                onSelect={openPortal}
+                                onSelect={
+                                    exploreForEveryone
+                                        ? takeEveryone
+                                        : chooseTravel
+                                }
                             />
                         )}
                     </div>
@@ -1782,6 +1864,14 @@ export default function Lobby({
                                 ? social.summonAll
                                 : undefined
                         }
+                        onTravelAll={
+                            social.protocol === "v2" && social.stage?.role
+                                ? () => {
+                                      openExplore();
+                                      setExploreForEveryone(true);
+                                  }
+                                : undefined
+                        }
                     >
                         {authenticated && !isAnonymous && (
                             <PartyPanel
@@ -1891,6 +1981,7 @@ export default function Lobby({
                     data-visible={
                         entered || revealing || preparingReturn || undefined
                     }
+                    data-staging={journey.stagingReveal || undefined}
                     data-portal-live={
                         (portalActivated && journey.admitted && !entered) ||
                         undefined
@@ -1934,6 +2025,7 @@ export default function Lobby({
                             : "closed"
                         : undefined
                 }
+                data-game-overlay="party-chat"
                 data-search={exploreOpen || undefined}
                 data-entered={away || undefined}
                 data-people={peopleOpen || undefined}
@@ -2009,10 +2101,18 @@ export default function Lobby({
                     }
                     notices={
                         <>
+                            <TravelChoiceNotice />
                             <LobbySummonNotice
                                 summon={social.summon}
                                 onGo={(id) => social.teleportTo(id, true)}
                                 onStay={social.dismissSummon}
+                            />
+                            <TravelAllNotice
+                                inline
+                                travel={travelAll.travel}
+                                left={travelAll.left}
+                                onGo={travelAll.go}
+                                onStay={travelAll.stay}
                             />
                             <LobbyVoiceRequests
                                 stage={social.stage}
@@ -2083,6 +2183,11 @@ const LobbySurface = styled.div`
     z-index: 4;
     &[data-travelling] {
         z-index: 20;
+    }
+    /* A dock icon drawn from a file (the phone's chat and close buttons)
+       is dark ink; light it like the rest of the dock, as spaces do. */
+    .dock-button img.experience-icon {
+        filter: invert(1);
     }
     &[data-entered],
     &[data-revealing],
@@ -2543,7 +2648,7 @@ const LobbySurface = styled.div`
             display: none;
         }
         .chat-composer {
-            height: 40px;
+            height: ${lobby.chat.phoneComposerHeight}px;
         }
         .chat-input-bar input {
             font-size: 16px;
@@ -2701,6 +2806,14 @@ const DestinationFrame = styled.iframe`
     background: #050607;
     opacity: 0;
     pointer-events: none;
+    /* While the destination stands the visitor for its reveal it has to be
+       drawn. A fully transparent frame is not, and a game inside it (a
+       frame of its own) then gets no animation frames: it appears showing
+       the picture it drew before, for a frame. Barely there is enough for
+       it to draw, and nothing of it is seen. */
+    &[data-staging] {
+        opacity: 0.01;
+    }
     &[data-visible] {
         opacity: 1;
     }

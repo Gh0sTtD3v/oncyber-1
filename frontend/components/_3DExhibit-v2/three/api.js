@@ -92,6 +92,7 @@ import {
     createResolutionGovernor,
 
     createSharpenGate,
+    arrivalGraceMs,
 
     defaultQuality,
 
@@ -288,6 +289,9 @@ export default class Api extends EditorApi {
             capFps: Mediator.frameCap?.maxFps ?? 0,
 
             browserCapped: lowBatteryCapped,
+
+            // Longer on desktop: a slow start there is not a slow machine.
+            graceMs: arrivalGraceMs({ isMobile: IS_MOBILE }),
         })
 
         this._governorConsumer = ( frameMs ) => {
@@ -448,15 +452,13 @@ export default class Api extends EditorApi {
 
             IS_VR_SUPPORTED == null ? isVRSupported().then(async ( val )=>{
 
-                // A WebGPU backend can present only with the WebXR/WebGPU
-                // binding; without it the VR button would fail (xrBackend.js).
+                // Only the WebGL2 backend can present; on WebGPU the VR
+                // button would fail (xrBackend.js).
                 const { default: Renderer } = await import("@3renderer")
 
                 SET_VR_SUPPORTED(!!val && canPresentXR({
 
                     isWebGPUBackend: /** @type { any } */ (Renderer.backend)?.isWebGPUBackend === true,
-
-                    hasGPUBinding: typeof globalThis.XRGPUBinding !== "undefined",
                 }))
 
                 if(DEBUG) {
@@ -824,7 +826,8 @@ export default class Api extends EditorApi {
 
         this.cancelRoomSharpening()
 
-        const gate = createSharpenGate()
+        // A desktop waits out a slow start before judging; phones keep 3 s.
+        const gate = createSharpenGate( IS_MOBILE ? {} : { settleMs: arrivalGraceMs() } )
 
         const consume = ( frameMs ) => {
 

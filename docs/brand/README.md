@@ -359,6 +359,13 @@ These are established product decisions, not general rules for every Oncyber UI.
 -   The enlarged desktop 2×2 grid uses up to 78% of viewport width, a 20 px
     gap, and height-aware bounds. Compact screens use up to 88% and 12 px gaps.
     Do not reintroduce small cards surrounded by unused grid space.
+-   A grid never puts two cards side by side on a phone. The pages that
+    list a visitor's own things (My destinations, My games) offer a fuller
+    grid and one card at a time, and the fuller grid follows the screen: one
+    column of two cards on a phone held upright (1×2), one row of two on a
+    phone on its side (2×1), 2×2 beyond. Take the size and its switch from
+    `useGridSize` (`features/landing-carousel/components/GridSizeSwitch.tsx`,
+    rules in `grid/gridSize.ts`); don't write a size switch into a page.
 -   Keep header and footer positions stable across browse and Create. The Create
     button changes the grid's data, not the entire page composition.
 -   Cards stay rectangular and use ordinary cover images only. Do not load 360 captures, render panorama fallbacks, or offer a 360 preview filter in this grid. No guestbook action.

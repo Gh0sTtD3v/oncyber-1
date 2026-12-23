@@ -54,6 +54,17 @@ describe("lobby acceleration", () => {
     test("a space authored much faster still reaches its pace in under a second", () => {
         expect(-run(0.95, 1 / 60, 400, { x: 0, z: 0 }, 400).z).toBeGreaterThan(395 * LEGACY_PACE);
     });
+
+    test("a shorter ramp (VR) reaches the pace in a fraction of the time", () => {
+        // a 2 m/s walk in an older space sized 10 units to the metre
+        const rate = (2 * 10) / LEGACY_PACE;
+        const v = { x: 0, z: 0 };
+        for (let t = 0; t < 0.3 - 1e-9; t += 1 / 72)
+            applyGroundMotion(v, { x: 0, z: (-rate) / 72 }, 1 / 72, rate, 0.15);
+        expect(-v.z).toBeGreaterThan(0.95 * 20);
+        // the default ramp is still on its way at that point
+        expect(-run(0.3, 1 / 72, rate, { x: 0, z: 0 }, rate).z).toBeLessThan(0.5 * 20);
+    });
 });
 
 describe("lobby facing", () => {
@@ -111,6 +122,11 @@ test("?walkmax= tunes the walk ceiling within the walk-to-run range", () => {
     expect(walkCeilingFrom("?walkmax=3.6")).toBe(3.6);
     expect(walkCeilingFrom("?walkmax=9")).toBe(4);
     expect(walkCeilingFrom("?walkmax=1")).toBe(1.6);
+    // a phone's walk is one gait: its pace sits under the ceiling
+    const { PHONE_WALK_CEILING, WALK_GAIT } = require("./groundMotion");
+    expect(walkCeilingFrom("", true)).toBe(PHONE_WALK_CEILING);
+    expect(PHONE_WALK_CEILING).toBeGreaterThan(WALK_GAIT);
+    expect(walkCeilingFrom("?walkmax=2", true)).toBe(2);
 });
 
 test("a short avatar walks instead of jogging at the space's speed", () => {

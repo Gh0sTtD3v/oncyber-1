@@ -14,7 +14,14 @@ export default function BottomSearch({
     value: string;
     /** Create also lists the visitor's own spaces, so search covers them. */
     withSpaces?: boolean;
-    scope?: "worlds" | "templates" | "destinations" | "game" | "gaussian";
+    scope?:
+        | "worlds"
+        | "templates"
+        | "destinations"
+        /** "My games": the account's own published games. */
+        | "games"
+        | "game"
+        | "gaussian";
     /** `typed` is true for a search sent while typing (see `liveMs`). */
     onSearch: (query: string, typed?: boolean) => void;
     /**
@@ -42,6 +49,7 @@ export default function BottomSearch({
     };
     const templates = scope === "templates";
     const destinations = scope === "destinations";
+    const games = scope === "games";
     const creating = scope === "game" || scope === "gaussian";
     const { t } = useCyberTranslation();
     const contextLabel = t(scope === "game" ? "Game idea" : "Gallery name");
@@ -63,6 +71,8 @@ export default function BottomSearch({
                         : t("Search templates")
                     : destinations
                     ? t("Search my destinations")
+                    : games
+                    ? t("Search my games")
                     : t("Search worlds")
             }
             onSubmit={(event) => {
@@ -91,6 +101,8 @@ export default function BottomSearch({
                             : t("Search gallery templates")
                         : destinations
                         ? t("Search my destinations")
+                        : games
+                        ? t("Search my games")
                         : t("Search worlds, artists, and creators")
                 }
                 placeholder={
@@ -102,6 +114,8 @@ export default function BottomSearch({
                             : t("Search templates, artists, styles…")
                         : destinations
                         ? t("Search destinations…")
+                        : games
+                        ? t("Search your games…")
                         : t("Search worlds, artists, creators…")
                 }
                 aria-description={

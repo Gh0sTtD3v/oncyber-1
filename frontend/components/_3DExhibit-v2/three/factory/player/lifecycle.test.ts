@@ -56,3 +56,20 @@ test("reusing the player factory resumes avatar rendering after every space exit
     players.initUsername();
     expect(mockAvatars.enabled).toBe(true);
 });
+
+test("scaling the visitor's avatar settles, so an upload never waits on it", async () => {
+    const { Players } = require("./index");
+    const players = new Players();
+    const main = { scaleVRM: jest.fn(), updateSitPosition: jest.fn() };
+    players.main = main;
+    const settled = await Promise.race([
+        players.scaleVRM(0.55).then(() => true),
+        new Promise((resolve) => setTimeout(() => resolve(false), 50)),
+    ]);
+    expect(settled).toBe(true);
+    expect(main.scaleVRM).toHaveBeenCalledWith(0.55);
+    expect(main.updateSitPosition).toHaveBeenCalled();
+    players.main = null;
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    await expect(players.scaleVRM(0.55)).resolves.toBeUndefined();
+});

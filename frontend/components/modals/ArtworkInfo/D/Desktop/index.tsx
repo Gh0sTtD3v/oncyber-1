@@ -136,21 +136,21 @@ const Container = styled.div`
         pointer-events: none;
         background: linear-gradient(
                 180deg,
-                rgba(4, 5, 7, 0) 70%,
-                rgba(4, 5, 7, 0.7) 100%
+                transparent 70%,
+                color-mix(in srgb, var(--oc-canvas) 70%, transparent) 100%
             ),
             radial-gradient(
                 ellipse 62% 78% at 50% 34%,
-                rgba(4, 5, 7, 0) 50%,
-                rgba(4, 5, 7, 0.55) 80%,
-                rgba(4, 5, 7, 0.9) 100%
+                transparent 50%,
+                color-mix(in srgb, var(--oc-canvas) 55%, transparent) 80%,
+                color-mix(in srgb, var(--oc-canvas) 90%, transparent) 100%
             );
         -webkit-mask-image: linear-gradient(
             to bottom,
             transparent 28%,
-            #000 60%
+            black 60%
         );
-        mask-image: linear-gradient(to bottom, transparent 28%, #000 60%);
+        mask-image: linear-gradient(to bottom, transparent 28%, black 60%);
     }
 
     /* On a phone the details take the lower half over a world that may be
@@ -159,16 +159,16 @@ const Container = styled.div`
         &::before {
             background: linear-gradient(
                 180deg,
-                rgba(4, 5, 7, 0) 0%,
-                rgba(4, 5, 7, 0.6) 45%,
-                rgba(4, 5, 7, 0.88) 100%
+                transparent 0%,
+                color-mix(in srgb, var(--oc-canvas) 60%, transparent) 45%,
+                color-mix(in srgb, var(--oc-canvas) 88%, transparent) 100%
             );
             -webkit-mask-image: linear-gradient(
                 to bottom,
                 transparent 30%,
-                #000 62%
+                black 62%
             );
-            mask-image: linear-gradient(to bottom, transparent 30%, #000 62%);
+            mask-image: linear-gradient(to bottom, transparent 30%, black 62%);
         }
     }
 `;
@@ -323,7 +323,7 @@ const Details = styled.div`
     }
     /* Only a long history fades out at the top; a few rows show in full. */
     .history-fade:has(> :nth-child(${HISTORY_FADE_FROM_ROW})):not(:hover) {
-        mask-image: linear-gradient(to bottom, transparent, #000 16%);
+        mask-image: linear-gradient(to bottom, transparent, black 16%);
     }
 
     @media (max-width: 1100px) {

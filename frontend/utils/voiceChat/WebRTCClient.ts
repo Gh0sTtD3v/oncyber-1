@@ -92,6 +92,12 @@ export class WebRTCClient {
     ready: Promise<unknown>;
 
     private _rtcConfig: RTCConfiguration = RTC_CONFIG;
+    private _turnBase?: string;
+    // Per presence, so recycling a failed PC cannot reset its retry budget.
+    private _micAttempts = new WeakMap<
+        PeerState,
+        { since: number; tries: number }
+    >();
 
     private _peers: Record<string, PeerState> = Object.create(null);
     private _generation = 0;
@@ -153,6 +159,7 @@ export class WebRTCClient {
         this.state = "connected";
         this.userId = opts.userId;
         this.transport = opts.transport;
+        this._turnBase = opts.turnBaseUrl;
         const generation = ++this._generation;
         const transport = opts.transport;
         const current = () =>
@@ -252,7 +259,7 @@ export class WebRTCClient {
                         await this._onOffer(from, payload.offer);
                         break;
                     case "answer":
-                        await this._onAnswer(from, payload.answer);
+                        await this._onAnswer(from, payload.answer, payload.map);
                         break;
                     case "candidate":
                         await this._onCandidate(from, payload.candidate);
@@ -355,9 +362,11 @@ export class WebRTCClient {
         let peer = this._peers[userId];
 
         if (!peer) {
+            const gated = this._pendingGates.get(userId);
+            this._pendingGates.delete(userId);
             peer = this._peers[userId] = {
                 user: { uid: userId },
-                micGated: false,
+                micGated: gated ?? false,
                 remoteStreams: Object.create(null),
                 pendingCandidates: [],
                 operations: {
@@ -572,6 +581,107 @@ export class WebRTCClient {
         }
     }
 
+    /**
+     * Room voice calls this only while a live mic is enabled. No polling of
+     * SDP or audio stats. A dropped initial offer can leave ICE in "new"
+     * indefinitely, so the browser's "failed" handler alone is insufficient.
+     */
+    async checkMicrophone(reenabled = false, now = Date.now()) {
+        const generation = this._generation;
+        const stalled: PeerState[] = [];
+        let failed = false;
+        let recovering = false;
+        for (const peer of Object.values(this._peers)) {
+            const pc = peer.pc;
+            if (
+                !pc ||
+                !this._shouldSendMicTo(peer.user.uid) ||
+                !peer.micSender?.track?.enabled
+            )
+                continue;
+            if (
+                (pc.iceConnectionState === "connected" ||
+                    pc.iceConnectionState === "completed") &&
+                pc.signalingState === "stable" &&
+                pc.connectionState !== "failed" &&
+                pc.connectionState !== "disconnected" &&
+                pc.connectionState !== "closed"
+            ) {
+                this._micAttempts.delete(peer);
+                continue;
+            }
+            const attempt = this._micAttempts.get(peer) ?? {
+                since: now,
+                tries: 0,
+            };
+            this._micAttempts.set(peer, attempt);
+            if (
+                attempt.tries ||
+                now - attempt.since >= 1500 ||
+                pc.connectionState === "disconnected" ||
+                pc.iceConnectionState === "disconnected"
+            )
+                recovering = true;
+            // Give one end time to repair the pair before the other retries.
+            const wait = 5000 + (this._isPolite(peer.user.uid) ? 2000 : 0);
+            if (reenabled && now - attempt.since >= 1000) attempt.tries = 0;
+            else if (now - attempt.since < wait * (1 + attempt.tries)) continue;
+            if (attempt.tries >= 2) {
+                failed = true;
+                continue;
+            }
+            attempt.since = now;
+            attempt.tries++;
+            stalled.push(peer);
+        }
+        if (!stalled.length)
+            return failed ? "failed" : recovering ? "retrying" : "ok";
+        // An initial credential request can time out during world loading.
+        // Cache hits reuse the region's unexpired relay configuration.
+        const turn = await getTurnIceServers(5000, this._turnBase);
+        if (generation !== this._generation) return "ok";
+        if (turn.length)
+            this._rtcConfig = {
+                ...RTC_CONFIG,
+                iceServers: [...RTC_CONFIG.iceServers, ...turn],
+            };
+        for (const peer of stalled) {
+            const pc = peer.pc;
+            const uid = peer.user.uid;
+            if (
+                !pc ||
+                !this._isCurrentPeer(peer, pc) ||
+                !this._shouldSendMicTo(uid) ||
+                !peer.micSender?.track?.enabled
+            )
+                continue;
+            if (
+                pc.signalingState !== "stable" ||
+                pc.connectionState === "closed"
+            ) {
+                // An ICE restart cannot replace an unanswered offer.
+                this._recoverPeer(uid);
+            } else if (
+                (pc.iceConnectionState !== "connected" &&
+                    pc.iceConnectionState !== "completed") ||
+                pc.connectionState === "failed" ||
+                pc.connectionState === "disconnected"
+            ) {
+                try {
+                    if (turn.length)
+                        pc.setConfiguration({
+                            ...this._rtcConfig,
+                            iceTransportPolicy: "relay",
+                        });
+                    pc.restartIce();
+                } catch {
+                    this._recoverPeer(uid);
+                }
+            }
+        }
+        return "retrying";
+    }
+
     private _applyRemoteMap(peer: PeerState, map: Record<string, string>) {
         if (!map || typeof map !== "object" || Array.isArray(map)) return;
         peer.remoteStreams = Object.create(null);
@@ -674,11 +784,12 @@ export class WebRTCClient {
             this._sendSignal(from, {
                 kind: "answer",
                 answer: pc.localDescription,
+                map: { ...this._streamMap },
             });
 
             if (created) {
-                // Our streams go out in a follow-up offer that carries the
-                // stream map — tracks riding an answer would be unlabeled.
+                // Keep the follow-up offer for older clients that read
+                // stream labels only from offers.
                 this._syncUserStream(pc, from);
             }
         } catch (err) {
@@ -689,7 +800,7 @@ export class WebRTCClient {
         }
     };
 
-    private _onAnswer = async (from, data) => {
+    private _onAnswer = async (from, data, map?: Record<string, string>) => {
         const peer = this._peers[from];
         const pc = peer?.pc;
         if (!pc) return;
@@ -703,6 +814,9 @@ export class WebRTCClient {
                 return;
             }
 
+            // A replacement PC may receive a track in this answer before
+            // the other side has any reason to send a fresh offer.
+            if (map) this._applyRemoteMap(peer, map);
             const munged = {
                 type: data.type,
                 sdp: this._safeMunge(pc, from, data.sdp),
@@ -866,6 +980,15 @@ export class WebRTCClient {
      * stage listeners). Checked before a connection is first offered. */
     micAllowed: ((userId: string) => boolean) | null = null;
 
+    /**
+     * Warm connections (the voice plan): a peer we may not send to yet still
+     * gets a microphone sender with no track, so ungating is a track swap,
+     * not a renegotiation.
+     */
+    prewarmMic = false;
+
+    private _pendingGates = new Map<string, boolean>();
+
     private _shouldSendMicTo(userId: string) {
         //
         return (
@@ -880,7 +1003,9 @@ export class WebRTCClient {
             const type = this._streamMap[s.id];
             return (
                 type === "stream" ||
-                (type === "mic" && this._shouldSendMicTo(userId))
+                (type === "mic" &&
+                    (this._shouldSendMicTo(userId) ||
+                        (this.prewarmMic && this.micAllowed == null)))
             );
         });
     }
@@ -897,7 +1022,21 @@ export class WebRTCClient {
 
         // The single correctness gate for mic media: every attach path
         // (_publish, _syncUserStream, ungating) funnels through here.
-        if (isMic && !this._shouldSendMicTo(userId)) return;
+        if (isMic && !this._shouldSendMicTo(userId)) {
+            if (!this.prewarmMic || this.micAllowed != null || !peer) return;
+            if (peer.micSender) return;
+            const track = stream?.getAudioTracks()[0];
+            if (!track) return;
+            // Added with its track for the right description, then muted
+            // before any media can flow (the connection isn't up yet).
+            const sender = pc.addTrack(track, stream);
+            peer.micSender = sender;
+            this._capMicBitrate(sender);
+            try {
+                sender.replaceTrack(null)?.catch?.(() => {});
+            } catch {}
+            return;
+        }
 
         stream?.getTracks().forEach((track) => {
             if (pc.getSenders().some((s) => s.track === track)) return;
@@ -970,10 +1109,17 @@ export class WebRTCClient {
 
     setMicGated(uid: string, gated: boolean) {
         //
-        if (this.state !== "connected") return;
-
         const peer = this._peers[uid];
-        if (!peer) return;
+        // A gate set before the peer joins (the voice plan gates first) is
+        // kept for when it does.
+        if (!peer || this.state !== "connected") {
+            if (this._validPeerId(uid)) this._pendingGates.set(uid, gated);
+            if (!peer) return;
+            if (this.state !== "connected") {
+                peer.micGated = gated;
+                return;
+            }
+        }
 
         peer.micGated = gated;
 
@@ -1148,6 +1294,8 @@ export class WebRTCClient {
         // Invalidate continuations before stopping tracks or closing PCs.
         this._generation++;
         this.state = "idle";
+        this._pendingGates.clear();
+        this.prewarmMic = false;
 
         this._localStreams.forEach((stream) => {
             stream?.getTracks().forEach((track) => {

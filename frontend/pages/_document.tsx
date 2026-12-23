@@ -50,7 +50,16 @@ export default class MyDocument extends Document {
         );
         return (
             <Html lang="en">
-                <Head />
+                <Head>
+                    {/* Where an AI agent starts: publishing and changing
+                        spaces on Oncyber, as plain text. */}
+                    <link
+                        rel="alternate"
+                        type="text/plain"
+                        title="For AI agents"
+                        href="/llms.txt"
+                    />
+                </Head>
 
                 <body>
                     <Main />

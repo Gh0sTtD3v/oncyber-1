@@ -1,4 +1,8 @@
-import { beginWorldTravel, finishWorldTravel } from "./nativeWorldTravel";
+import {
+    beginWorldTravel,
+    finishWorldTravel,
+    takeWorldTravelFrame,
+} from "./nativeWorldTravel";
 import { requestLobbyDestinationBack } from "./lobbyDestinationBridge";
 import type {
     LobbyDestinationEntryOptions,
@@ -10,6 +14,7 @@ import {
     pendingLobbyReturn,
 } from "./lobbyReturnTransition";
 import { warmLobbyRoute } from "@features/lobby/lobbyRouteWarmup";
+import { worldDocument } from "@features/worlds/worldDocument";
 
 type Entry = { href: string; key?: string };
 const pathOf = (href: string) => href.split(/[?#]/)[0];
@@ -153,7 +158,9 @@ export function registerExperienceDeparture(
     };
 }
 function departBeforeNavigation(
-    navigate: (view?: LobbyTravelView | void) => unknown
+    navigate: (view?: LobbyTravelView | void) => unknown,
+    /** To another world, not the lobby: the source plays the lobby's trip. */
+    worldTravel = false
 ) {
     if (pendingDeparture) return;
     // Coordinates update without routing; retain the latest shareable position.
@@ -191,7 +198,10 @@ function departBeforeNavigation(
     void (async () => {
         let view: LobbyTravelView | void;
         try {
-            view = await registration.depart({ reducedMotion });
+            view = await registration.depart({
+                reducedMotion,
+                ...(worldTravel ? { worldTravel } : {}),
+            });
         } catch {
             if (!current()) return;
             departure.restore();
@@ -207,12 +217,25 @@ function departBeforeNavigation(
     })();
 }
 
-/** Search travel uses the same cube exit/entrance as lobby travel. */
+/** Travel to another world leaves as the lobby's trips do: dark at once,
+ * the clap, the crouch (features/lobby/worldToWorldTravel.ts), and arrives
+ * through the same entrance as lobby travel. */
 export function goToExperience(
     href: string,
     navigate: (href: string) => Promise<boolean>
 ) {
     if (pathOf(href) === window.location.pathname) return;
+    // A framed world cannot leave its frame: the page around it travels.
+    // The world still plays its exit, and hands the page the pose it left
+    // in and its last frame: the page holds that frame while the next
+    // world loads, and the next world arrives in that pose, so the trip
+    // looks the same as it does unframed (features/worlds).
+    const framed = worldDocument();
+    if (framed)
+        return departBeforeNavigation(async (view) => {
+            const frame = await travelFrameBitmap(view);
+            framed.travel(href, view || undefined, frame);
+        }, true);
     departBeforeNavigation(async (view) => {
         // Unsupported/non-native sources keep their ordinary navigation behavior.
         if (!view) return navigate(href);
@@ -225,13 +248,28 @@ export function goToExperience(
             finishWorldTravel(travel);
             throw error;
         }
-    });
+    }, true);
+}
+
+/** The departure's last frame, as something a message can carry. */
+async function travelFrameBitmap(
+    view: LobbyTravelView | void
+): Promise<ImageBitmap | undefined> {
+    const canvas = takeWorldTravelFrame(view);
+    if (!canvas || typeof createImageBitmap !== "function") return undefined;
+    try {
+        return await createImageBitmap(canvas);
+    } catch {
+        return undefined;
+    }
 }
 
 /** Return to the 3D lobby even when this world was opened from the 2D grid. */
 export function goToLobby(fallback: () => void) {
     // An entered destination already has a retained lobby and owns its return.
     if (requestLobbyDestinationBack()) return;
+    const framed = worldDocument();
+    if (framed) return framed.travel("/?lobby=1");
     if (pendingLobbyReturn()) return;
     const navigate = openLobby;
     if (!navigate) {
@@ -308,7 +346,7 @@ export function goToPreviousExperience(lobby: () => void, home?: () => void) {
                     }
                 );
             return window.history.back();
-        });
+        }, true);
         return;
     }
     if (requestLobbyDestinationBack()) return;

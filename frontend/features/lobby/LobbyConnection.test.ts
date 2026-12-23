@@ -699,6 +699,48 @@ describe("landing lobby social lifecycle", () => {
         }
     );
 
+    test("an admin's take-everyone reaches the lobby as a notice, and only an admin sends one", async () => {
+        const original = useV1();
+        const connection = createConnection(identity, jest.fn());
+        await connection.connect();
+        const destination = { href: "/gallery", title: "The Gallery" };
+        // Not a path on this site: ignored.
+        room.deliver("lobby-travel-all", {
+            sessionId: "7",
+            username: "Rayan",
+            destination: { href: "https://elsewhere.test/x", title: "X" },
+        });
+        expect(connection.snapshot.travelAll).toBeNull();
+        room.deliver("lobby-travel-all", {
+            sessionId: "7",
+            username: "Rayan",
+            avatar: "",
+            destination,
+        });
+        expect(connection.snapshot.travelAll).toMatchObject({
+            sessionId: "7",
+            name: "Rayan",
+            destination,
+        });
+        connection.dismissTravelAll();
+        expect(connection.snapshot.travelAll).toBeNull();
+
+        room.send.mockClear();
+        expect(connection.travelAll(destination)).toBe(false);
+        expect(room.send).not.toHaveBeenCalledWith(
+            "lobby-travel-all",
+            expect.anything()
+        );
+        room.deliver("lobby-stage", {
+            spatial: true,
+            speakers: [],
+            role: "admin",
+        });
+        expect(connection.travelAll(destination)).toBe(true);
+        expect(room.send).toHaveBeenCalledWith("lobby-travel-all", destination);
+        void original;
+    });
+
     test("an admin mute during voice startup keeps listening without requesting the microphone", async () => {
         useV1();
         const connection = createConnection(identity, jest.fn());

@@ -37,10 +37,6 @@ class PanoramaArtwork {
 
         const { dimensions } = screen.userData;
 
-        if( artworkData.borderColor == 'black-borderless'){
-
-            artworkData.borderColor = "#000000"
-        }
 
         const artwork = new PanoramaSpaceArtwork({
             ...opts,

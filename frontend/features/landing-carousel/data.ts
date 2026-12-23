@@ -1,3 +1,5 @@
+import { staffPickGameCards } from "@features/games/interface/staffPickCards";
+import { withFeaturedWorlds } from "@features/cafeTerrace/destination";
 import { matchesArtistNames } from "@utils/artistSearch";
 import { matchesSearchText } from "@utils/searchText";
 import { resize } from "@utils/urlUtils";
@@ -234,7 +236,17 @@ export function landingFeedFromResponse(
             : 30;
     return {
         // Missing previews use a local reference-mark cover in both renderers.
-        cards: toLandingCards(exhibits),
+        // Staff-picked games first, then the picked spaces.
+        cards: withFeaturedWorlds(
+            [
+                ...(category === "staff"
+                    ? staffPickGameCards(result.games)
+                    : []),
+                ...toLandingCards(exhibits),
+            ],
+            category,
+            cursor
+        ),
         // The staff picks are followed by the most popular worlds.
         cursor:
             category === "staff"
@@ -353,7 +365,11 @@ export async function fetchSpaceSearch(
         if (!result.success || !Array.isArray(result.exhibits))
             throw new Error("Search is temporarily unavailable.");
         return {
-            cards: toLandingCards(result.exhibits),
+            // Published games that answer the text come first.
+            cards: [
+                ...staffPickGameCards(result.games),
+                ...toLandingCards(result.exhibits),
+            ],
             cursor: result.cursor || "",
             hasMore: !!result.hasMore,
             total: null,

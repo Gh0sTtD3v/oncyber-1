@@ -54,7 +54,7 @@ test("a visitor without a photo loads and draws the guest portrait", () => {
     tags.begin();
     tags.show("guest", "Guest", "", 0, 2, 0);
     expect(images).toHaveLength(1);
-    expect(images[0].src).toBe(LOBBY_GUEST_PORTRAIT);
+    expect(images[0].getAttribute("src")).toBe(LOBBY_GUEST_PORTRAIT);
     expect(images[0].crossOrigin).toBe("anonymous");
     load(images[0]);
     expect(context.drawImage).toHaveBeenCalledWith(
@@ -74,7 +74,7 @@ test("a failed profile photo falls back once and keeps its cached tag", () => {
     const image = images[0];
     const src = jest.spyOn(image, "src", "set");
     image.dispatchEvent(new Event("error"));
-    expect(image.src).toBe(LOBBY_GUEST_PORTRAIT);
+    expect(image.getAttribute("src")).toBe(LOBBY_GUEST_PORTRAIT);
     image.dispatchEvent(new Event("error"));
     expect(src).toHaveBeenCalledTimes(1);
     load(image);

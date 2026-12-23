@@ -1,12 +1,124 @@
 {
+    "regulars-summer": {
+        "id": "regulars-summer",
+        "name": "Summer",
+        "url": "/models/regulars/summer.vrm",
+        "image": "/models/regulars/summer.webp",
+        "description": "Summer from The Regulars.",
+        "urlCompressed": "/models/regulars/summer.vrm"
+    },
+    "regulars-haze": {
+        "id": "regulars-haze",
+        "name": "Haze",
+        "url": "/models/regulars/haze.vrm",
+        "image": "/models/regulars/haze.webp",
+        "description": "Haze from The Regulars, built on Summer’s rig.",
+        "urlCompressed": "/models/regulars/haze.vrm"
+    },
+    "regulars-orbit": {
+        "id": "regulars-orbit",
+        "name": "Orbit",
+        "url": "/models/regulars/orbit.vrm",
+        "image": "/models/regulars/orbit.webp",
+        "description": "Orbit from The Regulars, built on Summer’s rig.",
+        "urlCompressed": "/models/regulars/orbit.vrm"
+    },
+    "regulars-lime": {
+        "id": "regulars-lime",
+        "name": "Lime",
+        "url": "/models/regulars/lime.vrm",
+        "image": "/models/regulars/lime.webp",
+        "description": "Lime from The Regulars, built on Summer’s rig.",
+        "urlCompressed": "/models/regulars/lime.vrm"
+    },
+    "regulars-orange": {
+        "id": "regulars-orange",
+        "name": "Orange",
+        "url": "/models/regulars/orange.vrm",
+        "image": "/models/regulars/orange.webp",
+        "description": "Orange from The Regulars, built on Summer’s rig.",
+        "urlCompressed": "/models/regulars/orange.vrm"
+    },
+    "regulars-lemon": {
+        "id": "regulars-lemon",
+        "name": "Lemon",
+        "url": "/models/regulars/lemon.vrm",
+        "image": "/models/regulars/lemon.webp",
+        "description": "Lemon from The Regulars, built on Summer’s rig.",
+        "urlCompressed": "/models/regulars/lemon.vrm"
+    },
+    "regulars-tide": {
+        "id": "regulars-tide",
+        "name": "Tide",
+        "url": "/models/regulars/tide.vrm",
+        "image": "/models/regulars/tide.webp",
+        "description": "Tide from The Regulars, built on Summer’s rig.",
+        "urlCompressed": "/models/regulars/tide.vrm"
+    },
+    "regulars-lumen": {
+        "id": "regulars-lumen",
+        "name": "Lumen",
+        "url": "/models/regulars/lumen.vrm",
+        "image": "/models/regulars/lumen.webp",
+        "description": "Lumen from The Regulars, built on Summer’s rig.",
+        "urlCompressed": "/models/regulars/lumen.vrm"
+    },
+    "regulars-ember": {
+        "id": "regulars-ember",
+        "name": "Ember",
+        "url": "/models/regulars/ember.vrm",
+        "image": "/models/regulars/ember.webp",
+        "description": "Ember from The Regulars, built on Summer’s rig.",
+        "urlCompressed": "/models/regulars/ember.vrm"
+    },
+    "regulars-luna": {
+        "id": "regulars-luna",
+        "name": "Luna",
+        "url": "/models/regulars/luna.vrm",
+        "image": "/models/regulars/luna.webp",
+        "description": "Luna from The Regulars, built on Summer’s rig.",
+        "urlCompressed": "/models/regulars/luna.vrm"
+    },
     "sunshine": {
         "id": "sunshine",
-        "name": "Summer",
+        "name": "Summer Classic",
         "url": "https://cyber.mypinata.cloud/ipfs/QmQdEGgHE75rtiC3rppPnbmPauVG7qMiaB6wFdu9aobp9R?filename=sunshine.glb",
         "preview_image": "https://cyber.mypinata.cloud/ipfs/QmdjrN7H1bxvc4pUZknYUQabg6MGP3M3cZskz91Gm9yCaZ?filename=summer_dck59g.png",
         "image": "https://cyber.mypinata.cloud/ipfs/QmdjrN7H1bxvc4pUZknYUQabg6MGP3M3cZskz91Gm9yCaZ?filename=summer_dck59g.png",
         "description": "The first oncyber vrm avatar. Created by XCOPY, collected by 6529, made into a VRM by NeonGlitch.",
         "urlCompressed": "https://cyber.mypinata.cloud/ipfs/QmPX6su2ExcPHiC1dKfpJk5aG94sZq7WogBd8Mp4LJ26Ck?filename=1684325990803.vrm"
+    },
+    "regulars-luna-entrance": {
+        "id": "regulars-luna-entrance",
+        "name": "Luna · Tickets",
+        "url": "/models/regulars/luna-entrance.vrm",
+        "image": "/models/regulars/luna-entrance.webp",
+        "description": "Luna · Tickets from The Regulars, built on Summer’s rig.",
+        "urlCompressed": "/models/regulars/luna-entrance.vrm"
+    },
+    "regulars-luna-lemonade": {
+        "id": "regulars-luna-lemonade",
+        "name": "Luna · Lemonade",
+        "url": "/models/regulars/luna-lemonade.vrm",
+        "image": "/models/regulars/luna-lemonade.webp",
+        "description": "Luna · Lemonade from The Regulars, built on Summer’s rig.",
+        "urlCompressed": "/models/regulars/luna-lemonade.vrm"
+    },
+    "regulars-luna-boats": {
+        "id": "regulars-luna-boats",
+        "name": "Luna · Boats",
+        "url": "/models/regulars/luna-boats.vrm",
+        "image": "/models/regulars/luna-boats.webp",
+        "description": "Luna · Boats from The Regulars, built on Summer’s rig.",
+        "urlCompressed": "/models/regulars/luna-boats.vrm"
+    },
+    "regulars-pip": {
+        "id": "regulars-pip",
+        "name": "Pip",
+        "url": "/models/regulars/pip.vrm",
+        "image": "/models/regulars/pip.webp",
+        "description": "Pip, Luna Luna’s pink tour guide from The Regulars.",
+        "urlCompressed": "/models/regulars/pip.vrm"
     },
     "pepe": {
         "id": "pepe",

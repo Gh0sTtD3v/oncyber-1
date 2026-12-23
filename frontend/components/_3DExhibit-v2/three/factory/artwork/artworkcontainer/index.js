@@ -4,7 +4,7 @@
 import { Frustum, Group, Mesh } from "three"
 
 import Raycaster from "@3raycaster"
-import { hoveredArtwork } from "@utils/artworks/selection"
+import { hoveredArtwork, tapCanFlyTo } from "@utils/artworks/selection"
 
 import Events from "@3events"
 
@@ -499,6 +499,23 @@ export class ArtworkContainer extends Group {
                 // no transition triggered on mobile if the clicked element is a panorama
 
                 if( Raycaster.currentSpaceItem.isPanorama == true ) {
+
+                    return;
+                }
+
+                // A tap on a work across the room, or on a model bigger
+                // than the room, shows its label but doesn't fly there.
+                const point = Raycaster.currentSpaceItemPoint
+                const cameraOffset = !IS_FIRST_PERSON && Players.main
+                    ? Camera.current.position.distanceTo(Players.main.position)
+                    : 0
+                if(!tapCanFlyTo(
+                    this.currentArtwork,
+                    point ? Camera.current.position.distanceTo(point) : null,
+                    cameraOffset
+                )) {
+
+                    this.updateArtworkInfo()
 
                     return;
                 }

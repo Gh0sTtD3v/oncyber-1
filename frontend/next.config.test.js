@@ -134,3 +134,55 @@ describe("static file caching", () => {
         expect(cacheControl(path)).toBeUndefined();
     });
 });
+
+test("sandboxed games can fetch the public Regulars without credentials", async () => {
+    const headers = await loadConfig({}).headers();
+    expect(headers).toContainEqual({
+        source: "/models/regulars/:path*",
+        headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
+    });
+});
+
+describe("which arena a preview plays on", () => {
+    const names = [
+        "VERCEL_ENV",
+        "VERCEL_GIT_COMMIT_REF",
+        "NEXT_PUBLIC_ARENA_URL",
+    ];
+    const before = Object.fromEntries(names.map((n) => [n, process.env[n]]));
+    const arena = (env) => {
+        for (const name of names) delete process.env[name];
+        return loadConfig(env).env.NEXT_PUBLIC_ARENA_URL;
+    };
+    afterEach(() => {
+        for (const name of names) {
+            if (before[name] === undefined) delete process.env[name];
+            else process.env[name] = before[name];
+        }
+    });
+
+    test.each(["dev", "dev-commerce", "games-dev"])(
+        "a %s preview uses the Paris arena",
+        (branch) => {
+            expect(
+                arena({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: branch })
+            ).toBe("https://oncyber-arena.fly.dev");
+        }
+    );
+
+    test("production and other previews keep the environment's arena", () => {
+        expect(
+            arena({ VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "dev" })
+        ).toBe("");
+        expect(
+            arena({ VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "some-pr" })
+        ).toBe("");
+        expect(
+            arena({
+                VERCEL_ENV: "preview",
+                VERCEL_GIT_COMMIT_REF: "dev",
+                NEXT_PUBLIC_ARENA_URL: "https://example.test",
+            })
+        ).toBe("https://example.test");
+    });
+});

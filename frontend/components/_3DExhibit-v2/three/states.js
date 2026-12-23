@@ -18,6 +18,8 @@ import Emitter from "@3emitter"
 
 import Events from "@3events"
 
+import { reportError } from "@utils/analytics"
+
 
 class States {
 
@@ -370,7 +372,17 @@ class States {
 
             await this.mediator.pause()
 
-            await this.world3D.enterVR();
+            try {
+
+                await this.world3D.enterVR();
+            }
+            catch( error ) {
+
+                // VR could not start; the space still plays, in the browser.
+                console.error("[VR] could not enter VR", error)
+
+                reportError(error, { where: "enter VR" })
+            }
         }
 
         this.mediator.play()

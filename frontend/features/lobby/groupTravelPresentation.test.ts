@@ -103,7 +103,8 @@ test.each([
     { avatarIdleTime: "1.75" },
     { spawnOffset: { x: 100, y: 0, z: 0 } },
     {
-        peers: Array.from({ length: 8 }, (_, id) => ({
+        // One more than a room leaving together may draw (MAX_TRAVEL_PEERS).
+        peers: Array.from({ length: 40 }, (_, id) => ({
             ...groupTravelPeers(formation)[0],
             id: String(id),
         })),

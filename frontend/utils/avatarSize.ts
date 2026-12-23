@@ -28,14 +28,28 @@ export function visitorAvatarSize(
 }
 
 /**
- * The size an avatar stands at in a space: the space's (or its
- * destination's) avatar size when it sets one, else the visitor's size.
+ * The size an avatar stands at in a space. A size the visitor picked on the
+ * slider during this visit wins; else the space's (or its destination's)
+ * avatar size, the size everyone arrives at, when it sets one; else the
+ * visitor's own size.
  */
 export function spaceAvatarSize(
     spaceSize: unknown,
-    settings?: { avatar_size?: unknown } | null
+    settings?: { avatar_size?: unknown } | null,
+    pickedHere?: unknown
 ): number {
+    if (valid(pickedHere)) return pickedHere;
+
     return valid(spaceSize) ? spaceSize : visitorAvatarSize(settings);
+}
+
+/**
+ * Whether a size picked on the slider becomes the visitor's saved size. In
+ * a space that sets its own size it is for this visit only: the next space
+ * starts from its own size, or from the visitor's saved one.
+ */
+export function savesPickedSize(spaceSize: unknown): boolean {
+    return !valid(spaceSize);
 }
 
 /**

@@ -116,7 +116,11 @@ const noop = () => {}
 
 /** The URL loadGLTF actually requests. */
 export function normalizeModelUrl(url) {
-    return url.trim()
+    url = url.trim()
+    // A file the visitor picked (an avatar upload) lives at a blob: address
+    // that names the page's own origin; leave it as it is.
+    if (/^(blob|data):/i.test(url)) return url
+    return url
         .replace('http://', 'https://')
         .replace('https://polar-mountain-96590.herokuapp.com/', '')
 }

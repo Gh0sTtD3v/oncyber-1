@@ -1,6 +1,6 @@
-import React from "react";
-import styled from "styled-components";
+import React, { useEffect, useState } from "react";
 import {
+    KICK_COMMAND,
     SUMMON_COMMAND,
     useMultiplayer,
 } from "@components/_3DExhibit-v2/context/MultiplayerProvider";
@@ -11,6 +11,9 @@ import {
     TELEPORT_TO_USER,
 } from "@components/_3DExhibit-v2/three/factory/multiplayer/constants";
 import LobbyPeoplePanel from "@features/lobby/LobbyPeoplePanel";
+import { Events } from "@utils/voiceChat/types";
+import type { AgoraVoiceChatProvider } from "@utils/voiceChat/AgoraVoiceChatProvider";
+import type { VoicePlan } from "@utils/voiceChat/voicePlan";
 import { spacePeople } from "./spacePeople";
 
 /**
@@ -20,16 +23,27 @@ import { spacePeople } from "./spacePeople";
 export default function SpacePeoplePanel({
     status,
     onClose,
-    onModerate,
+    onTravelAll,
     returnFocusRef,
 }: {
     status: string;
     onClose(): void;
-    /** Opens the space's moderation list. */
-    onModerate(): void;
+    /** Moderators: choose a world to take everyone to. */
+    onTravelAll?(): void;
     returnFocusRef?: { current: HTMLElement | null };
 }) {
     const { chat, room, MultiplayerService } = useMultiplayer();
+    // Who you hear, while the room plans voice (older rooms don't).
+    const voice = MultiplayerService.current?.roomService?.voiceChat as
+        | AgoraVoiceChatProvider
+        | undefined;
+    const [plan, setPlan] = useState<VoicePlan | null>(voice?.plan ?? null);
+    useEffect(() => {
+        if (!voice?.on) return;
+        setPlan(voice.plan ?? null);
+        voice.on(Events.VOICE_PLAN, setPlan);
+        return () => voice.off(Events.VOICE_PLAN, setPlan);
+    }, [voice]);
     const world = useWorld();
     const players = spacePeople(chat.admins, chat.users, room.sessionId);
     const find = (id: string) =>
@@ -44,6 +58,15 @@ export default function SpacePeoplePanel({
             status={status}
             onClose={onClose}
             returnFocusRef={returnFocusRef}
+            hearing={
+                plan
+                    ? {
+                          people: Array.from(plan.peers.values())
+                              .filter((peer) => peer.hear)
+                              .map((peer) => peer.id),
+                      }
+                    : null
+            }
             onGoTo={(id) => {
                 const player = find(id);
                 const response = world.current?.handleCommand({
@@ -57,6 +80,23 @@ export default function SpacePeoplePanel({
                     chat.pushMessage(response.message, CHAT_TYPES.ALERT.label);
                 else onClose();
             }}
+            onTravelAll={room.isMod ? onTravelAll : undefined}
+            moderation={
+                room.isMod
+                    ? {
+                          // Voice tools stay in Admin controls, where a
+                          // space's voice roles are.
+                          onRemove: (id) => {
+                              const userId = find(id)?.userId;
+                              if (userId)
+                                  MultiplayerService.current?.sendCommand(
+                                      KICK_COMMAND,
+                                      { userId }
+                                  );
+                          },
+                      }
+                    : null
+            }
             onSummonAll={
                 room.isMod
                     ? () => {
@@ -73,37 +113,6 @@ export default function SpacePeoplePanel({
                       }
                     : undefined
             }
-        >
-            {room.isMod && (
-                <Moderate type="button" onClick={onModerate}>
-                    Moderate people
-                    <small>Voice, kick and report</small>
-                </Moderate>
-            )}
-        </LobbyPeoplePanel>
+        />
     );
 }
-
-const Moderate = styled.button`
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid #ffffff18;
-    border-radius: 10px;
-    background: #ffffff08;
-    color: #f3f3f1;
-    font: inherit;
-    font-size: 12px;
-    text-align: left;
-    cursor: pointer;
-    small {
-        color: #a4adbb;
-        font-size: 11px;
-    }
-    &:hover {
-        background: #ffffff10;
-    }
-`;

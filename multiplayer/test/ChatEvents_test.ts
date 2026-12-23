@@ -287,13 +287,14 @@ describe("moderator-only RTM commands", () => {
         };
     }
 
-    it("restricts the summon, kick and moderator voice commands, and nothing else", () => {
+    it("restricts the summon, kick, travel-all and moderator voice commands, and nothing else", () => {
         assert.deepStrictEqual(Array.from(MOD_ONLY_RTM_COMMANDS).sort(), [
             "ADMIN_ANSWER_VOICE_PERMISSION",
             "ADMIN_SET_USER_VOICE_STATE",
             "KICK_COMMAND",
             "SET_VOICE_RANGE",
             "SUMMON_COMMAND",
+            "TRAVEL_ALL_COMMAND",
         ]);
         VISITOR_VOICE_COMMANDS.forEach((name) =>
             assert.ok(!MOD_ONLY_RTM_COMMANDS.has(name), name)
@@ -328,7 +329,7 @@ describe("moderator-only RTM commands", () => {
 
         const source = readFileSync(provider, "utf8");
         assert.ok(source.includes('const RTM_COMMAND = "RTM_COMMAND"'));
-        ["SUMMON_COMMAND", "KICK_COMMAND"].forEach((name) => {
+        ["SUMMON_COMMAND", "KICK_COMMAND", "TRAVEL_ALL_COMMAND"].forEach((name) => {
             assert.ok(source.includes(`export const ${name} = "${name}"`), name);
             assert.ok(MOD_ONLY_RTM_COMMANDS.has(name), name);
         });
@@ -501,5 +502,40 @@ describe("moderator-only RTM commands", () => {
         late.send("chat-channel", command("ADMIN_ANSWER_VOICE_PERMISSION"));
         await settle();
         assert.strictEqual(received.length, 1);
+    });
+
+    it("names Oncyber's moderators in a game's room by `proof`, and keeps their other window", async () => {
+        const GAME = "oncyber-luna-luna-1987-social-v1";
+        const game = { label: GAME, currentSpace: GAME };
+        const room = await colyseus.createRoom("cyber", game);
+        const proven = { ...joinOpts(ADMIN), ...game, proof: sessionToken(ADMIN) };
+        const first = await colyseus.connectTo(room, proven);
+        const second = await colyseus.connectTo(room, proven);
+        // The name alone, or someone else's proof, names nobody.
+        const claimed = await colyseus.connectTo(room, { ...joinOpts(ADMIN), ...game });
+        const borrowed = await colyseus.connectTo(room, { ...joinOpts("0xvisitor"), ...game, proof: sessionToken(ADMIN) });
+        const received = collect(claimed, "chat-channel");
+        for (const client of [first, second, borrowed]) collect(client, "chat-channel");
+        await settle();
+        const players = (room as any).state.players;
+
+        assert.strictEqual(players.get(first.sessionId)?.isAdmin, true, "the first window is still in the room");
+        assert.strictEqual(players.get(second.sessionId)?.isAdmin, true);
+        assert.strictEqual(players.get(claimed.sessionId).isAdmin, false);
+        assert.strictEqual(players.get(borrowed.sessionId).isAdmin, false);
+
+        borrowed.send("chat-channel", command("TRAVEL_ALL_COMMAND"));
+        await settle();
+        assert.deepStrictEqual(received, []);
+        second.send("chat-channel", command("TRAVEL_ALL_COMMAND"));
+        await settle();
+        assert.strictEqual(received.length, 1);
+    });
+
+    it("does not read `proof` in a space's room", async () => {
+        const room = await colyseus.createRoom("cyber", SPACE);
+        const client = await colyseus.connectTo(room, { ...joinOpts(ADMIN), proof: sessionToken(ADMIN) });
+
+        assert.strictEqual((room as any).state.players.get(client.sessionId).isAdmin, false);
     });
 });

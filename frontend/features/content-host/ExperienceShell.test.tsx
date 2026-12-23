@@ -1,5 +1,6 @@
 /** @jest-environment jsdom */
 import React, { act } from "react";
+import { Simulate } from "react-dom/test-utils";
 import { createRoot } from "react-dom/client";
 import ExperienceShell, {
     ExperienceIcon,
@@ -36,15 +37,57 @@ const click = (element: Element) =>
     act(() =>
         element.dispatchEvent(new MouseEvent("click", { bubbles: true }))
     );
-const makeChat = (patch = {}): ExperienceShellChat => ({
+const makeChat = (
+    patch: Partial<ExperienceShellChat["social"]> = {}
+): ExperienceShellChat => ({
     open: false,
-    onToggle: jest.fn(),
-    messages: [],
-    value: "hello",
-    onChange: jest.fn(),
-    onSend: jest.fn(),
-    ...patch,
+    onOpenChange: jest.fn(),
+    hidden: false,
+    inputRef: React.createRef(),
+    inputAttributes: { "data-game-chat": "" },
+    spaceLabel: "game",
+    social: {
+        sessionId: "me",
+        status: "connected",
+        players: [{ id: "ada", name: "Ada", avatar: "/ada.png" }],
+        messages: [],
+        sendMessage: jest.fn(() => true),
+        ...patch,
+    },
 });
+
+function ChatShell({
+    chat,
+    actions = [],
+}: {
+    chat: ExperienceShellChat;
+    actions?: React.ComponentProps<typeof ExperienceShell>["actions"];
+}) {
+    const [open, setOpen] = React.useState(false);
+    return (
+        <ExperienceShell
+            title="World"
+            onExit={exit}
+            actions={actions}
+            chat={{ ...chat, open, onOpenChange: setOpen }}
+        />
+    );
+}
+
+const type = (value: string) =>
+    act(() => {
+        const input = container.querySelector("input");
+        input.value = value;
+        Simulate.change(input);
+    });
+const submit = () =>
+    act(() => {
+        container
+            .querySelector("form")
+            .dispatchEvent(
+                new Event("submit", { bubbles: true, cancelable: true })
+            );
+    });
 
 beforeEach(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -79,6 +122,30 @@ test("exposes only supplied runtime actions and preserves disabled/active state"
     expect(actOnWorld).toHaveBeenCalledTimes(1);
     click(button("Back to previous world"));
     expect(exit).toHaveBeenCalledTimes(1);
+});
+
+test("only a live microphone shows a dot, without replacing its accessible button", () => {
+    for (const micStatus of ["off", "pending", "live"] as const) {
+        render({
+            actions: [
+                {
+                    id: "voice",
+                    label: "Microphone",
+                    micStatus,
+                    active: micStatus === "live",
+                    onClick() {},
+                },
+            ],
+        });
+        const dot = button("Microphone").querySelector("[data-mic-status]");
+        if (micStatus === "live") {
+            expect(dot?.getAttribute("data-mic-status")).toBe("live");
+            expect(dot?.getAttribute("aria-hidden")).toBe("true");
+        } else expect(dot).toBeNull();
+        expect(button("Microphone").getAttribute("aria-pressed")).toBe(
+            String(micStatus === "live")
+        );
+    }
 });
 
 test("the connection line sits under the title, in the lobby's words", () => {
@@ -163,74 +230,101 @@ test("the title carries the connection machine's state for tests to wait on", ()
     expect(title.hasAttribute("data-state")).toBe(false);
 });
 
-test("sending chat requires a nonempty enabled composer", () => {
+test("games mount the lobby globe, conversation picker and composer in one measured surface", () => {
     const chat = makeChat();
-    render({ chat });
-    const send = () =>
-        act(() =>
-            container
-                .querySelector("form")
-                .dispatchEvent(
-                    new Event("submit", { bubbles: true, cancelable: true })
-                )
-        );
-    send();
-    expect(chat.onSend).toHaveBeenCalledTimes(1);
-    render({ chat: { ...chat, value: "  " } });
-    send();
-    render({ chat: { ...chat, disabled: true } });
-    send();
-    expect(chat.onSend).toHaveBeenCalledTimes(1);
+    act(() => root.render(<ChatShell chat={chat} />));
+    const surface = container.querySelector('[data-game-overlay="chat"]');
+    const composer = surface.querySelector(
+        surface.getAttribute("data-game-overlay-box")
+    );
+    expect(composer).toBe(
+        container.querySelector(".lobby-chat .chat-composer")
+    );
+    const globe = button("Current conversation: Global. Choose conversation");
+    expect(globe.querySelector(".chat-input-glyph svg")).not.toBeNull();
+    expect(
+        composer
+            .querySelector("input[data-game-chat]")
+            .getAttribute("placeholder")
+    ).toBe("Message everyone…");
+    expect(composer.querySelector("kbd").textContent).toBe("Tab");
+    expect(button("Show chat history")).toBeNull();
+    click(globe);
+    click(button("Message Ada"));
+    type("just Ada");
+    submit();
+    expect(chat.social.sendMessage).toHaveBeenCalledWith("just Ada", "ada");
+    click(button("Back to Global chat"));
+    type("everyone");
+    submit();
+    expect(chat.social.sendMessage).toHaveBeenLastCalledWith("everyone");
 });
 
-test("composer keyboard events do not also trigger runtime shortcuts", () => {
+test("sending requires a nonempty enabled composer and keeps failed drafts", () => {
+    const chat = makeChat();
+    render({ chat });
+    type("  ");
+    submit();
+    expect(chat.social.sendMessage).not.toHaveBeenCalled();
+    type("hello");
+    render({ chat: { ...chat, disabledReason: "Disabled" } });
+    submit();
+    expect(chat.social.sendMessage).not.toHaveBeenCalled();
+    expect(chat.inputRef.current.value).toBe("hello");
+    render({ chat });
+    submit();
+    expect(chat.social.sendMessage).toHaveBeenCalledWith("hello");
+    expect(chat.inputRef.current.value).toBe("");
+});
+
+test("Escape gives the game focus without passing it the key", () => {
     const runtimeKey = jest.fn();
-    const chat = makeChat({ open: true });
-    window.addEventListener("keydown", runtimeKey);
-    render({ chat });
-    const input = container.querySelector("input");
-    act(() => {
-        input.focus();
-        input.dispatchEvent(
-            new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
-        );
-    });
-    expect(chat.onToggle).toHaveBeenCalledTimes(1);
-    expect(runtimeKey).not.toHaveBeenCalled();
-    expect(document.activeElement).not.toBe(input);
-    window.removeEventListener("keydown", runtimeKey);
-});
-
-test("new remote messages mark collapsed history unread and opening clears the mark", () => {
     const chat = makeChat();
-    render({ chat });
-    const messages = [{ id: "new", name: "A visitor", text: "Hello" }];
-    render({ chat: { ...chat, messages } });
-    expect(container.textContent).toContain("Unread messages");
-    render({ chat: { ...chat, messages, open: true } });
-    expect(container.textContent).not.toContain("Unread messages");
-    expect(container.querySelector('[role="log"]').textContent).toContain(
-        "Hello"
-    );
+    const frame = document.createElement("iframe");
+    container.after(frame);
+    window.addEventListener("keydown", runtimeKey);
+    try {
+        render({
+            chat: { ...chat, open: true, returnFocusRef: { current: frame } },
+        });
+        act(() => {
+            chat.inputRef.current.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+            );
+        });
+        expect(chat.onOpenChange).toHaveBeenCalledWith(false);
+        expect(runtimeKey).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(frame);
+    } finally {
+        window.removeEventListener("keydown", runtimeKey);
+        frame.remove();
+    }
 });
 
-test("runtime-provided names and messages are rendered as text", () => {
-    render({
-        chat: makeChat({
-            open: true,
-            messages: [
-                {
-                    id: "one",
-                    name: "<img onerror=alert(1)>",
-                    text: "<script>alert(1)</script>",
-                },
-            ],
-        }),
+test("closed chat shows public lines as text and only marks private ones unread", () => {
+    const line = {
+        id: "one",
+        sessionId: "ada",
+        sentAt: 100,
+        name: "<img onerror=alert(1)>",
+        text: "<script>alert(1)</script>",
+    };
+    const chat = makeChat({
+        messages: [
+            line,
+            { ...line, id: "two", text: "private", recipientId: "me" },
+        ],
     });
+    render({ chat });
     expect(container.querySelector("script")).toBeNull();
-    expect(container.querySelector('[role="log"]').textContent).toContain(
-        "<script>alert(1)</script>"
-    );
+    const log = container.querySelector('[role="log"]');
+    expect(log.textContent).toContain("<script>alert(1)</script>");
+    expect(log.textContent).not.toContain("private");
+    expect(container.textContent).toContain("Unread messages");
+    click(button("Current conversation: Global. Choose conversation"));
+    click(button("Message Ada"));
+    render({ chat: { ...chat, open: true } });
+    expect(container.textContent).not.toContain("Unread messages");
 });
 
 test("native and embedded action names use shared masks without changing button behavior", () => {
@@ -332,4 +426,69 @@ test("says a failed dock action above the dock, with Retry only when given", () 
     render({ actions, notice: { message: "Couldn't share.", onRetry: retry } });
     click(container.querySelector(".experience-notice button"));
     expect(retry).toHaveBeenCalledTimes(1);
+});
+
+test("on a phone the chat folds into a dock button beside the mic", () => {
+    const matchMedia = window.matchMedia;
+    window.matchMedia = jest.fn().mockReturnValue({
+        matches: true,
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+    });
+    try {
+        const chat = makeChat({
+            messages: [
+                {
+                    id: "one",
+                    sessionId: "ada",
+                    sentAt: 100,
+                    name: "A visitor",
+                    text: "Hello",
+                },
+            ],
+        });
+        const sound = { id: "sound", label: "Sound", onClick: jest.fn() };
+        const voice = { id: "voice", label: "Microphone", onClick: jest.fn() };
+        act(() =>
+            root.render(<ChatShell chat={chat} actions={[voice, sound]} />)
+        );
+        const shell = container.querySelector("[data-experience-chrome]");
+        const surface = shell.querySelector(".experience-chat");
+        expect(surface.getAttribute("data-phone-chat")).toBe("closed");
+        const ids = [
+            ...container.querySelectorAll("[data-experience-action]"),
+        ].map((item) => item.getAttribute("data-experience-action"));
+        expect(ids).toEqual(["voice", "chat", "sound"]);
+        // Closed, the last lines still show above the dock.
+        expect(container.querySelector('[role="log"]').textContent).toContain(
+            "Hello"
+        );
+        click(button("Open chat"));
+        expect(surface.getAttribute("data-phone-chat")).toBe("open");
+        expect(shell.hasAttribute("data-phone-chat-open")).toBe(true);
+        expect(document.activeElement).toBe(container.querySelector("input"));
+        expect(
+            container
+                .querySelector('[data-experience-action="sound"]')
+                .getAttribute("aria-hidden")
+        ).toBe("true");
+        expect(
+            container
+                .querySelector('[data-experience-action="voice"]')
+                .hasAttribute("aria-hidden")
+        ).toBe(false);
+        // Escape in the composer folds it away again.
+        act(() =>
+            container.querySelector("input").dispatchEvent(
+                new KeyboardEvent("keydown", {
+                    key: "Escape",
+                    bubbles: true,
+                })
+            )
+        );
+        expect(surface.getAttribute("data-phone-chat")).toBe("closed");
+        expect(shell.hasAttribute("data-phone-chat-open")).toBe(false);
+    } finally {
+        window.matchMedia = matchMedia;
+    }
 });

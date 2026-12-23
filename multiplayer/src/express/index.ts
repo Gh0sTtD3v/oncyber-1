@@ -18,6 +18,14 @@ import { issueTurnCredentials } from "../utils/turnIssuer";
 
 const mutex = new Mutex();
 
+/** Join options for a log line: the seat key and the token stay out of it. */
+export function redactJoinBody(body: any) {
+    if (!body || typeof body !== "object") return body;
+    const copy = { ...body };
+    for (const key of ["matchKey", "token", "accessProof"]) if (copy[key] !== undefined) copy[key] = "[redacted]";
+    return copy;
+}
+
 export function initializeExpress(app: any) {
     app.get("/lobby/health", lobbyHealth);
     app.get("/", (req: Request, res: Response) => {
@@ -55,7 +63,7 @@ export function initializeExpress(app: any) {
                 return b.clients - a.clients;
             });
 
-            res.json({ success: true, rooms: data.filter(room => !room.metadata?.lobbyGroupCohort) });
+            res.json({ success: true, rooms: data.filter((room) => !room.metadata?.lobbyGroupCohort) });
         } catch (err) {
             res.json({
                 success: false,
@@ -65,7 +73,9 @@ export function initializeExpress(app: any) {
 
     app.post("/join", async (req: Request, res: Response) => {
         if (req.body?.lobbyProtocol === 1) {
-            return crowdJoinLimiter(req, res, () => { void joinCrowd(req, res); });
+            return crowdJoinLimiter(req, res, () => {
+                void joinCrowd(req, res);
+            });
         }
         try {
             await mutex.runExclusive(async () => {
@@ -121,7 +131,7 @@ export function initializeExpress(app: any) {
                         error: err as string,
                     });
 
-                    console.log("errr", err, type, req.body);
+                    console.log("errr", err, type, redactJoinBody(req.body));
 
                     res.json({
                         success: false,

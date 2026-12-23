@@ -32,21 +32,30 @@ import useDiscovery from "../landing-carousel/hooks/useDiscovery";
 import useDestinationPreviews from "../landing-carousel/hooks/useDestinationPreviews";
 import type { LobbyDestination } from "./sceneTypes";
 import { warmDestination } from "./destinationWarmup";
+import { useGameCards } from "@features/games/interface/gameCards";
 import { CARD_WARM_DWELL_MS } from "./destinationWarmupSource";
+import { pastedLinkQuery, usePastedWorldCard } from "./pastedLink";
 
 export default function LobbyExplorePanel({
     cards,
     groupName,
+    partyTrips,
     active = true,
     context = "lobby",
+    heading,
     onClose,
     onSelect,
 }: {
     cards: LandingCard[];
     groupName?: string;
+    /** Trip ids of the visitor's groups, to offer a party already in a game. */
+    partyTrips?: string[];
     active?: boolean;
     /** Where the panel lives; spaces also offer a way into the lobby. */
     context?: "lobby" | "space";
+    /** Says what choosing a world does here, when it isn't a visit of
+     * your own ("Take everyone to…"). */
+    heading?: string;
     onClose: () => void;
     onSelect: (destination: LobbyDestination) => void;
 }) {
@@ -80,14 +89,24 @@ export default function LobbyExplorePanel({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [context]);
     const resolvedCards = useDestinationPreviews(discovery.cards, true);
+    // Games are listed where they are on (gamesPreview.ts), and never inside a group's or a filtered feed.
+    const showGames =
+        !groupName && !filters.chain && !filters.owner && !filters.collection;
+    const games = useGameCards(filters.q, showGames, active, partyTrips);
+    // A pasted link to a world here (or on another Oncyber address) comes first.
+    const { card: pasted, checking: checkingLink } = usePastedWorldCard(
+        filters.q
+    );
     const destinations = useMemo(
         () => [
+            ...(pasted ? [pasted] : []),
+            ...games,
             ...resolvedCards.filter(
                 (card) =>
                     card.href?.startsWith("/") && !/^\/[\\/]/.test(card.href)
             ),
         ],
-        [resolvedCards]
+        [resolvedCards, games, pasted]
     );
     const [menuOpen, setMenuOpen] = useState(false);
     const [filtersOpen, setFiltersOpen] = useState(false);
@@ -478,7 +497,9 @@ export default function LobbyExplorePanel({
         >
             <div className="explore-heading">
                 <h2 id="lobby-explore-title">
-                    {groupName
+                    {heading
+                        ? heading
+                        : groupName
                         ? `Explore with ${groupName}`
                         : filters.q
                         ? "Search results"
@@ -726,7 +747,9 @@ export default function LobbyExplorePanel({
                         role="status"
                         aria-live="polite"
                     >
-                        {discovery.loading ? (
+                        {checkingLink ? (
+                            "Opening link…"
+                        ) : discovery.loading ? (
                             "Finding worlds…"
                         ) : discovery.error && !discovery.loadMoreError ? (
                             <>
@@ -736,7 +759,11 @@ export default function LobbyExplorePanel({
                                 </button>
                             </>
                         ) : !destinations.length ? (
-                            "No worlds found. Try another search or filter."
+                            pastedLinkQuery(filters.q) ? (
+                                "That link isn’t a world you can travel to."
+                            ) : (
+                                "No worlds found. Try another search or filter."
+                            )
                         ) : null}
                     </div>
                     {!discovery.loading &&

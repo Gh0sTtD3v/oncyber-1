@@ -133,6 +133,117 @@ describe("WebRTCClient", () => {
         expect(getTurnIceServers).toHaveBeenLastCalledWith(2500, undefined);
     });
 
+    test("a lost initial offer is retried twice per presence without touching healthy connections", async () => {
+        const transport = await connect(client, "z", ["a", "b"]);
+        const mic = micStream();
+        client.publish(mic.stream as any, "mic");
+        await flush();
+        const healthy = (client as any)._peers.b.pc;
+        healthy.iceConnectionState = "connected";
+        healthy.signalingState = "stable";
+        const count = () =>
+            sentOfKind(transport, "offer").filter((m) => m.to === "a").length;
+        await client.checkMicrophone(false, 100);
+        await client.checkMicrophone(false, 4900);
+        expect(count()).toBe(1);
+        expect(await client.checkMicrophone(false, 5100)).toBe("retrying");
+        await flush();
+        expect(count()).toBe(2);
+        await client.checkMicrophone(false, 15100);
+        await flush();
+        expect(count()).toBe(3);
+        expect(await client.checkMicrophone(false, 30101)).toBe("failed");
+        await flush();
+        expect(count()).toBe(3);
+        expect(healthy.closed).toBe(false);
+        expect(healthy.restartIce).not.toHaveBeenCalled();
+        mic.track.enabled = false;
+        await client.checkMicrophone(true, 32000);
+        await flush();
+        expect(count()).toBe(3);
+        mic.track.enabled = true;
+        await client.checkMicrophone(true, 33000);
+        await flush();
+        expect(count()).toBe(4);
+    });
+
+    test("a dropped transport on an established mic stays pending until recovered", async () => {
+        await connect(client, "z", ["a"]);
+        client.publish(micStream().stream as any, "mic");
+        await flush();
+        const pc = (client as any)._peers.a.pc;
+        pc.signalingState = "stable";
+        pc.iceConnectionState = "connected";
+        pc.connectionState = "connected";
+        expect(await client.checkMicrophone(false, 1)).toBe("ok");
+        pc.connectionState = "disconnected";
+        expect(await client.checkMicrophone(false, 100)).toBe("retrying");
+        expect(await client.checkMicrophone(false, 5100)).toBe("retrying");
+        expect(pc.restartIce).toHaveBeenCalledTimes(1);
+        expect(await client.checkMicrophone(false, 6200)).toBe("retrying");
+        pc.connectionState = "connected";
+        expect(await client.checkMicrophone(false, 6300)).toBe("ok");
+    });
+
+    test("a mic sent on a recovery answer is identified before the track arrives", async () => {
+        const t = await connect(client, "z", ["a"]);
+        const mic = micStream();
+        client.publish(mic.stream as any, "mic");
+        const published = jest.fn();
+        client.on("user-published", published);
+        await flush();
+        t.signal("a", {
+            kind: "answer",
+            map: { remote: "mic", unknown: "not-mic" },
+            answer: { type: "answer", sdp: OFFER_SDP },
+        });
+        await flush();
+        const pc = (client as any)._peers.a.pc;
+        const stream = new FakeMediaStream([new FakeTrack("audio")], "remote");
+        pc.receiveStream(stream);
+        pc.receiveStream(new FakeMediaStream([], "unknown"));
+        expect(published).toHaveBeenCalledTimes(1);
+        expect(published).toHaveBeenCalledWith(
+            expect.objectContaining({ uid: "a" }),
+            stream,
+            "mic"
+        );
+        sendOffer(t, "a", { remote: "mic" });
+        await flush();
+        expect(sentOfKind(t, "answer").at(-1).payload.map[mic.stream.id]).toBe(
+            "mic"
+        );
+    });
+
+    test("a stalled connected offer gets new TURN data, and leaving cancels a pending repair", async () => {
+        const t = await connect(client, "z", ["a"]);
+        client.publish(micStream().stream as any, "mic");
+        await flush();
+        const pc = (client as any)._peers.a.pc;
+        pc.signalingState = "stable";
+        pc.iceConnectionState = "checking";
+        pc.setConfiguration = jest.fn();
+        const relay = [{ urls: ["turn:example.test"] }];
+        (getTurnIceServers as jest.Mock).mockResolvedValueOnce(relay);
+        await client.checkMicrophone(false, 0);
+        await client.checkMicrophone(false, 5100);
+        expect(pc.setConfiguration).toHaveBeenCalledWith(
+            expect.objectContaining({
+                iceTransportPolicy: "relay",
+                iceServers: expect.arrayContaining(relay),
+            })
+        );
+        expect(pc.restartIce).toHaveBeenCalledTimes(1);
+        const pending = deferred<RTCIceServer[]>();
+        (getTurnIceServers as jest.Mock).mockReturnValueOnce(pending.promise);
+        const repairing = client.checkMicrophone(true, 8000);
+        client.leave();
+        pending.resolve(relay);
+        await repairing;
+        expect(pc.restartIce).toHaveBeenCalledTimes(1);
+        expect(t.disposed).toBe(true);
+    });
+
     test("pure listeners create zero peer connections (initial roster path)", async () => {
         const joined: string[] = [];
         client.on("user-joined", (user) => joined.push(user.uid));
@@ -416,6 +527,38 @@ describe("WebRTCClient", () => {
 
         expect(FakePC.instances.length).toBe(1);
         expect((client as any)._peers["B"].micSender).toBeTruthy();
+    });
+
+    test("a gate set before the peer joins holds when it does", async () => {
+        const t = await connect(client);
+        client.setMicGated("B", true);
+        const { stream } = micStream();
+        client.publish(stream as any, "mic");
+        t.peerJoin("B");
+        await flush();
+        expect((client as any)._peers["B"].micGated).toBe(true);
+        expect(FakePC.instances.length).toBe(0);
+    });
+
+    test("warm connections (prewarmMic): a gated peer is connected with a silent mic sender, and ungating is a track swap", async () => {
+        const t = await connect(client);
+        client.prewarmMic = true;
+        client.setMicGated("B", true);
+        const { track, stream } = micStream();
+        client.publish(stream as any, "mic");
+        t.peerJoin("B");
+        await flush();
+
+        expect(FakePC.instances.length).toBe(1);
+        const sender = (client as any)._peers["B"].micSender;
+        expect(sender).toBeTruthy();
+        expect(sender.track).toBe(null);
+
+        const offersBefore = sentOfKind(t, "offer").length;
+        client.setMicGated("B", false);
+        expect(sender.track).toBe(track);
+        await flush();
+        expect(sentOfKind(t, "offer").length).toBe(offersBefore);
     });
 
     test("re-announce recovery rebuilds a stuck have-local-offer PC", async () => {

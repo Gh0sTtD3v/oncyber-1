@@ -2,6 +2,10 @@
  * No identity is sent on boot and no wallet provider is exposed.
  *
  * window.oncyberContent:
+ *   loading()               the world is preparing and will call ready():
+ *                           Oncyber keeps its loading screen up until then.
+ *                           Call it first thing; don't draw a loading screen
+ *                           of your own
  *   ready()                 the world has drawn its first frame
  *   openMenu()              show Oncyber's world menu (pause the game first)
  *   requestWalletAddress()  ask the visitor to share a public address
@@ -17,7 +21,7 @@
         "tag": "oncyber:content",
         "v": 1,
         "kinds": { "init": "init", "request": "request", "result": "result", "error": "error", "event": "event" },
-        "methods": { "ready": "ready", "menu": "menu", "walletConnect": "wallet.connect" },
+        "methods": { "ready": "ready", "loading": "loading", "menu": "menu", "walletConnect": "wallet.connect" },
         "events": { "resume": "resume" }
     };
     var KIND = PROTOCOL.kinds, METHOD = PROTOCOL.methods;
@@ -80,6 +84,7 @@
     }
     window.oncyberContent = Object.freeze({
         ready: function () { return request(METHOD.ready); },
+        loading: function () { return request(METHOD.loading); },
         openMenu: function () { return request(METHOD.menu); },
         requestWalletAddress: function () { return request(METHOD.walletConnect); },
         onResume: function (listener) {

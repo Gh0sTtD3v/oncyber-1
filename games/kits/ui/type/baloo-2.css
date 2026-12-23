@@ -1,0 +1,12 @@
+/* Baloo 2: big, warm and heavy. A display face from the kit's shelf
+   (games/kits/ui/type/README.md), for a game's own interface:
+   `font-family: "Baloo 2"`, weights 400 to 800. Latin only.
+   SIL Open Font License 1.1 (baloo-2/OFL.txt): a game that ships it credits it
+   (baloo-2/credit.json, docs/games/credits.md). */
+@font-face {
+    font-family: "Baloo 2";
+    src: url("./baloo-2/Baloo2-latin.woff2") format("woff2");
+    font-weight: 400 800;
+    font-style: normal;
+    font-display: swap;
+}

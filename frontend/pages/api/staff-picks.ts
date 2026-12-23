@@ -6,10 +6,13 @@ import {
     staffPickCurator,
 } from "@utils/staffPicks";
 import { defaultCategoryFor } from "@features/landing-carousel/data";
+import { pickedGameId } from "@features/games/interface/staffPickCards";
+import { loadRegisteredGame } from "@features/games/publish/publishedGamesServer";
 
 /**
  * GET: the staff pick count and which feed is the default.
- * POST {id, picked}: owner/admins add or remove a space.
+ * POST {id, picked}: owner/admins add or remove a space, or a published
+ * game as `game:<id>`.
  */
 export default async function handler(
     req: NextApiRequest,
@@ -19,9 +22,18 @@ export default async function handler(
     try {
         if (req.method === "GET") {
             const ids = await readStaffPickIds();
+            // ?id=game:<id>: whether that game is picked, and whether the
+            // visitor may change it (the game page's More menu).
+            const asked = typeof req.query.id === "string" ? req.query.id : "";
             return res.json({
                 count: ids.length,
                 defaultCategory: defaultCategoryFor(ids.length),
+                ...(asked
+                    ? {
+                          staffPick: ids.includes(asked),
+                          curator: !!(await staffPickCurator(req)),
+                      }
+                    : {}),
             });
         }
         if (req.method !== "POST") {
@@ -42,9 +54,11 @@ export default async function handler(
         if (!id || typeof req.body?.picked !== "boolean")
             return res.status(400).json({ error: "INVALID_REQUEST" });
         if (req.body.picked) {
-            const exhibit = await db.collection("exhibits").doc(id).get();
-            if (!exhibit.exists)
-                return res.status(404).json({ error: "NOT_FOUND" });
+            const game = pickedGameId(id);
+            const exists = game
+                ? !!(await loadRegisteredGame(game))
+                : (await db.collection("exhibits").doc(id).get()).exists;
+            if (!exists) return res.status(404).json({ error: "NOT_FOUND" });
         }
         const ids = await setStaffPick(id, req.body.picked, curator);
         return res.json({

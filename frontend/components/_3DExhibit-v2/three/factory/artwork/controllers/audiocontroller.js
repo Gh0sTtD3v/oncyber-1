@@ -13,6 +13,8 @@ import { Audio, Object3D, PositionalAudio } from "three";
 
 import audioListener from "@3gl/globals/audioListener";
 
+import { heardWorldSound, routeToWorldSound } from "@3gl/globals/worldSound";
+
 import { AbstractAudioController } from "./abstractaudiocontroller";
 
 import { AUDIO_TYPES, LOAD_AUDIO_CLOSE_DIST } from "@3constants";
@@ -40,6 +42,9 @@ export class AudioController extends AbstractAudioController {
 
 
         this.audio = new PositionalAudio(audioListener)
+
+        // Through the world's sound bus, which M mutes.
+        routeToWorldSound(this.audio.gain)
 
         this.spatialGain = this.audio.context.createGain()
 
@@ -259,7 +264,6 @@ export class AudioController extends AbstractAudioController {
         }
 
         if (
-            this._audioType !== AUDIO_TYPES.SPATIAL ||
             !this.mesh.parent ||
             !audioListener.parent ||
             this.isPaused ||
@@ -267,6 +271,14 @@ export class AudioController extends AbstractAudioController {
             this._muted ||
             this.audio.context.state != "running"
         ) return
+
+        // Heard everywhere (constant) or once in front of it (look at).
+        if (this._audioType !== AUDIO_TYPES.SPATIAL) {
+
+            heardWorldSound()
+
+            return
+        }
 
 
 
@@ -280,6 +292,8 @@ export class AudioController extends AbstractAudioController {
         if (diff < 0) {
 
             this.isOutsideAudioRange = false
+
+            heardWorldSound()
 
             let scaledDistance = currentDistance / this.volumeScale
 

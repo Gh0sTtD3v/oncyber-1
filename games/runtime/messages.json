@@ -1,0 +1,489 @@
+{
+    "about": "Every message a game and the page around it exchange, as `oncyber:game:<kind>` (docs/games/contract.md). `from` is who sends it: game, page or both. `sdk` is the file under games/runtime/src that holds the game's side, `page` the file under frontend/features/games that holds the page's, with its folder (`contract/gameInput.ts`); null where that side has none. `check: true` marks a kind only `pnpm games:check` uses: its page is the check's, not the site's. `legacy: true` marks a kind only builds from before contract 2 hear. Add a kind here first: games/runtime/test/messages.test.mjs and frontend/features/games/contract/gameMessages.test.ts fail on a kind either side uses that is not listed, and on a listed kind its file no longer handles.",
+    "contract": 3,
+    "prefix": "oncyber:game:",
+    "kinds": {
+        "park-teleport": {
+            "from": "both",
+            "sdk": null,
+            "note": "Luna Luna handles this optional People action in the park's own guarded frame bridge.",
+            "page": "room/useParkTravel.ts",
+            "doc": "docs/games/contract.md"
+        },
+        "movement-hint": {
+            "from": "game",
+            "sdk": "page.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/keys-focus.md"
+        },
+        "character-near": {
+            "from": "game",
+            "sdk": "townsfolk.ts",
+            "page": "townsfolk/WorkerTalk.tsx",
+            "doc": "docs/games/voice-chat.md"
+        },
+        "character-cue": {
+            "from": "page",
+            "sdk": "townsfolk.ts",
+            "page": "townsfolk/WorkerTalk.tsx",
+            "doc": "docs/games/voice-chat.md"
+        },
+        "release-asset": {
+            "from": "game",
+            "sdk": "releaseAssets.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "hello": {
+            "from": "game",
+            "sdk": "page.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "identity": {
+            "from": "page",
+            "sdk": "page.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "ready": {
+            "from": "game",
+            "sdk": "page.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "error": {
+            "from": "game",
+            "sdk": "page.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "enter": {
+            "from": "page",
+            "sdk": "page.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "arrival-ready": {
+            "from": "game",
+            "sdk": "page.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "entered": {
+            "from": "page",
+            "sdk": "page.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "arrival": {
+            "from": "page",
+            "sdk": null,
+            "page": "GamePage.tsx",
+            "doc": "docs/games.md",
+            "legacy": true,
+            "note": "Builds from before contract 2 only; a contract game gets the view in `enter`."
+        },
+        "dispose": {
+            "from": "page",
+            "sdk": "page.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "exit": {
+            "from": "game",
+            "sdk": "page.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "self": {
+            "from": "page",
+            "sdk": "page.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "peers": {
+            "from": "page",
+            "sdk": "page.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "pose": {
+            "from": "game",
+            "sdk": "page.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "net": {
+            "from": "both",
+            "sdk": "page.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "party": {
+            "from": "page",
+            "sdk": "page.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "match": {
+            "from": "both",
+            "sdk": "partyLink.ts",
+            "page": "room/gameMatch.ts",
+            "doc": "docs/games/contract.md"
+        },
+        "physics": {
+            "from": "game",
+            "sdk": "../../kits/physics/src/link.ts",
+            "page": "room/gameMatch.ts",
+            "doc": "docs/games/physics.md"
+        },
+        "physics-state": {
+            "from": "page",
+            "sdk": "../../kits/physics/src/link.ts",
+            "page": "room/gameMatch.ts",
+            "doc": "docs/games/physics.md"
+        },
+        "match-limit": {
+            "from": "page",
+            "sdk": "partyLink.ts",
+            "page": "room/gameMatch.ts",
+            "doc": "docs/games/contract.md"
+        },
+        "table": {
+            "from": "both",
+            "sdk": "matchmaking.ts",
+            "page": "room/gameTables.ts",
+            "doc": "docs/games/matchmaking.md"
+        },
+        "table-data": {
+            "from": "both",
+            "sdk": "matchmaking.ts",
+            "page": "room/gameTables.ts",
+            "doc": "docs/games/matchmaking.md"
+        },
+        "table-limit": {
+            "from": "page",
+            "sdk": "matchmaking.ts",
+            "page": "room/gameTables.ts",
+            "doc": "docs/games/matchmaking.md"
+        },
+        "progress": {
+            "from": "game",
+            "sdk": "loading.ts",
+            "page": "loading/gameLoading.ts",
+            "doc": "docs/games/loading-and-pausing.md"
+        },
+        "first-frame": {
+            "from": "game",
+            "sdk": "loading.ts",
+            "page": "loading/gameLoading.ts",
+            "doc": "docs/games/loading-and-pausing.md"
+        },
+        "frame": {
+            "from": "game",
+            "sdk": "loading.ts",
+            "page": "loading/gameLoading.ts",
+            "doc": "docs/games/loading-and-pausing.md"
+        },
+        "pause": {
+            "from": "page",
+            "sdk": "pausing.ts",
+            "page": "contract/gamePause.ts",
+            "doc": "docs/games/loading-and-pausing.md"
+        },
+        "resume": {
+            "from": "page",
+            "sdk": "pausing.ts",
+            "page": "contract/gamePause.ts",
+            "doc": "docs/games/loading-and-pausing.md"
+        },
+        "key": {
+            "from": "game",
+            "sdk": "keys.ts",
+            "page": "contract/gameInput.ts",
+            "doc": "docs/games/keys-focus.md"
+        },
+        "input": {
+            "from": "page",
+            "sdk": "keys.ts",
+            "page": "contract/gameInput.ts",
+            "doc": "docs/games/keys-focus.md"
+        },
+        "muted": {
+            "from": "page",
+            "sdk": "keys.ts",
+            "page": "contract/gameInput.ts",
+            "doc": "docs/games/keys-focus.md"
+        },
+        "input-probe": {
+            "from": "page",
+            "sdk": "keys.ts",
+            "page": null,
+            "doc": "docs/games/keys-focus.md",
+            "check": true
+        },
+        "input-state": {
+            "from": "game",
+            "sdk": "keys.ts",
+            "page": null,
+            "doc": "docs/games/keys-focus.md",
+            "check": true
+        },
+        "safe-area": {
+            "from": "page",
+            "sdk": "safe-area.ts",
+            "page": "contract/safeArea.ts",
+            "doc": "docs/games/safe-area.md"
+        },
+        "audio": {
+            "from": "both",
+            "sdk": "audio-browser.ts",
+            "page": "contract/gameAudio.ts",
+            "doc": "docs/games/sound.md"
+        },
+        "audio-state": {
+            "from": "game",
+            "sdk": "audio-browser.ts",
+            "page": null,
+            "doc": "docs/games/sound.md",
+            "check": true
+        },
+        "saved": {
+            "from": "game",
+            "sdk": "saved.ts",
+            "page": "saved/savedDataBridge.ts",
+            "doc": "docs/games/saved-data.md"
+        },
+        "saved-result": {
+            "from": "page",
+            "sdk": "saved.ts",
+            "page": "saved/savedDataBridge.ts",
+            "doc": "docs/games/saved-data.md"
+        },
+        "saved-probe": {
+            "from": "page",
+            "sdk": "saved.ts",
+            "page": null,
+            "doc": "docs/games/saved-data.md",
+            "check": true
+        },
+        "saved-probe-result": {
+            "from": "game",
+            "sdk": "saved.ts",
+            "page": null,
+            "doc": "docs/games/saved-data.md",
+            "check": true
+        },
+        "saved-outcome": {
+            "from": "game",
+            "sdk": "saved.ts",
+            "page": null,
+            "doc": "docs/games/saved-data.md",
+            "check": true
+        },
+        "result": {
+            "from": "game",
+            "sdk": "results.ts",
+            "page": "results/useGameResults.tsx",
+            "doc": "docs/games/results.md"
+        },
+        "result-status": {
+            "from": "page",
+            "sdk": null,
+            "page": "results/useGameResults.tsx",
+            "doc": "docs/games/results.md",
+            "note": "The runtime has no reader: a game's host listens if it shows the status."
+        },
+        "departure": {
+            "from": "page",
+            "sdk": "page.ts",
+            "page": "room/gameDeparture.ts",
+            "doc": "docs/games/departure.md"
+        },
+        "departure-staging": {
+            "from": "game",
+            "sdk": "departure.ts",
+            "page": "room/gameDeparture.ts",
+            "doc": "docs/games/departure.md"
+        },
+        "departure-ready": {
+            "from": "game",
+            "sdk": "departure.ts",
+            "page": "room/gameDeparture.ts",
+            "doc": "docs/games/departure.md"
+        },
+        "voice": {
+            "from": "game",
+            "sdk": "voice.ts",
+            "page": "social/useGameSocial.ts",
+            "doc": "docs/games/voice-chat.md"
+        },
+        "talking": {
+            "from": "page",
+            "sdk": "voice.ts",
+            "page": "social/gameSocial.ts",
+            "doc": "docs/games/voice-chat.md"
+        },
+        "speech": {
+            "from": "page",
+            "sdk": "speech.ts",
+            "page": "social/VisitorSpeech.tsx",
+            "doc": "docs/games/voice-chat.md"
+        },
+        "speech-at": {
+            "from": "game",
+            "sdk": "speech.ts",
+            "page": "social/VisitorSpeech.tsx",
+            "doc": "docs/games/voice-chat.md"
+        },
+        "voice-areas": {
+            "from": "game",
+            "sdk": "voice.ts",
+            "page": "social/useGameSocial.ts",
+            "doc": "docs/games/voice-chat.md"
+        },
+        "voice-group": {
+            "from": "game",
+            "sdk": "voice.ts",
+            "page": "social/useGameSocial.ts",
+            "doc": "docs/games/voice-chat.md"
+        },
+        "voice-plan": {
+            "from": "page",
+            "sdk": "voice.ts",
+            "page": "social/gameSocial.ts",
+            "doc": "docs/games/voice-chat.md"
+        },
+        "avatar-picker": {
+            "from": "game",
+            "sdk": "avatar.ts",
+            "page": "interface/useGameAvatar.tsx",
+            "doc": "docs/games/avatar-kit.md"
+        },
+        "avatar": {
+            "from": "page",
+            "sdk": "avatar.ts",
+            "page": "interface/useGameAvatar.tsx",
+            "doc": "docs/games/avatar-kit.md"
+        },
+        "motion": {
+            "from": "both",
+            "sdk": "motion.ts",
+            "page": "motion/useGameMotion.ts",
+            "doc": "docs/games/avatar-kit.md",
+            "note": "The game asks for a set of the lobby's clips (`set`, `nonce`); the page answers with the same `nonce` and `clips`, or null. Only a page whose `identity` said `motion: true` is asked."
+        },
+        "health": {
+            "from": "game",
+            "sdk": "health.ts",
+            "page": "health/gameHealth.ts",
+            "doc": "docs/games/field-health.md"
+        },
+        "health-probe": {
+            "from": "page",
+            "sdk": "health.ts",
+            "page": null,
+            "doc": "docs/games/field-health.md",
+            "check": true
+        },
+        "party-probe": {
+            "from": "page",
+            "sdk": "partyLink.ts",
+            "page": null,
+            "doc": "docs/games/party.md",
+            "check": true
+        },
+        "party-report": {
+            "from": "game",
+            "sdk": "partyLink.ts",
+            "page": null,
+            "doc": "docs/games/party.md",
+            "check": true
+        },
+        "live-code": {
+            "from": "page",
+            "sdk": "live.ts",
+            "page": "live/useGameLive.tsx",
+            "doc": "docs/games/live.md"
+        },
+        "live-status": {
+            "from": "game",
+            "sdk": "live.ts",
+            "page": "live/useGameLive.tsx",
+            "doc": "docs/games/live.md"
+        },
+        "media-ask": {
+            "from": "game",
+            "sdk": "media.ts",
+            "page": "media/useGameMedia.tsx",
+            "doc": "docs/games/media.md"
+        },
+        "media-stop": {
+            "from": "game",
+            "sdk": "media.ts",
+            "page": "media/useGameMedia.tsx",
+            "doc": "docs/games/media.md"
+        },
+        "media": {
+            "from": "page",
+            "sdk": "media.ts",
+            "page": "media/useGameMedia.tsx",
+            "doc": "docs/games/media.md"
+        },
+        "camera-frame": {
+            "from": "page",
+            "sdk": "media.ts",
+            "page": "media/useGameMedia.tsx",
+            "doc": "docs/games/media.md"
+        },
+        "microphone-audio": {
+            "from": "page",
+            "sdk": "media.ts",
+            "page": "media/useGameMedia.tsx",
+            "doc": "docs/games/media.md"
+        },
+        "face": {
+            "from": "page",
+            "sdk": "media.ts",
+            "page": "media/useGameMedia.tsx",
+            "doc": "docs/games/media.md"
+        },
+        "menu": {
+            "from": "game",
+            "sdk": "gameMenu.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "menu-ready": {
+            "from": "page",
+            "sdk": "gameMenu.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "menu-action": {
+            "from": "page",
+            "sdk": "gameMenu.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "settings": {
+            "from": "game",
+            "sdk": "gameSettings.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "settings-ready": {
+            "from": "page",
+            "sdk": "gameSettings.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        },
+        "setting-change": {
+            "from": "page",
+            "sdk": "gameSettings.ts",
+            "page": "GamePage.tsx",
+            "doc": "docs/games/contract.md"
+        }
+    }
+}

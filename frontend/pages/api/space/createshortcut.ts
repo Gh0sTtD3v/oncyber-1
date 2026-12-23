@@ -27,7 +27,7 @@ export async function createSpace(userId, slug, userIds = []) {
     let isOwned = false;
 
     if (
-        // destinationData.tag.includes("uploaded") ||
+        Array.isArray(destinationData.tag) &&
         destinationData.tag.includes("free")
     ) {
         //

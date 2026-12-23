@@ -27,6 +27,12 @@ import {
 } from "./ktx2RoomTexture";
 
 function publish(state, quality, applied = 0, total = 0, alreadyFull = 0) {
+    // A preview's load report places these beside its held frames
+    // (features/worlds/loadReport).
+    if (process.env.NEXT_PUBLIC_LOAD_STAGES === "1")
+        try {
+            performance.mark(`world:room-texture ${state} ${applied}/${total}`);
+        } catch {}
     if (
         process.env.NODE_ENV !== "development" ||
         typeof document === "undefined"

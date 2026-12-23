@@ -31,7 +31,6 @@ export const CANONICAL_ROUTES = new Map([
     // The landing under its working name is the home page.
     ["/landing-carousel", "/"],
     ["/about", "/about"],
-    ["/feed", "/feed"],
     ["/privacy", "/privacy"],
     ["/studio", "/studio"],
 ]);

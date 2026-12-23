@@ -1,0 +1,174 @@
+{
+    "name": "%NAME%",
+    "avatar": "vrm",
+    "listing": {
+        "tagline": "a rooftop at golden hour",
+        "description": "A rooftop at sunset with a sculpture in the middle. Come up with your friends as your avatars, walk around and watch the golden hour run down.",
+        "players": {
+            "min": 1,
+            "max": 8
+        },
+        "tags": ["hangout", "social", "sunset"]
+    },
+    "page": {
+        "crowdLabel": "on the roof"
+    },
+    "network": ["cyber.mypinata.cloud"],
+    "format": "world",
+    "live": {
+        "entry": "src/game.js",
+        "shared": ["three", "three/webgpu", "@pixiv/three-vrm"]
+    },
+    "devices": ["desktop", "phone", "gamepad"],
+    "avatars": {
+        "others": "avatar",
+        "arrival": "pose",
+        "change": true
+    },
+    "arrival": {
+        "walkable": true
+    },
+    "locomotion": "lobby",
+    "departure": "matched",
+    "party": {
+        "sizes": [1, 8],
+        "formats": [
+            {
+                "id": "together",
+                "label": "Hang out together",
+                "sizes": [2, 3, 4, 5, 6, 7, 8]
+            },
+            {
+                "id": "hangout",
+                "label": "Hang out",
+                "sizes": [1, 2, 3, 4, 5, 6, 7, 8]
+            }
+        ],
+        "solo": "hangout",
+        "shared": "The rooftop is one place for everyone who comes up: there is nothing to play, only somewhere to be together.",
+        "late": "A member who arrives later steps onto the same rooftop and sees everyone already there.",
+        "dropped": "Their avatar goes; everyone else carries on walking around.",
+        "extra": "Everyone in the party is on the roof together; nobody waits for a seat."
+    },
+    "keysCheck": {
+        "start": ["KeyE"],
+        "ready": {
+            "screen": "arrival"
+        },
+        "move": "KeyW"
+    },
+    "runtime": {
+        "profile": "portable-v1",
+        "version": "1",
+        "platforms": ["web"],
+        "entries": {
+            "web": "index.html",
+            "game": "src/game.js",
+            "scenario": "scenario.json"
+        },
+        "capabilities": ["assets", "audio", "avatar", "travel"],
+        "assets": ["models/sculpture.glb"],
+        "input": {
+            "up": {
+                "keyboard": ["KeyW", "ArrowUp"],
+                "touch": "stick-up",
+                "gamepad": ["left-stick-up", "dpad-up"]
+            },
+            "down": {
+                "keyboard": ["KeyS", "ArrowDown"],
+                "touch": "stick-down",
+                "gamepad": ["left-stick-down", "dpad-down"]
+            },
+            "turnLeft": { "keyboard": ["ArrowLeft"] },
+            "turnRight": { "keyboard": ["ArrowRight"] },
+            "left": {
+                "keyboard": ["KeyA"],
+                "touch": "stick-left",
+                "gamepad": ["left-stick-left", "dpad-left"]
+            },
+            "right": {
+                "keyboard": ["KeyD"],
+                "touch": "stick-right",
+                "gamepad": ["left-stick-right", "dpad-right"]
+            },
+            "interact": {
+                "keyboard": ["KeyE", "KeyJ"],
+                "touch": "button:Go",
+                "gamepad": "button-x"
+            },
+            "camera": {
+                "keyboard": ["KeyQ"],
+                "gamepad": "right-stick-press"
+            },
+            "jump": {
+                "keyboard": ["Space"],
+                "touch": "button:Jump",
+                "gamepad": "button-a"
+            },
+            "run": {
+                "keyboard": ["ShiftLeft", "ShiftRight"],
+                "touch": "button:Run",
+                "gamepad": ["right-trigger", "left-stick-press"]
+            },
+            "back": {
+                "keyboard": ["Backspace"],
+                "gamepad": "button-b"
+            },
+            "lookX": {
+                "touch": "drag",
+                "gamepad": "right-stick-x"
+            },
+            "lookY": {
+                "touch": "drag",
+                "gamepad": "right-stick-y"
+            }
+        }
+    },
+    "credits": [
+        {
+            "title": "three.js",
+            "kind": "library",
+            "package": "three",
+            "author": "three.js authors",
+            "source": "https://github.com/mrdoob/three.js",
+            "license": "MIT",
+            "licenseFile": "licenses/three-MIT.txt"
+        },
+        {
+            "title": "three-vrm",
+            "kind": "library",
+            "package": "@pixiv/three-vrm",
+            "author": "pixiv Inc.",
+            "source": "https://github.com/pixiv/three-vrm",
+            "license": "MIT",
+            "licenseFile": "licenses/three-vrm-MIT.txt"
+        },
+        {
+            "title": "Basis Universal transcoder",
+            "kind": "library",
+            "files": [
+                "assets/basis_transcoder-*.js",
+                "assets/basis_transcoder-*.wasm"
+            ],
+            "author": "Binomial LLC",
+            "source": "https://github.com/BinomialLLC/basis_universal",
+            "license": "Apache-2.0",
+            "licenseFile": "licenses/basis-universal-Apache-2.0.txt",
+            "note": "The models kit's own build, with no code made at runtime (games/kits/models/transcoder); decodes compressed textures. Its NOTICE is licenses/basis-universal-NOTICE.txt."
+        },
+        {
+            "title": "Cinzel",
+            "kind": "font",
+            "files": ["assets/Cinzel-*.woff2"],
+            "author": "The Cinzel Project Authors",
+            "source": "https://github.com/NDISCOVER/Cinzel",
+            "license": "OFL-1.1",
+            "licenseFile": "licenses/Cinzel-OFL-1.1.txt",
+            "note": "From Oncyber's UI kit (games/kits/ui/type/cinzel)."
+        },
+        {
+            "origin": "own",
+            "files": ["models/sculpture.glb"]
+        }
+    ]
+}

@@ -4,10 +4,14 @@ import type {
     SignalingTransport,
     SignalPayload,
 } from "@utils/voiceChat/ColyseusSignaling";
+import { isPhone } from "@utils/voiceChat/voicePlan";
 
 export const LOBBY_VOICE_LIMIT = 8;
-/** Proximity peers plus stage speakers (up to 5) or, for a speaker, its listeners (up to 50). */
-export const LOBBY_SIGNAL_LIMIT = 64;
+/**
+ * Up to 8 nearby speakers, plus, for a speaker, the listeners its stage
+ * reaches: 100 from a desktop, 30 from a phone (the server tells it which).
+ */
+export const LOBBY_SIGNAL_LIMIT = 108;
 /** Every ingress and egress path is restricted before WebRTC can allocate peers. */
 export class LobbyVoiceSignaling implements SignalingTransport {
     private peers = new Set<string>();
@@ -60,7 +64,8 @@ export class LobbyVoiceSignaling implements SignalingTransport {
                     handlers.onPeerLeave(message.sessionId);
             })
         );
-        this.room.send("rtc-ready", { enabled: true });
+        // A phone sends its microphone to fewer stage listeners.
+        this.room.send("rtc-ready", { enabled: true, phone: isPhone() });
     }
     initialPeers() {
         return Array.from(this.peers);

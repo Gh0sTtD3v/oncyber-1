@@ -696,7 +696,7 @@ export class LobbyAvatarCrowd {
         image.onerror = () => {
             if (page.portraitLoads.get(slot) !== image) return;
             // A dead or blocked picture shows the guest portrait, as spaces do.
-            if (image.src !== LOBBY_GUEST_PORTRAIT) {
+            if (image.getAttribute("src") !== LOBBY_GUEST_PORTRAIT) {
                 image.src = LOBBY_GUEST_PORTRAIT;
                 return;
             }

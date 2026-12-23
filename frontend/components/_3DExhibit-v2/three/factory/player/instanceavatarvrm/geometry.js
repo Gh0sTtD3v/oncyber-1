@@ -54,6 +54,8 @@ import {
 
 import Mix from '@3utils/math/mix'
 
+import { WHOLE_NEAR_CAMERA } from './nearCamera'
+
 const levels = [1, 5, 16, 35, 80, 200, MAX_INSTANCES + 8]
 
 var tempArray = new Float32Array([0])
@@ -324,7 +326,9 @@ export default class GeometryInstancer extends InstancedBufferGeometry {
 
                 this.tempSphere.center.add(temp1)
 
-                let contains = Camera.frustum.intersectsSphere(this.tempSphere)
+                // An avatar drawn whole near the camera (the own body in VR) is
+                // under the eyes, at the edge of the view the frustum is made from.
+                let contains = wrapper.wholeNearCamera === true || Camera.frustum.intersectsSphere(this.tempSphere)
 
                 if (contains) {
 
@@ -388,11 +392,12 @@ export default class GeometryInstancer extends InstancedBufferGeometry {
 
                    
 
-                    tempArray[0] = wrapper.opacity
+                    // Plus a flag: drawn whole near the camera (material/index.js).
+                    tempArray[0] = wrapper.opacity + (wrapper.wholeNearCamera === true ? WHOLE_NEAR_CAMERA : 0)
                     cacheKeys.opacity = cacheKeys.opacity || tempArray[0] !=  this.attributes.opacity.array[c]
 
 
-                    this.attributes.opacity.array[c] = wrapper.opacity
+                    this.attributes.opacity.array[c] = tempArray[0]
 
                     if (this.opts.atlas) {
 

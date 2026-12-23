@@ -28,6 +28,8 @@ export type ConnectWalletProps = React.HTMLAttributes<HTMLDivElement> &
         forceOpen?: boolean;
         customModalWrapper?: boolean;
         header?: React.ReactNode;
+        /** The line under the header; the usual one when left out. */
+        lead?: React.ReactNode;
         fullScreenMobile?: boolean;
     };
 
@@ -51,6 +53,7 @@ const Modal = forwardRef(
             forceOpen,
             customModalWrapper = false,
             header,
+            lead,
             fullScreenMobile = false,
             ...rest
         } = props;
@@ -104,7 +107,7 @@ const Modal = forwardRef(
                     skipAuth={skipAuth}
                     skipRedirectToAccount={_skipRedirectToAccount}
                 >
-                    <ProviderButtons header={header} modalLayout />
+                    <ProviderButtons header={header} lead={lead} modalLayout />
                 </ProviderButtonsWrapper>
             </ProviderWrapper>
         ) : (
@@ -169,7 +172,11 @@ const Modal = forwardRef(
                         skipAuth={skipAuth}
                         skipRedirectToAccount={_skipRedirectToAccount}
                     >
-                        <ProviderButtons header={header} modalLayout />
+                        <ProviderButtons
+                            header={header}
+                            lead={lead}
+                            modalLayout
+                        />
                     </ProviderButtonsWrapper>
                 </ProviderWrapper>
             </ModalWrapper>

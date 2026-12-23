@@ -82,6 +82,19 @@ export const CAP_SLACK_MS = 4;
 export const ARRIVAL_GRACE_MS = 6000;
 
 /**
+ * The same wait on a desktop or laptop. A slow-ish first stretch there
+ * (a cold cache, many artworks streaming in) said nothing of the machine
+ * and cost the visitor resolution or sharp textures for the whole visit.
+ * Phones keep the short wait: running too heavy for long can crash them.
+ */
+export const DESKTOP_ARRIVAL_GRACE_MS = 15000;
+
+/** How long to wait after arrival before judging frames, by device. */
+export function arrivalGraceMs({ isMobile = false } = {}) {
+    return isMobile ? ARRIVAL_GRACE_MS : DESKTOP_ARRIVAL_GRACE_MS;
+}
+
+/**
  * Lowers the render resolution in steps when frames stay slow, so a phone
  * or weak GPU keeps a usable frame rate instead of stuttering.
  *

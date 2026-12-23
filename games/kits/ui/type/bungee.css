@@ -1,0 +1,12 @@
+/* Bungee: signs and arcades, capitals only. A display face from the kit's shelf
+   (games/kits/ui/type/README.md), for a game's own interface:
+   `font-family: "Bungee"`, weights 400 only. Latin only.
+   SIL Open Font License 1.1 (bungee/OFL.txt): a game that ships it credits it
+   (bungee/credit.json, docs/games/credits.md). */
+@font-face {
+    font-family: "Bungee";
+    src: url("./bungee/Bungee-latin.woff2") format("woff2");
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}

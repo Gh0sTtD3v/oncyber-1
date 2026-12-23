@@ -123,6 +123,7 @@ export default class SpaceFactoryAbstract {
 
 		if( background == null ) {
 
+			// tokens-ok: the 3D scene's own background, not an interface colour
 			background = new Color(opts.roomParameters?.background || "#000")
 		}
 

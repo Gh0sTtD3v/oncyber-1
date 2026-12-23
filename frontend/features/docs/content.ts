@@ -123,18 +123,122 @@ export interface FeaturedSpace {
     description?: string;
 }
 
-export function llmsText(origin: string, featured: FeaturedSpace[] = []) {
+/**
+ * The site an agent's commands must name when this deployment is not
+ * oncyber.io (a preview, a development server, someone's own copy): the
+ * `oncyber` command publishes to oncyber.io unless told otherwise. Empty
+ * on production.
+ */
+export function publishSite(
+    origin: string,
+    env: Record<string, string | undefined> = {
+        NEXT_PUBLIC_VERCEL_ENV: process.env.NEXT_PUBLIC_VERCEL_ENV,
+    }
+) {
+    return env.NEXT_PUBLIC_VERCEL_ENV === "production" ? "" : origin;
+}
+
+/**
+ * What an agent is told on a site that is not oncyber.io: every command
+ * that talks to a site names this one. Nothing when `site` is empty.
+ */
+export function siteNote(site: string) {
+    if (!site) return [];
+    return [
+        `This site is ${site}, not oncyber.io, and the \`oncyber\` command`,
+        "talks to oncyber.io unless told otherwise. Publish here, not there:",
+        `make a new project with \`npx oncyber@latest new <id> --name "Its Name" --site ${site}\``,
+        "(that writes the site into its `package.json`, so the commands run",
+        "from its folder need no flag). For a project that already exists,",
+        `put \`"oncyber": { "site": "${site}" }\` in its \`package.json\`, or`,
+        `add \`--site ${site}\` to \`login\`, \`publish\`, \`live\` and every`,
+        "`world` command. The sign-in is this site's own.",
+        "",
+    ];
+}
+
+/**
+ * The games guide as an agent on `site` should read it: the note first,
+ * and the three places that name oncyber.io for a new game say this site.
+ * The guide itself is unchanged when `site` is empty (production).
+ */
+export function guideForSite(body: string, site: string) {
+    if (!site) return body;
+    const note = siteNote(site)
+        .map((line) => (line ? `> ${line}` : ""))
+        .join("\n");
+    const here = body
+        .split('npx oncyber@latest new <id> --name "Its Name"')
+        .join(`npx oncyber@latest new <id> --name "Its Name" --site ${site}`)
+        .split("prints its link on oncyber.io")
+        .join("prints its link on this site")
+        .split("`https://oncyber.io/games/<id>`")
+        .join(`\`${site}/games/<id>\``);
+    return `${note}\n${here}`;
+}
+
+export function llmsText(
+    origin: string,
+    featured: FeaturedSpace[] = [],
+    site = ""
+) {
     const docs = allDocs();
-    const home = docs.find((doc) => !doc.slug);
     return [
         "# Oncyber",
         "",
-        `> ${home?.description || ""}`,
+        "> Make and visit 3D spaces and games on the web. To publish a game or",
+        "> a 3D experience, use the `oncyber` command: no copy of this",
+        "> project's code is needed.",
         "",
         "Oncyber is an open-source home for 3D spaces on the web: galleries,",
         "worlds people build in the browser, and a shared lobby where everyone",
         "meets and travels between them with the same identity and avatar.",
         "Each page below is also available as Markdown by adding .md to its URL.",
+        "",
+        "## For AI agents: publish to Oncyber",
+        "",
+        "Asked to publish something on Oncyber? First look at the folder you",
+        "work in: if it holds a 3D project (a three.js scene, a game, a Vite or",
+        "plain HTML app), say in one line which one you found and that you",
+        "will publish it, and go on unless the person says otherwise. If it",
+        "holds none, ask what they want to make, or make what they described.",
+        "",
+        ...siteNote(site),
+        "Asked to publish something on Oncyber, or to make a game or any",
+        `interactive 3D experience for it? Read ${origin}/games/llms.txt first`,
+        "and do every step yourself with the `oncyber` command (npm package",
+        "`oncyber`, Node 22.18 or newer): the person you work for types",
+        "nothing. Their one step is approving the sign-in: they click",
+        "Authorize on the link `npx oncyber login` prints (it also opens it",
+        "where it can). Give them that link every time: it works on any",
+        "device, their phone too, and for a day. Working in the cloud (no",
+        "browser of theirs on your machine)? Ask them to paste back the code",
+        "the page shows after Authorize, then run `npx oncyber login --code",
+        '<code>`. If the command says "not approved yet", run it again: it',
+        "waits on the same link. A three.js",
+        "project they already",
+        'made: follow the guide\'s "Bring an experience you already made". From',
+        `an empty folder: \`npx oncyber@latest new <id> --name "Its Name"${
+            site ? ` --site ${site}` : ""
+        }\``,
+        "(add `--experience` for a place, not a game), `cd <id> && npm install`, `npm install",
+        "--save-dev playwright`, `npx oncyber check` (1 to 3 minutes: give it",
+        "a long timeout), `npx oncyber login`, `npx oncyber publish` (prints",
+        "the link visitors open).",
+        "",
+        "On phones, keep the SDK's lobby thumbpad. Declare movement, jump",
+        "and run in `runtime.input` and keep the starter's `bridge.touchTurn`.",
+        "Drag the view to steer independently. See `npx oncyber docs devices`.",
+        "",
+        "Asked to change a space someone already has here (its artworks, its",
+        "layout, a game or moving things on top of it)? The same guide's",
+        '"Change a space you already have": `npx oncyber world spaces`, then',
+        "`world pull`/`push` for its content and `world script` for code that",
+        "runs on it.",
+        "",
+        "Clone the Oncyber repository only to change Oncyber itself (the",
+        '"Run Oncyber locally" and "Contribute" pages below), never to',
+        "publish a game.",
         "",
         "## Product",
         "",

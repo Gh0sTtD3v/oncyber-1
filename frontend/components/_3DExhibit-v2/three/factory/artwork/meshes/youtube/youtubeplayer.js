@@ -3,6 +3,8 @@
 
 import { EDIT_MODE, USER_INTERACTED } from "@components/_3DExhibit-v2/three/constants"
 
+import { onWorldSound, worldSoundMuted } from "@3/three/globals/worldSound"
+
 
 
 export class YoutubePlayer {
@@ -20,6 +22,12 @@ export class YoutubePlayer {
         this._paused = true
 
         this._volume = 100
+
+        // M (the visitor's sound setting) mutes the video too.
+        this._stopWorldSound = onWorldSound(() => {
+
+            if (this._audioReady) this.syncAudio()
+        })
 
         this.player.addEventListener("onReady", () => {
 
@@ -85,7 +93,7 @@ export class YoutubePlayer {
 
         if(!this._audioReady) return
 
-        if(val) {
+        if(val || worldSoundMuted()) {
 
             this.player.mute()
         }
@@ -194,9 +202,16 @@ export class YoutubePlayer {
         }
     }
 
+    dispose() {
+
+        this._stopWorldSound?.()
+
+        this._stopWorldSound = null
+    }
+
     syncAudio() {
 
-        if(this._muted) {
+        if(this._muted || worldSoundMuted()) {
 
             this.player.mute()
         }

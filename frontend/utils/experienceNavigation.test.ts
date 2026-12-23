@@ -143,7 +143,11 @@ describe("native departures before previous-space navigation", () => {
             navigation.goToPreviousExperience(fallback);
             navigation.goToPreviousExperience(fallback);
             expect(depart).toHaveBeenCalledTimes(1);
-            expect(depart).toHaveBeenCalledWith({ reducedMotion: true });
+            // To a world, not the lobby: the source plays the lobby's trip.
+            expect(depart).toHaveBeenCalledWith({
+                reducedMotion: true,
+                worldTravel: true,
+            });
             expect(replaceRoute).not.toHaveBeenCalled();
             expect(back).not.toHaveBeenCalled();
             finish();
@@ -311,6 +315,25 @@ test("a coordinate-only shallow completion cannot cancel a pending departure", a
     finish();
     for (let i = 0; i < 6; i++) await Promise.resolve();
     expect(navigate).toHaveBeenCalledWith("/position-target");
+    unregister();
+    stop();
+});
+
+test("travel to another world asks the source for the lobby's trip", async () => {
+    window.history.replaceState({ key: "world-trip" }, "", "/trip-source");
+    const stop = trackExperienceNavigation({
+        replace: jest.fn(),
+        events: { on: jest.fn(), off: jest.fn() },
+    });
+    const nav = require("./experienceNavigation");
+    const depart = jest.fn().mockResolvedValue(undefined);
+    const unregister = nav.registerExperienceDeparture(depart);
+    const navigate = jest.fn().mockResolvedValue(true);
+    nav.goToExperience("/trip-target", navigate);
+    expect(depart).toHaveBeenCalledTimes(1);
+    expect(depart.mock.calls[0][0]).toMatchObject({ worldTravel: true });
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    expect(navigate).toHaveBeenCalledWith("/trip-target");
     unregister();
     stop();
 });

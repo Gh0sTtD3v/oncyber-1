@@ -8,6 +8,8 @@ import { brandFoundation } from "@styles/brand";
 import { baseTokens } from "@styles/tokens";
 import Icon from "./Icon";
 import { MY_SPACES_HREF } from "../yourSpaces";
+import { gamesPreviewEnabled } from "@features/games/gamesPreview";
+import { MY_GAMES_HREF } from "@features/games/mine/model";
 import { amplitude_logAnalyticsEvent } from "@utils/analytics";
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES } from "locales/language";
 import { useCyberTranslation } from "@components/context/I18nContext";
@@ -206,6 +208,25 @@ export default function AccountSidebar({
                             </span>
                             {arrow}
                         </Link>
+                        {/* Where games are hidden (GAMES_PREVIEW=0), so is this row. */}
+                        {gamesPreviewEnabled() && (
+                            <Link
+                                className="sidebar-row"
+                                href={MY_GAMES_HREF}
+                                aria-current={active(MY_GAMES_HREF)}
+                                data-account-item
+                                onClick={() => finish()}
+                            >
+                                <Icon name="game" size={21} />
+                                <span>
+                                    <strong>{t("My games")}</strong>
+                                    <small>
+                                        {t("Published games and drafts")}
+                                    </small>
+                                </span>
+                                {arrow}
+                            </Link>
+                        )}
                         <button
                             type="button"
                             className="sidebar-row"

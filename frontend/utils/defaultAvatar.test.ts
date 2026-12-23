@@ -2,13 +2,13 @@ import { defaultAvatarId } from "./defaultAvatar";
 
 describe("defaultAvatarId", () => {
     it("gives signed-out visitors Summer", () => {
-        expect(defaultAvatarId(null)).toBe("sunshine");
-        expect(defaultAvatarId(undefined)).toBe("sunshine");
-        expect(defaultAvatarId({})).toBe("sunshine");
+        expect(defaultAvatarId(null)).toBe("regulars-summer");
+        expect(defaultAvatarId(undefined)).toBe("regulars-summer");
+        expect(defaultAvatarId({})).toBe("regulars-summer");
     });
 
     it("treats the anonymous studio draft as signed out", () => {
-        expect(defaultAvatarId({ walletId: "anon" })).toBe("sunshine");
+        expect(defaultAvatarId({ walletId: "anon" })).toBe("regulars-summer");
     });
 
     it("gives signed-in users their pfp avatar", () => {

@@ -1,7 +1,11 @@
 import { readTravelAvatar } from "@utils/travelAvatar";
 import { lobbyAvatarScale } from "@utils/avatarSize";
 import catalogue from "@components/_3DExhibit-v2/three/factory/player/vrms.json";
-import { defaultAvatarId, pfpAvatarId } from "@utils/defaultAvatar";
+import {
+    defaultAvatarId,
+    GUEST_AVATAR_ID,
+    pfpAvatarId,
+} from "@utils/defaultAvatar";
 
 export interface LobbyAvatarIdentity {
     settings?: { vrm?: string; avatar_size?: number };
@@ -18,6 +22,7 @@ export interface LobbyAvatarSource {
     scale?: number;
 }
 
+export const GUEST_AVATAR_URL = catalogue[GUEST_AVATAR_ID].url;
 export const DEFAULT_LOBBY_AVATAR_URL = catalogue.square.url;
 const fallback: LobbyAvatarSource = {
     id: "square",

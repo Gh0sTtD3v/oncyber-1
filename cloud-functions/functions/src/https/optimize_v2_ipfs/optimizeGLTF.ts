@@ -2,7 +2,7 @@ import { Document, NodeIO, VertexLayout } from "@gltf-transform/core";
 
 import { toktx } from "./toktx";
 
-import { KHRONOS_EXTENSIONS, EXTTextureWebP } from "@gltf-transform/extensions";
+import { modelIO } from "./modelIO";
 
 import { MeshoptSimplifier } from "meshoptimizer";
 
@@ -29,8 +29,6 @@ import textureCompress from "./scripts/texturecompress.js";
 
 import { textureResize } from "../vrmopti_ipfs/texturecompressetc/textureresize.js";
 
-import draco3d from "draco3dgltf";
-
 export async function optimizeGLTF(
     data: ArrayBuffer,
     ids: {
@@ -42,14 +40,7 @@ export async function optimizeGLTF(
 ) {
     // Load file and print contents
 
-    const io = new NodeIO()
-        .registerExtensions(KHRONOS_EXTENSIONS)
-        .registerExtensions([EXTTextureWebP]);
-
-    io.registerDependencies({
-        "draco3d.decoder": await draco3d.createDecoderModule(), // Optional.
-        "draco3d.encoder": await draco3d.createEncoderModule(), // Optional.
-    });
+    const io = await modelIO();
 
     const uint8 = new Uint8Array(data);
 

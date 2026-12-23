@@ -68,7 +68,13 @@ test("a proof names one world and one password revision, for a while", () => {
 test.each([
     ["another key", (p: string) => p, Buffer.from("other")],
     ["a changed claim", (p: string) => p.replace(/\.[^.]+\./, ".e30."), null],
-    ["a changed signature", (p: string) => p.slice(0, -2) + "AA", null],
+    [
+        "a changed signature",
+        // Always a different ending: a fixed "AA" matched the real one about
+        // once in a thousand runs.
+        (p: string) => p.slice(0, -2) + (p.endsWith("AA") ? "BA" : "AA"),
+        null,
+    ],
     ["another prefix", (p: string) => p.replace("wa1", "wa2"), null],
     ["a session token shape", () => "a.b.c", null],
     ["no proof", () => undefined, null],

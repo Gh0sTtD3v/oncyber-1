@@ -9,6 +9,7 @@ import {
     TRAVEL_ANIMATION_PLAY_MS,
     TRAVEL_ANIMATION_SPEED,
 } from "@features/lobby/travelAnimationPack";
+import { sampleTravelDeparture } from "@features/lobby/travelAnimationSequence";
 
 export const NATIVE_TRAVEL_IDLE_BLEND_MS = 180;
 /** Stand-up plus its blend into ready idle, unless motion is reduced. */
@@ -133,6 +134,23 @@ export function createNativeTravelAnimation(
             })());
         },
         hold,
+        /**
+         * Leaving for another world: the lobby's departure (settle, attack
+         * with its clap, crouch) where the native player stands. `elapsedMs`
+         * is the trip's own clock, so a slow frame never restarts a clip.
+         */
+        depart(pose: Omit<Pose, "idleTime">, elapsedMs: number) {
+            if (!avatar || disposed) return;
+            avatar.root.position.copy(pose.position as any);
+            avatar.root.rotation.y = pose.rotation;
+            const ratio =
+                Number.isFinite(pose.height) && pose.height > 0
+                    ? pose.height / avatar.height
+                    : 1;
+            avatar.root.scale.copy(sourceScale).multiplyScalar(ratio);
+            avatar.root.visible = pose.visible;
+            avatar.sampleTravelPose(sampleTravelDeparture(elapsedMs, reduced));
+        },
         standUp(now: number, reducedMotion: boolean) {
             reduced ||= reducedMotion;
             standingAt ??= now;

@@ -61,11 +61,20 @@ describe("ColyseusSignaling", () => {
         sig.start(makeHandlers());
 
         // rtc-ready was sent...
-        expect(room.sent).toEqual([{ type: "rtc-ready", payload: undefined }]);
+        expect(room.sent).toEqual([{ type: "rtc-ready", payload: { plan: 1 } }]);
         // ...and the inbound handlers exist (so a bounced-back offer is caught)
         expect(room._has("rtc-signal")).toBe(true);
         expect(room._has("rtc-join")).toBe(true);
         expect(room._has("rtc-leave")).toBe(true);
+    });
+
+    test("plan: false asks for the old voice and joins everyone in the room", () => {
+        const room = makeRoom("me", ["A", "B"]);
+        const sig = new ColyseusSignaling(room, { plan: false });
+        const handlers = makeHandlers();
+        sig.start(handlers);
+        expect(room.sent).toEqual([{ type: "rtc-ready", payload: undefined }]);
+        expect(sig.initialPeers()).toEqual(["A", "B"]);
     });
 
     test("send() puts {to, payload} on the wire under rtc-signal", () => {
@@ -158,7 +167,7 @@ describe("ColyseusSignaling", () => {
         room.state.players.set("B", {});
         room._fireState();
 
-        expect(room.sent).toEqual([{ type: "rtc-ready", payload: undefined }]);
+        expect(room.sent).toEqual([{ type: "rtc-ready", payload: { plan: 1 } }]);
         expect(sig.initialPeers()).toEqual([]);
         expect(h.onSignal).not.toHaveBeenCalled();
         expect(h.onPeerJoin).not.toHaveBeenCalled();
@@ -192,5 +201,82 @@ describe("ColyseusSignaling", () => {
         expect(h.onPeerJoin).not.toHaveBeenCalled();
         expect(h.onPeerLeave).not.toHaveBeenCalled();
         expect(h.onSignal).not.toHaveBeenCalled();
+    });
+
+    describe("with the room's voice plan", () => {
+        const plan = (...peers: Array<[string, number]>) => ({
+            r: 20,
+            f: 0,
+            u: 1,
+            a: null,
+            p: peers,
+        });
+
+        test("from the first plan on, only the people it names are peers", () => {
+            const room = makeRoom("me", ["A", "B", "C"]);
+            const sig = new ColyseusSignaling(room);
+            const h = makeHandlers();
+            sig.start(h);
+            sig.initialPeers().forEach((id) => h.onPeerJoin(id));
+            h.onPeerJoin.mockClear();
+
+            room._deliver("voice-plan", plan(["A", 3], ["D", 0]));
+
+            expect(h.onPeerLeave.mock.calls.map((c) => c[0]).sort()).toEqual([
+                "B",
+                "C",
+            ]);
+            expect(h.onPeerJoin.mock.calls.map((c) => c[0])).toEqual(["D"]);
+            expect(sig.initialPeers().sort()).toEqual(["A", "D"]);
+
+            // an rtc-join or a signal from someone outside the plan is ignored
+            h.onPeerJoin.mockClear();
+            room._deliver("rtc-join", { sessionId: "B" });
+            room._deliver("rtc-signal", { from: "B", payload: { kind: "offer" } });
+            expect(h.onPeerJoin).not.toHaveBeenCalled();
+            expect(h.onSignal).not.toHaveBeenCalled();
+            sig.send("B", { kind: "offer" } as any);
+            expect(room.sent.filter((m: any) => m.type === "rtc-signal")).toEqual([]);
+        });
+
+        test("tells listeners about a plan before its peers join", () => {
+            const room = makeRoom("me");
+            const sig = new ColyseusSignaling(room);
+            const order: string[] = [];
+            sig.onPlan((p) => order.push(`plan ${[...p.peers.keys()].join()}`));
+            sig.start({
+                onSignal: jest.fn(),
+                onPeerJoin: (id) => order.push(`join ${id}`),
+                onPeerLeave: jest.fn(),
+            });
+            room._deliver("voice-plan", plan(["A", 1]));
+            expect(order).toEqual(["plan A", "join A"]);
+            expect(sig.plan?.peers.get("A")).toEqual({
+                id: "A",
+                hear: true,
+                send: false,
+                mode: "near",
+            });
+        });
+
+        test("a room without a plan keeps everyone a peer", () => {
+            const room = makeRoom("me", ["A"]);
+            const sig = new ColyseusSignaling(room);
+            const h = makeHandlers();
+            sig.start(h);
+            room._deliver("rtc-join", { sessionId: "B" });
+            expect(h.onPeerJoin).toHaveBeenCalledWith("B");
+            expect(sig.plan).toBeNull();
+        });
+
+        test("sends flags as voice-flags", () => {
+            const room = makeRoom("me");
+            const sig = new ColyseusSignaling(room);
+            sig.setFlags({ mic: false, phone: true });
+            expect(room.sent).toContainEqual({
+                type: "voice-flags",
+                payload: { mic: false, phone: true },
+            });
+        });
     });
 });

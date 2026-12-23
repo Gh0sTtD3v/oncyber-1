@@ -167,14 +167,11 @@ async function main() {
     loadEnv(option("env"));
     // Loaded after the env file: these read their keys when first required.
     const admin = (await import("firebase-admin")).default;
-    const { NodeIO } = await import("@gltf-transform/core");
-    const { KHRONOS_EXTENSIONS, EXTTextureWebP } = await import(
-        "@gltf-transform/extensions"
-    );
-    const { MeshoptDecoder, MeshoptEncoder } = await import("meshoptimizer");
-    const draco3d = (await import("draco3dgltf")).default;
     const { ktx2Steps, onlyKtx2 } = await import(
         "../https/optimize_v2_ipfs/optimizeGLTF"
+    );
+    const { modelIO, glbExtensionsUsed, droppedExtensions } = await import(
+        "../https/optimize_v2_ipfs/modelIO"
     );
     const { uploadModel3D } = await import("../utils/ipfsUpload");
 
@@ -196,17 +193,7 @@ async function main() {
     if (APPLY && !process.env.PINATA_JWT_KEY)
         throw new Error("--apply needs PINATA_JWT_KEY");
 
-    const io = new NodeIO()
-        .registerExtensions(KHRONOS_EXTENSIONS)
-        .registerExtensions([EXTTextureWebP])
-        .registerDependencies({
-            "draco3d.decoder": await draco3d.createDecoderModule(),
-            "draco3d.encoder": await draco3d.createEncoderModule(),
-            "meshopt.decoder": MeshoptDecoder,
-            "meshopt.encoder": MeshoptEncoder,
-        });
-    await MeshoptDecoder.ready;
-    await MeshoptEncoder.ready;
+    const io = await modelIO();
 
     // Which destinations.
     const collection = db.collection("new-destinations");
@@ -274,6 +261,12 @@ async function main() {
                     await document.transform(...ktx2Steps(job.size));
                     if (!onlyKtx2(document))
                         throw new Error("some textures did not encode");
+                    const lost = droppedExtensions(
+                        glbExtensionsUsed(bytes),
+                        document
+                    );
+                    if (lost.length)
+                        throw new Error(`copy would lose ${lost.join(", ")}`);
                     const out = await io.writeBinary(document);
                     console.log(
                         `    ${mb(bytes.byteLength)} -> ${mb(

@@ -40,3 +40,15 @@ in the repository. See [`docs/fonts.md`](docs/fonts.md).
 
 Everything else under `frontend/public/` (images, icons, landing media) is
 Oncyber's own work and is covered by `LICENSE` unless a file says otherwise.
+
+<!-- games-credits:start -->
+
+<!-- prettier-ignore-start -->
+
+## Games
+
+Generated from each game's `credits` in `games/<id>/game.json` by `pnpm games:credits`; edit the manifests, not this section. Files a game marks as made for it are Oncyber's own work and are not listed. Rules: [`docs/games/credits.md`](docs/games/credits.md).
+
+<!-- prettier-ignore-end -->
+
+<!-- games-credits:end -->

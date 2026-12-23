@@ -25,6 +25,21 @@ credentials through Cloudflare's API; the token never reaches browsers),
 otherwise coturn with `TURN_SECRET` + `TURN_HOST`. The lobby world server
 serves the same `/turnCredentials`.
 
+### Party rooms and server physics
+
+A `CyberRoom` whose label is a party's (`isPartyRoom` in
+`src/rooms/cyber/match/limits.ts`) also keeps a roster of at most 32 members
+(and admits no more clients than that) and relays the game's match channel
+(`src/rooms/cyber/events/MatchChannelHandler.ts`). If the party's host sends
+a scene, the room steps that physics world itself at 60 Hz
+(`src/physics/serverPhysics.ts`, over the same `world.ts` as
+`games/kits/physics`). One process serves every room on a small CPU, so
+`ARENA_PHYSICS_MAX_WORLDS` caps the worlds stepping at once (default 3; `0`
+turns server physics off) and a host past the cap is refused with a reason.
+A host may set or stop a scene about once every two seconds, and a world
+whose steps keep taking over 8 ms is stopped and the room told why. The
+arena's WebSocket takes messages of at most 2 MiB.
+
 ## Shared world with WebTransport (protocol v2)
 
 The new shared-world service uses CPU workers over shared authoritative state,

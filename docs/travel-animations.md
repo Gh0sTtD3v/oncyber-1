@@ -84,3 +84,46 @@ and `lobbyTravelPeers.ts` under the native renderer's `three/utils/` directory.
 The pack has asset/continuity tests; adapters and native arrival have phase,
 readiness and cancellation tests. Browser validation of the new clips is a
 separate check and is not implied by those tests.
+
+## World to world
+
+Leaving one world for another (a gallery for a gallery, a gallery for a
+game) plays the same departure where the visitor stands, without the lobby
+(`frontend/features/lobby/worldToWorldTravel.ts`,
+`three/utils/worldTravelDeparture.ts`). The rules, set by the owner on
+2026-12-19:
+
+-   The world goes dark at once: everything but the travellers is hidden and
+    the background is black before the next frame.
+-   The camera never turns. The trip is watched from where the visitor's
+    camera already was, behind their avatar. It moves only when it has to,
+    straight back along its own line of sight: out of first person, or away
+    from a party until everyone fits, and it is in place on the clap. First
+    person means within a metre of the avatar's body, feet to head: a camera
+    high overhead looking down sees the avatar and stays where it is.
+-   The clips and their timing are the lobby's (`sampleTravelDeparture`):
+    settle, attack with its clap, crouch. The next world's arrival starts
+    from that crouch, so its stand-up follows without a cut.
+-   A room leaving together ("take everyone") claps together. Each screen
+    draws everyone else as temporary rigs in a line-up around its own
+    visitor (`travelLineup`: one row to six, staggered rows up to forty) and
+    plays them on that visitor's clock. The rigs load, a few at a time,
+    while the five-second countdown runs (`three/utils/worldTravelParty.ts`),
+    and the moderator counts down with the room instead of leaving first.
+-   A game as the destination is staged under the trip's last frame, as the
+    lobby stages it: the page hands the game the trip's view in `enter` and
+    lifts the cover on `arrival-ready`
+    (`frontend/features/games/room/worldArrival.ts`). The game sees
+    `arrival.from: "lobby"`.
+-   A destination is drawn while it stages its reveal. From the lobby, the
+    destination's frame is barely there (opacity 0.01, `data-staging` in
+    `Lobby.tsx`) from `stage-reveal` until it is shown: a fully transparent
+    frame is not drawn, and a game inside it, in a frame of its own, then
+    gets no animation frames and appears for a frame with the picture it
+    drew before. A game posts `arrival-ready` once its arrival frame has
+    really been drawn.
+-   Reduced motion keeps the plain exit.
+
+Known limits: a visitor who presses Stay is still drawn leaving on the
+others' screens; travellers land on the destination's spawn point, not in
+the line-up; a game as the source leaves as it always did.

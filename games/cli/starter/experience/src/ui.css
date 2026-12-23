@@ -1,0 +1,181 @@
+/* %NAME%'s interface: dusk plum for surfaces, sun gold for what can be
+   pressed and for the golden hour, a rose for the last light, cream for
+   words. The typeface is Cinzel, carved capitals like a rooftop sign. */
+#ui {
+    --plum-0: #2a1630;
+    --plum-1: #46223f;
+    --sun: #ffb347;
+    --sun-hi: #ffe0a3;
+    --rose: #ff6f61;
+    --cream: #fff3e2;
+    --top: calc(var(--oncyber-safe-top, 0px) + 14px);
+    --right: calc(var(--oncyber-safe-right, 0px) + 14px);
+    --bottom: calc(var(--oncyber-safe-bottom, 0px) + 14px);
+    --left: calc(var(--oncyber-safe-left, 0px) + 14px);
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    font-family: "Cinzel", Georgia, serif;
+    color: var(--cream);
+}
+#ui button {
+    pointer-events: auto;
+    font: 700 14px/1 "Cinzel", Georgia, serif;
+    letter-spacing: 0.08em;
+    color: var(--plum-0);
+    background: var(--sun);
+    border: 2px solid var(--plum-0);
+    border-radius: 999px;
+    padding: 10px 18px;
+    box-shadow: 0 4px 0 var(--plum-0);
+    cursor: pointer;
+    transition: transform 0.08s, box-shadow 0.08s;
+}
+#ui button:active {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 var(--plum-0);
+}
+#ui button:focus-visible {
+    outline: 3px solid var(--sun-hi);
+    outline-offset: 3px;
+}
+#ui button.quiet {
+    background: var(--plum-1);
+    color: var(--cream);
+}
+.screen {
+    position: absolute;
+    inset: 0;
+    display: none;
+    padding: var(--top) var(--right) var(--bottom) var(--left);
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(
+        circle at 50% 70%,
+        transparent,
+        rgba(42, 22, 48, 0.6)
+    );
+}
+.screen.show,
+body.hud-measure .screen {
+    display: flex;
+}
+body.hud-measure .screen:not(.show),
+body.hud-measure .hud:not(.show),
+body.hud-measure .hud > * {
+    visibility: hidden;
+}
+.title {
+    text-align: center;
+    pointer-events: auto;
+    max-height: 100%;
+    overflow-y: auto;
+}
+.title .sun-icon {
+    width: clamp(32px, 9vh, 64px);
+    height: clamp(32px, 9vh, 64px);
+}
+.title h1 {
+    margin: 0 0 8px;
+    font-size: clamp(28px, min(9vw, 11vh), 88px);
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    color: var(--sun-hi);
+    text-shadow: 0 4px 0 var(--plum-0), 0 0 30px var(--sun);
+}
+.title p {
+    margin: 0 0 clamp(8px, 3vh, 20px);
+    font-size: 16px;
+}
+.hud {
+    position: absolute;
+    inset: 0;
+    display: none;
+}
+.hud.show,
+body.hud-measure .hud {
+    display: block;
+}
+.hud > * {
+    position: absolute;
+    margin: 0;
+    pointer-events: auto;
+}
+#sign {
+    top: var(--top);
+    left: var(--left);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px 10px 10px;
+    background: var(--plum-0);
+    border: 2px solid var(--sun);
+    border-radius: 16px;
+}
+#sign .sun-icon {
+    width: 44px;
+    height: 44px;
+}
+#sign .name {
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    color: var(--sun-hi);
+}
+#sign .label {
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    opacity: 0.8;
+}
+#sign .time {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--sun);
+    font-variant-numeric: tabular-nums;
+}
+#sign[data-state="last"] .time {
+    color: var(--rose);
+}
+#sign[data-state="night"] .time {
+    color: var(--cream);
+    opacity: 0.7;
+}
+/* The sun icon sinks as the golden hour runs out: --value 1 high, 0 set. */
+.sun-icon .disc {
+    transform: translateY(calc((1 - var(--value, 1)) * 14px));
+    transition: transform 0.4s;
+}
+#buttons {
+    right: var(--right);
+    bottom: var(--bottom);
+    display: flex;
+    gap: 8px;
+}
+body.leaving #ui,
+body.leaving .oncyber-controls {
+    display: none !important;
+}
+body:is([data-screen="boot"], [data-screen="title"]) .oncyber-controls {
+    display: none;
+}
+@media (pointer: coarse) {
+    #buttons {
+        top: var(--top);
+        bottom: auto;
+    }
+}
+@media (pointer: coarse) and (max-width: 600px) {
+    #buttons {
+        top: calc(var(--top) + 80px);
+    }
+    #buttons button {
+        min-height: 44px;
+        padding-inline: 12px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #ui * {
+        transition: none !important;
+        animation: none !important;
+    }
+}

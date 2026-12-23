@@ -12,6 +12,9 @@ import { WORLD_DISSOLVE_MS } from "@features/lobby/worldTravelTiming";
 jest.mock("@3renderer", () => ({ __esModule: true, default: {} }), {
     virtual: true,
 });
+jest.mock("@features/lobby/webgpu/avatarAdapter", () => ({
+    createAvatar: jest.fn(() => Promise.reject(new Error("No rig in tests."))),
+}));
 jest.mock("@features/lobby/warmWorldTransition", () => ({
     warmWorldTransition: jest.fn(async () => {}),
 }));
@@ -729,4 +732,73 @@ test("artwork beyond the room bounds cannot give nearby artwork a later departur
         mockPlayers.main.position,
         120
     );
+});
+
+test("travel to another world goes dark at once, builds no dissolve and hands on the view it had", async () => {
+    const {
+        WORLD_TRAVEL_CAMERA_MS,
+    } = require("@features/lobby/worldToWorldTravel");
+    const room = mockRoot.currentSpace.scene;
+    const player = mockPlayers.main;
+    mockScene.children = [room, player, mockRoot.currentArtworks];
+    mockScene.background = new THREE.Color(0.2, 0.3, 0.4);
+    const sky = mockScene.background;
+    const done = jest.fn();
+    const pending = controller.depart({
+        reducedMotion: false,
+        worldTravel: true,
+    });
+    pending.then(done);
+    // Dark before a frame is drawn; the visitor stays.
+    expect(mockCreateReveal).not.toHaveBeenCalled();
+    expect(mockCreateSky).not.toHaveBeenCalled();
+    expect(room.visible).toBe(false);
+    expect(mockRoot.currentArtworks.visible).toBe(false);
+    expect(player.visible).toBe(true);
+    expect(mockScene.background.getHex()).toBe(0);
+    expect(mockCamera.active).toBe(false);
+    await tick(16);
+    expect(world.nextUpdate).not.toHaveBeenCalled();
+    // No rig can be made here: the trip leaves once the camera is in place.
+    (performance.now as jest.Mock).mockReturnValue(WORLD_TRAVEL_CAMERA_MS);
+    mockListeners.get("pre").forEach((fn) => fn());
+    await tick(WORLD_TRAVEL_CAMERA_MS);
+    expect(world.nextUpdate).toHaveBeenCalledTimes(1);
+    expect(done).not.toHaveBeenCalled();
+    rendered.shift()();
+    const view = await pending;
+    expect(view.cameraMode).toBe("third-person");
+    expect(view.avatarTravelPose).toBe("idle");
+    // The camera never turned: the view handed on is the one the visitor
+    // had, measured from their feet.
+    const camera = mockCamera.current;
+    expect(view.cameraOffset.x).toBeCloseTo(
+        camera.position.x - player.position.x
+    );
+    expect(view.cameraOffset.y).toBeCloseTo(
+        camera.position.y - player.position.y
+    );
+    expect(view.cameraOffset.z).toBeCloseTo(
+        camera.position.z - player.position.z
+    );
+    expect(
+        require("@utils/nativeWorldTravel").captureWorldTravelFrame
+    ).toHaveBeenCalledWith(view, mockCanvas, expect.any(Function));
+    // Called off: the world comes back as it was.
+    controller.dispose();
+    expect(room.visible).toBe(true);
+    expect(mockRoot.currentArtworks.visible).toBe(true);
+    expect(mockScene.background).toBe(sky);
+    delete mockScene.children;
+    delete mockScene.background;
+});
+
+test("reduced motion travels to another world through the plain exit", async () => {
+    const pending = controller.depart({
+        reducedMotion: true,
+        worldTravel: true,
+    });
+    pending.catch(() => {});
+    expect(mockCreateReveal).toHaveBeenCalled();
+    expect(mockRoot.currentSpace.scene.visible).toBe(true);
 });

@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import { studioTokens as studio } from "@styles/tokens";
 import { tx } from "@components/context/I18nContext";
 import ExperienceControlIcon from "@ui/components/ExperienceControlIcon";
 
@@ -38,9 +39,9 @@ const Help = styled.a`
     width: 40px;
     height: 40px;
     border-radius: 50%;
-    color: var(--studio-ink, #f3f3f1);
+    color: var(--studio-ink, ${studio.color.ink});
     /* Bare like the About page's mark; the shadow keeps it readable over a
-       bright scene. */
+       bright scene. tokens-ok: a shadow, not an interface colour. */
     filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.55));
     opacity: 0.86;
     transition: opacity 150ms ease, transform 150ms ease;
@@ -52,7 +53,7 @@ const Help = styled.a`
 
     &:focus-visible {
         opacity: 1;
-        outline: 2px solid var(--studio-focus, #5b8cff);
+        outline: 2px solid var(--studio-focus, ${studio.color.accent});
         outline-offset: 2px;
     }
 

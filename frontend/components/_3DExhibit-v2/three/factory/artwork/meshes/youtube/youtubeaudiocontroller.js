@@ -5,6 +5,8 @@ import Camera 		from "@3camera"
 
 import audioListener from "@3/three/globals/audioListener";
 
+import { heardWorldSound } from "@3/three/globals/worldSound";
+
 import {
 
     AUDIO_TYPES,
@@ -190,6 +192,8 @@ export class YoutubAudioController extends AbstractAudioController {
 
             this.isOutsideAudioRange = false
 
+            if (!this.isPaused && !this.isWorldPaused) heardWorldSound()
+
             let scaledDistance = this.currentDistance / this.volumeScale
 
             let decayedGain = Math.min(
@@ -220,6 +224,8 @@ export class YoutubAudioController extends AbstractAudioController {
     dispose() {
 
         if(this.wasDisposed) return
+
+        this.player?.dispose?.()
 
         super.dispose()
     }

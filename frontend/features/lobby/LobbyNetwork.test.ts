@@ -242,15 +242,15 @@ describe("bounded voice admission", () => {
         };
         const transport = new LobbyVoiceSignaling(
             room,
-            Array.from({ length: 80 }, (_, i) => `peer${i}`)
+            Array.from({ length: 130 }, (_, i) => `peer${i}`)
         );
         transport.start(handlers);
-        expect(transport.initialPeers()).toHaveLength(64);
+        expect(transport.initialPeers()).toHaveLength(108);
         callbacks.get("rtc-signal")({
-            from: "peer79",
+            from: "peer129",
             payload: { kind: "offer" },
         });
-        callbacks.get("rtc-join")({ sessionId: "peer79" });
+        callbacks.get("rtc-join")({ sessionId: "peer129" });
         expect(handlers.onSignal).not.toHaveBeenCalled();
         expect(handlers.onPeerJoin).not.toHaveBeenCalled();
         callbacks.get("rtc-signal")({
@@ -258,7 +258,7 @@ describe("bounded voice admission", () => {
             payload: { kind: "offer" },
         });
         expect(handlers.onSignal).toHaveBeenCalledTimes(1);
-        transport.send("peer79", { kind: "offer" });
+        transport.send("peer129", { kind: "offer" });
         expect(room.send).not.toHaveBeenCalledWith(
             "rtc-signal",
             expect.anything()
@@ -267,9 +267,9 @@ describe("bounded voice admission", () => {
         callbacks.get("rtc-join")({ sessionId: "peer0" });
         expect(handlers.onPeerJoin).toHaveBeenCalledWith("peer0");
         handlers.onPeerLeave.mockClear();
-        transport.replacePeers(["peer7", "peer70"]);
-        expect(handlers.onPeerLeave).toHaveBeenCalledTimes(63);
-        expect(handlers.onPeerJoin).toHaveBeenCalledWith("peer70");
+        transport.replacePeers(["peer7", "peer120"]);
+        expect(handlers.onPeerLeave).toHaveBeenCalledTimes(107);
+        expect(handlers.onPeerJoin).toHaveBeenCalledWith("peer120");
         transport.dispose();
         transport.dispose();
         expect(

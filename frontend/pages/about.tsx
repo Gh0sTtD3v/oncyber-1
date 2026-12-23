@@ -6,7 +6,9 @@ import JsonLd from "@components/JsonLd";
 import ExperienceControlIcon from "@ui/components/ExperienceControlIcon";
 import CopyPromptButton, {
     contributePrompt,
+    publishPrompt,
 } from "@features/docs/CopyPromptButton";
+import { gamesPreviewEnabled } from "@features/games/gamesPreview";
 import Icon from "@features/landing-carousel/components/Icon";
 import { experienceControl } from "@features/content-host/experienceChrome";
 import Markdown from "@features/docs/markdown";
@@ -89,7 +91,12 @@ const PLACES = [
  * canvas, panels with soft corners, mono section labels, the shared action
  * buttons, and the hand-shaped marks from the lobby dock as its pictures.
  */
+/** What each prompt button says, so the two are told apart. */
+const PUBLISH_LABEL = "Publish your game with AI";
+const CONTRIBUTE_LABEL = "Contribute with AI";
+
 export default function About({ lead, faq }: Props) {
+    const gamesOn = gamesPreviewEnabled();
     useEffect(() => {
         amplitude_logAnalyticsEvent("visit_about");
     }, []);
@@ -127,10 +134,15 @@ export default function About({ lead, faq }: Props) {
                     <h1>A place on the web to make and visit 3D spaces.</h1>
                     <p className="lead">{lead}</p>
                     <div className="actions">
+                        {/* The first button is the one most visitors
+                            want: their game on Oncyber, which needs no
+                            copy of this repository. Changing Oncyber
+                            itself is the smaller line under it. */}
                         <CopyPromptButton
                             agents={["claude", "codex", "cursor"]}
                             className="action white"
-                            prompt={contributePrompt}
+                            prompt={gamesOn ? publishPrompt : contributePrompt}
+                            label={gamesOn ? PUBLISH_LABEL : CONTRIBUTE_LABEL}
                         />
                         <Link href="/" className="action">
                             Explore worlds
@@ -139,15 +151,25 @@ export default function About({ lead, faq }: Props) {
                             Jump In
                         </Link>
                     </div>
-                    <a
-                        className="source"
-                        href={GITHUB_URL}
-                        target="_blank"
-                        rel="noreferrer"
-                    >
-                        Open source on GitHub
-                        <span aria-hidden="true"> ↗</span>
-                    </a>
+                    <p className="sources">
+                        <a
+                            className="source"
+                            href={GITHUB_URL}
+                            target="_blank"
+                            rel="noreferrer"
+                        >
+                            Open source on GitHub
+                            <span aria-hidden="true"> ↗</span>
+                        </a>
+                        {gamesOn && (
+                            <CopyPromptButton
+                                agents={[]}
+                                className="source"
+                                prompt={contributePrompt}
+                                label={CONTRIBUTE_LABEL}
+                            />
+                        )}
+                    </p>
                 </section>
 
                 <section aria-labelledby="about-features">
@@ -167,6 +189,31 @@ export default function About({ lead, faq }: Props) {
                         ))}
                     </ul>
                 </section>
+
+                {gamesOn && (
+                    <section aria-labelledby="about-bring">
+                        <h2 id="about-bring" className="label">
+                            Bring your own
+                        </h2>
+                        <div className="bring">
+                            <p>
+                                Made a 3D experience with an AI agent? Paste
+                                this into it. It moves your work onto Oncyber,
+                                asks what to keep, and publishes it: visitors
+                                arrive as their own avatars, with their friends,
+                                voice and chat. The same prompt lets your agent
+                                change a space you already have here, and add a
+                                game on top of it.
+                            </p>
+                            <CopyPromptButton
+                                agents={["claude", "codex", "cursor"]}
+                                className="action"
+                                prompt={publishPrompt}
+                                label={PUBLISH_LABEL}
+                            />
+                        </div>
+                    </section>
+                )}
 
                 <section aria-labelledby="about-questions">
                     <h2 id="about-questions" className="label">
@@ -349,9 +396,18 @@ const Page = styled.div`
         ${whiteAction}
     }
     /* Under the actions, where the code is. */
+    .sources {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px 24px;
+        margin: 20px 0 0;
+    }
     .source {
         display: inline-block;
-        margin-top: 20px;
+        padding: 0;
+        border: 0;
+        background: none;
         font: 400 12px/16px var(--oc-mono);
         letter-spacing: 0.02em;
         color: var(--oc-muted);
@@ -380,17 +436,39 @@ const Page = styled.div`
     .copy-prompt img[data-white] {
         filter: invert(1);
     }
+    /* On the outline button the marks stay white, as drawn. */
+    .copy-prompt:not(.white) img[data-white] {
+        filter: none;
+    }
     /* The label keeps the width of its longer wording, so the row stays
        still when it changes to Copied. */
+    /* The contributor prompt is a line of text, like the GitHub link. */
+    .copy-prompt.source {
+        padding: 0;
+        gap: 0;
+    }
     .copy-prompt > span:last-child {
         display: inline-grid;
         text-align: left;
     }
     .copy-prompt > span:last-child::after {
-        content: "Copy for AI";
+        content: attr(data-label);
         height: 0;
         overflow: hidden;
         visibility: hidden;
+    }
+
+    /* Bring your own: a sentence and the prompt beside it. */
+    .bring {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 16px 24px;
+    }
+    .bring p {
+        flex: 1 1 320px;
+        margin: 0;
+        color: var(--oc-muted);
     }
 
     /* Section labels in the quiet mono voice. */

@@ -4,9 +4,16 @@ import { Vector3 } from "three";
 
 export class GamePadController {
 
-    constructor(gamepad) {
+    /**
+     * @param { Gamepad } gamepad
+     * @param { string | null } [hand] - the controller's handedness
+     */
+    constructor(gamepad, hand = null) {
 
         this.ticking = false;
+
+        /** "left", "right", "none" or null (vrComfort.js). */
+        this.hand = hand;
 
         this.pan = new Vector3(0,0,0);
 

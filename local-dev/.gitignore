@@ -2,3 +2,4 @@
 .emulator-data/
 *-debug.log
 .java/
+firebase-export-*/

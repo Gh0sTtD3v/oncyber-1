@@ -46,8 +46,10 @@ and corrects it smoothly when the server answers, and it interpolates everyone
 else. In crowded rooms each visitor gets detailed updates for the people nearest
 to them, at a lower rate for people further away.
 
-Large voice rooms use a stage: up to five speakers, heard by the 50 nearest
-listeners. The local server listens on `127.0.0.1:2568` only. If the same
+Large voice rooms use a stage: up to eight speakers, each heard by the 100
+nearest listeners (30 when the speaker is on a phone, fewer on a slow upload).
+In game rooms and galleries everyone else hears the people around them; the
+circle widens when the world is empty and shrinks to 20 m in a crowd. The local server listens on `127.0.0.1:2568` only. If the same
 account joins twice, the older window is told it joined somewhere else.
 
 :::

@@ -15,6 +15,8 @@
     "Your galleries and experiences": "Tus galerías y experiencias",
     "My destinations": "Mis destinos",
     "The places you own": "Los lugares que tienes",
+    "My games": "Mis juegos",
+    "Published games and drafts": "Juegos publicados y borradores",
     "Friends": "Amigos",
     "Friends and requests": "Amigos y solicitudes",
     "Account": "Cuenta",
@@ -770,5 +772,7 @@
     "Show curator note": "Mostrar nota del curador",
     "Show artwork details": "Mostrar detalles de la obra",
     "Help on Discord": "Ayuda en Discord",
-    "Fill in the label to show it on the wall.": "Completa la cartela para mostrarla en la pared."
+    "Fill in the label to show it on the wall.": "Completa la cartela para mostrarla en la pared.",
+    "Search my games": "Buscar en mis juegos",
+    "Search your games…": "Busca tus juegos…"
 }

@@ -7,6 +7,7 @@ import {
     MINIMUM_VRM_BOX,
     avatarHeightToSize,
     avatarSizeToHeight,
+    worldAvatarSize,
 } from "./avatarHeight";
 import {
     DefaultRoomParameters,
@@ -58,4 +59,37 @@ test("a new upload starts in metres; loaded destinations are left alone", () => 
     // Each upload gets its own copy.
     params.fog.enabled = true;
     expect(DefaultRoomParameters.fog.enabled).toBe(false);
+});
+
+describe("worldAvatarSize", () => {
+    test("a size set on the space wins over the destination's", () => {
+        expect(
+            worldAvatarSize({
+                exhibit: { params: { avatarSize: 0.5 } },
+                roomParameters: { avatarSize: 0.23 },
+            })
+        ).toBe(0.5);
+        expect(
+            worldAvatarSize({
+                exhibit: { params: {} },
+                roomParameters: { avatarSize: 0.23 },
+            })
+        ).toBe(0.23);
+    });
+
+    test("an older destination's eye height leaves the visitor's size alone", () => {
+        // The Starry Night dome: user_height 2.3, no avatar size anywhere.
+        // Production keeps the visitor's standard size there.
+        expect(
+            worldAvatarSize({
+                exhibit: { params: {} },
+                roomParameters: { user_height: 2.3 } as any,
+            })
+        ).toBeNull();
+    });
+
+    test("with nothing to go by the visitor keeps their own size", () => {
+        expect(worldAvatarSize({ roomParameters: {} })).toBeNull();
+        expect(worldAvatarSize(null)).toBeNull();
+    });
 });

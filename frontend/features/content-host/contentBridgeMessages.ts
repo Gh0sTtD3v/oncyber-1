@@ -14,7 +14,9 @@
  * - `init`, host to world, with `capabilities`: each time the world's
  *   document loads. It starts a new session; older answers are dropped.
  * - `request`, world to host, with `id` and `method` (one of `methods`):
- *   `ready()`, `openMenu()` and `requestWalletAddress()` in the SDK.
+ *   `ready()`, `loading()`, `openMenu()` and `requestWalletAddress()` in
+ *   the SDK. `loading` says the world is still preparing and will say
+ *   `ready`: the host keeps its own loading screen up until then.
  * - `result`, host to world, with `id`, `method` and `payload`: a request
  *   succeeded.
  * - `error`, host to world, with `id`, `method` and `error` (a code such as
@@ -39,6 +41,7 @@ export const CONTENT_PROTOCOL = {
     /** What a world can ask the host for. */
     methods: {
         ready: "ready",
+        loading: "loading",
         menu: "menu",
         walletConnect: "wallet.connect",
     },

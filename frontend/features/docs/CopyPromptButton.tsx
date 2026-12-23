@@ -41,10 +41,22 @@ export function contributePrompt(origin: string) {
     ].join("\n");
 }
 
+/**
+ * The prompt for someone who wants their 3D game or experience on Oncyber
+ * (or a space they have here changed): one line, with room to say more
+ * after it. Everything else is in /llms.txt, which the agent reads first:
+ * it finds the project in its folder, confirms it is the one meant, and
+ * does every step itself.
+ */
+export function publishPrompt(origin: string) {
+    return `Read ${origin}/llms.txt and help me publish my 3D game on Oncyber.\n\n`;
+}
+
 export default function CopyPromptButton({
     agents = AGENT_ICONS,
     className,
     prompt = agentPrompt,
+    label = "Copy for AI",
 }: {
     /** What is copied; the page's address is passed in. */
     prompt?: (origin: string) => string;
@@ -52,6 +64,8 @@ export default function CopyPromptButton({
     agents?: readonly AgentIcon[];
     /** Added to `copy-prompt`, for the page's own button style. */
     className?: string;
+    /** What the button says, so a page with two prompts tells them apart. */
+    label?: string;
 } = {}) {
     const [copied, setCopied] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout>>();
@@ -75,19 +89,25 @@ export default function CopyPromptButton({
             onClick={copy}
             title="Copy a prompt for your AI coding agent"
         >
-            <span className="agents" aria-hidden="true">
-                {agents.map((name) => (
-                    <img
-                        key={name}
-                        src={`/docs/agents/${name}.svg`}
-                        data-white={WHITE_MARKS.includes(name) ? "" : undefined}
-                        alt=""
-                        width={18}
-                        height={18}
-                    />
-                ))}
+            {agents.length > 0 && (
+                <span className="agents" aria-hidden="true">
+                    {agents.map((name) => (
+                        <img
+                            key={name}
+                            src={`/docs/agents/${name}.svg`}
+                            data-white={
+                                WHITE_MARKS.includes(name) ? "" : undefined
+                            }
+                            alt=""
+                            width={18}
+                            height={18}
+                        />
+                    ))}
+                </span>
+            )}
+            <span aria-live="polite" data-label={label}>
+                {copied ? "Copied" : label}
             </span>
-            <span aria-live="polite">{copied ? "Copied" : "Copy for AI"}</span>
         </button>
     );
 }

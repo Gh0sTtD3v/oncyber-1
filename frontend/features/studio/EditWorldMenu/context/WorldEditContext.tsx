@@ -117,6 +117,7 @@ import { reachedAnonLimits } from "@utils/anon";
 import { endPerf, startPerf } from "@utils/perf";
 import { getDefaultMimePreview } from "@features/studio/utils";
 import { useOnClickOutside } from "@components/hooks/useClickOutside";
+import { pressedPanelLayer } from "./panelLayers";
 import { useScreenSize } from "@components/hooks/useScreenSize";
 
 import { mutate } from "swr";
@@ -844,8 +845,11 @@ export function WorldEditProvider({
         handler,
     });
 
-    function handler() {
-        if (isMobile) setActiveOpt(null);
+    // On a phone a tool's panel covers the world: a press on the world
+    // puts it away. Its own menus, colour pickers and dialogs are drawn
+    // outside it, and a press on those keeps it open.
+    function handler(event?: Event) {
+        if (isMobile && !pressedPanelLayer(event?.target)) setActiveOpt(null);
     }
 
     const handleAddPreUpload = async (file: File, targetMesh, abort = noop) => {

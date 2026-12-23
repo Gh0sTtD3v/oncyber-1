@@ -1,10 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import styled, { css } from "styled-components";
-import { brandFoundation } from "@styles/brand";
 import LobbyChat, { ConversationSocial } from "@features/lobby/LobbyChat";
-import { conversationStyles } from "@features/lobby/conversationStyles";
-import { nativeChatPlacement } from "@features/content-host/experienceChrome";
+import { NativeChatBox as Container } from "./NativeChatBox";
 import SpaceVoiceRequests from "@features/content-host/SpaceVoiceRequests";
+import TravelChoiceNotice from "@features/social/TravelChoice";
 import { useMultiplayer } from "../../context/MultiplayerProvider";
 import { CHAT_TYPES } from "../../context/hooks/useChat";
 import { useWorld } from "../../hooks/useWorld";
@@ -130,6 +128,11 @@ export default function Chat({
             ref={containerRef}
             className="chat-container"
             id="native-room-chat"
+            // A world script's HUD keeps clear of it (world-scripts/safeArea).
+            data-game-overlay="chat"
+            data-game-overlay-edge="bottom"
+            // Only the composer is chrome; the lines above it float.
+            data-game-overlay-box=".chat-composer"
             data-phone-chat-open={chat.isMobileChatOpen || undefined}
             $hidden={hidden}
             onFocusCapture={() => chat.setIsTyping(true)}
@@ -161,6 +164,7 @@ export default function Chat({
                 hidden={hidden}
                 notices={
                     <>
+                        <TravelChoiceNotice />
                         <SpaceVoiceRequests />
                         {Notice && (
                             <div className="native-chat-notice" role="status">
@@ -173,68 +177,3 @@ export default function Chat({
         </Container>
     );
 }
-
-const Container = styled.div<{ $hidden: boolean }>`
-    ${brandFoundation}
-    ${conversationStyles}
-    ${nativeChatPlacement}
-    color: #e8e9ec;
-    pointer-events: auto;
-    /* The lobby's party chat is open in this spot. */
-    :root[data-party-chat-open] & {
-        visibility: hidden;
-    }
-    ${({ $hidden }) =>
-        $hidden &&
-        css`
-            visibility: hidden;
-        `}
-    .lobby-chat {
-        max-height: 50vh;
-        display: flex;
-        flex-direction: column;
-        justify-content: flex-end;
-    }
-    button {
-        color: inherit;
-        cursor: pointer;
-        font-family: inherit;
-    }
-    button:disabled {
-        cursor: default;
-        opacity: 0.45;
-    }
-    button:focus-visible {
-        outline: 2px solid #e8e9ec;
-        outline-offset: 3px;
-    }
-    @media (max-width: 680px) {
-        transition: opacity 180ms ease,
-            transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s;
-        &:not([data-phone-chat-open]) {
-            opacity: 0;
-            visibility: hidden;
-            pointer-events: none;
-            transform: translateX(12px);
-            transition: opacity 120ms ease, transform 180ms ease,
-                visibility 0s 120ms;
-        }
-        @media (prefers-reduced-motion: reduce) {
-            &,
-            &:not([data-phone-chat-open]) {
-                transition: none;
-            }
-        }
-        .chat-composer {
-            margin-left: 104px;
-            width: calc(100% - 104px);
-        }
-        .chat-switcher:disabled {
-            display: none;
-        }
-    }
-    .native-chat-notice {
-        margin: 0 0 6px;
-        font-size: 11px;
-    }
-`;

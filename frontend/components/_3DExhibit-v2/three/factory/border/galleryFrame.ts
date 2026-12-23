@@ -1,4 +1,6 @@
 /**
+ * tokens-ok-file: frame and label paint drawn in the 3D scene.
+ *
  * Artwork frames: one model for every style. A style is the moulding's
  * profile (flat, gallery, the lobby's carved gold, a shadow box, thin
  * metal); width, depth and padding (the passe-partout between frame and

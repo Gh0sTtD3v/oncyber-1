@@ -196,28 +196,23 @@ export class Players {
 
     }
 
+    // Settles at once: the upload panel awaits it, and a promise that never
+    // resolved left the upload spinner turning forever once the visitor
+    // had moved the avatar size slider.
     scaleVRM( val ){
 
-        return new Promise( ( resolve ) => {
+        if ( !this.main ) {
 
-            if ( this.main ) {
-                const scale = this.main.scaleVRM( val )
+            console.error("main player is not defined yet, can't scale vrm")
 
-                this.main.updateSitPosition()
+            return Promise.resolve()
+        }
 
-                return scale;
-            }
-            else {
+        const scale = this.main.scaleVRM( val )
 
-                console.error("main player is not defined yet, can't scale vrm")
+        this.main.updateSitPosition()
 
-                return
-            }
-
-            // console.log( 'scale vrm ' , val )
-
-            // resolve()
-        })
+        return Promise.resolve( scale )
     }
 
      getVRMScale() {

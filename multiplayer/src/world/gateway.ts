@@ -6,11 +6,25 @@ import { performance } from "perf_hooks";
 import { CrowdModel, Person, TokenBucket } from "../rooms/crowd/core";
 import { profile, Profile } from "../rooms/crowd/protocol";
 import { SharedWorld, SharedWorldData, ActorPose, blankPose, VOICE_STRIDE, VOICE_PICKS, VOICE_HEARERS } from "./shared";
+import { stageReach } from "../voice/plan";
 import { STAGE_ACTIONS, STAGE_VOICE_EXIT_RADIUS, STAGE_VOICE_RADIUS, StageRole, StageSnapshot } from "./stage";
 import { InterestIndex } from "./interest";
 import { decodeMovement, encodeMotionPose, encodePose, encodeSnapshotParts } from "../../protocol/lobby-v2";
 /** Same ring as "teleport all here" in spaces. */
 export const SUMMON_RADIUS = 10;
+
+/**
+ * Where an admin sends everyone: a path on this site (a space, a game, a
+ * world), never another origin, and a short title for the notice.
+ */
+export type TravelDestination = { href: string; title: string; id?: string };
+export function readTravelDestination(data: any): TravelDestination | null {
+    const href = data?.href,
+        title = typeof data?.title === "string" ? data.title.trim().slice(0, 80) : "",
+        id = typeof data?.id === "string" && /^[\w:.@-]{1,128}$/.test(data.id) ? data.id : undefined;
+    if (typeof href !== "string" || href.length > 512 || !/^\/(?![\/\\])[\x21-\x7e]*$/.test(href) || href.includes("\\")) return null;
+    return { href, title: title || "another world", ...(id ? { id } : {}) };
+}
 export interface Endpoint {
     sendControl(type: string, data: any): boolean;
     sendDatagram(bytes: Uint8Array): boolean;
@@ -48,6 +62,9 @@ interface Connection {
     voice: number[];
     /** "listenOnly|speakOnly" as last sent, so a direction change is resent. */
     voiceKey: string;
+    /** From rtc-ready / voice-flags: how many listeners this browser can send to. */
+    voicePhone?: boolean;
+    voiceUpload?: number;
     stageRevision: number;
     pins: number[];
     ack: any;
@@ -305,7 +322,10 @@ export class WorldGateway {
                 text = data.data.text.trim().slice(0, 500);
             if (!Number.isSafeInteger(to) || String(to) !== data.to || to === c.id || !this.members.has(to) || !text) return;
             this.options.post({ type: "relay", from: c.id, to: [to], event: "chat-peer", data: { from: sessionId, to: String(to), server_ts: Date.now(), profile: { username: c.person.profile.username, avatar: c.person.profile.avatar }, data: { type: "MESSAGE", text } } });
-        } else if (type === "rtc-ready") {
+        } else if (type === "rtc-ready" || type === "voice-flags") {
+            if (typeof data?.phone === "boolean") c.voicePhone = data.phone;
+            if (typeof data?.upload === "number" && Number.isFinite(data.upload) && data.upload > 0) c.voiceUpload = Math.min(100000, data.upload);
+            if (type === "voice-flags") return;
             c.person.voiceReady = !c.activeWorld && data?.enabled !== false;
             Atomics.store(this.shared.voice, c.slot * VOICE_STRIDE, Number(c.person.voiceReady));
             if (!c.person.voiceReady) {
@@ -332,6 +352,15 @@ export class WorldGateway {
         } else if (type === "lobby-summon") {
             if (!this.roles.has(c.id)) return;
             this.options.post({ type: "stage-action", actor: c.id, data: { kind: "summon" } });
+        } else if (type === "lobby-travel-all") {
+            // An admin sends everyone in the lobby to one world.
+            const destination = readTravelDestination(data);
+            if (!destination) return;
+            if (!this.roles.has(c.id)) {
+                this.control(c, "lobby-admin-result", { action: "travel-all", sessionId: String(c.id), ok: false, error: "You’re not an admin here." });
+                return;
+            }
+            this.options.post({ type: "stage-action", actor: c.id, data: { kind: "travel", destination } });
         } else if (type === "lobby-voice-request") {
             this.options.post({ type: "stage-action", actor: c.id, data: { kind: "request", cancel: data?.cancel === true } });
         } else if (type === "lobby-stage-leave") {
@@ -427,6 +456,13 @@ export class WorldGateway {
         const data = { sessionId: String(from), username: member.profile.username, avatar: member.profile.avatar, radius: SUMMON_RADIUS };
         for (const c of this.sessions.values()) if (c.ready && c.id !== from && !c.activeWorld && !c.groupHold && Math.hypot(c.pose.x - origin.x, c.pose.z - origin.z) > SUMMON_RADIUS) this.control(c, "lobby-summon", data);
     }
+    /** An admin's "move everyone to a world": every lobby visitor but those already in one. */
+    travelAll(from: number, destination: TravelDestination) {
+        const member = this.members.get(from);
+        if (!member) return;
+        const data = { sessionId: String(from), username: member.profile.username, avatar: member.profile.avatar, destination };
+        for (const c of this.sessions.values()) if (c.ready && c.id !== from && !c.activeWorld) this.control(c, "lobby-travel-all", data);
+    }
     /** The main thread's moderation state; every worker holds the same copy. */
     setStage(stage: StageSnapshot) {
         if (!stage || stage.revision === this.stageState.revision) return;
@@ -513,12 +549,15 @@ export class WorldGateway {
         const peers: number[] = [],
             scores: number[] = [];
         if (!this.speakers.has(c.id)) return peers;
+        // The same reach as a stage in game rooms and galleries: 100 from a
+        // desktop, 30 from a phone, fewer when the measured upload is low.
+        const limit = Math.min(VOICE_HEARERS, stageReach({ phone: c.voicePhone, uploadKbps: c.voiceUpload }));
         for (const [id, pose] of this.actors) {
             if (id === c.id || this.speakers.has(id)) continue;
             const member = this.members.get(id);
             if (!member || !this.picked(member.slot, c.id)) continue;
             const distance = Math.hypot(pose.x - c.pose.x, pose.z - c.pose.z);
-            if (distance <= STAGE_VOICE_EXIT_RADIUS) this.rank(peers, scores, id, distance, VOICE_HEARERS);
+            if (distance <= STAGE_VOICE_EXIT_RADIUS) this.rank(peers, scores, id, distance, limit);
         }
         return peers;
     }

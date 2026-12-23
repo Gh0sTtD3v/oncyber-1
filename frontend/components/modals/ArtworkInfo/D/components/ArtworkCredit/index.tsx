@@ -77,7 +77,7 @@ const Container = styled.div`
     display: flex;
     flex-direction: column;
     gap: 16px;
-    color: var(--oc-ink, #f3f3f1);
+    color: var(--oc-ink);
 
     align-items: center;
     text-align: center;
@@ -92,7 +92,7 @@ const Container = styled.div`
     dt {
         font-size: 12px;
         line-height: 16px;
-        color: #93938e;
+        color: var(--oc-muted);
     }
     dd {
         margin: 2px 0 0;
@@ -111,15 +111,15 @@ const Links = styled.div`
     line-height: 18px;
 
     a {
-        color: #c9c9c4;
+        color: var(--oc-secondary);
         text-decoration: none;
     }
     a:hover {
-        color: #ffffff;
+        color: var(--oc-ink);
         text-decoration: underline;
     }
     a:focus-visible {
-        outline: 2px solid #ffffff;
+        outline: 2px solid var(--oc-ink);
         outline-offset: 2px;
     }
 `;
@@ -135,7 +135,7 @@ const Actions = styled.div`
         text-decoration: none;
     }
     a:focus-visible {
-        outline: 2px solid #ffffff;
+        outline: 2px solid var(--oc-ink);
         outline-offset: 2px;
     }
     .primary {

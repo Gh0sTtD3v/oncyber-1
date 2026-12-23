@@ -11,12 +11,22 @@ import { PlayersEventHandlers } from "./events/CyberRoomEventsHandler";
 
 import { ChatEventHandlers } from "./events/ChatEventsHandler";
 
+import { MatchChannel } from "./events/MatchChannelHandler";
+
+import { MatchTablesHandler } from "./events/MatchTablesHandler";
+import { MATCH_ROSTER_MAX, isGameRoom, isLunaPark, isPartyRoom, roomPatchHz } from "./match/limits";
+import { LunaMovement } from "./lunaMovement";
+
 import { PlayersCount } from "../../shared/events/PlayersCount";
 
 import { LOGS } from "../../utils/Logs";
 import { provesUser } from "../../identity/oncyberToken";
-import { checkIsMod } from "../../utils/isMod";
+import { checkIsMod, isSiteAdmin } from "../../utils/isMod";
 import { admitToWorld } from "../../identity/worldAccess";
+import { VoiceDirector, VOICE_PLAN_MS } from "./voice/VoiceDirector";
+
+/** Gallery rooms count about 1.9 units a metre; game rooms count metres. */
+const GALLERY_UNITS_PER_METER = 1.9;
 
 const MAX_PLAYERS = Number(process.env.MAX_PLAYERS);
 
@@ -40,8 +50,18 @@ export class CyberRoom extends Room<CyberState, Metadata> {
 
     public rtcRate = new Map<string, { tokens: number; last: number }>();
 
+    // Party rooms only: the roster and the real-time match channel.
+    public matchChannel: MatchChannel | null = null;
+
+    // Game rooms, public or a party's: matchmaking tables.
+    public matchTables: MatchTablesHandler | null = null;
+
+    // Who connects to whom for voice (docs/voice-crowded-worlds.md).
+    public voice: VoiceDirector;
+
     onCreate(options: any) {
         let lastServerTime = 0;
+        let patchHz = ROOM_CONFIG.tickRate;
 
         this.setSimulationInterval(() => {
             // serverTime is not read by the client; refresh it ~1Hz instead of
@@ -49,11 +69,19 @@ export class CyberRoom extends Room<CyberState, Metadata> {
             const now = Date.now();
             if (now - lastServerTime >= 1000) {
                 this.state.serverTime = now;
+                // Recheck on the existing clock so joins, leaves and reconnects
+                // cannot create multiple timers. Non-game rooms stay at 5 Hz.
+                const next = roomPatchHz(options?.label, this.clients.length);
+                if (next !== patchHz) {
+                    patchHz = next;
+                    this.setPatchRate(1000 / patchHz);
+                }
                 lastServerTime = now;
             }
         });
 
-        this.maxClients = MAX_PLAYERS;
+        // A party room holds no more than its roster does.
+        this.maxClients = isPartyRoom(options?.label) ? MATCH_ROSTER_MAX : MAX_PLAYERS;
 
         this.setMetadata({
             spaceId: options?.label,
@@ -61,17 +89,29 @@ export class CyberRoom extends Room<CyberState, Metadata> {
             ...(options?.lobbyGroupCohort !== undefined ? { lobbyGroupCohort: readLobbyGroupCohort(options.lobbyGroupCohort) } : {}),
         });
 
-        // 10fps
-        this.setPatchRate(1000 / ROOM_CONFIG.tickRate);
+        this.setPatchRate(1000 / patchHz);
+
+        this.voice = new VoiceDirector(this, isGameRoom(options?.label) ? 1 : GALLERY_UNITS_PER_METER);
+        this.clock.setInterval(() => this.voice.tick(), VOICE_PLAN_MS);
 
         const cyberState = new CyberState();
 
         // message listeners and handlers
-        PlayersEventHandlers(this);
+        PlayersEventHandlers(this, isGameRoom(options?.label));
 
         ChatEventHandlers(this);
 
+        this.matchChannel = MatchChannel.for(this, options?.label);
+
+        this.matchTables = MatchTablesHandler.for(this, options?.label);
+
         this.setState(cyberState);
+        if (isLunaPark(options?.label)) {
+            // setState installs the stock serializer, so replace it afterwards.
+            const movement = new LunaMovement(id => this.matchTables?.tables.tableOf(id));
+            movement.reset(cyberState);
+            this.setSerializer(movement);
+        }
 
         this.playersCount = new PlayersCount(this);
     }
@@ -83,8 +123,7 @@ export class CyberRoom extends Room<CyberState, Metadata> {
     async onAuth(client: Client, options: JoinParams) {
         // The hint selects the room; all existing destination admission still applies.
         // Direct joinById must not bypass the same cohort partition used by /join.
-        if (readLobbyGroupCohort(options.lobbyGroupCohort) !== this.metadata.lobbyGroupCohort)
-            throw new ServerError(400, "This room belongs to a different lobby travel cohort.");
+        if (readLobbyGroupCohort(options.lobbyGroupCohort) !== this.metadata.lobbyGroupCohort) throw new ServerError(400, "This room belongs to a different lobby travel cohort.");
         // A password-gated world's room admits only joins carrying the signed
         // proof the web API gave for its password; the room is the world's by
         // its label (metadata.spaceId), whatever this join claims.
@@ -127,18 +166,16 @@ export class CyberRoom extends Room<CyberState, Metadata> {
         let isMod = false;
 
         try {
-            isMod = await checkIsMod(
-                options.userId,
-                this.metadata.exhibitId,
-                options.token
-            );
+            // A game's room takes the proof as `proof`: it names a moderator
+            // and leaves the account's other window in the room, which is how
+            // a game gets tried with two windows.
+            isMod = isGameRoom(this.metadata.spaceId) ? isSiteAdmin(options.userId, options.proof) : await checkIsMod(options.userId, this.metadata.exhibitId, options.token);
         } catch (err) {
             console.log("checkIsMod failed onJoin", err);
         }
 
         // Only a verified session may evict another connection with its id.
-        if (provesUser(options.userId, options.token))
-            this.state.disconnectDuplicatePlayer(options.userId, "onJoin");
+        if (provesUser(options.userId, options.token)) this.state.disconnectDuplicatePlayer(options.userId, "onJoin");
 
         const player = new Player(client);
 
@@ -178,11 +215,11 @@ export class CyberRoom extends Room<CyberState, Metadata> {
         // Tell existing clients to bring up a voice peer connection to the
         // newcomer. The joiner derives its own initial roster from
         // state.players (already synced before any message is delivered).
-        this.broadcast(
-            "rtc-join",
-            { sessionId: client.sessionId },
-            { except: client }
-        );
+        this.broadcast("rtc-join", { sessionId: client.sessionId }, { except: client });
+
+        this.matchChannel?.join(client, options);
+
+        this.matchTables?.join(client, options);
 
         LOGS.roomOnJoin(player, "cyber");
     }
@@ -190,16 +227,17 @@ export class CyberRoom extends Room<CyberState, Metadata> {
     async onLeave(client: Client, consented: boolean) {
         // Voice peers must tear down regardless of schema-player presence
         // (covers duplicate-session force-disconnects too).
-        this.broadcast(
-            "rtc-leave",
-            { sessionId: client.sessionId },
-            { except: client }
-        );
+        this.broadcast("rtc-leave", { sessionId: client.sessionId }, { except: client });
+
+        this.matchChannel?.leave(client, consented);
+
+        this.matchTables?.leave(client, consented);
 
         // Session-keyed realtime data is not part of the schema player.
         this.userAttributes.delete(client.sessionId);
         this.chatRate.delete(client.sessionId);
         this.rtcRate.delete(client.sessionId);
+        this.voice?.leave(client.sessionId);
 
         if (this.state.players.has(client.sessionId)) {
             const player = this.state.players.get(client.sessionId);
@@ -217,7 +255,25 @@ export class CyberRoom extends Room<CyberState, Metadata> {
     }
 
     async onDispose() {
-        await this.playersCount.dispose();
+        // The match channel (and its physics world) goes first, whatever
+        // the players count does.
+        try {
+            this.matchChannel?.dispose();
+        } catch (err) {
+            console.log("matchChannel dispose failed", err);
+        }
+
+        try {
+            this.matchTables?.dispose();
+        } catch (err) {
+            console.log("matchTables dispose failed", err);
+        }
+
+        try {
+            await this.playersCount.dispose();
+        } catch (err) {
+            console.log("playersCount dispose failed", err);
+        }
 
         this.userAttributes.clear();
         this.channelAttributes.clear();

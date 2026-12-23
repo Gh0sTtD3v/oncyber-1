@@ -433,3 +433,11 @@ const Container = styled.div`
         return theme.colors.background.primary;
     }};
 `;
+
+// A demo of old interface pieces with made-up data: local development only,
+// like the pages under /dev.
+export function getServerSideProps() {
+    return process.env.NODE_ENV === "development"
+        ? { props: {} }
+        : { notFound: true };
+}

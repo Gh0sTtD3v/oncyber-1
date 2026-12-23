@@ -18,6 +18,7 @@ import {
 } from "./travelAnimationPack";
 import { createLobbyFloorDissolve } from "./lobbyFloorDissolve";
 import { advanceVelocity } from "../../../multiplayer/protocol/movement";
+import { TOUCH, stickVector } from "./touchPad";
 import {
     createLobbyJumpInput,
     lobbyKeyCode,
@@ -2019,18 +2020,18 @@ export function createLobbyScene(backend: LobbySceneBackend) {
                     )
                         return;
                     const rect = touch.getBoundingClientRect();
-                    touchMovement.set(
-                        (event.clientX - rect.left - rect.width / 2) / 30,
-                        (event.clientY - rect.top - rect.height / 2) / 30
+                    const { strafe, forward } = stickVector(
+                        event.clientX - rect.left - rect.width / 2,
+                        event.clientY - rect.top - rect.height / 2
                     );
-                    if (touchMovement.length() > 1) touchMovement.normalize();
+                    touchMovement.set(strafe, forward);
                     touch.style.setProperty(
                         "--thumb-x",
-                        `${touchMovement.x * 22}px`
+                        `${strafe * TOUCH.travel}px`
                     );
                     touch.style.setProperty(
                         "--thumb-y",
-                        `${touchMovement.y * 22}px`
+                        `${forward * TOUCH.travel}px`
                     );
                     event.preventDefault();
                 }
@@ -3510,24 +3511,27 @@ export function createLobbyScene(backend: LobbySceneBackend) {
                     .lobby-scene-thumbpad {
                         display: none;
                         position: absolute;
-                        bottom: max(184px, env(safe-area-inset-bottom));
-                        left: 22px;
-                        width: 88px;
-                        height: 88px;
-                        border: 1px solid #ffffff1f;
+                        bottom: max(
+                            ${TOUCH.bottom}px,
+                            env(safe-area-inset-bottom)
+                        );
+                        left: ${TOUCH.left}px;
+                        width: ${TOUCH.diameter}px;
+                        height: ${TOUCH.diameter}px;
+                        border: 1px solid ${TOUCH.border};
                         border-radius: 50%;
-                        background: #111318b3;
+                        background: ${TOUCH.background};
                         touch-action: none;
                         user-select: none;
                     }
                     .lobby-scene-thumbpad span {
                         position: absolute;
-                        width: 34px;
-                        height: 34px;
-                        top: 26px;
-                        left: 26px;
+                        width: ${TOUCH.thumb}px;
+                        height: ${TOUCH.thumb}px;
+                        top: calc(50% - ${TOUCH.thumb / 2}px);
+                        left: calc(50% - ${TOUCH.thumb / 2}px);
                         border-radius: 50%;
-                        background: #d8dce04d;
+                        background: ${TOUCH.knob};
                         transform: translate(
                             var(--thumb-x, 0px),
                             var(--thumb-y, 0px)

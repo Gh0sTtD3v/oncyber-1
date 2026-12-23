@@ -57,6 +57,8 @@ export const VISITOR_VOICE_COMMANDS = [
 export const MOD_ONLY_RTM_COMMANDS = new Set([
     "SUMMON_COMMAND",
     "KICK_COMMAND",
+    // A moderator sends everyone in the room to another world.
+    "TRAVEL_ALL_COMMAND",
     ...MOD_ONLY_VOICE_COMMANDS,
 ]);
 

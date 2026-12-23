@@ -81,3 +81,11 @@ scripts/gallery-maintenance/manifests/
 
 # Licensed fonts are fetched at build time (docs/fonts.md)
 frontend/public/fonts/licensed/
+
+# local game releases (pnpm games:publish with the local backend)
+.games-releases/
+games/*/.oncyber/
+
+# game builds are made locally (pnpm games:publish, oncyber check); none is committed
+/frontend/public/game-builds/
+games/*/build.json

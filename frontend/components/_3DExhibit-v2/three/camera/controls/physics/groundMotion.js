@@ -41,16 +41,22 @@ export const SPACE_WALK_CEILING = 2.4;
  * 1/1.2); scale both so a diagonal travels at the straight pace. */
 export const DIAGONAL_SCALE = 1 / Math.hypot(1, 1 / 1.2);
 
+/** On a phone's stick the walk is one gait, never a walk with some jog in
+ * it: the ceiling sits just above the walk's pace (Rayan, 2026-12-11: it
+ * read as neither walking nor running). */
+export const PHONE_WALK_CEILING = 3.1;
+
 /** `?walkmax=` overrides the walk ceiling (1.6 to 4 m/s) for tuning. */
-export function walkCeilingFrom(search) {
+export function walkCeilingFrom(search, phone = false) {
+    const fallback = phone ? PHONE_WALK_CEILING : SPACE_WALK_CEILING;
     try {
         const raw = new URLSearchParams(search || "").get("walkmax");
         const value = raw == null || raw === "" ? NaN : Number(raw);
         return Number.isFinite(value)
             ? Math.min(4, Math.max(1.6, value))
-            : SPACE_WALK_CEILING;
+            : fallback;
     } catch {
-        return SPACE_WALK_CEILING;
+        return fallback;
     }
 }
 
@@ -99,8 +105,10 @@ export const AIR_CONTROL = 0.2;
  * @param {{x:number,z:number}} impulse horizontal impulse the controls added this frame
  * @param {number} dt seconds
  * @param {number} baseSpeed the space's unboosted impulse rate (playerState.speed)
+ * @param {number} [rampTime] slowest ramp to that pace, seconds (VR eases in
+ *     faster: a long change of speed sickens there)
  */
-export function applyGroundMotion(velocity, impulse, dt, baseSpeed) {
+export function applyGroundMotion(velocity, impulse, dt, baseSpeed, rampTime = MAX_RAMP_TIME) {
     if (!(dt > 0)) return velocity;
     // The legacy controller settled near rate / 10.9 at 60 Hz (and drifted
     // with frame rate); keep that 60 Hz pace at every frame rate.
@@ -120,7 +128,7 @@ export function applyGroundMotion(velocity, impulse, dt, baseSpeed) {
     let z = velocity.z + (desiredZ - velocity.z) * follow;
     const accel = Math.max(
         LOBBY_ACCELERATION * SPACE_UNITS_PER_METRE,
-        Math.max(1e-3, baseSpeed * LEGACY_PACE) / MAX_RAMP_TIME
+        Math.max(1e-3, baseSpeed * LEGACY_PACE) / (rampTime > 0 ? rampTime : MAX_RAMP_TIME)
     );
     const limit = current + accel * dt;
     const next = Math.hypot(x, z);

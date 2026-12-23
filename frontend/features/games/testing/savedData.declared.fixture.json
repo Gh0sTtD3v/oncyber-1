@@ -1,0 +1,40 @@
+{
+    "ace": {
+        "settings": {
+            "scope": "visitor",
+            "stateVersion": 1,
+            "maxBytes": 256
+        },
+        "format": {
+            "scope": "party",
+            "stateVersion": 1,
+            "maxBytes": 128
+        },
+        "tally": {
+            "scope": "game",
+            "stateVersion": 1,
+            "maxBytes": 64
+        }
+    },
+    "garden": {
+        "save": {
+            "scope": "visitor",
+            "stateVersion": 1,
+            "maxBytes": 262144
+        }
+    },
+    "lantern-tag": {
+        "best": {
+            "scope": "visitor",
+            "stateVersion": 1,
+            "maxBytes": 64
+        }
+    },
+    "padel": {
+        "settings": {
+            "scope": "visitor",
+            "stateVersion": 1,
+            "maxBytes": 256
+        }
+    }
+}

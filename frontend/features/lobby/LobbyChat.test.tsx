@@ -10,6 +10,7 @@ let root: ReturnType<typeof createRoot>;
 let social: any;
 let hidden: boolean;
 let setOpen: (open: boolean) => void;
+let directRequest: { id: string; nonce: number } | undefined;
 const inputRef = React.createRef<HTMLInputElement>();
 const buttonRef = React.createRef<HTMLButtonElement>();
 
@@ -24,6 +25,7 @@ function Chat() {
             inputRef={inputRef}
             buttonRef={buttonRef}
             hidden={hidden}
+            directRequest={directRequest}
         />
     );
 }
@@ -92,6 +94,7 @@ beforeEach(() => {
     document.body.append(container);
     root = createRoot(container);
     hidden = false;
+    directRequest = undefined;
     social = {
         status: "connected",
         sessionId: "self",
@@ -1388,4 +1391,56 @@ test("saved direct conversations stay accessible after the live roster empties",
     expect(container.textContent).toContain("Saved conversation");
     openConversation("Global");
     expect(input().getAttribute("aria-label")).toBe("Message the lobby");
+});
+
+test("a private draft and focus survive a roster change and reconnect in the same visit", () => {
+    social.visit = {};
+    render();
+    directRequest = { id: "bob", nonce: 1 };
+    render();
+    type("Just between us");
+    const editor = input();
+    for (const id of ["", "new-seat"]) {
+        social.sessionId = id;
+        social.players = social.players.filter((p: any) => p.id === "bob");
+        render();
+        expect(input()).toBe(editor);
+        expect(input().value).toBe("Just between us");
+        expect(selector().getAttribute("aria-label")).toContain("Bob");
+    }
+    submit();
+    expect(social.sendMessage).toHaveBeenCalledWith("Just between us", "bob");
+    type("Another line");
+    social.visit = {};
+    render();
+    expect(input().value).toBe("");
+    expect(input().getAttribute("aria-label")).toBe("Message the lobby");
+});
+
+test("a direct request opens that person's conversation, once per nonce", () => {
+    render();
+    directRequest = { id: "bob", nonce: 1 };
+    render();
+    expect(selector().getAttribute("aria-label")).toContain("Bob");
+    type("hello");
+    submit();
+    expect(social.sendMessage).toHaveBeenCalledWith("hello", "bob");
+    // The same request again does not pull the visitor back.
+    openConversation("Alice");
+    render();
+    expect(selector().getAttribute("aria-label")).toContain("Alice");
+});
+
+test("with the log closed, a notice sits above the input, never below it", () => {
+    render();
+    openConversation("Alice");
+    social.players = social.players.filter((player) => player.id !== "alice");
+    render();
+    act(() => setOpen(false));
+    const notice = container.querySelector(".send-error");
+    expect(notice?.textContent).toContain("Alice is no longer nearby");
+    const form = container.querySelector("form.chat-composer");
+    expect(
+        notice.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
 });

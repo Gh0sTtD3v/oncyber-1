@@ -5,6 +5,7 @@ import {
     finishWorldTravel,
     pendingWorldTravel,
     markWorldTravelReady,
+    takeWorldTravelFrame,
 } from "./nativeWorldTravel";
 import {
     goToExperience,
@@ -96,4 +97,28 @@ test("captures the source in the render task and carries that frame across routi
     expect(preserved).not.toBe(source);
     expect(preserved.width).toBe(640);
     expect(preserved.height).toBe(480);
+});
+
+test("a covered trip draws nothing and settles when it ends", async () => {
+    const trip = beginWorldTravel(view, undefined, { covered: true });
+    expect(document.querySelector("[data-world-travel]")).toBeNull();
+    expect(pendingWorldTravel()).toBe(trip);
+    let settled = false;
+    void trip.done.then(() => (settled = true));
+    finishWorldTravel(trip);
+    await Promise.resolve();
+    expect(settled).toBe(true);
+    expect(pendingWorldTravel()).toBeUndefined();
+});
+
+test("a departure's frame is taken once", () => {
+    const source = document.createElement("canvas");
+    jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+        drawImage: () => {},
+    } as any);
+    const departed = { ...view };
+    captureWorldTravelFrame(departed, source, () => {});
+    expect(takeWorldTravelFrame(departed)).toBeInstanceOf(HTMLCanvasElement);
+    expect(takeWorldTravelFrame(departed)).toBeUndefined();
+    expect(takeWorldTravelFrame(undefined)).toBeUndefined();
 });

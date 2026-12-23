@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { TravelCard } from "@features/social/TravelAllNotice";
+import PersonPortrait from "./PersonPortrait";
 import type { LobbySummon } from "./LobbyConnection";
 
 /** Same as spaces: five seconds to stay put, then you go. */
@@ -13,12 +15,17 @@ export default function LobbySummonNotice({
     summon,
     onGo,
     onStay,
+    standalone = false,
 }: {
     summon: LobbySummon | null;
     onGo(sessionId: string): void;
     onStay(): void;
+    standalone?: boolean;
 }) {
     const [left, setLeft] = useState(SUMMON_COUNTDOWN_S);
+    // The page can reconnect or change scenes during the countdown.
+    const latest = useRef(onGo);
+    latest.current = onGo;
     const id = summon?.sessionId,
         at = summon?.receivedAt;
     useEffect(() => {
@@ -29,25 +36,33 @@ export default function LobbySummonNotice({
                 Math.ceil(SUMMON_COUNTDOWN_S - (Date.now() - at) / 1000)
             );
             setLeft(remaining);
-            if (!remaining) onGo(id);
+            if (!remaining) {
+                window.clearInterval(timer);
+                latest.current(id);
+            }
         };
-        tick();
         const timer = window.setInterval(tick, 250);
+        tick();
         return () => window.clearInterval(timer);
-        // onGo is stable for one summon; restarting on it would reset the count.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [id, at]);
     if (!summon) return null;
+    const Notice = standalone ? TravelCard : "article";
     return (
-        <article
-            className="group-notice voice-request-notice"
+        <Notice
+            className={
+                standalone ? undefined : "group-notice voice-request-notice"
+            }
+            role={standalone ? "alertdialog" : undefined}
+            data-travel-all={standalone || undefined}
             aria-label={`${summon.name} is bringing everyone to them`}
         >
             <small>ADMIN · GOING IN {left}S</small>
             <p>
-                {summon.avatar && (
-                    <img src={summon.avatar} alt="" aria-hidden="true" />
-                )}
+                <PersonPortrait
+                    name={summon.name}
+                    avatar={summon.avatar}
+                    size={24}
+                />
                 <span>
                     <strong>{summon.name}</strong> is bringing everyone to them.
                 </span>
@@ -55,7 +70,9 @@ export default function LobbySummonNotice({
             <div>
                 <button
                     type="button"
-                    className="notice-primary"
+                    className={
+                        standalone ? "primary notice-primary" : "notice-primary"
+                    }
                     onClick={() => onGo(summon.sessionId)}
                 >
                     Go now
@@ -64,6 +81,6 @@ export default function LobbySummonNotice({
                     Stay here
                 </button>
             </div>
-        </article>
+        </Notice>
     );
 }

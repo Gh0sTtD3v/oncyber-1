@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
+import { LOBBY_GUEST_PORTRAIT } from "./lobbyIdentity";
 import LobbyPeoplePanel from "./LobbyPeoplePanel";
 
 let container: HTMLDivElement;
@@ -217,4 +218,211 @@ it("matches the people list in spaces: go to anyone, admins also manage", () => 
         ).click()
     );
     expect(onSummonAll).toHaveBeenCalled();
+});
+
+it("gives a moderator outside the lobby the same menu: mute, remove, take everyone", () => {
+    const onMute = jest.fn(),
+        onRemove = jest.fn(),
+        onTravelAll = jest.fn();
+    act(() =>
+        root.render(
+            <LobbyPeoplePanel
+                place="world"
+                players={[
+                    { id: "self", name: "Me", isLocal: true, role: "admin" },
+                    { id: "ada", name: "Ada" },
+                    { id: "mod", name: "Grace", role: "admin" },
+                ]}
+                population={3}
+                status="connected"
+                onClose={onClose}
+                talking={["ada"]}
+                moderation={{ onMute, onRemove }}
+                onTravelAll={onTravelAll}
+            />
+        )
+    );
+    const press = (label: string) =>
+        act(() =>
+            container
+                .querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)
+                .click()
+        );
+    const items = () =>
+        [
+            ...container.querySelectorAll<HTMLButtonElement>(
+                '[role="menuitem"]'
+            ),
+        ].map((item) => item.textContent);
+    expect(
+        container.querySelector('[aria-label="Speaking"]').closest("li")
+            .textContent
+    ).toContain("Ada");
+    // Moderators don't manage each other.
+    expect(container.querySelector('[aria-label="Manage Grace"]')).toBeNull();
+    press("Manage Ada");
+    expect(items()).toEqual(["Mute", "Remove from world"]);
+    act(() =>
+        container
+            .querySelector<HTMLButtonElement>('[role="menuitem"].danger')
+            .click()
+    );
+    expect(onRemove).toHaveBeenCalledWith("ada");
+    expect(container.querySelector('[role="menu"]')).toBeNull();
+    press("Manage Me");
+    expect(items()).toEqual(["Take everyone to another world"]);
+    act(() =>
+        container.querySelector<HTMLButtonElement>('[role="menuitem"]').click()
+    );
+    expect(onTravelAll).toHaveBeenCalledTimes(1);
+});
+
+it("offers no menu where there is nothing to do for that person", () => {
+    act(() =>
+        root.render(
+            <LobbyPeoplePanel
+                place="world"
+                players={[
+                    { id: "self", name: "Me", isLocal: true },
+                    { id: "ada", name: "Ada" },
+                ]}
+                population={2}
+                status="connected"
+                onClose={onClose}
+            />
+        )
+    );
+    expect(container.querySelector(".person-more")).toBeNull();
+});
+
+it("shows who you hear as faces, rings whoever is speaking, and counts the rest", () => {
+    const many = Array.from({ length: 11 }, (_, i) => ({
+        id: `p${i}`,
+        name: `Person ${i}`,
+        avatar: i === 0 ? "https://example.test/p0.png" : undefined,
+    }));
+    act(() =>
+        root.render(
+            <LobbyPeoplePanel
+                players={[players[0], ...many]}
+                population={12}
+                status="connected"
+                onClose={onClose}
+                talking={["p1"]}
+                hearing={{
+                    people: many.map((p) => p.id),
+                    area: "Chess bench",
+                }}
+            />
+        )
+    );
+    const section = container.querySelector('[aria-label="Who you hear"]');
+    expect(section.querySelector("h3").textContent).toBe(
+        "You hear 11 people · Chess bench"
+    );
+    const faces = section.querySelectorAll("li");
+    expect(faces).toHaveLength(9);
+    expect(faces[0].querySelector("img")).not.toBeNull();
+    expect(faces[1].className).toBe("speaking");
+    expect(faces[1].textContent).toContain("Person 1, speaking");
+    expect(faces[8].textContent).toBe("+3");
+});
+
+it("says how to be heard when nobody is close enough", () => {
+    act(() =>
+        root.render(
+            <LobbyPeoplePanel
+                players={players}
+                population={2}
+                status="connected"
+                onClose={onClose}
+                hearing={{ people: [] }}
+            />
+        )
+    );
+    expect(
+        container.querySelector('[aria-label="Who you hear"]').textContent
+    ).toContain("Nobody is close enough to hear");
+});
+
+it("keeps the roster and hearing portraits in step through errors and a changed photo", () => {
+    const show = (avatar: string) =>
+        act(() =>
+            root.render(
+                <LobbyPeoplePanel
+                    players={[players[0], { ...players[1], avatar }]}
+                    population={2}
+                    status="connected"
+                    onClose={onClose}
+                    hearing={{ people: ["nearby"] }}
+                    talking={["nearby"]}
+                />
+            )
+        );
+    const photos = () => [
+        ...container.querySelectorAll<HTMLImageElement>(
+            '.hearing-faces img, [data-person="nearby"] img'
+        ),
+    ];
+    const saved = "https://example.org/photo.webp";
+    show(saved);
+    const originals = photos();
+    expect(originals).toHaveLength(2);
+    for (const img of originals) {
+        expect(img.getAttribute("src")).toBe(saved);
+        expect(img.alt).toBe("");
+        act(() => img.dispatchEvent(new Event("error")));
+        expect(img.getAttribute("src")).toBe(LOBBY_GUEST_PORTRAIT);
+        act(() => img.dispatchEvent(new Event("error")));
+        expect(img.style.display).toBe("none");
+        expect(img.parentElement.textContent).toBe("N");
+        expect(img.parentElement.getAttribute("aria-hidden")).toBe("true");
+        expect(img.parentElement.style.width).toMatch(/^(26|28)px$/);
+    }
+    show(saved);
+    expect(photos()[0]).toBe(originals[0]);
+    expect(photos()[1]).toBe(originals[1]);
+    show("/photos/new.png");
+    for (const img of photos()) {
+        expect(img.getAttribute("src")).toBe("/photos/new.png");
+        expect(img.style.display).toBe("");
+        act(() => img.dispatchEvent(new Event("load")));
+        expect(img.style.opacity).toBe("1");
+    }
+    expect(container.querySelector(".hearing-faces .speaking")).not.toBeNull();
+    expect(container.querySelector(".hearing-name").textContent).toBe(
+        "Nearby Visitor, speaking"
+    );
+});
+
+it("uses the local guest image for missing, retired, unsafe or non-photo references", () => {
+    const avatars = [
+        undefined,
+        "",
+        "/favicon.ico",
+        "https://res.cloudinary.com/oncyber-io/image/upload/old.jpg",
+        "//example.org/portrait.jpg",
+        "/\\example.org/portrait.jpg",
+        "data:text/plain,no",
+        "https://user@example.org/portrait.jpg",
+        "/models/regulars/summer.vrm?version=1",
+    ];
+    act(() =>
+        root.render(
+            <LobbyPeoplePanel
+                players={avatars.map((avatar, i) => ({
+                    avatar,
+                    name: "Guest",
+                    id: String(i),
+                }))}
+                population={avatars.length}
+                status="connected"
+                onClose={onClose}
+            />
+        )
+    );
+    const photos = container.querySelectorAll(".people-list img");
+    expect(photos).toHaveLength(avatars.length);
+    for (const img of photos)
+        expect(img.getAttribute("src")).toBe(LOBBY_GUEST_PORTRAIT);
 });

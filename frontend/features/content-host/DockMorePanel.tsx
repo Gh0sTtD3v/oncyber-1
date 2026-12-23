@@ -1,5 +1,6 @@
 import React from "react";
 import styled from "styled-components";
+import { lobbyTokens } from "@styles/tokens";
 import {
     mobileDockPanelLayout,
     mobileDockPanelMotion,
@@ -84,6 +85,13 @@ export const DockMorePanel = styled(ExperiencePanel)`
     .more-actions {
         display: grid;
         gap: 2px;
+    }
+    .more-actions > h3 {
+        margin: 6px 0 4px;
+        padding-left: 10px;
+        font-size: 11px;
+        font-weight: 500;
+        color: ${lobbyTokens.color.meta};
     }
     .more-actions + .more-actions {
         margin-top: 6px;

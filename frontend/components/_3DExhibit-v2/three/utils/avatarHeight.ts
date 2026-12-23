@@ -38,3 +38,25 @@ export function avatarSizeToHeight(size: number): number {
 }
 
 export const METER_AVATAR_SIZE = avatarHeightToSize(METER_AVATAR_HEIGHT);
+
+type SizedSpace = {
+    exhibit?: { params?: { avatarSize?: number } | null } | null;
+    roomParameters?: { avatarSize?: number } | null;
+} | null;
+
+/**
+ * The avatar size a world gives every visitor, or null when it sets none
+ * and the visitor keeps their own one size (utils/avatarSize, 0.7 unless
+ * they picked another).
+ *
+ * A size set on the space wins over the destination's. An older destination
+ * that sets none does not size avatars from its `user_height`: that made
+ * every visitor about 0.4 in worlds like the Starry Night or /ding, the
+ * "tiny" size Rayan rejected on 2026-12-04 when he chose one standard size.
+ */
+export function worldAvatarSize(space: SizedSpace): number | null {
+    const set =
+        space?.exhibit?.params?.avatarSize || space?.roomParameters?.avatarSize;
+
+    return typeof set === "number" && set > 0 ? set : null;
+}

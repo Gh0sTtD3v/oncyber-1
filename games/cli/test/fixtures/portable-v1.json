@@ -1,0 +1,31 @@
+{
+    "desktop": {
+        "manifest": { "name": "Courtyard", "devices": ["desktop"] },
+        "check": {
+            "status": "passed",
+            "renderer": "webgpu",
+            "gameplay": "passed",
+            "uiSeparation": "passed",
+            "gamepad": "unclaimed",
+            "checkedAt": "2026-11-17T10:00:00.000Z"
+        }
+    },
+    "controller": {
+        "manifest": {
+            "name": "Courtyard",
+            "devices": ["desktop", "gamepad"],
+            "runtime": { "input": { "jump": { "gamepad": "button-a" } } }
+        },
+        "check": {
+            "status": "passed",
+            "renderer": "webgpu",
+            "gameplay": "passed",
+            "uiSeparation": "passed",
+            "gamepad": "passed",
+            "checkedAt": "2026-11-17T10:00:00.000Z"
+        },
+        "devices": {
+            "profiles": { "gamepad": { "claimed": true, "status": "passed" } }
+        }
+    }
+}

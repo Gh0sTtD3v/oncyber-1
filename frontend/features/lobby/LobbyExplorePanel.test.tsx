@@ -1009,3 +1009,79 @@ test("the hovered world is highlighted until the pointer leaves", () => {
     expect(selected()).toHaveLength(1);
     expect(selected()[0]).not.toBe(cards[2]);
 });
+
+test("a pasted world link becomes the first card and travels there", async () => {
+    const realFetch = globalThis.fetch;
+    const fetchMock = jest.fn(async () => ({
+        ok: true,
+        text: async () =>
+            '<meta property="og:title" content="Luna Luna 1987" />',
+    }));
+    (globalThis as any).fetch = fetchMock;
+    try {
+        discovery.filters = {
+            ...DEFAULT_FILTERS,
+            q: `${window.location.origin}/games/luna-luna-1987`,
+        };
+        discovery.cards = [];
+        render();
+        expect(container.textContent).toContain("Opening link…");
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(fetchMock).toHaveBeenCalledWith(
+            "/games/luna-luna-1987",
+            expect.anything()
+        );
+        const pasted = container.querySelector<HTMLAnchorElement>(
+            '[data-card-id="pasted-/games/luna-luna-1987"]'
+        );
+        expect(pasted.textContent).toBe("Luna Luna 1987");
+        act(() => {
+            pasted.dispatchEvent(
+                new MouseEvent("click", {
+                    bubbles: true,
+                    cancelable: true,
+                    button: 0,
+                })
+            );
+        });
+        expect(onSelect).toHaveBeenCalledWith(
+            expect.objectContaining({
+                href: "/games/luna-luna-1987",
+                title: "Luna Luna 1987",
+            })
+        );
+    } finally {
+        (globalThis as any).fetch = realFetch;
+    }
+});
+
+test("a pasted bare game id finds the game", async () => {
+    const realFetch = globalThis.fetch;
+    const fetchMock = jest.fn(async (path: string) =>
+        path === "/games/luna-luna-1987"
+            ? {
+                  ok: true,
+                  text: async () =>
+                      '<meta property="og:title" content="Luna Luna 1987" />',
+              }
+            : { ok: false, text: async () => "" }
+    );
+    (globalThis as any).fetch = fetchMock;
+    try {
+        discovery.filters = { ...DEFAULT_FILTERS, q: "/luna-luna-1987" };
+        discovery.cards = [];
+        render();
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        const pasted = container.querySelector<HTMLAnchorElement>(
+            '[data-card-id="pasted-/games/luna-luna-1987"]'
+        );
+        expect(pasted.getAttribute("href")).toBe("/games/luna-luna-1987");
+        expect(pasted.textContent).toBe("Luna Luna 1987");
+    } finally {
+        (globalThis as any).fetch = realFetch;
+    }
+});

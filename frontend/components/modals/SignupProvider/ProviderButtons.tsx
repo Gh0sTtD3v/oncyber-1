@@ -52,6 +52,8 @@ const ProviderButtons: FunctionComponent<
         isDarkTheme?: boolean;
         hideHeader?: boolean;
         header?: React.ReactNode;
+        /** The line under the header of the sheet; the usual one when left out. */
+        lead?: React.ReactNode;
         hideLogo?: boolean;
         modalLayout?: boolean;
     }
@@ -74,6 +76,7 @@ const ProviderButtons: FunctionComponent<
     isDarkTheme,
     hideHeader,
     header,
+    lead,
     hideLogo,
     modalLayout,
     isEmailInputShowing,
@@ -170,7 +173,8 @@ const ProviderButtons: FunctionComponent<
                                     ? emailStepCopy.sent(email)
                                     : isEmailInputShowing
                                     ? emailStepCopy.hint
-                                    : t(
+                                    : lead ??
+                                      t(
                                           "Sign in to explore, create and share your worlds."
                                       )}
                             </p>
@@ -254,23 +258,25 @@ const ProviderButtons: FunctionComponent<
                             disabled={shouldDisableButtons || !!web2Loading}
                             onClick={() => authWeb2AfterConnect("twitter")}
                         >
-                            <CloudinaryNextImage
-                                alt="twitter logo"
-                                src={
-                                    "https://cyber.mypinata.cloud/ipfs/QmednRC2JE2umUooNfsffF42kV2Mpm7xkaRzfpCMatdaFa?filename=twitter-transparent-icon_sxvu8g.png"
-                                }
-                                width={20}
-                                height={20}
-                                style={{
-                                    objectFit: "cover",
-                                    marginRight: "auto",
-                                }}
-                            />
+                            {/* X's mark, drawn in the button's text colour. */}
+                            <svg
+                                aria-hidden="true"
+                                focusable="false"
+                                viewBox="0 0 24 24"
+                                width={18}
+                                height={18}
+                                style={{ marginRight: "auto" }}
+                            >
+                                <path
+                                    fill="currentColor"
+                                    d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"
+                                />
+                            </svg>
 
                             <span>
                                 {web2Loading === "twitter"
                                     ? t`LOADING` + "…"
-                                    : "Twitter"}
+                                    : "X"}
                             </span>
                         </NewStyledWalletProvider>
 

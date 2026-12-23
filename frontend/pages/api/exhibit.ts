@@ -21,6 +21,8 @@ import {
 } from "@utils/firestore/userProfiles";
 import { writesProtectedExhibitField } from "@utils/firestore/exhibitWrites";
 import { readStaffPickIds } from "@utils/staffPicks";
+import { staffPickedGames } from "@features/games/publish/staffPickedGames";
+import { pickedGameId } from "@features/games/interface/staffPickCards";
 import { ownerSpaceLinks } from "@utils/serverside/ownerSpaces";
 import { isPublicSpace } from "@utils/spaceVisibility";
 import { z } from "zod";
@@ -861,7 +863,10 @@ const getExhibits = async (isActive, lastVisible, destination, walletId?) => {
         snapshot = mostVisitedExhibits;
     } else if (isActive == "staff") {
         // Ordered list curated from the space info sidebar (newest pick first).
-        const ids = await readStaffPickIds();
+        // Games share the list as "game:<id>" (staffPickedGames).
+        const ids = (await readStaffPickIds()).filter(
+            (id) => !pickedGameId(id)
+        );
         const docs = ids.length
             ? await db.getAll(
                   ...ids.map((id) => db.collection("exhibits").doc(id)),
@@ -1777,7 +1782,18 @@ export default async (req, res) => {
                 req?.query?.lastVisible,
                 destination ? destination.split(",") : null
             );
-            return res.status(200).json({ success: true, exhibits });
+            // The staff feed opens with the published games among the picks.
+            const games =
+                req?.query?.isActive === "staff"
+                    ? await staffPickedGames(await readStaffPickIds()).catch(
+                          () => []
+                      )
+                    : [];
+            return res.status(200).json({
+                success: true,
+                exhibits,
+                ...(games.length ? { games } : {}),
+            });
         } else if (req.query.type === "GET_RAD_USER_EXHIBITS") {
             const exhibits = await getRadUserExhibits(
                 req?.query?.walletId,

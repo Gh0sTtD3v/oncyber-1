@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { WORLD_FRAME, worldFrameRole } from "@features/worlds/worldFrame";
+import { answerOnWorldHost } from "@features/worlds/worldHost";
+import { hiddenGameFile, isGameFile } from "@features/games/gamesPreview";
 
 // ---------------------------------------------------------------------------
 // Bot blocking at the edge.
@@ -42,17 +45,84 @@ const ANY_BOT =
 // Heavy catalog pages — no bot (incl. AI assistants) needs these.
 const CATALOG = /^\/(templates|marketplace)(\/|$)/i;
 
+// Where an agent starts (/llms.txt): said on every refusal, so a tool that
+// was turned away from a page still finds the way in.
+const AGENT_LINK = '</llms.txt>; rel="alternate"; type="text/plain"';
+
 function deny() {
-    return new NextResponse("Automated access is not allowed.", {
-        status: 403,
-        headers: { "cache-control": "no-store" },
-    });
+    return new NextResponse(
+        "Automated access to this page is not allowed. AI agents and tools: start at /llms.txt (plain text), which links every doc as Markdown.",
+        {
+            status: 403,
+            headers: { "cache-control": "no-store", link: AGENT_LINK },
+        }
+    );
+}
+
+/**
+ * Pages an agent reads to learn what Oncyber is and how to publish on it:
+ * light, cached, and the first place a tool such as curl, a Python client
+ * or a headless browser goes. The tool rule below leaves them open.
+ */
+const AGENT_PAGES = /^\/(?:(?:ja\/)?(?:about|docs(?:\/[\w-]+)?)?)$/i;
+
+/**
+ * A request to the world host (features/worlds): sent to the site when a
+ * person opened it directly, otherwise served without its cookies, so
+ * nothing there is ever signed in, and framable by the site alone.
+ */
+function onWorldHost(req: NextRequest) {
+    const answer = answerOnWorldHost(
+        {
+            path: req.nextUrl.pathname + req.nextUrl.search,
+            dest: req.headers.get("sec-fetch-dest"),
+            mode: req.headers.get("sec-fetch-mode"),
+        },
+        WORLD_FRAME
+    );
+    if ("redirect" in answer) {
+        // A page, not a Location header: Next rewrites a redirect to another
+        // host of the same server into a relative one, which would lead
+        // straight back here.
+        const to = answer.redirect
+            .replace(/["<>]/g, encodeURIComponent)
+            .replace(/&/g, "&amp;");
+        return new NextResponse(
+            `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${to}"><title>Oncyber</title><a href="${to}">Continue to Oncyber</a>`,
+            {
+                headers: {
+                    "content-type": "text/html; charset=utf-8",
+                    "cache-control": "no-store",
+                    "x-robots-tag": "noindex",
+                },
+            }
+        );
+    }
+    const headers = new Headers(req.headers);
+    headers.delete("cookie");
+    const response = NextResponse.next({ request: { headers } });
+    response.headers.set("Content-Security-Policy", answer.policy);
+    // The site's own address is the one to index.
+    response.headers.set("X-Robots-Tag", "noindex");
+    return response;
 }
 
 export function middleware(req: NextRequest) {
     const ua = req.headers.get("user-agent") || "";
     const path = req.nextUrl.pathname;
     const isApi = path.startsWith("/api/");
+
+    // A game's static build (features/games/gamesPreview.ts): the only
+    // static files matched below, and only to ask this. Games are hidden at
+    // launch, their builds included; where they are on, the file is served
+    // as any other static file is, by none of the rules that follow.
+    if (isGameFile(path))
+        return hiddenGameFile(path)
+            ? new NextResponse(null, {
+                  status: 404,
+                  headers: { "cache-control": "no-store" },
+              })
+            : NextResponse.next();
 
     // 1. Catalog pages: block ALL bots (and empty UA).
     if (CATALOG.test(path) && (!ua || ANY_BOT.test(ua))) {
@@ -67,9 +137,12 @@ export function middleware(req: NextRequest) {
 
     // 3. Generic scraping tools: block on pages, but leave /api open so legit
     //    server-to-server / webhook callers keep working.
-    if (!isApi && TOOL.test(ua)) {
+    if (!isApi && !AGENT_PAGES.test(path) && TOOL.test(ua)) {
         return deny();
     }
+
+    if (worldFrameRole(req.headers.get("host")) === "world")
+        return onWorldHost(req);
 
     return NextResponse.next();
 }
@@ -80,5 +153,8 @@ export const config = {
     // bots can't drive reads via API routes (e.g. /api/me) either.
     // `/` is listed explicitly — the negative-lookahead pattern below does not
     // match the bare root route on its own (known Next.js matcher quirk).
-    matcher: ["/", "/((?!_next/|ingest/|.*\\.).*)"],
+    // The last entry is a game's static build, the one set of files
+    // matched: `GAME_FILE_MATCHER` in features/games/gamesPreview.ts, written
+    // out here because Next reads this list without running the file.
+    matcher: ["/", "/((?!_next/|ingest/|.*\\.).*)", "/game-builds/:path*"],
 };

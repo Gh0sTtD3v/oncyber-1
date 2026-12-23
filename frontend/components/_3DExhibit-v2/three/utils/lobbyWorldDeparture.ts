@@ -64,6 +64,9 @@ import {
     type LobbyDestinationEntryOptions,
     type LobbyTravelView,
 } from "@features/lobby/lobbyJourneyProtocol";
+import { createWorldTravelDeparture } from "./worldTravelDeparture";
+import { createNativeTravelAnimation } from "./nativeTravelAnimation";
+import { takeWorldTravelParty } from "./worldTravelParty";
 
 /** Holds a live native scene in the black departure frame until the host removes
  * it. Construction is inert; depart() snapshots the current pose, not spawn. */
@@ -90,6 +93,8 @@ export function createNativeLobbyDeparture(
     let reflectors: ReturnType<typeof createWorldReflectorReveal> | undefined;
     let mediaEffect: ReturnType<typeof createWorldTransitionMedia> | undefined;
     let effectDetails: WorldTransitionCacheDetails | undefined;
+    /** A trip to another world: what puts this world back if it is called off. */
+    let travelUndo: ((replaced: boolean) => void) | undefined;
     const devAttributes = new Map<string, string | null>();
     const debug = (key: string, value: string | number) => {
         if (process.env.NODE_ENV !== "development" || !CANVAS) return;
@@ -126,6 +131,8 @@ export function createNativeLobbyDeparture(
             Scene.background = currentBackground;
             Scene.fog = currentFog;
         }
+        travelUndo?.(replaced);
+        travelUndo = undefined;
         restore?.(replaced);
         restore = undefined;
         for (const [name, value] of devAttributes)
@@ -229,6 +236,9 @@ export function createNativeLobbyDeparture(
                                             : state[key])
                                 );
                         const joystickPan = state?.joystickState?.pan?.clone();
+                        /** A trip to another world moves the camera and the
+                         * travel rig after each lock (worldTravelDeparture.ts). */
+                        let afterLock: (() => void) | undefined;
                         const lock = () => {
                             if (disposed) return;
                             if (Root.currentSpace?.scene !== capturedScene) {
@@ -263,6 +273,7 @@ export function createNativeLobbyDeparture(
                             camera.fov = saved.fov;
                             camera.updateProjectionMatrix();
                             camera.updateMatrixWorld(true);
+                            afterLock?.();
                             Camera.updateFrustum(camera);
                         };
                         restore = (replaced) => {
@@ -346,6 +357,84 @@ export function createNativeLobbyDeparture(
                         Emitter.on(Events.PRE_RENDER, lock);
                         lock();
                         if (CSS_CANVAS) CSS_CANVAS.style.visibility = "hidden";
+                        if (
+                            options.worldTravel &&
+                            returnView &&
+                            !options.reducedMotion &&
+                            !window.matchMedia?.(
+                                "(prefers-reduced-motion: reduce)"
+                            )?.matches
+                        ) {
+                            // To another world: dark at once, the lobby's trip
+                            // where the visitor stands, the camera in place on
+                            // the clap. No dissolve is built.
+                            const trip = createWorldTravelDeparture({
+                                scene: Scene,
+                                player,
+                                avatar,
+                                camera,
+                                others: () => Players.instances || [],
+                                start: {
+                                    cameraOffset: returnView.cameraOffset,
+                                    cameraTargetOffset:
+                                        returnView.cameraTargetOffset,
+                                },
+                                avatarRotation: returnView.avatarRotation,
+                                avatarHeight: returnView.avatarHeight,
+                                createRig: async () => {
+                                    const { createAvatar } = await import(
+                                        "@features/lobby/webgpu/avatarAdapter"
+                                    );
+                                    return createNativeTravelAnimation(
+                                        player,
+                                        Scene,
+                                        createAvatar
+                                    );
+                                },
+                                // The room leaving together, when a "take
+                                // everyone" countdown prepared it.
+                                companions: takeWorldTravelParty(),
+                                now: () => performance.now(),
+                            });
+                            travelUndo = trip.undo;
+                            tripMark("depart:dark");
+                            let crouched = false;
+                            afterLock = () => {
+                                crouched =
+                                    trip.update(performance.now()) || crouched;
+                            };
+                            lock();
+                            const leave = async () => {
+                                if (disposed) return;
+                                try {
+                                    if (!crouched) {
+                                        frame = requestAnimationFrame(leave);
+                                        return;
+                                    }
+                                    await world.nextUpdate();
+                                    if (disposed) return;
+                                    rejectPending = undefined;
+                                    const view =
+                                        readLobbyTravelView(trip.view()) ??
+                                        returnView;
+                                    captureWorldTravelFrame(view, CANVAS, () =>
+                                        PostProcessing.render(
+                                            Scene,
+                                            camera,
+                                            CURRENT_SPACE?.roomParameters || {}
+                                        )
+                                    );
+                                    tripMark("depart:resolved");
+                                    resolve(view);
+                                } catch (error) {
+                                    tripMark(`depart:failed:${error?.message}`);
+                                    reject(error);
+                                    dispose();
+                                }
+                            };
+                            frame = requestAnimationFrame(leave);
+                            return;
+                        }
                         // Back keeps the camera framing and blends straight into the
                         // same ready idle that continues after the lobby handoff.
                         const buildStarted = performance.now();

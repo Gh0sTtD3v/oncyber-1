@@ -13,6 +13,7 @@ import { UploaderProvider } from "@features/spaces/create/components/Destination
 import Header from "@features/landing-carousel/components/Header";
 import BottomSearch from "@features/landing-carousel/components/BottomSearch";
 import Icon from "@features/landing-carousel/components/Icon";
+import { useGridSize } from "@features/landing-carousel/components/GridSizeSwitch";
 import {
     Page,
     BrowseSurface,
@@ -101,7 +102,7 @@ export function DestinationsGrid() {
     const { rooms, isLoadinUploads, loadingError, refetchRooms } = useRooms();
     const [filters, setFilters] = useState<Filters>({});
     const [query, setQuery] = useState("");
-    const [size, setSize] = useState<1 | 2>(2);
+    const { size, control: sizeControl } = useGridSize();
     const [dialog, setDialog] = useState<"filters" | "upload" | null>(null);
     const [selectedId, setSelectedId] = useState<string>(null);
     useLandingBusy(isLoadinUploads);
@@ -156,22 +157,7 @@ export function DestinationsGrid() {
         document.addEventListener("keydown", keyboard);
         return () => document.removeEventListener("keydown", keyboard);
     }, [blocked]);
-    const viewControls = (
-        <ViewControls>
-            <div className="density" role="group" aria-label="Grid size">
-                {([2, 1] as const).map((value) => (
-                    <button
-                        key={value}
-                        aria-label={`${value} by ${value} grid`}
-                        aria-pressed={size === value}
-                        onClick={() => setSize(value)}
-                    >
-                        {value}×{value}
-                    </button>
-                ))}
-            </div>
-        </ViewControls>
-    );
+    const viewControls = <ViewControls>{sizeControl}</ViewControls>;
     const openUpload = () => setDialog("upload");
     const clear = () => {
         setFilters({});
@@ -231,10 +217,10 @@ export function DestinationsGrid() {
                                     return true;
                                 }}
                                 contentKey={contentKey}
-                                columns={size}
-                                visibleRows={size}
+                                columns={size.columns}
+                                visibleRows={size.rows}
                                 viewControls={viewControls}
-                                resetKey={`${contentKey}:${size}`}
+                                resetKey={`${contentKey}:${size.columns}x${size.rows}`}
                                 hasMore={false}
                                 loadingMore={false}
                                 error={false}

@@ -17,8 +17,8 @@ All of it is open source. You can run it, read it and make it better.
 -   [Run Oncyber locally](/docs/run-locally): get the app running on your
     machine.
 -   [Contribute](/docs/contributing): how to send a good change.
--   [Bring your own world](/docs/three-experiences): the idea of any 3D world,
-    made with any engine, becoming a space in Oncyber.
+-   [Bring your own world](/docs/three-experiences): make a 3D experience or
+    game with three.js and publish it on Oncyber with one command.
 -   [Multiplayer](/docs/multiplayer): seeing, chatting and talking with other
     people.
 -   [Avatars](/docs/avatars): the 3D character you take everywhere.

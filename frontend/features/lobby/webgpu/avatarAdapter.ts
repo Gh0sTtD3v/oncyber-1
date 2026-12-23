@@ -112,6 +112,8 @@ export interface LobbyAvatar {
     /** Deterministic authored clip sample; false until prepareTravel completes. */
     sampleTravelPose?: (pose: TravelPoseSample) => boolean;
     motionClips?: Record<string, LobbyClipMetadata>;
+    /** The live VRM, for hosts that layer their own pose or face on top. */
+    vrm?: ModernVRM;
     playEmote: (name: string | number) => Promise<void>;
     /** Crowd instances draw their own arrival build-up (0 hidden, 1 whole). */
     setReveal?: (amount: number) => void;
@@ -1090,6 +1092,7 @@ async function parseAvatar(url: string): Promise<LobbyAvatar> {
             bakedClips.delete(`${animationName(animation)}:${targetFps}`);
         },
         motionClips,
+        vrm,
         prepareTravel,
         prepareFlash,
         playFlash,

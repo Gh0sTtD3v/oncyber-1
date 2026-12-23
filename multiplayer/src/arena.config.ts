@@ -75,6 +75,11 @@ const gameServer = new Server({
     presence: new colyseus.LocalPresence(),
     transport: new WebSocketTransport({
         server: getServer(),
+        // The largest message a client sends is a party host's physics
+        // scene: at most 512 KiB of JSON, which msgpack (every fraction a
+        // 9-byte float) can grow to about 1.15 MiB. Anything past this
+        // closes the socket instead of being read into memory.
+        maxPayload: 2 * 1024 * 1024,
     }),
     // driver: new colyseus.MongooseDriver(),
 });

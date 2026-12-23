@@ -107,7 +107,13 @@ export default function Header({
     }
     return (
         <>
-            <Container data-immersive={immersive || undefined}>
+            <Container
+                data-immersive={immersive || undefined}
+                // Over a world, what it floats over keeps clear of it
+                // (features/games/contract/safeArea).
+                data-game-overlay={immersive ? "header" : undefined}
+                data-game-overlay-edge={immersive ? "top" : undefined}
+            >
                 <div className="browse-menu">{!immersive && menu}</div>
                 <Link
                     href="/"

@@ -1,0 +1,10 @@
+{
+    "title": "DynaPuff",
+    "kind": "font",
+    "files": ["assets/DynaPuff-*.woff2"],
+    "author": "The DynaPuff Project Authors",
+    "source": "https://github.com/googlefonts/dynapuff",
+    "license": "OFL-1.1",
+    "licenseFile": "licenses/DynaPuff-OFL-1.1.txt",
+    "note": "From Oncyber's UI kit (games/kits/ui/type/dynapuff)."
+}

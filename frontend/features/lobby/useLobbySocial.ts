@@ -1,3 +1,4 @@
+import { guestId, guestName } from "@utils/guestIdentity";
 import {
     LobbyFlash,
     readLobbyFlash,
@@ -7,6 +8,7 @@ import type {
     LobbyGroupLocation,
 } from "../../../multiplayer/protocol/lobby-groups";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { TravelDestination } from "@features/social/travelAll";
 import { randomLobbySpawn } from "./lobbySpawn";
 import {
     initialLobbySnapshot,
@@ -28,23 +30,14 @@ export type {
     LobbyStage,
 } from "./LobbyConnection";
 
-// Per-page identity, matching the existing multiplayer guest lifecycle. Do
-// not persist this in localStorage: duplicate IDs evict each other's tabs.
 const EMPTY_PLAYERS = [];
-let guestId: string;
-function getGuestId() {
-    if (!guestId)
-        guestId = `Anon-${
-            globalThis.crypto?.randomUUID?.() ||
-            Math.random().toString(36).slice(2)
-        }`;
-    return guestId;
-}
+// A guest's id is the page's own (utils/guestIdentity): the same one a
+// space joins its room with, so a guest keeps their name on the way.
+const getGuestId = guestId;
 
 /** The name other people see for you: your username, or a guest name. */
 export function lobbyDisplayName(userId?: string, username?: string) {
-    const id = userId || getGuestId();
-    return username || `Guest ${id.slice(-4).toUpperCase()}`;
+    return username || guestName(userId || getGuestId());
 }
 
 export default function useLobbySocial({
@@ -221,6 +214,15 @@ export default function useLobbySocial({
         []
     );
     const summonAll = useCallback(() => connection.current?.summonAll(), []);
+    const dismissTravelAll = useCallback(
+        () => connection.current?.dismissTravelAll(),
+        []
+    );
+    const travelAll = useCallback(
+        (destination: TravelDestination) =>
+            connection.current?.travelAll(destination) ?? false,
+        []
+    );
     const leave = useCallback(async () => {
         flashRef.current = null;
         const client = connection.current;
@@ -280,6 +282,8 @@ export default function useLobbySocial({
         teleportTo,
         dismissSummon,
         summonAll,
+        dismissTravelAll,
+        sendTravelAll: travelAll,
         leave,
         retry,
     };

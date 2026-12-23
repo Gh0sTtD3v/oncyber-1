@@ -1,0 +1,362 @@
+{
+    "checkpoint": "ca7bea90e19e7618f6557fbd88f24c1d27589263870dbb0ffe80de93e69c880f",
+    "release": "80db03e81496da925592c565055d3a924d7a1e4f4ce47d5499d6eaa7b8cb13d9",
+    "bytes": 30558253,
+    "sha256": "1e4c16d28212ea6d8f8067d5592a8c151e771ba4528b3d68b511d3e32b452a96",
+    "files": {
+        "assets/SpaceGrotesk-Medium-Du45cukc.woff2": {
+            "offset": 0,
+            "bytes": 31856,
+            "sha256": "ca29135eeaa7eb5babe31e7baa53970e6a4149b54a005beac0d4617eb61b64c8",
+            "mime": "font/woff2"
+        },
+        "assets/barlow-condensed-latin-800-normal-BKzMuPgK.woff2": {
+            "offset": 31856,
+            "bytes": 22464,
+            "sha256": "2515494e8cc2ca07c86ea78766cfa104b796aa6ed5d66821c01d51dbb0b52bce",
+            "mime": "font/woff2"
+        },
+        "assets/barlow-condensed-latin-800-normal-e9GbPXiK.woff": {
+            "offset": 54320,
+            "bytes": 18724,
+            "sha256": "8ac1acb3ce8849a2fb0160f778099fc48a440d4f50b6121cd66e628816c2fb2b",
+            "mime": "font/woff"
+        },
+        "assets/basis_transcoder-CwnXPlAe.js": {
+            "offset": 73044,
+            "bytes": 74070,
+            "sha256": "75c6c4f60099236a9bc60b29c95ce44f5f1123e36aa69a6047df4a36205b6eac",
+            "mime": "text/javascript; charset=utf-8"
+        },
+        "assets/basis_transcoder-hsVxiRmp.wasm": {
+            "offset": 147114,
+            "bytes": 1059119,
+            "sha256": "4b2937553b66f3c9d39dfaa6746fd435d2c993968403602d297fcbeadf1a5a6d",
+            "mime": "application/wasm"
+        },
+        "assets/brass-VIU857tg.mp3": {
+            "offset": 1206233,
+            "bytes": 1949445,
+            "sha256": "b4cee5d8728c9d916dcedd1d34de8e749e0b3d50dc96ac11917cfa17b4f7405a",
+            "mime": "audio/mpeg"
+        },
+        "assets/capture-B9uzXDlJ.js": {
+            "offset": 3155678,
+            "bytes": 12803,
+            "sha256": "1f2679ff0894afe884888fea84ba2fe2403cdcff6ef0145279fe1d2ebd480196",
+            "mime": "text/javascript; charset=utf-8"
+        },
+        "assets/grass-Dgd9LjUz.ktx2": {
+            "offset": 3168481,
+            "bytes": 357095,
+            "sha256": "9b67c6c33f7f69754a0bde4b0e76b7f82fcd1a19c5d59b7a9dac198395f72b44",
+            "mime": "image/ktx2"
+        },
+        "assets/grass-a-DfI3mwk5.wav": {
+            "offset": 3525576,
+            "bytes": 34638,
+            "sha256": "69b3c122681e81f4aad4bc235b95c04a19d98828261c58aa577a0982a5799337",
+            "mime": "audio/wav"
+        },
+        "assets/grass-b-BtVjQpKY.wav": {
+            "offset": 3560214,
+            "bytes": 30798,
+            "sha256": "b3246cf10c1629b9ffa1b38947a77c79eea2d06428a7ee32b7b23e64b1010b88",
+            "mime": "audio/wav"
+        },
+        "assets/grass-fallback-Bep4o8fh.webp": {
+            "offset": 3591012,
+            "bytes": 228352,
+            "sha256": "f7cdab40d7776cf00a6142914dbfc4cf5cb6573851b8544d2c19e85e5a2affb8",
+            "mime": "image/webp"
+        },
+        "assets/ibm-plex-mono-latin-500-normal-DCk7SIos.woff2": {
+            "offset": 3819364,
+            "bytes": 14904,
+            "sha256": "6e618344335cc436ffd25deba4f4cb5a60ca6c3a4832e67f236ca43922f74eea",
+            "mime": "font/woff2"
+        },
+        "assets/ibm-plex-mono-latin-500-normal-DRBRHyJt.woff": {
+            "offset": 3834268,
+            "bytes": 13128,
+            "sha256": "5a90daec44ba4c0fe4577115fcfcd480a4fee8c9f19945db8fca7d11217d9ce6",
+            "mime": "font/woff"
+        },
+        "assets/index-DNddbmM1.js": {
+            "offset": 3847396,
+            "bytes": 2861555,
+            "sha256": "2a4960dba8c5e9103f32afa01c36d6b2cbca454c203677b4972ad97158d29ba8",
+            "mime": "text/javascript; charset=utf-8"
+        },
+        "assets/index-WbEggIVH.css": {
+            "offset": 6708951,
+            "bytes": 47502,
+            "sha256": "e55f5e61954cb85b002d1ae564e1ed60137339578a387cd40e2881d2293422f3",
+            "mime": "text/css; charset=utf-8"
+        },
+        "assets/map-DtqM4xMZ.webp": {
+            "offset": 6756453,
+            "bytes": 409830,
+            "sha256": "eab451bac87655aeae01a0124d64685d0224b6a80da2cee8cbb0a93d6050e569",
+            "mime": "image/webp"
+        },
+        "assets/oak-BfeTn8Z9.ktx2": {
+            "offset": 7166283,
+            "bytes": 124764,
+            "sha256": "3da1dce1a40c0bab00508f4b4f53752bbb5389f2a143c99c4e4a90a982a66b4a",
+            "mime": "image/ktx2"
+        },
+        "assets/oak-fallback-BuOZpzx5.webp": {
+            "offset": 7291047,
+            "bytes": 88872,
+            "sha256": "e86fdf39904819952d4ce398be9561968ea51fc2a3b8d12c64745aa5c3308344",
+            "mime": "image/webp"
+        },
+        "assets/opening-DKKmpaJa.mp3": {
+            "offset": 7379919,
+            "bytes": 608913,
+            "sha256": "04aa006da817296ce0786f26d4d191a2fc35c45ade56b7a31843ab5ba00e09cc",
+            "mime": "audio/mpeg"
+        },
+        "assets/path-fallback-BH0O1nNg.webp": {
+            "offset": 7988832,
+            "bytes": 123540,
+            "sha256": "950cbf0ce1167735e7f588d6b2257e176f9563886972ea6b3c9c949c451dc4be",
+            "mime": "image/webp"
+        },
+        "assets/path-y7HeNb6S.ktx2": {
+            "offset": 8112372,
+            "bytes": 316419,
+            "sha256": "3c409566bbc16218f79973ee113ec8a1f5a353cbef7cdd3c7f4be044a11936f5",
+            "mime": "image/ktx2"
+        },
+        "assets/piano-CndbNuFx.mp3": {
+            "offset": 8428791,
+            "bytes": 916210,
+            "sha256": "aec34e230f58f06f97ac4c8a1b11f62dc997393d8d578bebb52ce7e2815c6f87",
+            "mime": "audio/mpeg"
+        },
+        "assets/print-companion-HY_srHq3.ktx2": {
+            "offset": 9345001,
+            "bytes": 916539,
+            "sha256": "3da18aecb5f32d79762b629bd1a3cadfd89f61d2f18ef087eefdfa1f8b9e92bf",
+            "mime": "image/ktx2"
+        },
+        "assets/print-dancing-Di7-LSsp.ktx2": {
+            "offset": 10261540,
+            "bytes": 938264,
+            "sha256": "42cbf479307091c46d2c0ab43fef69e38b2620ec81bda4d82ace7bfdd82e9175",
+            "mime": "image/ktx2"
+        },
+        "assets/print-frieze-DGsIrfqZ.ktx2": {
+            "offset": 11199804,
+            "bytes": 4438211,
+            "sha256": "f245e638233480de1689e284e054213f995b76893d1da96b99d18bd3c717660a",
+            "mime": "image/ktx2"
+        },
+        "assets/print-left-BBBKYG5U.ktx2": {
+            "offset": 15638015,
+            "bytes": 558510,
+            "sha256": "5743247b60dd30e19a29f237045a3042bd3a8f67c066813bcdb7793d8cc3b6ad",
+            "mime": "image/ktx2"
+        },
+        "assets/print-right-CH6x-TMR.ktx2": {
+            "offset": 16196525,
+            "bytes": 560628,
+            "sha256": "0dd9ac40d418fbb7f57114a059dbea4d793bd68d1d7dcc7ed4eb0494fcd99802",
+            "mime": "image/ktx2"
+        },
+        "assets/print-swing-D8Knccm4.ktx2": {
+            "offset": 16757153,
+            "bytes": 2527299,
+            "sha256": "63d684b5a7a726088fae48c2d8bffe8fb470be8847c8b92a11058a8403e90a7d",
+            "mime": "image/ktx2"
+        },
+        "assets/print-wheel-Byy6O0CF.ktx2": {
+            "offset": 19284452,
+            "bytes": 1274498,
+            "sha256": "72e53506f550b58a9be1b01b9a6785060211d6c7e642231c5d1dd5005ae3af71",
+            "mime": "image/ktx2"
+        },
+        "assets/strings-ztwdi0Sf.mp3": {
+            "offset": 20558950,
+            "bytes": 2056365,
+            "sha256": "7a7843fc9dc91b11bf931b61305c7aa16adaed3a88905c4b77bf6580b07d42d8",
+            "mime": "audio/mpeg"
+        },
+        "assets/trees-BOEadRfw.ktx2": {
+            "offset": 22615315,
+            "bytes": 445205,
+            "sha256": "95b52397dd8e2ef29c52d0e4f48a1171df80337f495d0642e2d21b99e2a252a6",
+            "mime": "image/ktx2"
+        },
+        "assets/trees-fallback-BCUd4XLQ.webp": {
+            "offset": 23060520,
+            "bytes": 270614,
+            "sha256": "aee8636c569d54290186c71efea87c0ef0e97e028fe64c009796b0dea2133141",
+            "mime": "image/webp"
+        },
+        "assets/winds-KgVXnCSq.mp3": {
+            "offset": 23331134,
+            "bytes": 1985517,
+            "sha256": "624196a723cebaa0735fbaa71ba3c25615257e6d7d59fd72a700a98499f86e24",
+            "mime": "audio/mpeg"
+        },
+        "credits.json": {
+            "offset": 25316651,
+            "bytes": 8016,
+            "sha256": "6b6a8a4382efb05e894efc316ff37e104517661f0d3334989c338a4619209cce",
+            "mime": "application/json; charset=utf-8"
+        },
+        "gate.webp": {
+            "offset": 25324667,
+            "bytes": 177320,
+            "sha256": "4fad5c1c261c11cb0aaf9a9258634ad2d77afb42491a24891cdf7e991d699186",
+            "mime": "image/webp"
+        },
+        "helpers/boats.vrm": {
+            "offset": 25501987,
+            "bytes": 703320,
+            "sha256": "135efd994a42b0bbc836465f434e91d9629d71ae7058be721c3231692ef7decb",
+            "mime": "model/gltf-binary"
+        },
+        "helpers/boats.webp": {
+            "offset": 26205307,
+            "bytes": 9000,
+            "sha256": "0c9245ba18cd3dbda368052c7acefe41a14986d68d310a9bebae9c8f41f8ab52",
+            "mime": "image/webp"
+        },
+        "helpers/ember.vrm": {
+            "offset": 26214307,
+            "bytes": 406512,
+            "sha256": "6f023603353995cc0085f1f3f92f69a1aef6d57c12ced592e74cc964b63b7975",
+            "mime": "model/gltf-binary"
+        },
+        "helpers/entrance.vrm": {
+            "offset": 26620819,
+            "bytes": 661312,
+            "sha256": "0d2d9cbc17cd358d394ce1979864a6efa721093da5af6fb6baff2a6d6763b54d",
+            "mime": "model/gltf-binary"
+        },
+        "helpers/entrance.webp": {
+            "offset": 27282131,
+            "bytes": 8606,
+            "sha256": "2a345489336b000e7cf0daeeb9448dd6fe8bbe1049e8e8fac79825f93df0132e",
+            "mime": "image/webp"
+        },
+        "helpers/lemon.vrm": {
+            "offset": 27290737,
+            "bytes": 539864,
+            "sha256": "eefe3892a0807dce547a43f491c03b356f1dd7b43e4afc90e2732a5de4f85145",
+            "mime": "model/gltf-binary"
+        },
+        "helpers/lemonade.vrm": {
+            "offset": 27830601,
+            "bytes": 644204,
+            "sha256": "7c4b6b111d57b0b1ddc13080d533efebc5bd9f92b692fee3a37bc1be30b966c5",
+            "mime": "model/gltf-binary"
+        },
+        "helpers/lemonade.webp": {
+            "offset": 28474805,
+            "bytes": 8266,
+            "sha256": "c5de7c6e2b5385067b3d75a255e026e7d5025757d0da65511e2b100faca1b391",
+            "mime": "image/webp"
+        },
+        "helpers/orbit.vrm": {
+            "offset": 28483071,
+            "bytes": 383920,
+            "sha256": "bc7b6d2f90db14029b61d44be54879e124b337352d0d1a2366f2a45fb597adac",
+            "mime": "model/gltf-binary"
+        },
+        "helpers/pip.vrm": {
+            "offset": 28866991,
+            "bytes": 281120,
+            "sha256": "8578fa5ad715789316fe769a2ac068005a8528016c883719605ab165ceac646a",
+            "mime": "model/gltf-binary"
+        },
+        "helpers/pip.webp": {
+            "offset": 29148111,
+            "bytes": 11618,
+            "sha256": "749697047bc574b2ff4686e6bcb29111dc8416929416cea2688156e2772ff7ce",
+            "mime": "image/webp"
+        },
+        "helpers/summer.vrm": {
+            "offset": 29159729,
+            "bytes": 852356,
+            "sha256": "ee7e122180a8dbde0948b4f15f25cd25cab0895c29df1679fe3b723393b66fe6",
+            "mime": "model/gltf-binary"
+        },
+        "helpers/summer.webp": {
+            "offset": 30012085,
+            "bytes": 8684,
+            "sha256": "57aeca6c320d4172eca80887c12022c499e42a19befbb7976e04b1cce4ef59bb",
+            "mime": "image/webp"
+        },
+        "helpers/tide.vrm": {
+            "offset": 30020769,
+            "bytes": 498020,
+            "sha256": "678235ac7291b2e394c2ef72cf6e7607441a719a4d240afcab904a6d377e2d24",
+            "mime": "model/gltf-binary"
+        },
+        "index.html": {
+            "offset": 30518789,
+            "bytes": 6939,
+            "sha256": "32dba9d89442882020337db7e93a75955434e89321385bdf6a249d235295bd1a",
+            "mime": "text/html; charset=utf-8"
+        },
+        "licenses/Barlow-OFL-1.1.txt": {
+            "offset": 30525728,
+            "bytes": 6167,
+            "sha256": "046ee27d8bddc6b6ee08eee53c96dbf3ec1f6df561644e018507dd8ffcb11d31",
+            "mime": "text/plain; charset=utf-8"
+        },
+        "licenses/Plex-OFL-1.1.txt": {
+            "offset": 30531895,
+            "bytes": 5299,
+            "sha256": "23b0a9d0c6d3f140a0b77e483c5cfa6bba574325ef5cb189ed9f2fec4884533f",
+            "mime": "text/plain; charset=utf-8"
+        },
+        "licenses/SpaceGrotesk-OFL-1.1.txt": {
+            "offset": 30537194,
+            "bytes": 4402,
+            "sha256": "c6dec685825f73b18c20926fddc65e8315642e12986f15db0699170940a09efc",
+            "mime": "text/plain; charset=utf-8"
+        },
+        "licenses/basis-universal-Apache-2.0.txt": {
+            "offset": 30541596,
+            "bytes": 11358,
+            "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+            "mime": "text/plain; charset=utf-8"
+        },
+        "licenses/basis-universal-NOTICE.txt": {
+            "offset": 30552954,
+            "bytes": 998,
+            "sha256": "a710c77f53231533f19fbc00e04a7109077f2dec74232b62a96f2ac1a1c04c85",
+            "mime": "text/plain; charset=utf-8"
+        },
+        "licenses/meshoptimizer-MIT.txt": {
+            "offset": 30553952,
+            "bytes": 1079,
+            "sha256": "d1bc307ff896c7fc65e3ff4823cc478194f7a5bc6436f99534ebede4d9e2017a",
+            "mime": "text/plain; charset=utf-8"
+        },
+        "licenses/oncyber-MIT.txt": {
+            "offset": 30555031,
+            "bytes": 1069,
+            "sha256": "51db3b8cafc2226cb447a0e86e7aa4b03caef5b5f1403897aae488c4e73a0b7c",
+            "mime": "text/plain; charset=utf-8"
+        },
+        "licenses/three-MIT.txt": {
+            "offset": 30556100,
+            "bytes": 1081,
+            "sha256": "bfe119ea4fd413f5f7ca3fcd63adb0c4a073ed39daa2fe7d3e6b769e21272601",
+            "mime": "text/plain; charset=utf-8"
+        },
+        "licenses/three-vrm-MIT.txt": {
+            "offset": 30557181,
+            "bytes": 1072,
+            "sha256": "279ec82987aec7e72ecb9850bb704a87e352d577bc7581454c30f3551a88ea92",
+            "mime": "text/plain; charset=utf-8"
+        }
+    }
+}

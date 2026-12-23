@@ -1,0 +1,99 @@
+name: Games checks
+# The games SDK, its kits, its starter and the `oncyber` command. No game
+# is kept in this repository and no build is committed (docs/games.md).
+# These tests read the page's half of the contract in
+# frontend/features/games, the docs they keep true, and the match channel's
+# limits on the server, so those paths count too.
+#
+# Not here: the check that plays a game in a browser (`pnpm games:check
+# <id>` in a checkout, `npx oncyber check` in a game's own folder). A person
+# runs it before publishing.
+on:
+    pull_request:
+        paths:
+            [
+                "games/**",
+                "scripts/games/**",
+                "frontend/features/games/**",
+                "frontend/public/game-builds/**",
+                "frontend/content/docs/**",
+                "frontend/middleware.ts",
+                "docs/games.md",
+                "docs/games/**",
+                "multiplayer/src/rooms/cyber/match/**",
+                "package.json",
+                "pnpm-lock.yaml",
+                "pnpm-workspace.yaml",
+                ".npmrc",
+                ".github/workflows/games.yml",
+            ]
+    push:
+        branches: [main]
+        paths:
+            [
+                "games/**",
+                "scripts/games/**",
+                "frontend/features/games/**",
+                "frontend/public/game-builds/**",
+                "frontend/content/docs/**",
+                "frontend/middleware.ts",
+                "docs/games.md",
+                "docs/games/**",
+                "multiplayer/src/rooms/cyber/match/**",
+                "package.json",
+                "pnpm-lock.yaml",
+                "pnpm-workspace.yaml",
+                ".npmrc",
+                ".github/workflows/games.yml",
+            ]
+permissions:
+    contents: read
+concurrency:
+    group: games-${{ github.ref }}
+    cancel-in-progress: true
+jobs:
+    test:
+        name: SDK, kits and check tools
+        runs-on: ubuntu-24.04
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v4
+            # Version comes from "packageManager" in the root package.json.
+            - uses: pnpm/action-setup@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+            # The portability checks import Babel from the root package.
+            # An isolated install keeps the frontend out of this job.
+            - run: pnpm --filter . install --frozen-lockfile --ignore-scripts --config.node-linker=isolated
+            # Browser tests find the machine's Playwright through NODE_PATH
+            # (scripts/games/test/browser.mjs).
+            - name: Playwright and Chromium, for the tests that run in a browser
+              run: |
+                  npm install --global playwright@1.63.0
+                  echo "NODE_PATH=$(npm root --global)" >> "$GITHUB_ENV"
+                  playwright install --with-deps chromium
+            # The runtime, the kits, the check's own rules, the docs they
+            # keep true, and the two halves of the contract.
+            - run: pnpm games:test
+            # The physics kit: tumble, stepped in Node and in Chromium to the
+            # same bits, and the copy the multiplayer server steps.
+            - run: pnpm games:physics:test
+            # `oncyber look`: the starter's own things and a set of shapes
+            # with one known fault each, drawn in Chromium by the starter's
+            # own Vite and three, and what the look measures of each.
+            - run: pnpm games:look:test
+            # The `oncyber` command: a game outside this repository.
+            - run: pnpm games:cli:test
+            # Keep the exact SDK for this main commit available independently
+            # of the npm release schedule.
+            - name: Pack the tested SDK
+              if: github.event_name == 'push'
+              working-directory: games/cli
+              run: npm pack --pack-destination "$RUNNER_TEMP"
+            - uses: actions/upload-artifact@v4
+              if: github.event_name == 'push'
+              with:
+                  name: oncyber-sdk
+                  path: ${{ runner.temp }}/oncyber-*.tgz
+                  if-no-files-found: error

@@ -1,0 +1,25 @@
+diff --git a/webgl/transcoder/CMakeLists.txt b/webgl/transcoder/CMakeLists.txt
+index 8703250..633c79e 100644
+--- a/webgl/transcoder/CMakeLists.txt
++++ b/webgl/transcoder/CMakeLists.txt
+@@ -71,7 +71,7 @@ if (EMSCRIPTEN)
+ 
+   target_include_directories(basis_transcoder.js PRIVATE ../../transcoder)
+ 
+-  set(TRANSCODER_LINK_FLAGS "--bind -s ALLOW_MEMORY_GROWTH=1 -O3 -s MALLOC=emmalloc -s MODULARIZE=1 -s EXPORT_NAME=BASIS -s ASSERTIONS=0 -s EXPORTED_RUNTIME_METHODS=['HEAP8']")
++  set(TRANSCODER_LINK_FLAGS "--bind -s ALLOW_MEMORY_GROWTH=1 -O3 -s MALLOC=emmalloc -s MODULARIZE=1 -s EXPORT_NAME=BASIS -s ASSERTIONS=0 -s EXPORTED_RUNTIME_METHODS=['HEAP8'] -s INCOMING_MODULE_JS_API=['wasmBinary','onRuntimeInitialized','locateFile']")
+ 
+   if (NO_DYNAMIC_EXECUTION)
+ 	set(TRANSCODER_LINK_FLAGS "${TRANSCODER_LINK_FLAGS} -s DYNAMIC_EXECUTION=0")
+diff --git a/webgl/transcoder/basis_wrappers.cpp b/webgl/transcoder/basis_wrappers.cpp
+index bb4e582..03d1b4d 100644
+--- a/webgl/transcoder/basis_wrappers.cpp
++++ b/webgl/transcoder/basis_wrappers.cpp
+@@ -45,6 +45,7 @@
+     #define BASISU_ENCODER_MAX_SOURCE_IMAGE_PIXELS_HIGHER_LIMIT (1024*1024*12)
+ #endif
+ 
++#include <mutex>
+ #include "basisu_transcoder.h"
+ #include <algorithm>
+ 

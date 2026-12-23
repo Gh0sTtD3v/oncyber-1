@@ -6,8 +6,13 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { Simulate } from "react-dom/test-utils";
 import { UserContext } from "@components/context/UserContext";
-import EmbeddedExperience from "./EmbeddedExperience";
+import EmbeddedExperience, {
+    PLAYER_READY_GRACE_MS,
+} from "./EmbeddedExperience";
+import { publicFetch } from "@utils/net/publicFetch";
+import { getServerSideProps as aweRoute } from "../../pages/awe/[id]";
 import { CONTENT_BRIDGE_TAG } from "./protocol";
+import { nodeEnv } from "@env";
 import type { EmbeddedRuntime } from "./runtime";
 import * as contentSecurity from "./security";
 import {
@@ -15,12 +20,35 @@ import {
     lobbyDestinationPrepared,
 } from "@utils/lobbyDestinationBridge";
 
+jest.mock("@utils/net/publicFetch", () => ({ publicFetch: jest.fn() }));
+const mockStoredWorld = jest.fn(
+    async (_id: string) => ({ exists: false } as any)
+);
+jest.mock("@utils/firebaseAdmin", () => ({
+    db: {
+        collection: () => ({
+            doc: (id: string) => ({ get: () => mockStoredWorld(id) }),
+        }),
+    },
+}));
 jest.mock("@components/context/UserContext", () => ({
     UserContext: require("react").createContext({}),
 }));
 jest.mock("next/router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock("@utils/spaceEntrance", () => ({ finishSpaceEntrance: jest.fn() }));
+jest.mock("@utils/starfield/startStarfield", () => ({
+    startStarfield: () => ({
+        drawing: Promise.resolve(),
+        stop: async () => ({
+            thread: "main",
+            frames: 0,
+            worstGap: 0,
+            hitches: 0,
+        }),
+    }),
+}));
 jest.mock("@utils/lobbyDestinationBridge", () => ({
+    isLobbyDestination: () => false,
     failLobbyDestination: jest.fn(),
     isLobbyDestinationPreparing: () => false,
     lobbyDestinationPrepared: jest.fn(),
@@ -102,11 +130,12 @@ const request = (
         source?: MessageEventSource;
         session?: string;
         ports?: Port[];
+        origin?: string;
     } = {}
 ) => {
     const event = new MessageEvent("message", {
         source: options.source || frame.contentWindow,
-        origin: "null",
+        origin: options.origin || "null",
         data: {
             tag: CONTENT_BRIDGE_TAG,
             v: 1,
@@ -359,7 +388,12 @@ test("opaque embeds register immediate reveal after load and engine-neutral read
     expect(focus).toHaveBeenCalledTimes(1);
     expect(frame.style.maskImage).toBe("");
     expect(frame.style.opacity).toBe("");
-    expect(container.querySelector("canvas, svg mask")).toBeNull();
+    // No reveal effect on the frame; the host's loading stars are its own.
+    expect(
+        container.querySelector(
+            "canvas:not([data-world-cover] canvas), svg mask"
+        )
+    ).toBeNull();
 });
 
 test("an opaque document cannot advertise a renderer reveal through its ready message", () => {
@@ -448,4 +482,199 @@ test("an admitted registered space retains its explicit address capability and e
     } finally {
         globalThis.fetch = previousFetch;
     }
+});
+
+test("a player can require a fresh ready message on each document load", async () => {
+    await render({ ...descriptor, readyOn: "message" });
+    (lobbyDestinationPrepared as jest.Mock).mockClear();
+    loadFrame();
+    expect(lobbyDestinationPrepared).not.toHaveBeenCalled();
+    request("ready");
+    expect(lobbyDestinationPrepared).toHaveBeenCalledTimes(1);
+    const oldSession = session;
+    act(() => frame.dispatchEvent(new Event("load")));
+    session = post.mock.calls.at(-1)[0].session;
+    request("ready", makePort(), { session: oldSession });
+    expect(lobbyDestinationPrepared).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain("Loading world");
+    request("ready");
+    expect(lobbyDestinationPrepared).toHaveBeenCalledTimes(2);
+});
+
+test("loads the preserved AWE world from the configured player inside its own-origin sandbox", async () => {
+    const previous = nodeEnv.AWE_PLAYER_ORIGIN;
+    try {
+        nodeEnv.AWE_PLAYER_ORIGIN = "https://player.example";
+        await render({
+            kind: "awe-app",
+            url: "https://awe.box/play/one?draft=true&extra=discard",
+        });
+        loadFrame();
+        expect(frame.src).toBe(
+            "https://player.example/play/one?draft=true&embed=oncyber"
+        );
+        expect(frame.getAttribute("sandbox")).toBe(
+            contentSecurity.PLAYER_SANDBOX
+        );
+        expect(
+            post.mock.calls.find(([message]) => message.kind === "init")[0]
+                .capabilities
+        ).toEqual([]);
+    } finally {
+        nodeEnv.AWE_PLAYER_ORIGIN = previous;
+    }
+});
+
+test("the AWE route uses the published provider world without claiming its root slug", async () => {
+    const context = {
+        params: { id: "Gallery_42" },
+        query: { draft: "true", url: "https://other.example", id: "other" },
+    };
+    (publicFetch as jest.Mock).mockResolvedValueOnce({
+        status: 200,
+        body: Buffer.from(
+            `<html><head><title>x</title><meta property="og:title" content="Gallery &amp; 42"/></head></html>`
+        ),
+    });
+    const result = await aweRoute(context);
+    expect(result.props?.lobbyWorld).toBe(true);
+    expect(result.props?.title).toBe("Gallery & 42");
+    expect((publicFetch as jest.Mock).mock.calls.at(-1)[0]).toBe(
+        "https://awe.box/play/Gallery_42"
+    );
+    // A second visit within a few minutes does not ask the player again.
+    const asked = (publicFetch as jest.Mock).mock.calls.length;
+    expect((await aweRoute(context)).props?.title).toBe("Gallery & 42");
+    expect((publicFetch as jest.Mock).mock.calls.length).toBe(asked);
+    await render(result.props.runtime);
+    loadFrame();
+    expect(frame.src).toBe("https://awe.box/play/Gallery_42?embed=oncyber");
+    expect(post.mock.calls[0][0].capabilities).toEqual([]);
+    request("ready", makePort(), { origin: "https://awe.box" });
+    expect(container.querySelector('[data-testid="status"]').textContent).toBe(
+        "External content"
+    );
+});
+
+test.each([
+    undefined,
+    ["one", "two"],
+    "",
+    "a/b",
+    "a?draft=true",
+    "a".repeat(129),
+])("the AWE route returns 404 for invalid path segment %j", async (id) => {
+    expect(await aweRoute({ params: { id } })).toEqual({ notFound: true });
+});
+
+test("the AWE title lookup respects guest admission and falls back to the id on outages", async () => {
+    const context = { params: { id: "flappybome" } };
+    (publicFetch as jest.Mock).mockResolvedValueOnce({ status: 403 });
+    expect(await aweRoute(context)).toEqual({ notFound: true });
+    (publicFetch as jest.Mock).mockRejectedValueOnce(new Error("timeout"));
+    expect((await aweRoute(context)).props?.title).toBe("flappybome");
+});
+
+test("a published awe.box world gets its own origin and shows without a ready message", async () => {
+    (lobbyDestinationPrepared as jest.Mock).mockClear();
+    await render({ kind: "awe-app", url: "https://awe.box/play/silent" });
+    loadFrame();
+    expect(frame.getAttribute("sandbox")).toBe(
+        `${contentSecurity.CONTENT_SANDBOX} allow-same-origin`
+    );
+    expect(lobbyDestinationPrepared).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(PLAYER_READY_GRACE_MS));
+    expect(lobbyDestinationPrepared).toHaveBeenCalledTimes(1);
+    expect(container.textContent).not.toContain("Loading world");
+});
+
+test("only a player on another site gets an origin of its own", () => {
+    const host = "https://oncyber.io";
+    expect(
+        contentSecurity.sandboxFor(
+            { kind: "awe-app", url: "https://awe.box/play/a" },
+            host
+        )
+    ).toBe(contentSecurity.PLAYER_SANDBOX);
+    expect(
+        contentSecurity.sandboxFor(
+            { kind: "awe-app", url: "https://oncyber.io/play/a" },
+            host
+        )
+    ).toBe(contentSecurity.CONTENT_SANDBOX);
+    expect(
+        contentSecurity.sandboxFor(
+            { kind: "web", url: "https://games.example.com/" },
+            host
+        )
+    ).toBe(contentSecurity.CONTENT_SANDBOX);
+});
+
+test("a world that says it is loading is waited for under the host's stars, past the silent player's grace", async () => {
+    (lobbyDestinationPrepared as jest.Mock).mockClear();
+    await render({ kind: "awe-app", url: "https://awe.box/play/speaks" });
+    loadFrame();
+    expect(container.querySelector("[data-world-cover]")).not.toBeNull();
+    const player = { origin: "https://awe.box" };
+    request("loading", makePort(), player);
+    act(() => jest.advanceTimersByTime(PLAYER_READY_GRACE_MS * 3));
+    expect(lobbyDestinationPrepared).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Loading world");
+    request("ready", makePort(), player);
+    expect(lobbyDestinationPrepared).toHaveBeenCalledTimes(1);
+    expect(
+        container
+            .querySelector("[data-world-cover]")
+            ?.getAttribute("data-world-cover") ?? "leaving"
+    ).toBe("leaving");
+});
+
+test("a player with its own origin is heard from that origin and no other", async () => {
+    (lobbyDestinationPrepared as jest.Mock).mockClear();
+    await render({ kind: "awe-app", url: "https://awe.box/play/origin" });
+    loadFrame();
+    // The opaque origin, or a page the frame took itself to, is not the
+    // player: neither holds the stars nor ends them.
+    request("ready", makePort(), { origin: "null" });
+    request("ready", makePort(), { origin: "https://elsewhere.example" });
+    expect(lobbyDestinationPrepared).not.toHaveBeenCalled();
+    request("ready", makePort(), { origin: "https://awe.box" });
+    expect(lobbyDestinationPrepared).toHaveBeenCalledTimes(1);
+});
+
+test("a frame speaks from its own origin only where the sandbox gives it one", () => {
+    const host = "https://oncyber.io";
+    expect(
+        contentSecurity.frameOrigin(
+            { kind: "awe-app", url: "https://awe.box/play/a" },
+            host
+        )
+    ).toBe("https://awe.box");
+    expect(
+        contentSecurity.frameOrigin(
+            { kind: "web", url: "https://games.example.com/" },
+            host
+        )
+    ).toBe("null");
+});
+
+test("a world whose record this site can read takes its title from there, and only when published", async () => {
+    const asked = (publicFetch as jest.Mock).mock.calls.length;
+    mockStoredWorld.mockResolvedValueOnce({
+        exists: true,
+        data: () => ({ isPublished: true, headline: " Dawn  Of Acid " }),
+    });
+    expect((await aweRoute({ params: { id: "storedOne" } })).props?.title).toBe(
+        "Dawn Of Acid"
+    );
+    expect((publicFetch as jest.Mock).mock.calls.length).toBe(asked);
+    // A draft's name is not shown: the player's page decides.
+    mockStoredWorld.mockResolvedValueOnce({
+        exists: true,
+        data: () => ({ isPublished: false, headline: "Secret draft" }),
+    });
+    (publicFetch as jest.Mock).mockResolvedValueOnce({ status: 404 });
+    expect(await aweRoute({ params: { id: "storedDraft" } })).toEqual({
+        notFound: true,
+    });
 });

@@ -143,6 +143,9 @@ export interface CylinderMetrics {
     cameraDistance: number;
 }
 
+/** Clear height above and below the one card a phone shows. */
+const MOBILE_CARD_ROOM = 32;
+
 export function cylinderMetrics(
     width: number,
     height: number,
@@ -167,11 +170,12 @@ export function cylinderMetrics(
                   (columns - 1) * gap
           );
     const cardWidth = (gridWidth - (columns - 1) * gap) / columns;
+    // A phone leaves the same room above and below its one card: a section's
+    // label sits in the room above.
     const cardHeight = single
-        ? Math.min(
-              height - 6,
-              mobile ? cardWidth * 0.62 + 64 : cardWidth / singleAspect
-          )
+        ? mobile
+            ? Math.min(height - 2 * MOBILE_CARD_ROOM, cardWidth * 0.9 + 64)
+            : Math.min(height - 6, cardWidth / singleAspect)
         : Math.min((height - gap - 12) / visibleRows, cardWidth * 0.65 + 48);
     return {
         width,

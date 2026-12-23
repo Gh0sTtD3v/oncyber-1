@@ -12,6 +12,8 @@ import {
 
 import Renderer from '@3renderer'
 
+import { postProcessingOn } from '../../xr/xrBackend'
+
 import {
 
 	DEBUG,
@@ -171,7 +173,13 @@ class PostProcessing {
 
 		Emitter.emit(Events.PRE_RENDER, scene, camera )
 
-		if ( roomParameters?.usePostProcessing?.enabled == true ) {
+		// Not in VR: see postProcessingOn (xr/xrBackend.js).
+		if ( postProcessingOn({
+
+			enabled: roomParameters?.usePostProcessing?.enabled == true,
+
+			presenting: Renderer.xr?.isPresenting === true,
+		}) ) {
 
 
 			let oldSSRendering = Shared.isDynamicRendering.value

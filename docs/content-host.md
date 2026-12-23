@@ -8,11 +8,16 @@ Generic content exposes only capabilities it actually implements.
 
 ## Open or attach content
 
-This is early, experimental plumbing, not a publishing flow yet. There is no
-launcher page and no Studio screen for it. The only way in today is attaching a
-page to a space you own or edit with `POST /api/content/register`, described
-below, and the attached page doesn't get the visitor's identity, avatar or
-multiplayer room yet.
+Public, published AWE worlds open at `/awe/:id` using their original AWE ID
+or supported slug. The provider resolves IDs first, preserves case, and checks
+anonymous access on each visit. The page uses the shared content host and
+forwards only the path segment. It needs no Oncyber space registration.
+Top-level custom links still resolve to Oncyber spaces. Creators continue to
+edit and publish on awe.box.
+
+To attach a web page to a space you own or edit, use
+`POST /api/content/register`. The guest receives no Oncyber account, avatar
+or multiplayer room from either entry point.
 
 Attaching persists the descriptor on an
 existing experience, so `/spaces/:id` and its custom slug use the same player:
@@ -27,11 +32,26 @@ existing experience, so `/spaces/:id` and its custom slug use the same player:
 ```
 
 Runtime kinds are `cyber` (also the default when absent), `web`, and
-`awe-app`. `awe-app` serves awe.box `/play/` experiences; the code is in place
-but not live yet. Records with any other kind are treated as unsupported. `engine` is descriptive; host code never imports
+`awe-app`. To attach a public AWE world, register
+`{"kind":"awe-app","url":"https://awe.box/play/WORLD_ID"}` on an existing space.
+The provider must serve its anonymous player for `embed=oncyber`. The host
+preserves an explicit public draft selection and waits for the player's
+`ready` message before revealing the space; a published world on a player
+that never sends it is revealed 4 seconds after it loads
+(`PLAYER_READY_GRACE_MS`). Any `web` integration can opt
+into the same handshake with `"readyOn":"message"`. Other web pages enter on
+document load. Records with any other kind are treated as unsupported. `engine` is descriptive; host code never imports
 the engine. Arbitrary same-origin documents, credential-bearing URLs,
 `javascript:`, `data:`, and non-HTTPS sources are rejected. Separate loopback
 HTTP origins, including `*.localhost`, are accepted only in development.
+
+To move the player off awe.box, deploy the compatible guest player on a separate
+Oncyber-operated origin and set `NEXT_PUBLIC_AWE_PLAYER_ORIGIN` at frontend build
+time. Stored AWE links still identify the world. At launch only the world ID,
+draft selector and embed flag go to the configured origin. With the setting
+empty, legacy links keep their original host. Other providers use their own URLs.
+This routes visits. World data, external assets and multiplayer services need
+their own preservation and restore checks before retiring the old deployment.
 
 `POST /api/content/register` takes `{experienceId,runtime}`. It requires an
 exact same-origin request and an authenticated owner/editor checked inside a
@@ -49,6 +69,11 @@ Oncyber gate cannot make an independently public external URL private.
 Embedded content uses an opaque sandbox with only `allow-scripts` and
 `allow-pointer-lock`. No same-origin access, popups, top navigation, forms,
 downloads, fullscreen, camera, microphone, payment, clipboard, or device grants.
+The one exception is an `awe-app` player on another site (`sandboxFor` in
+`features/content-host/security.ts`): it also gets `allow-same-origin`, so
+it runs on its own origin with its own storage (the published player keeps
+its sign-in there and does not start without it). That is never the host's
+origin; a player URL on the host's own origin keeps the opaque sandbox.
 The frame fills the viewport beneath the host-owned transparent header and
 controls, matching native galleries. Host controls stay above the frame, and
 keeps an “External content” or “Unregistered preview” label visible after the
@@ -103,6 +128,8 @@ preview deployment or a local server.
 ```html
 <script src="/oncyber-content.js"></script>
 <script>
+    // First thing: Oncyber keeps its loading screen up until ready().
+    window.oncyberContent?.loading().catch(console.error);
     // After the first rendered frame:
     window.oncyberContent?.ready().catch(console.error);
     // From a game control; Oncyber displays its separate review:
@@ -123,10 +150,19 @@ preview deployment or a local server.
 
 | Call                     | What it does                                                                                 |
 | ------------------------ | -------------------------------------------------------------------------------------------- |
+| `loading()`              | Says the world is preparing and will call `ready()`. Oncyber keeps its stars up until then.  |
 | `ready()`                | Says the world has drawn its first frame. Resolves once Oncyber has noted it.                |
 | `openMenu()`             | Shows Oncyber's world menu: Resume, Content permissions, Back to exploring. Pause first.     |
 | `requestWalletAddress()` | Asks the visitor to share a public address. Resolves `{ address, chain }`, or rejects.       |
 | `onResume(listener)`     | Calls `listener` each time the visitor closes the world menu with Resume. Returns a remover. |
+
+**Do not make a loading experience of your own.** Oncyber shows one loading
+screen for every world, its stars, from the moment the frame is asked for
+until the world is shown: call `loading()` first thing and `ready()` once a
+real frame is drawn, and draw no loading screen, splash, spinner or progress
+bar inside the world, unless the person you are building for asked for one
+in so many words. A world that never calls either is shown when its
+document has loaded (a published player world, 4 seconds after that).
 
 `onResume` is new: a world that never calls it behaves as before, and a copy of
 the script from before it existed keeps working with Oncyber unchanged. The
