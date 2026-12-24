@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createGameAudioBridge, soundStore } from "../contract/gameAudio";
 import { readGameMessage } from "../contract/gameContract";
 import { GameControl } from "./gameControls";
-import { heardSound } from "@features/sound/soundHint";
+import { heardSound } from "@features/sound/soundHintStore";
 
 /**
  * Connects the game frame to the page's sound: the shared setting, the first

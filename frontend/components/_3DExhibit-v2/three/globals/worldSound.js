@@ -11,7 +11,7 @@ import audioListener from "./audioListener";
 
 import { soundStore } from "@features/games/contract/gameAudio";
 
-import { heardSound } from "@features/sound/soundHint";
+import { heardSound } from "@features/sound/soundHintStore";
 
 /** @type { GainNode | null } */
 let bus = null
