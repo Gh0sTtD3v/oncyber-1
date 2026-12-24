@@ -81,6 +81,7 @@ it("switches AI on with guests kept out", async () => {
             botId: "",
             hearingRange: 5,
             global: false,
+            private: false,
         },
     ]);
     expect(switchFor("Signed-out visitors can talk")).not.toBeNull();
@@ -148,6 +149,16 @@ it("global hides the hearing range", async () => {
     expect(savedAi()[0].global).toBe(true);
     expect(container.textContent).not.toContain("Hearing range (m)");
     expect(container.textContent).toContain("hears everyone in the space");
+});
+
+it("private makes it single player", async () => {
+    mockMesh.current.userData.ai = { enabled: true };
+    act(() => root.render(<AiAvatar />));
+    await flush();
+    expect(container.textContent).toContain("Multiplayer: everyone nearby");
+    act(() => switchFor("Private").click());
+    expect(savedAi()[0].private).toBe(true);
+    expect(container.textContent).toContain("Single player");
 });
 
 it("the picker remembers AI for new avatars", () => {

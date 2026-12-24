@@ -38,6 +38,12 @@ putting your bot's ID in their world.
 
 ## What visitors get
 
+-   **Multiplayer or private.** By default a character is multiplayer: one
+    conversation for the whole room, everyone nearby hears it, and what is
+    said shows in everyone's chat. Switch on **Private** for single player:
+    each visitor talks to it alone, only they hear it, and what is said
+    stays in their own chat. Each visitor within its range is then a
+    conversation of its own, so it costs more in a busy world.
 -   **Hearing range.** It only hears people within its range (5 m unless you
     change it). Farther away, their voice never reaches the model: no
     transcript, no answer, no cost. **Global** lets it hear everyone in the

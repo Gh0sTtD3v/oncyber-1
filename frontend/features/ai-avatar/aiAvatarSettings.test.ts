@@ -24,6 +24,7 @@ it("keeps which bot it speaks as and how it behaves, tidied", () => {
         botId: PIP,
         hearingRange: 5,
         global: false,
+        private: false,
     });
     expect(normalizeAiAvatar(null)).toEqual({
         enabled: false,
@@ -31,10 +32,16 @@ it("keeps which bot it speaks as and how it behaves, tidied", () => {
         botId: "",
         hearingRange: 5,
         global: false,
+        private: false,
     });
     // Not a bot ID: dropped.
     expect(normalizeAiAvatar({ botId: "bot_../x" }).botId).toBe("");
     expect(normalizeAiAvatar({ botId: " " + PIP }).botId).toBe("");
+});
+
+it("keeps private only when switched on", () => {
+    expect(normalizeAiAvatar({ private: true }).private).toBe(true);
+    expect(normalizeAiAvatar({ private: "yes" }).private).toBe(false);
 });
 
 it("talks out loud only with AI on and a bot chosen", () => {

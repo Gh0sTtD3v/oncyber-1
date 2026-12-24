@@ -22,6 +22,13 @@ export interface AiAvatarSettings {
     hearingRange: number;
     /** It hears everyone in the space, wherever they are (no range). */
     global: boolean;
+    /**
+     * Single player: each visitor talks to it on their own. Only they hear
+     * it, and what is said stays in their own chat. Every visitor runs a
+     * conversation of their own (each one costs the owner), only while they
+     * are within its hearing range.
+     */
+    private: boolean;
 }
 
 /** Hearing range limits and default (m). */
@@ -33,6 +40,7 @@ export const DEFAULT_AI_AVATAR: AiAvatarSettings = {
     botId: "",
     hearingRange: HEARING_RANGE.default,
     global: false,
+    private: false,
 };
 
 /** A hearing range as stored or typed, clamped; the default when unusable. */
@@ -54,6 +62,7 @@ export function normalizeAiAvatar(raw: unknown): AiAvatarSettings {
         botId: isBotId(it.botId) ? it.botId : "",
         hearingRange: normalizeHearingRange(it.hearingRange),
         global: it.global === true,
+        private: it.private === true,
     };
 }
 

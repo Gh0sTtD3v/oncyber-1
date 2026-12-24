@@ -77,6 +77,25 @@ function AiAvatarEditor({ mesh }: { mesh: any }) {
                     </Column>
                     <Row>
                         <Label className="component-label">
+                            {tx("Private")}
+                        </Label>
+                        <Toggle
+                            label={tx("Private")}
+                            value={settings.private}
+                            onChange={(on) => save({ private: on })}
+                        />
+                    </Row>
+                    <Hint>
+                        {settings.private
+                            ? tx(
+                                  "Single player: each visitor talks to it alone. Only they hear it, and what is said stays in their own chat. Every visitor nearby is a conversation of its own."
+                              )
+                            : tx(
+                                  "Multiplayer: everyone nearby hears it and sees what is said in the chat. One conversation for the whole room."
+                              )}
+                    </Hint>
+                    <Row>
+                        <Label className="component-label">
                             {tx("Signed-out visitors can talk")}
                         </Label>
                         <Toggle

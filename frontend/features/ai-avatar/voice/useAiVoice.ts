@@ -13,6 +13,11 @@
  * 4. Animations, and what they hear and say, reach every visitor as room
  *    commands; each visitor writes the spoken lines into their own chat.
  *
+ * Private avatars (single player) skip all of that: every visitor with a
+ * mic runs their own conversation while within its hearing range. It hears
+ * only them, plays only in their tab, and its lines, what it heard and its
+ * animations stay with them.
+ *
  * Browser only; mounted with the in-space AI layer.
  */
 import { useEffect, useRef, useState } from "react";
@@ -47,6 +52,11 @@ import {
 const TICK_MS = 500;
 /** The room mix is checked again this often (a mic published anew). */
 const MIX_CHECK_MS = 5000;
+/**
+ * A private conversation outlives the visitor stepping out of range this
+ * long, so walking around it doesn't reconnect it every time.
+ */
+const PRIVATE_LINGER_MS = 20_000;
 
 /** How long to wait before trying an avatar again, by why it failed. */
 const RETRY_MS: Record<string, number> = {
@@ -120,7 +130,12 @@ export function useAiVoice({
         const svc = service?.current;
         if (!exhibitId || !svc?.onCommand) return;
 
+        // The room's avatars, run here while this visitor is the host.
         const sessions = new Map<string, Session>();
+        // Private avatars: this visitor's own conversations.
+        const mine = new Map<string, Session>();
+        const lastNear = new Map<string, number>();
+        let ownMic: MediaStream | null = null;
         const retryAt = new Map<string, number>();
         const problems: Record<string, string> = {};
         let voiced: string[] = [];
@@ -137,6 +152,23 @@ export function useAiVoice({
         const byId = (id: string) =>
             artworks().find((a) => a?.userData?.id === id);
         const voiceChat = () => svc.roomService?.voiceChat;
+        const placeOf = (artwork: any) =>
+            artwork?.getWorldPosition
+                ? artwork.getWorldPosition(artwork.position.clone())
+                : artwork?.position;
+
+        /** This visitor is within a (private) avatar's hearing range. */
+        const nearMe = (id: string): boolean => {
+            const artwork = byId(id);
+            if (!artwork?.position) return false;
+            const ai = normalizeAiAvatar(artwork.userData?.ai);
+            if (ai.global) return true;
+            const here = placeOf(artwork);
+            const p = (Players as any)?.main?.position;
+            return (
+                !!p && Math.hypot(p.x - here.x, p.z - here.z) <= ai.hearingRange
+            );
+        };
 
         /**
          * Who is within an avatar's hearing range, along the floor: this
@@ -151,9 +183,7 @@ export function useAiVoice({
                 return { mic: false, peers, bots, any: false };
             const ai = normalizeAiAvatar(artwork.userData?.ai);
             const range = ai.global ? Infinity : ai.hearingRange;
-            const here = artwork.getWorldPosition
-                ? artwork.getWorldPosition(artwork.position.clone())
-                : artwork.position;
+            const here = placeOf(artwork);
             const near = (p: any) =>
                 ai.global ||
                 (!!p && Math.hypot(p.x - here.x, p.z - here.z) <= range);
@@ -164,12 +194,7 @@ export function useAiVoice({
             });
             sessions.forEach((_, other) => {
                 if (other === id) return;
-                const them = byId(other);
-                bots[other] = near(
-                    them?.getWorldPosition
-                        ? them.getWorldPosition(them.position.clone())
-                        : them?.position
-                );
+                bots[other] = near(placeOf(byId(other)));
             });
             // Another avatar talking counts: they may talk to each other.
             const any =
@@ -193,16 +218,20 @@ export function useAiVoice({
             });
         };
 
-        const onAnimation = async (data: any, from: string) => {
-            if (from !== host.current) return;
-            const clip = voiceAnimation(data?.animation);
-            const artwork = byId(data?.avatarId);
+        const playAnimation = async (avatarId: unknown, animation: unknown) => {
+            const clip = voiceAnimation(animation);
+            const artwork = typeof avatarId === "string" && byId(avatarId);
             if (!clip || !artwork?.isAvatarModel) return;
             await artwork.prepareAnimations?.({ [clip]: true });
             Object.keys(artwork.activeAnimations || {}).forEach((name) =>
                 artwork.stopAnimation?.(name)
             );
             artwork.playAnimation?.(clip);
+        };
+
+        const onAnimation = (data: any, from: string) => {
+            if (from !== host.current) return;
+            return playAnimation(data?.avatarId, data?.animation);
         };
 
         // The chat keeps the newest first.
@@ -264,16 +293,17 @@ export function useAiVoice({
 
         // --- running the voices ------------------------------------------
 
-        const stopSession = (id: string) => {
-            const session = sessions.get(id);
+        const stopSession = (id: string, own = false) => {
+            const list = own ? mine : sessions;
+            const session = list.get(id);
             if (!session) return;
-            sessions.delete(id);
+            list.delete(id);
             session.voice?.close();
             session.audio?.dispose();
         };
 
-        const fail = (id: string, reason: string) => {
-            stopSession(id);
+        const fail = (id: string, reason: string, own = false) => {
+            stopSession(id, own);
             problems[id] = reason || "unavailable";
             retryAt.set(
                 id,
@@ -282,7 +312,9 @@ export function useAiVoice({
             console.warn("[ai-voice]", id, reason);
         };
 
-        const startSession = async (id: string) => {
+        /** `own`: a private avatar's conversation with this visitor. */
+        const startSession = async (id: string, own = false) => {
+            const list = own ? mine : sessions;
             const session: Session = {
                 voice: null,
                 audio: null,
@@ -290,7 +322,7 @@ export function useAiVoice({
                 gated: false,
                 name: "",
             };
-            sessions.set(id, session);
+            list.set(id, session);
             let res: any;
             try {
                 res = await AIApi.opts({ timeout: 20_000 }).avatarVoiceSession({
@@ -300,36 +332,62 @@ export function useAiVoice({
             } catch {
                 res = { type: "refused", reason: "network" };
             }
-            if (disposed || sessions.get(id) !== session || !bus || !mic)
-                return;
-            if (res?.type !== "session") return fail(id, res?.reason);
+            if (disposed || list.get(id) !== session) return;
+            const input = own ? ownMic : mic;
+            // Its own bus: it hears no other avatar, and none hears it.
+            const sessionBus = own ? new AiBus() : bus;
+            if (!input || !sessionBus) return void list.delete(id);
+            if (res?.type !== "session") return fail(id, res?.reason, own);
 
             session.gated = !!res.nameGated;
             session.name = typeof res.name === "string" ? res.name : "";
-            const audio = new BotAudio(id, session.name || id, mic, bus);
+            const audio = new BotAudio(
+                id,
+                session.name || id,
+                input,
+                sessionBus
+            );
             session.audio = audio;
             const voice = new RealtimeVoice({
                 session: res as VoiceSessionInfo,
                 input: audio.input,
                 onOutput: (stream) => audio.playOutput(stream),
                 onStatus: (status) => {
-                    if (sessions.get(id) !== session) return;
+                    if (list.get(id) !== session) return;
                     if (status === "live") {
                         session.live = true;
                         delete problems[id];
                         console.info("[ai-voice]", id, "is listening");
                         // Tell the room now, not at the next beat.
-                        lastBeat = 0;
+                        if (!own) lastBeat = 0;
                     }
-                    if (status === "failed") fail(id, "connect");
+                    if (status === "failed") fail(id, "connect", own);
                 },
                 onCaption: (text) =>
-                    svc.sendCommand?.(VOICE_CAPTION_COMMAND, {
-                        avatarId: id,
-                        name: session.name,
-                        text,
-                    }),
+                    own
+                        ? toChat(
+                              voiceChatMessages({
+                                  sessionId: avatarChatId(id),
+                                  username: nameOf(id, session.name),
+                                  text,
+                              })
+                          )
+                        : svc.sendCommand?.(VOICE_CAPTION_COMMAND, {
+                              avatarId: id,
+                              name: session.name,
+                              text,
+                          }),
                 onHeard: (text) => {
+                    if (own) {
+                        const self = me();
+                        return toChat(
+                            voiceChatMessages({
+                                sessionId: self || `${avatarChatId(id)}:near`,
+                                username: "You",
+                                text: captionText(text),
+                            })
+                        );
+                    }
                     const near = hearing(id);
                     const self = me();
                     const speakers = [
@@ -342,12 +400,14 @@ export function useAiVoice({
                         speaker: speakers.length === 1 ? speakers[0] : "",
                     });
                 },
-                canAnswer: () => hearing(id).any,
+                canAnswer: () => (own ? nearMe(id) : hearing(id).any),
                 onAnimation: (animation) =>
-                    svc.sendCommand?.(VOICE_ANIMATION_COMMAND, {
-                        avatarId: id,
-                        animation,
-                    }),
+                    own
+                        ? playAnimation(id, animation)
+                        : svc.sendCommand?.(VOICE_ANIMATION_COMMAND, {
+                              avatarId: id,
+                              animation,
+                          }),
             });
             session.voice = voice;
             voice.start();
@@ -368,7 +428,7 @@ export function useAiVoice({
         const stopHosting = () => {
             if (!bus && sessions.size === 0) return;
             const wasLive = Array.from(sessions.values()).some((s) => s.live);
-            Array.from(sessions.keys()).forEach(stopSession);
+            Array.from(sessions.keys()).forEach((id) => stopSession(id));
             // Say at once that these voices are gone from here.
             if (wasLive) lastBeat = 0;
             bus = null;
@@ -410,6 +470,51 @@ export function useAiVoice({
             }
         };
 
+        const dropOwnMic = () => {
+            ownMic?.getTracks().forEach((t) => t.stop());
+            ownMic = null;
+        };
+
+        /**
+         * Private avatars: a conversation of this visitor's own with each one
+         * they are near, ended a while after they walk away. Nothing goes to
+         * the room.
+         */
+        const runPrivate = (ids: string[], now: number, canTalk: boolean) => {
+            mine.forEach((_, id) => {
+                if (!canTalk || !ids.includes(id)) stopSession(id, true);
+            });
+            const near: Record<string, boolean> = {};
+            ids.forEach((id) => {
+                near[id] = canTalk && nearMe(id);
+                if (near[id]) lastNear.set(id, now);
+                else if (
+                    mine.has(id) &&
+                    now - (lastNear.get(id) ?? 0) > PRIVATE_LINGER_MS
+                )
+                    stopSession(id, true);
+            });
+            const wanted = ids.filter((id) => near[id] || mine.has(id));
+            if (wanted.length === 0) return dropOwnMic();
+
+            if (ownMic?.getAudioTracks()[0]?.readyState !== "live") {
+                const track = voiceChat()?.rawMicTrack;
+                if (!track || track.readyState !== "live") return;
+                ownMic = new MediaStream([track.clone()]);
+            }
+            const muted = !!voiceChat()?.isMuted?.();
+            wanted.forEach((id) => {
+                const session = mine.get(id);
+                if (!session) {
+                    if ((retryAt.get(id) ?? 0) <= now) startSession(id, true);
+                    return;
+                }
+                session.audio?.setMicMuted(muted);
+                // It hears only this visitor, and only within range.
+                session.audio?.setHearing(near[id], {}, {});
+            });
+        };
+
         // --- every second ------------------------------------------------
 
         const publish = () => {
@@ -422,6 +527,12 @@ export function useAiVoice({
                     live[id] = { gated: beat.gated.includes(id) };
                     if (beat.names[id]) names[id] = beat.names[id];
                 });
+            });
+            // This visitor's own conversations with private avatars.
+            mine.forEach((session, id) => {
+                if (!session.live) return;
+                live[id] = { gated: session.gated };
+                if (session.name) names[id] = session.name;
             });
             const voiceSvc = voiceChat();
             const next: AiVoiceState = {
@@ -440,15 +551,20 @@ export function useAiVoice({
             const now = Date.now();
             const self = me();
             const voiceSvc = voiceChat();
-            voiced = artworks()
-                .filter((a) => a?.isAvatarModel && hasAiVoice(a.userData))
+            const avatars = artworks().filter(
+                (a) => a?.isAvatarModel && hasAiVoice(a.userData)
+            );
+            voiced = avatars.map((a) => a.userData.id as string);
+            const own = avatars
+                .filter((a) => normalizeAiAvatar(a.userData.ai).private)
                 .map((a) => a.userData.id as string);
-            const canHost =
+            const shared = voiced.filter((id) => !own.includes(id));
+            const canTalk =
                 !!self &&
-                voiced.length > 0 &&
                 !(Camera as any).isEditing &&
                 !!voiceSvc?.isVoiceEnabled?.() &&
                 !!voiceSvc?.localMicStream;
+            const canHost = canTalk && shared.length > 0;
 
             beats.current.forEach((beat, id) => {
                 if (now - beat.at > HOST_EXPIRY_MS) beats.current.delete(id);
@@ -475,8 +591,9 @@ export function useAiVoice({
             if (!canHost && self) beats.current.delete(self);
 
             host.current = pickVoiceHost(beats.current.values(), now);
-            if (canHost && host.current === self) runVoices(voiced, now);
+            if (canHost && host.current === self) runVoices(shared, now);
             else stopHosting();
+            runPrivate(own, now, canTalk);
 
             publish();
         };
@@ -491,6 +608,8 @@ export function useAiVoice({
             svc.offCommand?.(VOICE_CAPTION_COMMAND, onCaption);
             svc.offCommand?.(VOICE_HEARD_COMMAND, onHeard);
             stopHosting();
+            Array.from(mine.keys()).forEach((id) => stopSession(id, true));
+            dropOwnMic();
         };
     }, [service, exhibitId, world]);
 

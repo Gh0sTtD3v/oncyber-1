@@ -503,3 +503,87 @@ it("writes a long reply as several chat messages, in order", async () => {
         )
     ).toBe(true);
 });
+
+function privatePup() {
+    const avatar = pup();
+    (avatar.userData.ai as any).private = true;
+    return avatar;
+}
+
+it("a private avatar talks with each visitor on their own, nothing to the room", async () => {
+    const { svc, voiceChat } = room("s1");
+    const avatar = privatePup();
+    await mount(svc, [avatar]);
+
+    // No host election and no room mix for it.
+    expect(svc.sendCommand).not.toHaveBeenCalled();
+    expect(mockVoices).toHaveLength(1);
+    const voice = mockVoices[0];
+    const audio = mockAudios[0];
+    await advance(1000);
+    expect(audio.connectRemoteAudio).not.toHaveBeenCalled();
+    // It hears only this visitor.
+    expect(audio.setHearing).toHaveBeenLastCalledWith(true, {}, {});
+    act(() => voice.opts.onOutput(stream("pip-voice")));
+    act(() => voice.opts.onStatus("live"));
+    await advance(1000);
+    expect(voiceChat.setExtraMicAudio).not.toHaveBeenCalled();
+    expect(latest.live).toEqual({ pup: { gated: true } });
+    expect(latest.names).toEqual({ pup: "Pip" });
+
+    // What is said and heard goes into this visitor's chat only.
+    act(() => voice.opts.onHeard("Hello"));
+    act(() => voice.opts.onCaption("Hi there"));
+    expect(svc.sendCommand).not.toHaveBeenCalled();
+    expect(chatLines.map((m) => [m.username, m.text])).toEqual([
+        ["Pip", "🎤 Hi there"],
+        ["You", "🎤 Hello"],
+    ]);
+
+    // Animations play here, not through the room.
+    await act(async () => voice.opts.onAnimation("wave"));
+    expect(svc.sendCommand).not.toHaveBeenCalled();
+    expect(avatar.playAnimation).toHaveBeenCalled();
+});
+
+it("a private conversation starts in range and ends a while after leaving", async () => {
+    const { svc } = room("s1");
+    mockMain.position = { x: 40, y: 0, z: 0 };
+    try {
+        await mount(svc, [privatePup()]);
+        await advance(1000);
+        expect(mockSession).not.toHaveBeenCalled();
+
+        mockMain.position = { x: 3, y: 0, z: 0 };
+        await advance(1000);
+        expect(mockVoices).toHaveLength(1);
+        expect(mockVoices[0].opts.canAnswer()).toBe(true);
+
+        // Out of range: it stops hearing at once, and ends later.
+        mockMain.position = { x: 40, y: 0, z: 0 };
+        await advance(1000);
+        expect(mockAudios[0].setHearing).toHaveBeenLastCalledWith(
+            false,
+            {},
+            {}
+        );
+        expect(mockVoices[0].opts.canAnswer()).toBe(false);
+        expect(mockVoices[0].close).not.toHaveBeenCalled();
+        await advance(20_000);
+        expect(mockVoices[0].close).toHaveBeenCalled();
+        expect(mockAudios[0].dispose).toHaveBeenCalled();
+    } finally {
+        mockMain.position = { x: 0, y: 0, z: 0 };
+    }
+});
+
+it("runs a private avatar here even while another visitor hosts the room's", async () => {
+    const { svc, deliver } = room("s9");
+    await mount(svc, [privatePup()]);
+    act(() =>
+        deliver(VOICE_HOST_COMMAND, { live: [], gated: [], names: {} }, "s5")
+    );
+    await advance(1000);
+    expect(mockVoices).toHaveLength(1);
+    expect(mockVoices[0].close).not.toHaveBeenCalled();
+});
