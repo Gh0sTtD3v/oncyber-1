@@ -108,23 +108,17 @@ describe("llmsText", () => {
     });
 });
 
-describe("a site that is not oncyber.io", () => {
-    it("is named to the agent, so it publishes there", () => {
+describe("publishing destinations", () => {
+    it("keeps preview commands specific to explicit tests", () => {
         const text = llmsText(ORIGIN, [], PREVIEW);
-        // One form of the command everywhere it is shown: name and site.
-        const shown = text.match(/npx oncyber@latest new <id>[^`]*/g) ?? [];
-        expect(shown.length).toBeGreaterThan(1);
-        for (const command of shown)
-            expect(command).toBe(
-                `npx oncyber@latest new <id> --name "Its Name" --site ${PREVIEW}`
-            );
+        expect(text).toContain("Only use it for an explicit test");
         expect(text).toContain(`"oncyber": { "site": "${PREVIEW}" }`);
         expect(text.indexOf(`--site ${PREVIEW}`)).toBeLessThan(
             text.indexOf("## Product")
         );
     });
 
-    it("has the games guide name it where the guide names oncyber.io", () => {
+    it("shows how to start a test project on the preview", () => {
         const guide = allDocs().find((doc) => doc.slug === "build-a-game");
         const text = guideForSite(guide?.body ?? "", PREVIEW);
         expect(text.startsWith(`> This site is ${PREVIEW}`)).toBe(true);
@@ -138,12 +132,28 @@ describe("a site that is not oncyber.io", () => {
         expect(guideForSite(guide?.body ?? "", "")).toBe(guide?.body);
     });
 
-    it("says nothing on production", () => {
-        expect(siteNote("")).toEqual([]);
-        expect(llmsText(ORIGIN)).not.toContain("--site");
-        expect(
-            publishSite(ORIGIN, { NEXT_PUBLIC_VERCEL_ENV: "production" })
-        ).toBe("");
+    it("offers both platforms before sign-in and keeps existing releases on their site", () => {
+        const site = publishSite(ORIGIN, {
+            NEXT_PUBLIC_VERCEL_ENV: "production",
+        });
+        expect(siteNote(site)).toEqual([]);
+        const guide = allDocs().find((doc) => doc.slug === "build-a-game");
+        for (const text of [
+            llmsText(ORIGIN, [], site),
+            guideForSite(guide?.body ?? "", site),
+        ]) {
+            expect(text).toContain("Where should I publish this?");
+            expect(text).toContain("stock /about prompt");
+            expect(text).toContain("Reuse a valid login");
+            expect(text).toContain("Build and test without signing in");
+            expect(text).toContain("--site https://oo.gg");
+            expect(text).toContain("--site https://www.oncyber.com");
+            expect(text).toContain("keep the original site");
+            expect(text.indexOf("Wait for their answer")).toBeLessThan(
+                text.indexOf("npx oncyber login --site <site>")
+            );
+            expect(text).toContain("npx oncyber publish --site <site>");
+        }
     });
 
     it("is the deployment's own address anywhere else", () => {
@@ -201,7 +211,7 @@ test("llms.txt leads with publishing and says no clone is needed for it", () => 
     const lines = text.split("\n");
     expect(lines[2]).toMatch(/^> .*publish a game/);
     expect(text).toContain("never to\npublish a game");
-    expect(text.indexOf("publish to Oncyber")).toBeLessThan(
+    expect(text.indexOf("## Where to publish")).toBeLessThan(
         text.indexOf("Run Oncyber locally")
     );
 });

@@ -1,18 +1,32 @@
-# Publishing a three.js experience on Oncyber
+# Publishing a three.js experience on OO or Oncyber
 
 > For a coding agent asked to make a game, or any interactive 3D
-> experience (a social place, a show, a toy), and publish it on Oncyber.
-> On Oncyber all of them are "games": the same SDK, the same `oncyber`
-> command, the same page. This file is short on purpose: the commands
+> experience (a social place, a show, a toy), and publish it on OO or Oncyber.
+> Both platforms use the same SDK and the same `oncyber`
+> command. This file is short on purpose: the commands
 > from an empty folder to a link, what Oncyber already does for you, what
 > every game must do, and one line for each area with the page that has
 > the rest. Open a page only when you use its area.
 
-Do every step yourself: the person you work for types nothing in a
-terminal. Their one step is approving the sign-in on the page
-`npx oncyber login` gives (they click Authorize, on any device). An
-agent in the cloud also asks them to paste back the code that page
-shows.
+## Where to publish
+
+Build and test without signing in. When the creator is ready to publish,
+confirm the destination if the only clue is the stock /about prompt,
+which says "on Oncyber". Honor any site the creator explicitly chose.
+If the destination is unclear, ask
+"Where should I publish this? OO (oo.gg) is for games. Oncyber (oncyber.com)
+is for art, galleries and social hangouts." Wait for their answer.
+Both use the same SDK. For updates, keep the original site. If the request
+and project disagree, confirm the destination before publishing.
+
+Replace `<site>` in the commands with the chosen URL. Use `--site https://oo.gg`
+for OO or `--site https://www.oncyber.com` for Oncyber. Use the same site
+for sign-in and publishing. If publishing is unavailable, explain why and
+stop. Never switch sites or publish to both without permission.
+Publishing creates a shareable draft. Homepage placement is separate.
+
+Handle the commands for the creator. Only sign in on the chosen platform.
+Reuse a valid login. If approval is needed, share the link from the CLI.
 
 A page named `docs/games/<name>.md` here is `npx oncyber docs <name>` in a
 terminal (`npx oncyber@latest docs <name>` works in any folder, before a
@@ -42,8 +56,8 @@ cd <id> && npm install
 npm install --save-dev playwright   # the check's browser (`npx playwright install chromium` only if none is installed)
 npx oncyber dev &                   # optional, to look at it yourself: it keeps running, so start it in the background
 npx oncyber check                   # builds, then checks it in a real browser; done is exit 0
-npx oncyber login                   # once: the person clicks Authorize (see 3. below)
-npx oncyber publish                 # build, check, upload: prints its link on oncyber.io
+npx oncyber login --site <site>     # ask for approval only if needed (see 3. below)
+npx oncyber publish --site <site>   # build, check, upload and print the link
 npx oncyber live --once --note "what changed"   # into your open page, no reload (a development or preview site only)
 ```
 
@@ -97,22 +111,22 @@ npx oncyber live --once --note "what changed"   # into your open page, no reload
    For public release files, `releaseAsset(url, signal)` from
    `@oncyber/game-runtime/release-assets` can reuse the page’s HTTP cache.
    Fall back to the original loader on `null` (see `docs/games/contract.md`).
-3. **Publish.** `npx oncyber login` prints one link and waits for the
+3. **Publish.** `npx oncyber login --site <site>` prints one link and waits for the
    person to click Authorize. Always give them that link: it works on
    any device and for a day. In the cloud (no browser of the person's
    on your machine; a browser opened there is not signed in as them)
    it prints the link and stops: ask the person to paste back the code
    the page shows after Authorize, and run
-   `npx oncyber login --code <code>`. "Not approved yet" and exit code 3 mean
+   `npx oncyber login --site <site> --code <code>`. "Not approved yet" and exit code 3 mean
    only that the wait ran out: run the same command again, it picks up
    the same link and an approval given in between. On a machine that is
    already signed in it says so and asks nothing. Then
-   `npx oncyber publish` prints the link, `https://oncyber.io/games/<id>`.
+   `npx oncyber publish --site <site>` prints the link, `<site>/games/<id>`.
    A new experience is a **draft**: it runs at its link and shows under
    the owner's "My games"; nobody else is shown it.
 4. **Change it live** on a development or preview site:
    `npx oncyber live --once --note "<what changed>"` swaps the new code
-   into the open page. On oncyber.io, publish again.
+   into the open page. On a production site, publish again.
 5. **After people play**, `npx oncyber health` says how it runs on
    visitors' machines. In the dev checkout, read a multiplayer export with
    `node games/cli/bin/oncyber.mjs health <id> --from report.csv --json`.
@@ -314,7 +328,7 @@ and fix what looks wrong. Every rule and finding code:
 
 ## Done
 
-`npx oncyber check` exits 0, `npx oncyber publish` has printed the game's
+`npx oncyber check` exits 0, `npx oncyber publish --site <site>` has printed the game's
 link, and you have told your person what nobody has looked at or
 played yet. Working on the starter inside the Oncyber repository instead:
 `docs/games.md`, "Working on the starter in this repository".
