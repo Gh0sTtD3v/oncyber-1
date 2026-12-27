@@ -8,6 +8,7 @@ import { getUserOpenAiKey } from "@utils/ai/userOpenAiKey";
 import { knowledgeFiles } from "@utils/ai/botKnowledge";
 import { getBot } from "@utils/ai/aiBots";
 import { startVoiceSession } from "@utils/ai/realtimeSession";
+import { artworksPromptOf } from "@features/ai-avatar/spaceArtworks";
 import { normalizeAiAvatar } from "@features/ai-avatar/aiAvatarSettings";
 import {
     avatarChatAccess,
@@ -90,6 +91,7 @@ export const avatarVoiceSession = proc({
             character: bot,
             knowledgeFiles: await knowledgeFiles(bot.id),
             otherNames,
+            artworks: artworksPromptOf(artworks),
         });
         if (result.ok === false)
             return { type: "refused" as const, reason: result.reason };

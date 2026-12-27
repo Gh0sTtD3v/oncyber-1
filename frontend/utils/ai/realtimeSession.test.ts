@@ -50,6 +50,20 @@ it("builds the instructions: its own, its name, the gate, walking, then knowledg
     );
 });
 
+it("puts the space's artworks after walking and before knowledge", () => {
+    const text = buildInstructions(
+        romy,
+        "### File: a.txt\nFacts",
+        'The artworks in this space:\n- "Silver Bloom"'
+    );
+    const walking = text.indexOf(WALKING_INSTRUCTIONS);
+    const artworks = text.indexOf("Silver Bloom");
+    expect(walking).toBeGreaterThan(0);
+    expect(artworks).toBeGreaterThan(walking);
+    expect(text.indexOf("### File: a.txt")).toBeGreaterThan(artworks);
+    expect(buildInstructions(romy, "")).not.toContain("artworks in this space");
+});
+
 it("configures the session: spoken, its voice, no auto replies when gated", () => {
     const gated = buildSessionConfig(romy, "", "gpt-realtime").session;
     expect(gated.output_modalities).toEqual(["audio"]);

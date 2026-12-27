@@ -11,6 +11,8 @@ export const VOICE_CAPTION_COMMAND = "AI_VOICE_CAPTION";
 export const VOICE_HEARD_COMMAND = "AI_VOICE_HEARD";
 /** Where a voiced avatar walks (every visitor walks their own copy). */
 export const VOICE_MOVE_COMMAND = "AI_VOICE_MOVE";
+/** A visitor asks the room's host to carry out what a message reply asked for. */
+export const VOICE_DIRECT_ACTIONS_COMMAND = "AI_DIRECT_ACTIONS";
 
 /** A visitor able to run the voices says so this often… */
 export const HOST_HEARTBEAT_MS = 10_000;

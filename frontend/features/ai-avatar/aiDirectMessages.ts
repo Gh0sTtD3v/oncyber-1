@@ -8,6 +8,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { tx } from "@components/context/I18nContext";
+import { readActions, type AvatarAction } from "./avatarTools";
 
 export interface AiContact {
     /** The placed avatar's id. */
@@ -162,9 +163,11 @@ export async function sendAiDirect(
     update({ pending: [...state.pending, avatarId] });
     try {
         const res = await send({ exhibitId, avatarId, history });
+        const actions = res?.type === "reply" ? readActions(res.actions) : [];
         if (res?.type === "reply" && res.text)
             add({ avatarId, from: "bot", text: res.text });
-        else
+        if (actions.length) actionHandler?.(avatarId, actions);
+        if (res?.type !== "reply" || (!res.text && !actions.length))
             add({
                 avatarId,
                 from: "bot",
@@ -182,6 +185,24 @@ export async function sendAiDirect(
         update({ pending: state.pending.filter((id) => id !== avatarId) });
     }
     return true;
+}
+
+/** Carries out what a reply asks the avatar to do (walk, animate). */
+export type AiDirectActionHandler = (
+    avatarId: string,
+    actions: AvatarAction[]
+) => void;
+let actionHandler: AiDirectActionHandler | null = null;
+
+/**
+ * Sets who carries out replies' actions (the voice hook, which knows the
+ * room's host); returns how to unset it.
+ */
+export function setAiDirectActions(handler: AiDirectActionHandler) {
+    actionHandler = handler;
+    return () => {
+        if (actionHandler === handler) actionHandler = null;
+    };
 }
 
 /** Forgets everything (leaving the space, and tests). */

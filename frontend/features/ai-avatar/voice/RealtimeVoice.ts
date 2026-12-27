@@ -8,6 +8,7 @@
  * avatar's animations.
  */
 import { captionText, isAddressed, VOICE_ANIMATIONS } from "./voiceRules";
+import { animationTool, moveTool } from "../avatarTools";
 
 export interface VoiceSessionInfo {
     token: string;
@@ -183,57 +184,13 @@ export class RealtimeVoice {
             session: {
                 type: "realtime",
                 tools: [
-                    {
-                        type: "function",
-                        name: "play_animation",
-                        description:
-                            "Play one of the character's body animations.",
-                        parameters: {
-                            type: "object",
-                            properties: {
-                                animation: {
-                                    type: "string",
-                                    enum: Object.keys(VOICE_ANIMATIONS),
-                                },
-                            },
-                            required: ["animation"],
-                        },
-                    },
-                    ...(this.opts.onMove ? [this.moveTool()] : []),
+                    animationTool(),
+                    ...(this.opts.onMove
+                        ? [moveTool(this.opts.artworkTitles ?? [])]
+                        : []),
                 ],
             },
         });
-    }
-
-    private moveTool() {
-        const titles = (this.opts.artworkTitles ?? []).filter(Boolean);
-        return {
-            type: "function",
-            name: "move",
-            description:
-                "Walk somewhere in the space: to the visitor talking to you, " +
-                "to an artwork (by its title), around nearby, back to your " +
-                "own spot, or stop where you are.",
-            parameters: {
-                type: "object",
-                properties: {
-                    to: {
-                        type: "string",
-                        enum: ["visitor", "artwork", "wander", "home", "stop"],
-                    },
-                    ...(titles.length
-                        ? {
-                              artwork: {
-                                  type: "string",
-                                  enum: titles,
-                                  description: "With to: artwork.",
-                              },
-                          }
-                        : {}),
-                },
-                required: ["to"],
-            },
-        };
     }
 
     /** Exposed for tests. */

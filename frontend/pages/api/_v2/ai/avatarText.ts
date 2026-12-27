@@ -8,6 +8,10 @@ import { getUserOpenAiKey } from "@utils/ai/userOpenAiKey";
 import { knowledgeFiles } from "@utils/ai/botKnowledge";
 import { getBot } from "@utils/ai/aiBots";
 import { textReply } from "@utils/ai/textReply";
+import {
+    artworksPromptOf,
+    artworkTitlesOf,
+} from "@features/ai-avatar/spaceArtworks";
 import { normalizeAiAvatar } from "@features/ai-avatar/aiAvatarSettings";
 import {
     avatarChatAccess,
@@ -23,7 +27,8 @@ const MAX_TURN_CHARS = 1200;
  * A placed AI avatar's typed reply to a visitor's direct message, as its
  * bot and on the bot owner's OpenAI key, under the same rules as talking to
  * it. Its setup comes from the saved space and bot; the request brings only
- * the conversation, which ends with the visitor's new message.
+ * the conversation, which ends with the visitor's new message. It may also
+ * walk or play an animation: the reply lists those for the page to do.
  */
 export const avatarText = proc({
     cors: true,
@@ -86,10 +91,18 @@ export const avatarText = proc({
             character: bot,
             knowledgeFiles: await knowledgeFiles(bot.id),
             history,
+            artworks: artworksPromptOf(artworks),
+            artworkTitles: artworkTitlesOf(artworks),
         });
         if (result.ok === false)
             return { type: "refused" as const, reason: result.reason };
-        return { type: "reply" as const, name: bot.name, text: result.text };
+        return {
+            type: "reply" as const,
+            name: bot.name,
+            text: result.text,
+            // Walks and animations for the visitor's page to carry out.
+            actions: result.actions,
+        };
     },
 });
 

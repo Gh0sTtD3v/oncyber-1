@@ -6,6 +6,7 @@ import {
     resetAiDirectMessages,
     sendAiDirect,
     setAiContacts,
+    setAiDirectActions,
 } from "./aiDirectMessages";
 
 const PIP = { avatarId: "pup", name: "Pip", picture: "pip.png" };
@@ -103,4 +104,34 @@ it("asks the chat to open a conversation", () => {
     expect(first).toEqual({ id: "ai:pup", nonce: 1 });
     requestAiDirect("pup");
     expect(getAiDirectState().request?.nonce).toBe(2);
+});
+
+it("hands a reply's walks and animations to whoever carries them out", async () => {
+    const handler = jest.fn();
+    const stop = setAiDirectActions(handler);
+    const send = jest.fn(async (_args: any) => ({
+        type: "reply",
+        text: "Follow me.",
+        actions: [
+            { type: "move", to: "artwork", artwork: "Two Eyes" },
+            { type: "explode" },
+        ],
+    }));
+    await sendAiDirect(send, "space-1", "pup", "Show me Two Eyes");
+    expect(handler).toHaveBeenCalledWith("pup", [
+        { type: "move", to: "artwork", artwork: "Two Eyes" },
+    ]);
+    expect(texts().pop()).toEqual(["bot", "Follow me.", false]);
+
+    // A reply that only walks adds no message and no "can't answer".
+    const quiet = jest.fn(async (_args: any) => ({
+        type: "reply",
+        text: "",
+        actions: [{ type: "move", to: "home" }],
+    }));
+    await sendAiDirect(quiet, "space-1", "pup", "Go back");
+    expect(texts().pop()).toEqual(["visitor", "Go back", false]);
+    stop();
+    await sendAiDirect(send, "space-1", "pup", "Again");
+    expect(handler).toHaveBeenCalledTimes(2);
 });

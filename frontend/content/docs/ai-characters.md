@@ -44,8 +44,13 @@ putting your bot's ID in their world.
 
 A character can walk around the world: to the visitor talking to it, to an
 artwork, around nearby, or back to where you placed it. It does so when a
-visitor asks ("come here", "show me the painting by the window"); every bot
-is told it can, so its instructions don't have to say so.
+visitor asks ("come here", "show me the painting by the window"), out loud
+or in a message; every bot is told it can, so its instructions don't have to
+say so.
+
+It also knows the world's artworks: each one's title, artist, year, medium,
+description and curator notes, from the artwork's details in Studio. Fill
+those in and it can tell visitors about them.
 
 -   **Guide spots.** Each artwork has a guide spot, where a character stands
     to present it. Select the artwork in Studio and open **Guide spot** to
@@ -76,7 +81,8 @@ is told it can, so its instructions don't have to say so.
 -   **Messages.** Visitors can message a character in the chat, as they
     would another visitor: pick it from the chat's conversations, or press
     **U** for the people list and choose it under **AI characters**. It
-    answers in text, from the same instructions and knowledge. A
+    answers in text, from the same instructions, knowledge and artworks,
+    and can walk or play an animation as it does when talking. A
     conversation lasts until the visitor leaves the world.
 -   **Signed-out visitors** can only talk to it or message it when you allow
     it.
@@ -102,7 +108,9 @@ visitor and one world can start or send in a short time.
     the room hears (`features/ai-avatar/voice/`).
 -   A message is answered by the server the same way, with the
     conversation so far (`pages/api/_v2/ai/avatarText.ts`,
-    `utils/ai/textReply.ts`). OpenAI is asked not to store it.
+    `utils/ai/textReply.ts`). OpenAI is asked not to store it. The server
+    checks each walk or animation the model asks for; the visitor's page
+    carries it out, through the room's host for a shared character.
 -   Walking uses a navigation mesh built in the browser from the world's
     collision triangles (`features/ai-avatar/navmesh/`).
 -   At most 12,000 characters of knowledge go into the instructions, across

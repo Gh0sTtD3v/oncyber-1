@@ -69,15 +69,16 @@ export const WALKING_INSTRUCTIONS =
     "before you talk about it. If a walk fails, say so briefly.";
 
 /**
- * Its instructions, the name gate, walking and its knowledge, in that
- * order.
+ * Its instructions, the name gate, walking, the space's artworks and its
+ * knowledge, in that order.
  */
 export function buildInstructions(
     character: Pick<
         AiBotFields,
         "name" | "instructions" | "nameGated" | "altSpellings"
     >,
-    knowledge: string
+    knowledge: string,
+    artworks = ""
 ): string {
     const parts = [
         character.instructions ||
@@ -92,6 +93,7 @@ export function buildInstructions(
         );
     }
     parts.push(WALKING_INSTRUCTIONS);
+    if (artworks) parts.push(artworks);
     if (knowledge)
         parts.push(
             `Use the following knowledge when answering:\n\n${knowledge}`
@@ -102,13 +104,14 @@ export function buildInstructions(
 export function buildSessionConfig(
     character: AiBotFields,
     knowledge: string,
-    model = realtimeModel()
+    model = realtimeModel(),
+    artworks = ""
 ) {
     return {
         session: {
             type: "realtime",
             model,
-            instructions: buildInstructions(character, knowledge),
+            instructions: buildInstructions(character, knowledge, artworks),
             output_modalities: ["audio"],
             audio: {
                 input: {
@@ -134,6 +137,7 @@ export async function startVoiceSession(
         character,
         knowledgeFiles,
         otherNames,
+        artworks = "",
     }: {
         apiKey: string | null;
         exhibitId: string;
@@ -141,6 +145,8 @@ export async function startVoiceSession(
         knowledgeFiles: Array<{ name: string; text: string }>;
         /** The other characters' names and spellings in this space. */
         otherNames: string[];
+        /** The space's artworks section (artworksPromptOf). */
+        artworks?: string;
     },
     fetchImpl: typeof fetch = fetch
 ): Promise<SessionResult> {
@@ -161,7 +167,8 @@ export async function startVoiceSession(
                 buildSessionConfig(
                     character,
                     knowledgeForPrompt(knowledgeFiles),
-                    model
+                    model,
+                    artworks
                 )
             ),
         });

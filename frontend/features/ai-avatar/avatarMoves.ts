@@ -13,13 +13,14 @@ import {
     normalizeGuide,
 } from "@components/_3DExhibit-v2/three/factory/artwork/guideSpot";
 import { artworkTitle } from "@components/_3DExhibit-v2/three/factory/border/galleryFrame";
+import { MAX_ARTWORK_TITLES } from "./spaceArtworks";
 import { AvatarWalker } from "./AvatarWalker";
 import type { Point3 } from "./avatarMover";
 import { UNITS_PER_METRE } from "./navmesh/navmeshConfig";
 import { worldNavmesh } from "./navmesh/worldNavmesh";
 
 /** What the bot may ask for. */
-export const MOVE_KINDS = ["visitor", "artwork", "wander", "home", "stop"];
+export { MOVE_KINDS } from "./avatarTools";
 
 export interface MoveRequest {
     to: string;
@@ -38,7 +39,7 @@ const STAND_OFF = 1.3 * UNITS_PER_METRE;
 /** How far from its spot it wanders (units). */
 const WANDER_RADIUS = 6 * UNITS_PER_METRE;
 /** The most artworks listed to the bot by title. */
-export const MAX_ARTWORK_TITLES = 40;
+export { MAX_ARTWORK_TITLES };
 
 const LIMIT = 1e5;
 const finite = (n: unknown): n is number =>

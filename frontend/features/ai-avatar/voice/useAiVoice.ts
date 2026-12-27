@@ -49,6 +49,8 @@ import { RealtimeVoice, type VoiceSessionInfo } from "./RealtimeVoice";
 import { AiBus, BotAudio } from "./BotAudio";
 import { avatarChatId, voiceChatMessages } from "./voiceTranscript";
 import { emitAiSpeech } from "../aiSpeech";
+import { setAiDirectActions } from "../aiDirectMessages";
+import { readActions, type AvatarAction } from "../avatarTools";
 import {
     captionText,
     HOST_EXPIRY_MS,
@@ -59,6 +61,7 @@ import {
     VOICE_HEARD_COMMAND,
     VOICE_HOST_COMMAND,
     VOICE_MOVE_COMMAND,
+    VOICE_DIRECT_ACTIONS_COMMAND,
     voiceAnimation,
     beatNames,
     type HostBeat,
@@ -246,15 +249,18 @@ export function useAiVoice({
             artwork.playAnimation?.(clip);
         };
 
+        // From the room's host; with none, from whoever a message moved it.
+        const fromHost = (from: string) =>
+            !host.current || from === host.current;
+
         const onAnimation = (data: any, from: string) => {
-            if (from !== host.current) return;
+            if (!fromHost(from)) return;
             return playAnimation(data?.avatarId, data?.animation);
         };
 
         // Where the room's avatar walks: every visitor walks their own copy.
         const onMoveCommand = (data: any, from: string) => {
-            if (from !== host.current || typeof data?.avatarId !== "string")
-                return;
+            if (!fromHost(from) || typeof data?.avatarId !== "string") return;
             const plan = readMovePlan(data.plan);
             const artwork = byId(data.avatarId);
             if (!plan || !artwork?.isAvatarModel || (Camera as any).isEditing)
@@ -294,12 +300,18 @@ export function useAiVoice({
             return best;
         };
 
-        const move = async (id: string, own: boolean, request: MoveRequest) => {
+        /** `visitor`: who it walks to (a message's sender), else as voice picks. */
+        const move = async (
+            id: string,
+            own: boolean,
+            request: MoveRequest,
+            visitor?: { x: number; y: number; z: number } | null
+        ) => {
             const artwork = byId(id);
             if (!artwork?.isAvatarModel || (Camera as any).isEditing)
                 return { success: false, error: "You can't walk right now" };
             const result = await planMove(artwork, request, {
-                visitor: visitorFor(id, own),
+                visitor: visitor !== undefined ? visitor : visitorFor(id, own),
                 artworks: artworks(),
             });
             if ("error" in result)
@@ -312,6 +324,77 @@ export function useAiVoice({
                     plan: result.plan,
                 });
             return { success: true };
+        };
+
+        // --- what message replies ask for ---------------------------------
+
+        const positionOf = (p: any) => (p ? { x: p.x, y: p.y, z: p.z } : null);
+
+        /** Does `actions` for avatar `id`, walking to `visitor` if asked. */
+        const doActions = (
+            id: string,
+            actions: AvatarAction[],
+            visitor: { x: number; y: number; z: number } | null
+        ) => {
+            const artwork = byId(id);
+            if (!artwork?.isAvatarModel) return;
+            const own = normalizeAiAvatar(artwork.userData?.ai).private;
+            actions.forEach((action) => {
+                if (action.type === "animation") {
+                    if (own) playAnimation(id, action.animation);
+                    else
+                        svc.sendCommand?.(VOICE_ANIMATION_COMMAND, {
+                            avatarId: id,
+                            animation: action.animation,
+                        });
+                    return;
+                }
+                move(
+                    id,
+                    own,
+                    { to: action.to, artwork: action.artwork },
+                    visitor
+                ).then((result) => {
+                    if (!result.success)
+                        console.info(
+                            "[ai-text]",
+                            id,
+                            "can't walk:",
+                            result.error
+                        );
+                });
+            });
+        };
+
+        // A reply in this visitor's conversation: a private avatar, or the
+        // host (or nobody hosting), does it here; else the host is asked.
+        const onDirectActions = (id: string, actions: AvatarAction[]) => {
+            const artwork = byId(id);
+            if (!artwork?.isAvatarModel) return;
+            const own = normalizeAiAvatar(artwork.userData?.ai).private;
+            if (own || !host.current || host.current === me())
+                doActions(
+                    id,
+                    actions,
+                    positionOf((Players as any)?.main?.position)
+                );
+            else
+                svc.sendCommand?.(VOICE_DIRECT_ACTIONS_COMMAND, {
+                    avatarId: id,
+                    actions,
+                });
+        };
+
+        // The host does what another visitor's reply asked, walking to them.
+        const onDirectActionsCommand = (data: any, from: string) => {
+            if (!host.current || host.current !== me()) return;
+            if (typeof data?.avatarId !== "string" || from === me()) return;
+            const players = (Multiplayer as any)?.players ?? {};
+            doActions(
+                data.avatarId,
+                readActions(data.actions),
+                positionOf(players[from]?.position)
+            );
         };
 
         // The chat keeps the newest first.
@@ -373,6 +456,8 @@ export function useAiVoice({
         svc.onCommand(VOICE_CAPTION_COMMAND, onCaption);
         svc.onCommand(VOICE_HEARD_COMMAND, onHeard);
         svc.onCommand(VOICE_MOVE_COMMAND, onMoveCommand);
+        svc.onCommand(VOICE_DIRECT_ACTIONS_COMMAND, onDirectActionsCommand);
+        const stopDirectActions = setAiDirectActions(onDirectActions);
         // Routes go around walls, over the space's navmesh.
         setPathPlanner(navmeshPlanner);
 
@@ -703,6 +788,11 @@ export function useAiVoice({
             svc.offCommand?.(VOICE_CAPTION_COMMAND, onCaption);
             svc.offCommand?.(VOICE_HEARD_COMMAND, onHeard);
             svc.offCommand?.(VOICE_MOVE_COMMAND, onMoveCommand);
+            svc.offCommand?.(
+                VOICE_DIRECT_ACTIONS_COMMAND,
+                onDirectActionsCommand
+            );
+            stopDirectActions();
             disposeWalkers();
             setPathPlanner();
             resetWorldNavmesh();
