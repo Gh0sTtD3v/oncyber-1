@@ -17,10 +17,11 @@ import {
 } from "@features/ai-avatar/aiBot";
 import { OpenAiKeyField } from "./OpenAiKeyField";
 import { BotFields } from "./BotFields";
+import { BotPicture } from "./BotPicture";
 import { KnowledgeFiles } from "./KnowledgeFiles";
 
 /**
- * The AI bots dashboard (/ai-bots): anyone signed in makes bots here, with
+ * The AI bots dashboard (/ai): anyone signed in makes bots here, with
  * a name, instructions, voice and knowledge files, and sets the OpenAI key
  * they talk with. In Studio, any AI avatar can then speak as one of them.
  */
@@ -277,6 +278,10 @@ function BotEditor({
                     )}
                 </Problem>
             ) : null}
+            <BotPicture
+                picture={bot.picture}
+                onSave={(picture) => onSave({ picture })}
+            />
             <BotFields settings={bot} onSave={onSave} />
             <Divider />
             <KnowledgeFiles botId={bot.id} />
@@ -376,7 +381,7 @@ const Card = styled.section`
     padding: 16px;
     border: 1px solid var(--studio-line, ${studio.color.line});
     border-radius: 12px;
-    background: var(--studio-panel, #181818);
+    background: var(--studio-panel, ${studio.color.panel});
 `;
 
 const Row = styled.div`
@@ -446,5 +451,5 @@ const Hint = styled.p`
 `;
 
 const Problem = styled(Hint)`
-    color: #ed8585;
+    color: ${studio.color.danger};
 `;

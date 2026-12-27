@@ -278,5 +278,5 @@ const Hint = styled.p`
 `;
 
 const Problem = styled(Hint)`
-    color: #ed8585;
+    color: ${studio.color.danger};
 `;

@@ -25,6 +25,8 @@ it("keeps which bot it speaks as and how it behaves, tidied", () => {
         hearingRange: 5,
         global: false,
         private: false,
+        walkSpeed: 1.4,
+        stride: 1,
     });
     expect(normalizeAiAvatar(null)).toEqual({
         enabled: false,
@@ -33,6 +35,8 @@ it("keeps which bot it speaks as and how it behaves, tidied", () => {
         hearingRange: 5,
         global: false,
         private: false,
+        walkSpeed: 1.4,
+        stride: 1,
     });
     // Not a bot ID: dropped.
     expect(normalizeAiAvatar({ botId: "bot_../x" }).botId).toBe("");
@@ -62,4 +66,16 @@ it("keeps the hearing range within limits", () => {
     expect(normalizeHearingRange(99)).toBe(30);
     expect(normalizeHearingRange("8")).toBe(8);
     expect(normalizeHearingRange("x")).toBe(5);
+});
+
+it("keeps walk speed and stride within their limits", () => {
+    const { walkSpeed, stride } = normalizeAiAvatar({
+        enabled: true,
+        walkSpeed: 9,
+        stride: "0.73",
+    });
+    expect(walkSpeed).toBe(3);
+    expect(stride).toBe(0.7);
+    expect(normalizeAiAvatar({ enabled: true }).walkSpeed).toBe(1.4);
+    expect(normalizeAiAvatar({ enabled: true, stride: NaN }).stride).toBe(1);
 });

@@ -57,7 +57,21 @@ export function triggerWords(names: unknown): string[] {
     return Array.from(new Set(words)).slice(0, MAX_TRIGGERS);
 }
 
-/** Its instructions, the name gate and its knowledge, in that order. */
+/**
+ * What every character is told about walking (the `move` tool its page
+ * offers), so it uses it without each bot's instructions having to say so.
+ */
+export const WALKING_INSTRUCTIONS =
+    "You can walk around this space with the move tool: to the visitor " +
+    "talking to you, to an artwork by its title, around nearby, or back to " +
+    "your own spot. Use it when someone asks you to come along, to show " +
+    "them something or to take them to an artwork, and walk to an artwork " +
+    "before you talk about it. If a walk fails, say so briefly.";
+
+/**
+ * Its instructions, the name gate, walking and its knowledge, in that
+ * order.
+ */
 export function buildInstructions(
     character: Pick<
         AiBotFields,
@@ -77,6 +91,7 @@ export function buildInstructions(
                 "Otherwise stay silent."
         );
     }
+    parts.push(WALKING_INSTRUCTIONS);
     if (knowledge)
         parts.push(
             `Use the following knowledge when answering:\n\n${knowledge}`

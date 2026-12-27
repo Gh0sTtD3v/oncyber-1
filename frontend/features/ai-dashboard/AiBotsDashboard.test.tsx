@@ -21,10 +21,11 @@ jest.mock("@ui/components/ConnectWallet/SignInSheetHost", () => ({
     useSignInSheet: () => ({ open: mockSignIn }),
 }));
 const mockRouter = {
-    pathname: "/ai-bots",
+    pathname: "/ai",
     query: {} as any,
     replace: jest.fn(),
 };
+jest.mock("@utils/factory/httpPinata", () => ({ uploadFile: jest.fn() }));
 jest.mock("next/router", () => ({ useRouter: () => mockRouter }));
 
 const mockApi = {
@@ -235,8 +236,9 @@ it("adds knowledge files as text and removes them", async () => {
         type: "ok",
         files: [{ id: "f1", name: "notes.txt", chars: 5 }],
     });
-    const picker =
-        container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const picker = container.querySelector<HTMLInputElement>(
+        'input[type="file"][multiple]'
+    )!;
     Object.defineProperty(picker, "files", {
         value: [new File(["Facts"], "notes.txt")],
         configurable: true,
@@ -272,8 +274,9 @@ it("adds knowledge files as text and removes them", async () => {
 it("says why a file couldn't be added", async () => {
     mockRead.mockResolvedValue({ type: "empty" });
     await show();
-    const picker =
-        container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const picker = container.querySelector<HTMLInputElement>(
+        'input[type="file"][multiple]'
+    )!;
     Object.defineProperty(picker, "files", {
         value: [new File([""], "scan.pdf")],
         configurable: true,

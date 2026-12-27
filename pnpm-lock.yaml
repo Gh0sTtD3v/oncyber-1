@@ -266,6 +266,9 @@ importers:
       react-transition-group:
         specifier: ^4.4.2
         version: 4.4.5(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      recast-navigation:
+        specifier: 0.38.0
+        version: 0.38.0
       recharts:
         specifier: ^2.1.9
         version: 2.15.4(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -1891,6 +1894,15 @@ packages:
     resolution: {integrity: sha512-W4/vbwUOYOjco0x3toB8QCr7EjIP6nE9G7o8PMguvvjYT5Awg09lyV4enACRx4s++PPulBiBSjL0KTFx2u0Z/g==}
     peerDependencies:
       react-native: ^0.0.0-0 || >=0.60 <1.0
+
+  '@recast-navigation/core@0.38.0':
+    resolution: {integrity: sha512-hj4GxN65OEDuZENL1u9Ia0MwE7VwbndIo4mw7LNTtBETfTBxDY5bPWdxY3BoPJH2I1cFsPNE5zglNLro4QK43g==}
+
+  '@recast-navigation/generators@0.38.0':
+    resolution: {integrity: sha512-p0GZiMbUOqvSrF9okD6ziyOABt3LO04ruXsRX9FY20jgMGUafxHmI/GUHBqjgs3z2os3oBbbRNXHzBnvZ0uBUg==}
+
+  '@recast-navigation/wasm@0.38.0':
+    resolution: {integrity: sha512-e1mop9d6mVLLgegQaAHCoVw3I9zUuA0AFf8WhtZvXMUVbkycAH0BIyaMbh6XBLoq+k/XsrpZkikUZ9+VUqMejA==}
 
   '@rollup/rollup-darwin-arm64@4.60.2':
     resolution: {integrity: sha512-UwRE7CGpvSVEQS8gUMBe1uADWjNnVgP3Iusyda1nSRwNDCsRjnGc7w6El6WLQsXmZTbLZx9cecegumcitNfpmA==}
@@ -5647,6 +5659,9 @@ packages:
     resolution: {integrity: sha512-r/H9MzAWtrv8aSVjPCMFpDMl5q66GqtmmRkRjpHTsp4zBAa+snZyiQNlMONiUmEJcsnaw0wCauJ2GWODr/aFkg==}
     engines: {node: '>= 12.13.0'}
 
+  recast-navigation@0.38.0:
+    resolution: {integrity: sha512-Q3OcbwHD9tLHA5cyASb8nfO8LZtQRgqAY4YFkH40GCRuX3KwW+j+FYDZNY0K7QxW9QcK20LSQXpZtW1jXBPHDA==}
+
   recharts-scale@0.4.5:
     resolution: {integrity: sha512-kivNFO+0OcUNu7jQquLXAxz1FIwZj8nrj+YkOKc5694NbjCvcT6aSZiIzNzd2Kul4o4rTto8QVR9lMNtxD4G1w==}
 
@@ -8756,6 +8771,17 @@ snapshots:
     dependencies:
       merge-options: 3.0.4
     optional: true
+
+  '@recast-navigation/core@0.38.0':
+    dependencies:
+      '@recast-navigation/wasm': 0.38.0
+
+  '@recast-navigation/generators@0.38.0':
+    dependencies:
+      '@recast-navigation/core': 0.38.0
+      '@recast-navigation/wasm': 0.38.0
+
+  '@recast-navigation/wasm@0.38.0': {}
 
   '@rollup/rollup-darwin-arm64@4.60.2':
     optional: true
@@ -14103,6 +14129,11 @@ snapshots:
   readdirp@5.0.0: {}
 
   real-require@0.1.0: {}
+
+  recast-navigation@0.38.0:
+    dependencies:
+      '@recast-navigation/core': 0.38.0
+      '@recast-navigation/generators': 0.38.0
 
   recharts-scale@0.4.5:
     dependencies:

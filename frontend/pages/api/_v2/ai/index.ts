@@ -11,6 +11,10 @@ import { isWhitelisted } from "./whitelist";
 
 import { avatarVoiceSession } from "./avatarVoice";
 
+import { avatarFaces } from "./avatarFaces";
+
+import { avatarText } from "./avatarText";
+
 import {
     botKnowledge,
     deleteBot,
@@ -30,6 +34,8 @@ const AssetService = {
     getScript: getScript,
 
     avatarVoiceSession,
+    avatarFaces,
+    avatarText,
     myOpenAiKey,
     myBots,
     saveBot,

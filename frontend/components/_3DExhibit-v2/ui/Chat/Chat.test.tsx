@@ -7,6 +7,7 @@ import Chat from ".";
 let mockChat: any;
 const mockUpdatePlayer = jest.fn();
 // Voice requests have their own tests; the chat only places them.
+jest.mock("@api/ai/_api", () => ({ __esModule: true, default: {} }));
 jest.mock("@features/content-host/SpaceVoiceRequests", () => () => null);
 jest.mock("../../context/MultiplayerProvider", () => ({
     useMultiplayer: () => ({

@@ -22,7 +22,7 @@ export function isEditor(exhibit: any, userId: string | null | undefined) {
     );
 }
 
-function isLocked(gating: any) {
+export function isLocked(gating: any) {
     if (!gating) return false;
     return !!(
         gating.password ||

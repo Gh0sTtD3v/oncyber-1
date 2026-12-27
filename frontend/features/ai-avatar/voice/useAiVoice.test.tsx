@@ -3,6 +3,7 @@ import React, { act } from "react";
 import { createRoot, Root } from "react-dom/client";
 import { useAiVoice, type AiVoiceState } from "./useAiVoice";
 import {
+    VOICE_MOVE_COMMAND,
     HOST_EXPIRY_MS,
     VOICE_ANIMATION_COMMAND,
     VOICE_CAPTION_COMMAND,
@@ -21,6 +22,21 @@ jest.mock("@api/ai/_api", () => ({
     default: {
         opts: () => ({ avatarVoiceSession: (a: any) => mockSession(a) }),
     },
+}));
+
+const mockPlanMove = jest.fn();
+const mockApplyMove = jest.fn(() => Promise.resolve(true));
+const mockDisposeWalkers = jest.fn();
+jest.mock("../avatarMoves", () => ({
+    planMove: (...args: any[]) => (mockPlanMove as any)(...args),
+    applyMove: (...args: any[]) => (mockApplyMove as any)(...args),
+    disposeWalkers: () => mockDisposeWalkers(),
+    readMovePlan: (plan: any) => (plan?.type ? plan : null),
+    walkableArtworks: () => [{ title: "Sunflowers" }],
+}));
+jest.mock("../navmesh/worldNavmesh", () => ({
+    navmeshPlanner: { plan: jest.fn() },
+    resetWorldNavmesh: jest.fn(),
 }));
 
 const mockVoices: any[] = [];
@@ -586,4 +602,84 @@ it("runs a private avatar here even while another visitor hosts the room's", asy
     await advance(1000);
     expect(mockVoices).toHaveLength(1);
     expect(mockVoices[0].close).not.toHaveBeenCalled();
+});
+
+const WALK = { type: "walk", x: 1, y: 0, z: 1, face: null };
+
+it("a room avatar's walk is planned by its host and walked by everyone", async () => {
+    const { svc } = room("s1");
+    const avatar = pup();
+    await mount(svc, [avatar]);
+    const voice = mockVoices[0];
+    expect(voice.opts.artworkTitles).toEqual(["Sunflowers"]);
+    mockPlanMove.mockResolvedValueOnce({ plan: WALK });
+
+    let result: any;
+    await act(async () => {
+        result = await voice.opts.onMove({ to: "visitor" });
+    });
+    expect(result).toEqual({ success: true });
+    // The visitor near it (this one) is who it walks to.
+    expect(mockPlanMove.mock.calls[0][2].visitor).toEqual({
+        x: 0,
+        y: 0,
+        z: 0,
+    });
+    expect(svc.sendCommand).toHaveBeenCalledWith(VOICE_MOVE_COMMAND, {
+        avatarId: "pup",
+        plan: WALK,
+    });
+    // The room's echo walks this visitor's copy too.
+    expect(mockApplyMove).toHaveBeenCalledWith(avatar, WALK);
+});
+
+it("ignores walks from anyone but the host", async () => {
+    const { svc, deliver, voiceChat } = room("s9");
+    voiceChat.localMicStream = null;
+    await mount(svc, [pup()]);
+    act(() =>
+        deliver(
+            VOICE_HOST_COMMAND,
+            { live: ["pup"], gated: [], names: {} },
+            "s5"
+        )
+    );
+    await advance(1000);
+    act(() =>
+        deliver(VOICE_MOVE_COMMAND, { avatarId: "pup", plan: WALK }, "s7")
+    );
+    expect(mockApplyMove).not.toHaveBeenCalled();
+    act(() =>
+        deliver(VOICE_MOVE_COMMAND, { avatarId: "pup", plan: WALK }, "s5")
+    );
+    expect(mockApplyMove).toHaveBeenCalledTimes(1);
+});
+
+it("a private avatar walks only here, and says why it can't", async () => {
+    const { svc } = room("s1");
+    const avatar = privatePup();
+    await mount(svc, [avatar]);
+    const voice = mockVoices[0];
+    mockPlanMove.mockResolvedValueOnce({ plan: WALK });
+    await act(async () => voice.opts.onMove({ to: "wander" }));
+    expect(mockApplyMove).toHaveBeenCalledWith(avatar, WALK);
+    expect(svc.sendCommand).not.toHaveBeenCalledWith(
+        VOICE_MOVE_COMMAND,
+        expect.anything()
+    );
+
+    mockPlanMove.mockResolvedValueOnce({ error: "Nobody is near you" });
+    let result: any;
+    await act(async () => {
+        result = await voice.opts.onMove({ to: "visitor" });
+    });
+    expect(result).toEqual({ success: false, error: "Nobody is near you" });
+});
+
+it("sends everyone back to their spot when leaving", async () => {
+    const { svc } = room("s1");
+    await mount(svc, [pup()]);
+    act(() => root.unmount());
+    expect(mockDisposeWalkers).toHaveBeenCalled();
+    root = createRoot(container);
 });

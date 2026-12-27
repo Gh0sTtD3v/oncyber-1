@@ -30,6 +30,16 @@ export interface RealtimeVoiceOptions {
     /** Tokens one response used (the model's own count). */
     onUsage?: (tokens: number) => void;
     onAnimation: (name: string) => void;
+    /**
+     * Walking: when given, the bot gets a `move` tool. Resolves with what
+     * to tell the model (success, or why not).
+     */
+    onMove?: (request: {
+        to: string;
+        artwork?: string;
+    }) => Promise<{ success: boolean; error?: string }>;
+    /** Artworks it can walk to, by title (listed to the model). */
+    artworkTitles?: string[];
     /** What it heard someone in range say (for the chat transcript). */
     onHeard?: (text: string) => void;
     /** Someone is within its hearing range (else it doesn't answer). */
@@ -189,9 +199,41 @@ export class RealtimeVoice {
                             required: ["animation"],
                         },
                     },
+                    ...(this.opts.onMove ? [this.moveTool()] : []),
                 ],
             },
         });
+    }
+
+    private moveTool() {
+        const titles = (this.opts.artworkTitles ?? []).filter(Boolean);
+        return {
+            type: "function",
+            name: "move",
+            description:
+                "Walk somewhere in the space: to the visitor talking to you, " +
+                "to an artwork (by its title), around nearby, back to your " +
+                "own spot, or stop where you are.",
+            parameters: {
+                type: "object",
+                properties: {
+                    to: {
+                        type: "string",
+                        enum: ["visitor", "artwork", "wander", "home", "stop"],
+                    },
+                    ...(titles.length
+                        ? {
+                              artwork: {
+                                  type: "string",
+                                  enum: titles,
+                                  description: "With to: artwork.",
+                              },
+                          }
+                        : {}),
+                },
+                required: ["to"],
+            },
+        };
     }
 
     /** Exposed for tests. */
@@ -294,7 +336,7 @@ export class RealtimeVoice {
                 return;
             }
             case "response.function_call_arguments.done":
-                this.callFunction(data);
+                void this.callFunction(data);
                 return;
             case "error":
                 console.warn("[ai-voice] model error", data.error);
@@ -302,7 +344,7 @@ export class RealtimeVoice {
         }
     }
 
-    private callFunction(data: any) {
+    private async callFunction(data: any) {
         let args: any = {};
         try {
             args = JSON.parse(data.arguments || "{}");
@@ -310,7 +352,20 @@ export class RealtimeVoice {
             args = {};
         }
         let result: Record<string, unknown>;
-        if (
+        if (data.name === "move" && this.opts.onMove) {
+            try {
+                result = await this.opts.onMove({
+                    to: typeof args.to === "string" ? args.to : "",
+                    artwork:
+                        typeof args.artwork === "string"
+                            ? args.artwork
+                            : undefined,
+                });
+            } catch {
+                result = { success: false, error: "Could not walk" };
+            }
+            if (this.closed) return;
+        } else if (
             data.name === "play_animation" &&
             Object.prototype.hasOwnProperty.call(
                 VOICE_ANIMATIONS,

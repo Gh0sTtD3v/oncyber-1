@@ -82,6 +82,8 @@ it("switches AI on with guests kept out", async () => {
             hearingRange: 5,
             global: false,
             private: false,
+            walkSpeed: 1.4,
+            stride: 1,
         },
     ]);
     expect(switchFor("Signed-out visitors can talk")).not.toBeNull();
@@ -127,7 +129,7 @@ it("links to the dashboard to make bots", async () => {
     act(() => root.render(<AiAvatar />));
     await flush();
     const link = container.querySelector("a")!;
-    expect(link.getAttribute("href")).toBe("/ai-bots");
+    expect(link.getAttribute("href")).toBe("/ai");
     expect(link.textContent).toBe("Make a bot and set your OpenAI key");
 });
 

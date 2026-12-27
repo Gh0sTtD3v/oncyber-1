@@ -1,8 +1,12 @@
+import { useEffect } from "react";
 import { useWorld } from "@components/_3DExhibit-v2/hooks/useWorld";
 import { useMultiplayer } from "@components/_3DExhibit-v2/context/MultiplayerProvider";
 import { AiAvatarPrompt } from "./AiAvatarPrompt";
+import { useAiNameTags } from "./useAiNameTags";
 import { useNearbyAiAvatar } from "./useNearbyAiAvatar";
 import { useAiVoice } from "./voice/useAiVoice";
+import { setNavmeshSettings } from "./navmesh/worldNavmesh";
+import { showWalkableArea } from "./navmesh/navmeshOverlay";
 
 /**
  * AI avatars for visitors: mounted by the in-space panels, loaded only on
@@ -14,14 +18,23 @@ import { useAiVoice } from "./voice/useAiVoice";
 export default function AiAvatarLayer({
     exhibitId,
     active,
+    navmesh,
 }: {
     exhibitId: string | undefined;
     active: boolean;
+    /** The space's saved walking settings (`params.navmesh`). */
+    navmesh?: unknown;
 }) {
+    useEffect(() => setNavmeshSettings(navmesh), [navmesh]);
+    // The walkable area is drawn only while editing.
+    useEffect(() => {
+        if (active) showWalkableArea(false);
+    }, [active]);
     const world = useWorld();
     const multiplayer = useMultiplayer();
     const nearby = useNearbyAiAvatar({ world, active });
     const voice = useAiVoice({ world, exhibitId, multiplayer });
+    useAiNameTags({ world, names: voice.names, exhibitId });
     if (!active || !nearby) return null;
     const id = nearby.id;
     return (

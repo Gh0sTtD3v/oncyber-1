@@ -18,6 +18,10 @@
  * only them, plays only in their tab, and its lines, what it heard and its
  * animations stay with them.
  *
+ * Walking: the bot's `move` tool. Whoever runs its voice works out the
+ * spot and, for the room's avatars, sends it as a room command; every
+ * visitor then walks their own copy there over the space's navmesh.
+ *
  * Browser only; mounted with the in-space AI layer.
  */
 import { useEffect, useRef, useState } from "react";
@@ -31,9 +35,20 @@ import {
     normalizeAiAvatar,
 } from "../aiAvatarSettings";
 import { worldArtworks } from "../worldArtworks";
+import { setPathPlanner } from "../avatarMover";
+import {
+    applyMove,
+    disposeWalkers,
+    planMove,
+    readMovePlan,
+    walkableArtworks,
+    type MoveRequest,
+} from "../avatarMoves";
+import { navmeshPlanner, resetWorldNavmesh } from "../navmesh/worldNavmesh";
 import { RealtimeVoice, type VoiceSessionInfo } from "./RealtimeVoice";
 import { AiBus, BotAudio } from "./BotAudio";
 import { avatarChatId, voiceChatMessages } from "./voiceTranscript";
+import { emitAiSpeech } from "../aiSpeech";
 import {
     captionText,
     HOST_EXPIRY_MS,
@@ -43,6 +58,7 @@ import {
     VOICE_CAPTION_COMMAND,
     VOICE_HEARD_COMMAND,
     VOICE_HOST_COMMAND,
+    VOICE_MOVE_COMMAND,
     voiceAnimation,
     beatNames,
     type HostBeat,
@@ -147,6 +163,7 @@ export function useAiVoice({
         let lastMix = 0;
         let mixedKey = "";
         let disposed = false;
+        let wasEditing = false;
 
         const artworks = (): any[] => worldArtworks(world);
         const byId = (id: string) =>
@@ -234,6 +251,69 @@ export function useAiVoice({
             return playAnimation(data?.avatarId, data?.animation);
         };
 
+        // Where the room's avatar walks: every visitor walks their own copy.
+        const onMoveCommand = (data: any, from: string) => {
+            if (from !== host.current || typeof data?.avatarId !== "string")
+                return;
+            const plan = readMovePlan(data.plan);
+            const artwork = byId(data.avatarId);
+            if (!plan || !artwork?.isAvatarModel || (Camera as any).isEditing)
+                return;
+            applyMove(artwork, plan);
+        };
+
+        /**
+         * The visitor it walks to: this one for a private avatar; else the
+         * nearest visitor within its range.
+         */
+        const visitorFor = (id: string, own: boolean) => {
+            const artwork = byId(id);
+            if (!artwork) return null;
+            const feet = (p: any) => (p ? { x: p.x, y: p.y, z: p.z } : null);
+            const mine = feet((Players as any)?.main?.position);
+            if (own) return mine;
+            const near = hearing(id);
+            const here = placeOf(artwork);
+            const players = (Multiplayer as any)?.players ?? {};
+            const candidates = [
+                ...(near.mic && mine ? [mine] : []),
+                ...Object.keys(near.peers)
+                    .filter((peer) => near.peers[peer])
+                    .map((peer) => feet(players[peer]?.position))
+                    .filter(Boolean),
+            ];
+            let best = null;
+            let bestDistance = Infinity;
+            candidates.forEach((p) => {
+                const d = Math.hypot(p.x - here.x, p.z - here.z);
+                if (d < bestDistance) {
+                    best = p;
+                    bestDistance = d;
+                }
+            });
+            return best;
+        };
+
+        const move = async (id: string, own: boolean, request: MoveRequest) => {
+            const artwork = byId(id);
+            if (!artwork?.isAvatarModel || (Camera as any).isEditing)
+                return { success: false, error: "You can't walk right now" };
+            const result = await planMove(artwork, request, {
+                visitor: visitorFor(id, own),
+                artworks: artworks(),
+            });
+            if ("error" in result)
+                return { success: false, error: result.error };
+            console.info("[ai-voice]", id, "walks:", request.to);
+            if (own) applyMove(artwork, result.plan);
+            else
+                svc.sendCommand?.(VOICE_MOVE_COMMAND, {
+                    avatarId: id,
+                    plan: result.plan,
+                });
+            return { success: true };
+        };
+
         // The chat keeps the newest first.
         const toChat = (messages: ReturnType<typeof voiceChatMessages>) => {
             if (messages.length)
@@ -258,6 +338,8 @@ export function useAiVoice({
         const onCaption = (data: any, from: string) => {
             if (from !== host.current || typeof data?.avatarId !== "string")
                 return;
+            if (typeof data.text === "string")
+                emitAiSpeech(data.avatarId, data.text);
             toChat(
                 voiceChatMessages({
                     sessionId: avatarChatId(data.avatarId),
@@ -290,6 +372,9 @@ export function useAiVoice({
         svc.onCommand(VOICE_ANIMATION_COMMAND, onAnimation);
         svc.onCommand(VOICE_CAPTION_COMMAND, onCaption);
         svc.onCommand(VOICE_HEARD_COMMAND, onHeard);
+        svc.onCommand(VOICE_MOVE_COMMAND, onMoveCommand);
+        // Routes go around walls, over the space's navmesh.
+        setPathPlanner(navmeshPlanner);
 
         // --- running the voices ------------------------------------------
 
@@ -365,13 +450,14 @@ export function useAiVoice({
                 },
                 onCaption: (text) =>
                     own
-                        ? toChat(
+                        ? (emitAiSpeech(id, text),
+                          toChat(
                               voiceChatMessages({
                                   sessionId: avatarChatId(id),
                                   username: nameOf(id, session.name),
                                   text,
                               })
-                          )
+                          ))
                         : svc.sendCommand?.(VOICE_CAPTION_COMMAND, {
                               avatarId: id,
                               name: session.name,
@@ -401,6 +487,8 @@ export function useAiVoice({
                     });
                 },
                 canAnswer: () => (own ? nearMe(id) : hearing(id).any),
+                onMove: (request) => move(id, own, request),
+                artworkTitles: walkableArtworks(artworks()).map((a) => a.title),
                 onAnimation: (animation) =>
                     own
                         ? playAnimation(id, animation)
@@ -559,9 +647,16 @@ export function useAiVoice({
                 .filter((a) => normalizeAiAvatar(a.userData.ai).private)
                 .map((a) => a.userData.id as string);
             const shared = voiced.filter((id) => !own.includes(id));
+            // Editing: everyone back to their spot; the space may change.
+            const editing = !!(Camera as any).isEditing;
+            if (editing && !wasEditing) {
+                disposeWalkers();
+                resetWorldNavmesh();
+            }
+            wasEditing = editing;
             const canTalk =
                 !!self &&
-                !(Camera as any).isEditing &&
+                !editing &&
                 !!voiceSvc?.isVoiceEnabled?.() &&
                 !!voiceSvc?.localMicStream;
             const canHost = canTalk && shared.length > 0;
@@ -607,6 +702,10 @@ export function useAiVoice({
             svc.offCommand?.(VOICE_ANIMATION_COMMAND, onAnimation);
             svc.offCommand?.(VOICE_CAPTION_COMMAND, onCaption);
             svc.offCommand?.(VOICE_HEARD_COMMAND, onHeard);
+            svc.offCommand?.(VOICE_MOVE_COMMAND, onMoveCommand);
+            disposeWalkers();
+            setPathPlanner();
+            resetWorldNavmesh();
             stopHosting();
             Array.from(mine.keys()).forEach((id) => stopSession(id, true));
             dropOwnMic();

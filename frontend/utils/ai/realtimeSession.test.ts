@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import {
+    WALKING_INSTRUCTIONS,
     buildInstructions,
     buildSessionConfig,
     startVoiceSession,
@@ -24,7 +25,7 @@ const reply = (status: number, body: any) =>
         json: async () => body,
     })) as any;
 
-it("builds the instructions: its own, its name, the gate, then knowledge", () => {
+it("builds the instructions: its own, its name, the gate, walking, then knowledge", () => {
     const text = buildInstructions(romy, "### File: a.txt\nFacts");
     expect(text.indexOf("You are a museum guide.")).toBe(0);
     expect(text).toContain("Your name is Romy.");
@@ -32,12 +33,20 @@ it("builds the instructions: its own, its name, the gate, then knowledge", () =>
         "Only respond when addressed by one of these names: Romy, Romi, Ro me."
     );
     expect(text).toMatch(/knowledge when answering:\n\n### File: a\.txt/);
+    // Every character is told it can walk, before its knowledge.
+    expect(text.indexOf(WALKING_INSTRUCTIONS)).toBeGreaterThan(
+        text.indexOf("Only respond when addressed")
+    );
+    expect(text.indexOf(WALKING_INSTRUCTIONS)).toBeLessThan(
+        text.indexOf("knowledge when answering")
+    );
     const plain = buildInstructions(
         { ...romy, instructions: "", nameGated: false, name: "" },
         ""
     );
     expect(plain).toBe(
-        "You are a friendly interactive AI character in a 3D space."
+        "You are a friendly interactive AI character in a 3D space.\n\n" +
+            WALKING_INSTRUCTIONS
     );
 });
 

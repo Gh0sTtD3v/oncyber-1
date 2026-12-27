@@ -1,4 +1,5 @@
 import styled from "styled-components";
+import { studioTokens as studio } from "@styles/tokens";
 import { tx } from "@components/context/I18nContext";
 import { CustomDropdown } from "@features/studio/components/CustomDropdown";
 import {
@@ -121,7 +122,7 @@ const Caption = styled.button`
     padding: 0 10px 0 12px;
     border: 1px solid var(--studio-line);
     border-radius: var(--studio-radius-control);
-    background: var(--studio-surface, #1c1c1f);
+    background: var(--studio-surface, ${studio.color.surface});
     color: var(--studio-secondary);
     font: 13px/1 var(--studio-font, sans-serif);
     white-space: nowrap;

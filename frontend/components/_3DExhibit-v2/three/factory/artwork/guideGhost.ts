@@ -8,8 +8,12 @@ import GLTF from "@3gltf";
 import Players from "@3factory/player";
 import Scene from "@3scene";
 import Camera from "@3camera";
-import { DEFAULT_PLAYER_AVATAR_PICTURE } from "@components/_3DExhibit-v2/three/constants";
+import {
+    DEFAULT_PLAYER_AVATAR_PICTURE,
+    USER_HEIGHT,
+} from "@components/_3DExhibit-v2/three/constants";
 import { UPDATE_USERNAME } from "@components/_3DExhibit-v2/three/factory/player/constants";
+import { GUIDE_GHOST_SCALE, scaledAvatarValue } from "./guideGhostSize";
 import { ArtworkGuide, defaultGuide, guideWorldPose } from "./guideSpot";
 
 /** How solid the guide looks; the avatar shader dissolves below 1. */
@@ -37,7 +41,7 @@ async function createGhost() {
         },
         exhibit: { id: "guide" },
         user: { id: "guide" },
-        roomParameters: { user_height: 2.8 },
+        roomParameters: { user_height: USER_HEIGHT },
         sessionId: "guide",
         isDummy: true,
         animation: 0,
@@ -49,6 +53,9 @@ async function createGhost() {
     });
     avatar.username.wrapper["ignoreLOD"] = true;
     avatar.avatar3D["ignoreLOD"] = true;
+    avatar.scaleVRM(
+        scaledAvatarValue(avatar.avatar3D.scale, GUIDE_GHOST_SCALE)
+    );
     avatar.setOpacity(GUIDE_GHOST_OPACITY);
     avatar.visible = true;
     return avatar;

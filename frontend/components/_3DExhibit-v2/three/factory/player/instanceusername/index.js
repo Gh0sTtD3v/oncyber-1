@@ -22,6 +22,8 @@ import { DEFAULT_PLAYER_AVATAR_PICTURE } from '../constants.js'
 
 import { createNameTags } from '@features/name-tags/nameTags'
 
+import { extraNameTags } from '@features/name-tags/extraNameTags'
+
 /*
  * Name tags over the players: the shared tags ( features/name-tags ), the
  * same as the lobby's, drawn as sharp distance field text in one instanced
@@ -144,34 +146,43 @@ export default class InstanceUserName extends Object3D {
 				if( distance >= MAX_DISTANCE ) continue
 			}
 
-			shown.push( { player, wrapper, distance } )
+			const photo = player.nameTagTextOnly ? "" : ( player.nameTagPhoto || DEFAULT_PLAYER_AVATAR_PICTURE )
+
+			shown.push( {
+				key: player.userData?.sessionId || "",
+				name: player.userData?.username || "",
+				photo,
+				position,
+				opacity: wrapper.opacity ?? 1,
+				distance
+			} )
+		}
+
+		// Tags for others in the space ( AI avatars ), like a player's.
+		for( const [ id, extra ] of extraNameTags() ) {
+
+			const position = extra.position()
+
+			if( position == null || !extra.name ) continue
+
+			let distance = 0
+
+			if( main ) {
+
+				distance = Math.hypot( position.x - main.x, position.y - main.y, position.z - main.z )
+
+				if( distance >= MAX_DISTANCE ) continue
+			}
+
+			shown.push( { key: id, name: extra.name, photo: extra.photo || DEFAULT_PLAYER_AVATAR_PICTURE, position, opacity: extra.opacity?.() ?? 1, distance } )
 		}
 
 		// a full space keeps the nearest
 		if( shown.length > MAX_TAGS ) shown.sort( ( a, b ) => a.distance - b.distance )
 
-		for( const { player, wrapper } of shown ) {
+		for( const { key, name, photo, position, opacity } of shown ) {
 
-			const photo = player.nameTagTextOnly ? "" : ( player.nameTagPhoto || DEFAULT_PLAYER_AVATAR_PICTURE )
-
-			tags.show(
-
-				player.userData?.sessionId || "",
-
-				player.userData?.username || "",
-
-				photo,
-
-				wrapper.position.x,
-
-				wrapper.position.y,
-
-				wrapper.position.z,
-
-				false,
-
-				wrapper.opacity ?? 1
-			)
+			tags.show( key, name, photo, position.x, position.y, position.z, false, opacity )
 		}
 
 		// in VR there is no single screen to keep a size on: world size

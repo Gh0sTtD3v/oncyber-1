@@ -31,6 +31,8 @@ export const studioTokens = {
         muted: "#a0a0a0",
         line: "#2c2c2c",
         lineStrong: "#484848",
+        /** Error and problem text on studio surfaces. */
+        danger: "#ed8585",
         accent: base.color.accent,
     },
     radius: {

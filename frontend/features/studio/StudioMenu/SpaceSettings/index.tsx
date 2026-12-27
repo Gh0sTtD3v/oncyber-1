@@ -11,6 +11,7 @@ import { useStudioMenu } from "../context/StudioContext";
 import { Details } from "./Forms/Details";
 import { Gating } from "./Forms/Gating";
 import { SpawnPoint } from "./Forms/SpawnPoint";
+import { Walking } from "./Forms/Walking";
 import { useEventCallback } from "@components/hooks/useEventCallback";
 import {
     ActionsProvider,
@@ -65,6 +66,13 @@ const steps: [MultiformStep, ...MultiformStep[]] = [
         description: "Set starting point location",
         icon: stepIcon("spawn"),
         form: <SpawnPoint />,
+    },
+    {
+        value: "walking",
+        title: "Walking",
+        description: "Where AI characters can walk",
+        icon: stepIcon("map"),
+        form: <Walking />,
     },
     {
         value: "pfp",

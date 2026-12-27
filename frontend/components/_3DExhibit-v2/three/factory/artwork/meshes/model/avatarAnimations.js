@@ -35,6 +35,18 @@ export function getAvatarSource(asset) {
     return avatarSources.get(asset?.token_id);
 }
 
+const avatarPictures = new Map(
+    Object.values(AVATARS).map((avatar) => [
+        `oncyber-avatar-${avatar.id}`,
+        avatar.image,
+    ])
+);
+
+/** The picture of one of Oncyber's avatars (as on the avatar picker). */
+export function getAvatarPicture(asset) {
+    return avatarPictures.get(asset?.token_id);
+}
+
 let animationData;
 const clips = new WeakMap();
 

@@ -54,7 +54,7 @@ const session = {
     otherTriggers: ["maya"],
 };
 
-function setup(overrides: any = {}) {
+function setup(overrides: any = {}, extra: any = {}) {
     const peer = new FakePeer();
     const calls = {
         output: jest.fn(),
@@ -77,6 +77,7 @@ function setup(overrides: any = {}) {
         onAnimation: calls.animation,
         fetchImpl: fetchImpl as any,
         createPeer: () => peer as any,
+        ...extra,
     });
     return { voice, peer, calls, fetchImpl };
 }
@@ -115,6 +116,61 @@ it("adds only the animation tool when the channel opens", async () => {
     ]);
     // Instructions and voice come from the console, not from here.
     expect(update.session.instructions).toBeUndefined();
+});
+
+it("adds a move tool listing the artworks when it can walk", async () => {
+    const onMove = jest.fn(async () => ({ success: true }));
+    const { voice, peer } = setup(
+        {},
+        { onMove, artworkTitles: ["Sunflowers", "Dusk"] }
+    );
+    await voice.start();
+    peer.channel.onopen();
+    const tools = peer.channel.sent[0].session.tools;
+    expect(tools.map((t: any) => t.name)).toEqual(["play_animation", "move"]);
+    const move = tools[1].parameters.properties;
+    expect(move.to.enum).toEqual([
+        "visitor",
+        "artwork",
+        "wander",
+        "home",
+        "stop",
+    ]);
+    expect(move.artwork.enum).toEqual(["Sunflowers", "Dusk"]);
+});
+
+it("walks when asked and tells the model how it went", async () => {
+    const onMove = jest
+        .fn()
+        .mockResolvedValueOnce({ success: true })
+        .mockResolvedValueOnce({ success: false, error: "Nobody is near you" });
+    const { voice, peer } = setup({}, { onMove });
+    await voice.start();
+    const call = (id: string, args: string) =>
+        voice.handle({
+            type: "response.function_call_arguments.done",
+            name: "move",
+            call_id: id,
+            arguments: args,
+        });
+    call("m1", '{"to":"artwork","artwork":"Dusk"}');
+    call("m2", '{"to":"visitor"}');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(onMove).toHaveBeenNthCalledWith(1, {
+        to: "artwork",
+        artwork: "Dusk",
+    });
+    expect(onMove).toHaveBeenNthCalledWith(2, {
+        to: "visitor",
+        artwork: undefined,
+    });
+    const outputs = peer.channel.sent
+        .filter((e) => e.type === "conversation.item.create")
+        .map((e) => [e.item.call_id, JSON.parse(e.item.output)]);
+    expect(outputs).toEqual([
+        ["m1", { success: true }],
+        ["m2", { success: false, error: "Nobody is near you" }],
+    ]);
 });
 
 it("answers only when named first, if the bot is name gated", async () => {

@@ -1,6 +1,6 @@
 ---
 title: AI characters
-description: Avatars visitors talk to out loud. Make bots in the AI bots dashboard with your own OpenAI key, then pick one for an avatar in Studio.
+description: Avatars visitors talk to out loud or message, that walk around and guide them to artworks. Make bots in the AI dashboard with your own OpenAI key, then pick one for an avatar in Studio.
 order: 6
 ---
 
@@ -8,14 +8,16 @@ order: 6
 
 Any avatar placed in a world can become an AI character: visitors with a mic
 walk up and talk to it out loud, and it answers in its own voice. Its words
-appear in the world's chat as a transcript.
+appear in the world's chat as a transcript and in a speech bubble over its
+head. Visitors can also message it in the chat, and it can walk around the
+world, come to a visitor or take them to an artwork.
 
 You bring your own OpenAI account. Oncyber only keeps your key safe and
 starts each conversation; nobody else sits in between or bills for it.
 
 ## Make a bot
 
-Open the **AI bots** dashboard at [/ai-bots](/ai-bots) and sign in.
+Open the **AI** dashboard at [/ai](/ai) and sign in.
 
 1. Paste your **OpenAI API key** (create one at platform.openai.com). The
    server checks it with OpenAI and keeps it; the dashboard only ever shows
@@ -24,6 +26,8 @@ Open the **AI bots** dashboard at [/ai-bots](/ai-bots) and sign in.
    how it talks) and a **voice**.
 3. Add **knowledge**: .txt, .md, .csv, .json, .html or .pdf files it can
    answer from. They're read in your browser and only their text is sent.
+4. Optionally upload a **picture** for its name tag and the people list.
+   Without one, it shows the avatar's own picture.
 
 Each bot has an ID (`bot_…`) you can copy.
 
@@ -35,6 +39,24 @@ menu, which lists your bots by name and ID.
 
 A bot only talks in worlds its owner edits, so nobody can spend your key by
 putting your bot's ID in their world.
+
+## Walking and guide spots
+
+A character can walk around the world: to the visitor talking to it, to an
+artwork, around nearby, or back to where you placed it. It does so when a
+visitor asks ("come here", "show me the painting by the window"); every bot
+is told it can, so its instructions don't have to say so.
+
+-   **Guide spots.** Each artwork has a guide spot, where a character stands
+    to present it. Select the artwork in Studio and open **Guide spot** to
+    move or turn it; a see-through guide shows where it is. Without one, it
+    stands in front of the artwork.
+-   **Where it can walk.** It walks on the world's walkable area, worked out
+    from the world's floors and walls. In Studio, **World settings ›
+    Walking** shows that area and lets you change how far it keeps from
+    walls, how high a step it can take and how steep a slope it can climb.
+-   **Walk speed and stride.** Set per character in its AI section, so its
+    feet match the ground.
 
 ## What visitors get
 
@@ -51,14 +73,20 @@ putting your bot's ID in their world.
 -   **Answer only when named.** Useful with several characters, or a busy
     room: it stays quiet until someone says its name, or one of the other
     spellings you list. When several are named, the first one named answers.
--   **Signed-out visitors** can only talk to it when you allow it.
+-   **Messages.** Visitors can message a character in the chat, as they
+    would another visitor: pick it from the chat's conversations, or press
+    **U** for the people list and choose it under **AI characters**. It
+    answers in text, from the same instructions and knowledge. A
+    conversation lasts until the visitor leaves the world.
+-   **Signed-out visitors** can only talk to it or message it when you allow
+    it.
 
 ## What it costs
 
-Every conversation is billed by OpenAI to the account whose key the bot's
-owner set. Set a monthly spending limit there: when it's reached, characters
+Every conversation and every message is billed by OpenAI to the account
+whose key the bot's owner set. Set a monthly spending limit there: when it's reached, characters
 say so instead of answering. Oncyber also limits how many conversations one
-visitor and one world can start in a short time.
+visitor and one world can start or send in a short time.
 
 :::details How it works
 
@@ -72,6 +100,11 @@ visitor and one world can start in a short time.
 -   One visitor's browser runs each character for the whole room: it hears
     the people in range, plays the character's voice and mixes it into what
     the room hears (`features/ai-avatar/voice/`).
+-   A message is answered by the server the same way, with the
+    conversation so far (`pages/api/_v2/ai/avatarText.ts`,
+    `utils/ai/textReply.ts`). OpenAI is asked not to store it.
+-   Walking uses a navigation mesh built in the browser from the world's
+    collision triangles (`features/ai-avatar/navmesh/`).
 -   At most 12,000 characters of knowledge go into the instructions, across
     all of a bot's files.
 

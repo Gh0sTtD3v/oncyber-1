@@ -41,6 +41,7 @@ const fields = z
             z.string().max(1000),
             z.array(z.string().max(100)).max(50),
         ]),
+        picture: z.string().max(300),
     })
     .partial();
 

@@ -29,10 +29,21 @@ export interface AiAvatarSettings {
      * are within its hearing range.
      */
     private: boolean;
+    /** Walking pace (m/s for a person-sized avatar; bigger ones go faster). */
+    walkSpeed: number;
+    /**
+     * How fast its legs move for that pace, as a multiple of the matched
+     * rate: up if its feet slide forward, down if they slide back.
+     */
+    stride: number;
 }
 
 /** Hearing range limits and default (m). */
 export const HEARING_RANGE = { min: 1, max: 30, default: 5 } as const;
+/** Walk speed limits and default (m/s). */
+export const WALK_SPEED = { min: 0.5, max: 3, default: 1.4 } as const;
+/** Stride limits and default (a multiple of the matched animation rate). */
+export const STRIDE = { min: 0.5, max: 2, default: 1 } as const;
 
 export const DEFAULT_AI_AVATAR: AiAvatarSettings = {
     enabled: false,
@@ -41,7 +52,20 @@ export const DEFAULT_AI_AVATAR: AiAvatarSettings = {
     hearingRange: HEARING_RANGE.default,
     global: false,
     private: false,
+    walkSpeed: WALK_SPEED.default,
+    stride: STRIDE.default,
 };
+
+/** A number clamped to limits, rounded to 0.1; the default when unusable. */
+function inRange(
+    value: unknown,
+    limits: { min: number; max: number; default: number }
+): number {
+    const n = typeof value === "string" ? Number(value) : value;
+    if (typeof n !== "number" || !Number.isFinite(n)) return limits.default;
+    const clamped = Math.min(limits.max, Math.max(limits.min, n));
+    return Math.round(clamped * 10) / 10;
+}
 
 /** A hearing range as stored or typed, clamped; the default when unusable. */
 export function normalizeHearingRange(value: unknown): number {
@@ -63,6 +87,8 @@ export function normalizeAiAvatar(raw: unknown): AiAvatarSettings {
         hearingRange: normalizeHearingRange(it.hearingRange),
         global: it.global === true,
         private: it.private === true,
+        walkSpeed: inRange(it.walkSpeed, WALK_SPEED),
+        stride: inRange(it.stride, STRIDE),
     };
 }
 

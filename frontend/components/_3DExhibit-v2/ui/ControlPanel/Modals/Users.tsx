@@ -7,6 +7,7 @@ import styled, { css } from "styled-components";
 import { usePanel } from "../context/PanelProvider";
 import SpaceControl from "./UsersList/SpaceControl";
 import User from "./UsersList/User";
+import AiCharacters from "./UsersList/AiCharacters";
 
 export default function UsersList({
     addModalTogglerRef,
@@ -69,6 +70,8 @@ export default function UsersList({
                 users={users}
                 sceneContainer={sceneContainer}
             />
+
+            <AiCharacters search={search} onOpen={() => setCurrentTab("")} />
         </Container>
     );
 }

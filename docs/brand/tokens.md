@@ -101,18 +101,18 @@ on that reference are samples and do not save anything.
 
 ### Surface and control roles
 
-| Token group                 | Purpose                                                                                                                                           |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `color`                     | Canvas `bg`, solid `panel`, `card`, dark `inset` fields, raised `surface`, `hover` and `selected` states, three text levels, borders, action blue |
-| `font`                      | Aeonik body 13/20, medium actions 13/20, headings 16/22, labels 12/24; Space Mono numeric utilities 11/18                                         |
-| `radius`                    | Panels 18, cards 12, controls 10, compact controls and previews 8                                                                                 |
-| `space`                     | Panel padding 14, grid/field gap 8, section gap 12                                                                                                |
-| `field`                     | Minimum height 40, padding 9 × 12, disabled opacity 0.45                                                                                          |
-| `action`                    | Minimum height 38, padding 8 × 14, gap 8, disabled opacity 0.4                                                                                    |
-| `tab`, `menuItem`           | Tabs 44 high; menu rows padded 8 × 12                                                                                                             |
-| `layout`, `breakpoint`      | Inspector width 340, close control 32, touch target 44; compact editor breakpoint 600                                                             |
-| `focus`, `motion`, `shadow` | Visible 2 px focus ring with 3 px offset, 150 ms control feedback, quiet panel edge/shadow                                                        |
-| `legacy`                    | Compatibility-only slider colors; avoid these in new features                                                                                     |
+| Token group                 | Purpose                                                                                                                                                                      |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `color`                     | Canvas `bg`, solid `panel`, `card`, dark `inset` fields, raised `surface`, `hover` and `selected` states, three text levels, borders, action blue, `danger` for problem text |
+| `font`                      | Aeonik body 13/20, medium actions 13/20, headings 16/22, labels 12/24; Space Mono numeric utilities 11/18                                                                    |
+| `radius`                    | Panels 18, cards 12, controls 10, compact controls and previews 8                                                                                                            |
+| `space`                     | Panel padding 14, grid/field gap 8, section gap 12                                                                                                                           |
+| `field`                     | Minimum height 40, padding 9 × 12, disabled opacity 0.45                                                                                                                     |
+| `action`                    | Minimum height 38, padding 8 × 14, gap 8, disabled opacity 0.4                                                                                                               |
+| `tab`, `menuItem`           | Tabs 44 high; menu rows padded 8 × 12                                                                                                                                        |
+| `layout`, `breakpoint`      | Inspector width 340, close control 32, touch target 44; compact editor breakpoint 600                                                                                        |
+| `focus`, `motion`, `shadow` | Visible 2 px focus ring with 3 px offset, 150 ms control feedback, quiet panel edge/shadow                                                                                   |
+| `legacy`                    | Compatibility-only slider colors; avoid these in new features                                                                                                                |
 
 Dimensions are pixels and durations are milliseconds unless the value already
 contains a CSS unit. Use the named role rather than a similar-looking literal.

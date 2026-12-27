@@ -1,5 +1,5 @@
 /**
- * An AI bot: a character made in the AI bots dashboard (/ai-bots) by its
+ * An AI bot: a character made in the AI bots dashboard (/ai) by its
  * owner, who also sets the OpenAI key it talks with. Any AI avatar in a
  * space the owner edits can speak as it. Shared by the browser and the
  * server.
@@ -44,6 +44,11 @@ export interface AiBotFields {
     nameGated: boolean;
     /** Other ways its name gets written or heard ("Romi", "Romee"). */
     altSpellings: string[];
+    /**
+     * Its picture on name tags, uploaded to IPFS through Pinata; empty for
+     * the avatar's own picture.
+     */
+    picture: string;
 }
 
 export interface AiBot extends AiBotFields {
@@ -58,7 +63,23 @@ export const DEFAULT_BOT_FIELDS: AiBotFields = {
     voice: "marin",
     nameGated: false,
     altSpellings: [],
+    picture: "",
 };
+
+/** Where uploaded pictures are served (Pinata's gateway for this app). */
+export const PICTURE_GATEWAY = "https://cyber.mypinata.cloud/ipfs/";
+
+/**
+ * A bot picture: only a file on the app's Pinata gateway (what the
+ * dashboard uploads), so a tag never loads from anywhere else.
+ */
+export function normalizeBotPicture(value: unknown): string {
+    if (typeof value !== "string") return "";
+    const url = value.trim();
+    if (url.length > 300 || !url.startsWith(PICTURE_GATEWAY)) return "";
+    const rest = url.slice(PICTURE_GATEWAY.length);
+    return /^[A-Za-z0-9]{20,100}(\?[\w=&.%-]*)?$/.test(rest) ? url : "";
+}
 
 function text(value: unknown, max: number): string {
     return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -94,6 +115,7 @@ export function normalizeBotFields(raw: unknown): AiBotFields {
             : "marin",
         nameGated: it.nameGated === true,
         altSpellings: normalizeSpellings(it.altSpellings),
+        picture: normalizeBotPicture(it.picture),
     };
 }
 

@@ -298,6 +298,7 @@ export default function DesktopControlPanel({
 
             <AiAvatarLayer
                 exhibitId={exhibit?.id}
+                navmesh={(exhibit?.params as any)?.navmesh}
                 active={
                     isPlaying &&
                     worldMode !== "edit" &&

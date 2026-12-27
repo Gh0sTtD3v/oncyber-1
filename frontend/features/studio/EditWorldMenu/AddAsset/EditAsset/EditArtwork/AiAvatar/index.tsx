@@ -10,6 +10,8 @@ import { useEditWorld } from "@features/studio/EditWorldMenu/context/WorldEditCo
 import {
     AiAvatarSettings,
     HEARING_RANGE,
+    STRIDE,
+    WALK_SPEED,
     normalizeAiAvatar,
 } from "@features/ai-avatar/aiAvatarSettings";
 import { BotPicker } from "./BotPicker";
@@ -155,6 +157,55 @@ function AiAvatarEditor({ mesh }: { mesh: any }) {
                             </Hint>
                         </Column>
                     )}
+                    <Column>
+                        <Label className="component-label">
+                            {tx("Walk speed (m/s)")}
+                        </Label>
+                        <Slider
+                            min={WALK_SPEED.min}
+                            max={WALK_SPEED.max}
+                            step={0.1}
+                            value={settings.walkSpeed}
+                            mode="dark"
+                            size="small"
+                            disabled={false}
+                            onChange={(value, dragging) =>
+                                dragging
+                                    ? setSettings((s) => ({
+                                          ...s,
+                                          walkSpeed: value,
+                                      }))
+                                    : save({ walkSpeed: value })
+                            }
+                        />
+                    </Column>
+                    <Column>
+                        <Label className="component-label">
+                            {tx("Stride")}
+                        </Label>
+                        <Slider
+                            min={STRIDE.min}
+                            max={STRIDE.max}
+                            step={0.1}
+                            value={settings.stride}
+                            mode="dark"
+                            size="small"
+                            disabled={false}
+                            onChange={(value, dragging) =>
+                                dragging
+                                    ? setSettings((s) => ({
+                                          ...s,
+                                          stride: value,
+                                      }))
+                                    : save({ stride: value })
+                            }
+                        />
+                        <Hint>
+                            {tx(
+                                "How fast its legs move for that speed. Raise it if its feet slide forward, lower it if they slide back."
+                            )}
+                        </Hint>
+                    </Column>
                 </>
             ) : null}
         </Grid>

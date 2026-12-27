@@ -4,7 +4,7 @@ import { AuthServerSideProps } from "@utils/authServerSideProps";
 
 const AiBotsDashboard = dynamic(
     () =>
-        import("@features/ai-bots/AiBotsDashboard").then(
+        import("@features/ai-dashboard/AiBotsDashboard").then(
             (m) => m.AiBotsDashboard
         ),
     { ssr: false }

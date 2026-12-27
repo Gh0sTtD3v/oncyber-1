@@ -67,6 +67,8 @@ const Box = styled.div`
     display: flex;
     flex-direction: column;
     gap: 2px;
+    /* Clear of the panel's edges, in line with the cards below. */
+    padding: 0 ${studio.space.gridGap}px;
 `;
 
 const Row = styled.div`

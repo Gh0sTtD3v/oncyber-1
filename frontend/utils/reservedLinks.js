@@ -10,6 +10,7 @@
 const APP_PATHS = [
     "_next",
     "about",
+    "ai",
     "api",
     "cafe-terrace",
     "cli-auth",

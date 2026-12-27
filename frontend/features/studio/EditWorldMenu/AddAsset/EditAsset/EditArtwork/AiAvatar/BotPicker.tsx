@@ -10,7 +10,7 @@ import { studioTokens as studio } from "@styles/tokens";
 import AIApi from "@api/ai/_api";
 import { AiBot, botLabel } from "@features/ai-avatar/aiBot";
 
-export const AI_BOTS_DASHBOARD = "/ai-bots";
+export const AI_BOTS_DASHBOARD = "/ai";
 
 const Chevron = () => (
     <svg
@@ -199,7 +199,7 @@ const Caption = styled.button`
     padding: 0 10px 0 12px;
     border: 1px solid var(--studio-line);
     border-radius: var(--studio-radius-control);
-    background: var(--studio-surface, #1c1c1f);
+    background: var(--studio-surface, ${studio.color.surface});
     color: var(--studio-secondary);
     font: 13px/1 var(--studio-font, sans-serif);
     cursor: pointer;

@@ -13,6 +13,8 @@ interface SliderProps {
     size: "small" | "medium";
     isLimitless?: boolean;
     style?: CSSProperties;
+    /** The range's step (1 unless given). */
+    step?: number;
 }
 
 export default function Slider({
@@ -26,6 +28,7 @@ export default function Slider({
     size,
     isLimitless,
     style,
+    step,
 }: SliderProps) {
     //
 
@@ -104,6 +107,7 @@ export default function Slider({
                 type="range"
                 min={min}
                 max={max}
+                step={step}
             />
         </Container>
     );
