@@ -14,61 +14,61 @@ Take the techniques, never another game's content.
 Everything is placed relative to one spline, so a new seed or a new list of
 control points is a new level.
 
--   **Control points with data** (`src/route.js`): each has a position, how
-    high the flight sits above the ground (`clear`), the valley's half width
-    (`half`), its wall height and steepness, the corridor's width (`lane`) and
-    a zone name (lake, gorge, terraces, village, shrine, bamboo, pass,
-    clouds). Zones drive the land, the trees and the props.
--   **Centripetal Catmull-Rom**, resampled every metre, with a frame per
-    sample (forward, right, heading, curvature). `route.at(s)` interpolates
-    everything, `route.zoneSpan(name)` gives a zone's extent.
--   **A distance field to the route** (`buildRouteField`, a 10 m grid out to
-    900 m): `query(x, z) -> { d, s }`, the distance to the route and the
-    nearest arc length. The land, the trees and the village all ask it.
+- **Control points with data** (`src/route.js`): each has a position, how
+  high the flight sits above the ground (`clear`), the valley's half width
+  (`half`), its wall height and steepness, the corridor's width (`lane`) and
+  a zone name (lake, gorge, terraces, village, shrine, bamboo, pass,
+  clouds). Zones drive the land, the trees and the props.
+- **Centripetal Catmull-Rom**, resampled every metre, with a frame per
+  sample (forward, right, heading, curvature). `route.at(s)` interpolates
+  everything, `route.zoneSpan(name)` gives a zone's extent.
+- **A distance field to the route** (`buildRouteField`, a 10 m grid out to
+  900 m): `query(x, z) -> { d, s }`, the distance to the route and the
+  nearest arc length. The land, the trees and the village all ask it.
 
 ## 2. Land carved round the route
 
 `src/land.js` returns `sample(x, z)` with the height and everything the
 painter needs (slope, lake, river, terrace, zone).
 
--   The valley's cross-section is a function of `d`: a flat floor of width
-    `half`, walls rising with `steep` up to `wall`, ridged noise on top.
--   Far from the route (`d` from 380 to 880 m) every parameter blends to a
-    regional constant, or neighbouring sections of the route fight and band.
--   The river is a channel at a noise-swung offset from the route; terraces
-    quantise the height in 3.2 m steps inside a band on the valley's sides.
--   **Terrain mesh** (`src/terrain.js`): 160 m chunks with a cell size by
-    distance from the route (4 m near, 8, 16, 32, then 80 m on far ridges),
-    merged into tiles of 5 x 5 chunks (one draw each), skirts against cracks.
-    Normals come from central differences on a padded height grid (one
-    height per vertex, not five) and are copied onto the skirts, so chunk
-    edges never show.
--   **Paint the ground per vertex**, not with textures: grass and meadow,
-    dry grass on sunny slopes, the forest's canopy colour on hillsides (the
-    far forest is paint; real trees stand nearer), rock only on cliffs, rice
-    and stubble on terraces, sand and pebbles at the water. Everything is
-    grey rock if rock follows slope alone.
+- The valley's cross-section is a function of `d`: a flat floor of width
+  `half`, walls rising with `steep` up to `wall`, ridged noise on top.
+- Far from the route (`d` from 380 to 880 m) every parameter blends to a
+  regional constant, or neighbouring sections of the route fight and band.
+- The river is a channel at a noise-swung offset from the route; terraces
+  quantise the height in 3.2 m steps inside a band on the valley's sides.
+- **Terrain mesh** (`src/terrain.js`): 160 m chunks with a cell size by
+  distance from the route (4 m near, 8, 16, 32, then 80 m on far ridges),
+  merged into tiles of 5 x 5 chunks (one draw each), skirts against cracks.
+  Normals come from central differences on a padded height grid (one
+  height per vertex, not five) and are copied onto the skirts, so chunk
+  edges never show.
+- **Paint the ground per vertex**, not with textures: grass and meadow,
+  dry grass on sunny slopes, the forest's canopy colour on hillsides (the
+  far forest is paint; real trees stand nearer), rock only on cliffs, rice
+  and stubble on terraces, sand and pebbles at the water. Everything is
+  grey rock if rock follows slope alone.
 
 ## 3. Thousands of trees and a village
 
--   **Instanced scatter with chunked LOD** (`src/scatter.js`): items sorted
-    into 100 m chunks; each chunk picks a level of detail by distance and is
-    frustum-tested; instance buffers are refilled only when the camera has
-    moved a few metres. Three levels per species (130 m, 380 m, 900 m), one
-    `InstancedMesh` per species per level. About 20,000 trees, 3,000 to 4,500
-    drawn, 60k to 180k triangles.
--   **Only the nearest level casts shadows.** Each cascade draws the casters
-    again; far trees in shadow maps doubled the triangle count.
--   **Foliage normals from the crown's centre** (`Builder.add({ normalFrom })`
-    in `src/geo.js`): a clump of blobs shades as one soft mass, the painterly
-    read.
--   **The corridor stays clear**: no tree taller than the flight floor within
-    the lane, nothing within 12 m of the route line.
--   **Kitbash buildings from primitives** with a sagging tile roof
-    (`roofGeometry`), merged per kind into one geometry with vertex colours;
-    one `InstancedMesh` per kind. A layout pass places streets along the
-    river, farms on the terraces, the gate path to the shrine, the jetty, and
-    marks the ground it takes so trees stay off it.
+- **Instanced scatter with chunked LOD** (`src/scatter.js`): items sorted
+  into 100 m chunks; each chunk picks a level of detail by distance and is
+  frustum-tested; instance buffers are refilled only when the camera has
+  moved a few metres. Three levels per species (130 m, 380 m, 900 m), one
+  `InstancedMesh` per species per level. About 20,000 trees, 3,000 to 4,500
+  drawn, 60k to 180k triangles.
+- **Only the nearest level casts shadows.** Each cascade draws the casters
+  again; far trees in shadow maps doubled the triangle count.
+- **Foliage normals from the crown's centre** (`Builder.add({ normalFrom })`
+  in `src/geo.js`): a clump of blobs shades as one soft mass, the painterly
+  read.
+- **The corridor stays clear**: no tree taller than the flight floor within
+  the lane, nothing within 12 m of the route line.
+- **Kitbash buildings from primitives** with a sagging tile roof
+  (`roofGeometry`), merged per kind into one geometry with vertex colours;
+  one `InstancedMesh` per kind. A layout pass places streets along the
+  river, farms on the terraces, the gate path to the shrine, the jetty, and
+  marks the ground it takes so trees stay off it.
 
 ## 4. The painterly frame, in TSL
 
@@ -107,20 +107,20 @@ cool hemisphere fill; three shadow cascades through the look kit's
 `src/flight.js`. The plane moves along the route at a set speed (cruise
 34 m/s, boost 54) and the player owns a lateral and vertical offset.
 
--   Exponential easing towards the stick, never raw positions.
--   **Soft corridor walls**: the offset is pushed back harder the further it
-    goes past the lane; never a hard stop.
--   **Ground clearance** with a bump: dip too low and the plane is kicked up,
-    the camera shakes, nothing ends the run.
--   **A coordinated turn**: roll from lateral speed and the route's own
-    curvature, a little yaw into the turn, pitch from climb rate.
--   **Boost on a charge** that refills while cruising; the lens widens (58°
-    to 70°) and the edges blur.
--   Camera: a lagged chase (position eases at 5.5/s, aim at 9/s), banked a
-    third of the plane's roll, never further than 1.6 times its distance,
-    never under the ground or the water; `C` cycles three distances.
--   The take-off from the water and the jetty taxi are small state machines
-    in `game.js`.
+- Exponential easing towards the stick, never raw positions.
+- **Soft corridor walls**: the offset is pushed back harder the further it
+  goes past the lane; never a hard stop.
+- **Ground clearance** with a bump: dip too low and the plane is kicked up,
+  the camera shakes, nothing ends the run.
+- **A coordinated turn**: roll from lateral speed and the route's own
+  curvature, a little yaw into the turn, pitch from climb rate.
+- **Boost on a charge** that refills while cruising; the lens widens (58°
+  to 70°) and the edges blur.
+- Camera: a lagged chase (position eases at 5.5/s, aim at 9/s), banked a
+  third of the plane's roll, never further than 1.6 times its distance,
+  never under the ground or the water; `C` cycles three distances.
+- The take-off from the water and the jetty taxi are small state machines
+  in `game.js`.
 
 ## 6. Life in the vertex shader, and its trap
 

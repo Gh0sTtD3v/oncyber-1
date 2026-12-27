@@ -365,23 +365,15 @@ test("a moderator takes everyone to the world they choose in Search", () => {
 });
 
 test("park visitors find Go to them and only moderators can bring everyone", () => {
-    const goTo = jest.fn(),
-        summonAll = jest.fn();
+    const goTo = jest.fn(), summonAll = jest.fn();
     const moderation = {
-        mute: () => true,
-        remove: () => true,
-        travelAll: () => true,
-        summonAll,
+        mute: () => true, remove: () => true, travelAll: () => true, summonAll,
     };
     function Room({ admin = false }) {
         dock = useGameDockPanels({
             users: {
-                self,
-                status: "connected",
-                contacts: [peer],
-                talking: [],
-                goTo,
-                moderation: admin ? moderation : null,
+                self, status: "connected", contacts: [peer], talking: [],
+                goTo, moderation: admin ? moderation : null,
             },
         });
         return dock.node;

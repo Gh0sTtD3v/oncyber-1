@@ -4,11 +4,11 @@ Decide what a visitor who arrives **halfway through** needs to see. Start
 with the smallest row that covers that state. A park can use all three in
 different places.
 
-| What visitors share                               | Who decides                                        | What to send                                                                                      |
-| ------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Walking and gestures                              | Each visitor controls their own avatar.            | Keep the starter's pose sender and avatar kit.                                                    |
-| Seats, turns, timers and scores in a party        | One active member runs the rules.                  | Send requests to that member and compact snapshots to everyone.                                   |
-| A party's rolling ball or colliding bodies        | The room steps a physics scene.                    | Send player inputs and draw the room's bodies with the physics kit.                               |
+| What visitors share | Who decides | What to send |
+| --- | --- | --- |
+| Walking and gestures | Each visitor controls their own avatar. | Keep the starter's pose sender and avatar kit. |
+| Seats, turns, timers and scores in a party | One active member runs the rules. | Send requests to that member and compact snapshots to everyone. |
+| A party's rolling ball or colliding bodies | The room steps a physics scene. | Send player inputs and draw the room's bodies with the physics kit. |
 | A match between whoever is here (a race, a round) | The room gathers players and starts them together. | Use `createMatchmaker` ([matchmaking.md](matchmaking.md)); it works for independent visitors too. |
 
 The SDK in this checkout includes `createPoseSender`, `peerTiming` and
@@ -120,18 +120,18 @@ still need enforcement for competitive play.
 
 ## Before calling it multiplayer
 
--   Run `npx oncyber check --only party` for the simulated party flow. Record
-    this separately from a network test. A simulated roster cannot verify
-    two sockets, physical input or the hosted service.
--   Open two independent sessions in the same room. Record the room type,
-    client builds and transport. Walk, sprint, reverse, stop, jump and
-    teleport. Repeat with uneven delivery, a pause and a slow renderer.
-    Check the other avatar's feet, facing, final location and idle clip.
--   Race for one seat. Join after a score. Drop the authority, reconnect,
-    then leave. Compare the owner, round and score on both sides. Verify
-    the spectator cannot act and a returning player cannot duplicate rewards.
--   For physics, join during a bounce, then change hosts. Check matching
-    positions at the same tick, one scored contact, no restart and cleanup
-    on stop. Try an unavailable room and confirm the solo path still works.
--   Report which tests were simulated, loopback, hosted or skipped. Include
-    crowd size and device. Two visitors cannot establish capacity.
+- Run `npx oncyber check --only party` for the simulated party flow. Record
+  this separately from a network test. A simulated roster cannot verify
+  two sockets, physical input or the hosted service.
+- Open two independent sessions in the same room. Record the room type,
+  client builds and transport. Walk, sprint, reverse, stop, jump and
+  teleport. Repeat with uneven delivery, a pause and a slow renderer.
+  Check the other avatar's feet, facing, final location and idle clip.
+- Race for one seat. Join after a score. Drop the authority, reconnect,
+  then leave. Compare the owner, round and score on both sides. Verify
+  the spectator cannot act and a returning player cannot duplicate rewards.
+- For physics, join during a bounce, then change hosts. Check matching
+  positions at the same tick, one scored contact, no restart and cleanup
+  on stop. Try an unavailable room and confirm the solo path still works.
+- Report which tests were simulated, loopback, hosted or skipped. Include
+  crowd size and device. Two visitors cannot establish capacity.

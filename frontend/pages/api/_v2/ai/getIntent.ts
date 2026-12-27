@@ -5,7 +5,8 @@ import { proc, NoApi } from "@utils/rpc/server";
 import { Configuration, OpenAIApi } from "openai";
 
 const configuration = new Configuration({
-    apiKey: process.env.OPENAI_API_KEY,
+    apiKey:
+        process.env.OPENAI_API_KEY,
 });
 
 const pineconeApiKey = process.env.PINECONE_API_KEY;
@@ -72,58 +73,55 @@ ${await getBestIntent(query)}
 [The following will be the user query, only answer with json object]
 
 `;
-};
+
+}
 
 const getEmbedding = async (text) => {
-    const resultData = await fetch("https://api.openai.com/v1/embeddings", {
-        method: "POST",
+    const resultData = await fetch('https://api.openai.com/v1/embeddings', {
+        method: 'POST',
         headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${configuration.apiKey}`,
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${configuration.apiKey}`
         },
         body: JSON.stringify({
             input: text,
-            model: "text-embedding-ada-002", //! need to play with this & need to match the db
-        }),
-    }).then((response) => response.json());
+            model: "text-embedding-ada-002"//! need to play with this & need to match the db
+        })
+    }).then(response => response.json());
     const vector = resultData.data[0]["embedding"];
     return vector;
-};
+}
 
 const getBestIntent = async (text) => {
     const queryVector = await getEmbedding(text);
 
     const searchObject = {
-        topK: 40,
-        includeMetadata: true,
-        queries: [
+        "topK": 40,
+        "includeMetadata": true,
+        "queries": [
             {
-                filter: {},
-                values: queryVector,
-            },
-        ],
-    };
+                "filter": {},
+                "values": queryVector
+            }
+        ]
+    }
     //link change with index name make sure to change it if you change the index
-    const results = await fetch(
-        "https://mcc-3a55113.svc.northamerica-northeast1-gcp.pinecone.io/query",
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "Api-Key": pineconeApiKey,
-            },
-            body: JSON.stringify(searchObject),
-        }
-    ).then((response) => response.json());
-    let stringPatch = "";
-    for (let i = 0; i < results.results[0].matches.length; i++) {
-        stringPatch +=
-            "Q:" + results.results[0].matches[i].metadata.question + "\n";
-        stringPatch +=
-            "A:" + results.results[0].matches[i].metadata.answer + "\n\n";
+    const results = await fetch('https://mcc-3a55113.svc.northamerica-northeast1-gcp.pinecone.io/query', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Api-Key': pineconeApiKey
+        },
+        body: JSON.stringify(searchObject)
+    })
+    .then(response => response.json());
+    let stringPatch = ""
+    for(let i = 0; i < results.results[0].matches.length; i++) {
+        stringPatch += "Q:"+results.results[0].matches[i].metadata.question + "\n";
+        stringPatch += "A:"+results.results[0].matches[i].metadata.answer + "\n\n";
     }
     return stringPatch;
-};
+}
 
 export const getIntent = proc({
     cors: true,

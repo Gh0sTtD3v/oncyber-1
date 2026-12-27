@@ -200,11 +200,7 @@ describe("party physics snapshots and scene changes", () => {
                 if (action === "stop") await physics.receive(client, { op: "stop" });
                 if (action === "dispose") physics.dispose();
                 await pending;
-                assert.deepStrictEqual(
-                    sent.map((m) => m.op),
-                    action === "replace" ? ["scene"] : action === "stop" ? ["stop"] : [],
-                    action
-                );
+                assert.deepStrictEqual(sent.map((m) => m.op), action === "replace" ? ["scene"] : action === "stop" ? ["stop"] : [], action);
                 assert.deepStrictEqual(physics.scene, action === "replace" ? BALL : null);
             } finally {
                 physics.dispose();
@@ -224,10 +220,7 @@ describe("party physics snapshots and scene changes", () => {
             };
             await physics.receive(client, { op: "scene", scene: PILE });
             frames(3);
-            assert.deepStrictEqual(
-                sent.map((m) => m.op),
-                ["scene", "state", "refused", "state"]
-            );
+            assert.deepStrictEqual(sent.map((m) => m.op), ["scene", "state", "refused", "state"]);
             assert.strictEqual(sent[3].version, sent[0].version);
             assert.strictEqual(sent[3].tick, 6);
             assert.strictEqual(physicsWorldsLive(), live + 1);

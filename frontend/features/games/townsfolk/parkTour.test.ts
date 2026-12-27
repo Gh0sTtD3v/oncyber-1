@@ -37,9 +37,7 @@ test("the opening names the park's maker and the first artist, spelled right", (
     // containers, 35 years, Drake's company, and nobody rode them until now.
     const arch = tourLines(TOUR_GUIDE, "tour-arch");
     expect(arch[0]).toBe("Hey, I'm Pip, and I'll be your tour guide today.");
-    expect(opening).toMatch(
-        /one summer.*44 shipping containers.*35 years.*Drake.*Until today/
-    );
+    expect(opening).toMatch(/one summer.*44 shipping containers.*35 years.*Drake.*Until today/);
     // Nothing about the origin is said twice.
     expect(opening.match(/1987/g)).toHaveLength(1);
     // What is not original is said as such.

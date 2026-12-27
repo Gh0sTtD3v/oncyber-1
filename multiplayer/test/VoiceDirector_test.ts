@@ -104,10 +104,7 @@ describe("voice plan in an arena room", () => {
         assert.strictEqual(signals[1].length, 1);
         assert.strictEqual(signals[3].length, 1);
         // only d's, never a's
-        assert.deepStrictEqual(
-            signals[2].map((m: any) => m.from),
-            [d.sessionId]
-        );
+        assert.deepStrictEqual(signals[2].map((m: any) => m.from), [d.sessionId]);
     });
 
     it("a logical group joins people wherever they stand", async () => {

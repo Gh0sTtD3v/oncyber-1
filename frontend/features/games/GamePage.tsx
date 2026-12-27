@@ -352,15 +352,8 @@ export default function GamePage({
         name: identity?.name || "Someone",
     });
     const parkTravel = useParkTravel(
-        GAME === PARK &&
-            playsInRoom &&
-            ready &&
-            !preview &&
-            !error &&
-            !departure.leaving &&
-            !travelAll.travel
-            ? room
-            : null,
+        GAME === PARK && playsInRoom && ready && !preview && !error &&
+            !departure.leaving && !travelAll.travel ? room : null,
         postGame.current
     );
     const leave = useRef(departure.leave);
@@ -667,12 +660,8 @@ export default function GamePage({
                 dialect.current = message.dialect;
                 deliverIdentity();
             } else if (
-                type === "park-teleport" &&
-                GAME === PARK &&
-                greeted &&
-                !failed &&
-                dialect.current === "contract" &&
-                message.dialect === "contract"
+                type === "park-teleport" && GAME === PARK && greeted && !failed &&
+                dialect.current === "contract" && message.dialect === "contract"
             ) {
                 parkTravel.setAvailable(event.data.available === true);
             } else if (
@@ -1354,9 +1343,7 @@ export default function GamePage({
                         !departure.leaving
                     }
                     panelOpen={
-                        !!dockPanels.panel ||
-                        !!credits.panel ||
-                        media.prompting ||
+                        !!dockPanels.panel || !!credits.panel || media.prompting ||
                         !!parkTravel.summon
                     }
                     game={GAME}

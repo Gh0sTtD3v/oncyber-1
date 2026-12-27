@@ -18,10 +18,7 @@ const original = {
     MessageChannel: globalThis.MessageChannel,
     ImageBitmap: globalThis.ImageBitmap,
 };
-const originalURLs = {
-    createObjectURL: URL.createObjectURL,
-    revokeObjectURL: URL.revokeObjectURL,
-};
+const originalURLs = { createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL };
 
 beforeEach(() => {
     jest.useFakeTimers();
@@ -142,9 +139,7 @@ test("offscreen encoding can be canceled before its promise settles", async () =
     try {
         Object.assign(globalThis, {
             OffscreenCanvas: class {
-                getContext() {
-                    return { drawImage };
-                }
+                getContext() { return { drawImage }; }
                 async convertToBlob() {
                     return new Blob(["ok"], { type: "image/png" });
                 }

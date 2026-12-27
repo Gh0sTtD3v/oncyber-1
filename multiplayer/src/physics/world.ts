@@ -105,8 +105,12 @@ export const STEP = 1 / 60;
 /** A late frame catches up at most this many steps. */
 export const MAX_CATCH_UP = 4;
 
-const finite = (value: unknown) => typeof value === "number" && Number.isFinite(value);
-const vec = (value: unknown, length: number) => Array.isArray(value) && value.length === length && value.every((part) => finite(part));
+const finite = (value: unknown) =>
+    typeof value === "number" && Number.isFinite(value);
+const vec = (value: unknown, length: number) =>
+    Array.isArray(value) &&
+    value.length === length &&
+    value.every((part) => finite(part));
 
 /**
  * A rotation as a unit quaternion [x, y, z, w], or null when it is not one:
@@ -130,30 +134,51 @@ export function unitQuat(value: unknown): Quat | null {
 export function checkScene(scene: unknown, limits = SCENE_LIMITS): string[] {
     const problems: string[] = [];
     const spec = scene as SceneSpec;
-    if (!spec || typeof spec !== "object" || !Array.isArray(spec.bodies)) return ["a scene is { bodies: [...] }"];
-    if (spec.gravity !== undefined && !vec(spec.gravity, 3)) problems.push("gravity is [x, y, z]");
-    if (spec.bodies.length > limits.bodies) problems.push(`at most ${limits.bodies} bodies`);
+    if (!spec || typeof spec !== "object" || !Array.isArray(spec.bodies))
+        return ["a scene is { bodies: [...] }"];
+    if (spec.gravity !== undefined && !vec(spec.gravity, 3))
+        problems.push("gravity is [x, y, z]");
+    if (spec.bodies.length > limits.bodies)
+        problems.push(`at most ${limits.bodies} bodies`);
     let triangles = 0;
     spec.bodies.slice(0, limits.bodies).forEach((body, index) => {
         const at = `body ${index}`;
         const bad = (what: string) => problems.push(`${at}: ${what}`);
         if (!body || typeof body !== "object") return bad("not an object");
-        const size = (value: unknown) => finite(value) && (value as number) >= limits.smallest && (value as number) <= limits.extent;
-        if (body.id !== undefined && typeof body.id !== "string") bad("id is text");
-        if (typeof body.id === "string" && body.id.length > limits.idLength) bad("id is too long");
-        if (!["dynamic", "static", "kinematic", undefined].includes(body.motion)) bad("motion is dynamic, static or kinematic");
+        const size = (value: unknown) =>
+            finite(value) &&
+            (value as number) >= limits.smallest &&
+            (value as number) <= limits.extent;
+        if (body.id !== undefined && typeof body.id !== "string")
+            bad("id is text");
+        if (typeof body.id === "string" && body.id.length > limits.idLength)
+            bad("id is too long");
+        if (
+            !["dynamic", "static", "kinematic", undefined].includes(body.motion)
+        )
+            bad("motion is dynamic, static or kinematic");
         if (body.shape === "box") {
-            if (!vec(body.size, 3) || !body.size.every(size)) bad(`size is [x, y, z], each ${limits.smallest} to ${limits.extent}`);
+            if (!vec(body.size, 3) || !body.size.every(size))
+                bad(
+                    `size is [x, y, z], each ${limits.smallest} to ${limits.extent}`
+                );
         } else if (body.shape === "sphere") {
             if (!size(body.radius)) bad("radius");
         } else if (body.shape === "capsule" || body.shape === "cylinder") {
             if (!size(body.radius)) bad("radius");
             if (!size(body.height)) bad("height");
-            if (body.shape === "capsule" && finite(body.height) && finite(body.radius) && body.height < 2 * body.radius) bad("a capsule is at least as tall as it is wide");
+            if (
+                body.shape === "capsule" &&
+                finite(body.height) &&
+                finite(body.radius) &&
+                body.height < 2 * body.radius
+            )
+                bad("a capsule is at least as tall as it is wide");
         } else if (body.shape === "mesh") {
             const list = body.triangles as ArrayLike<number>;
             const count = list && finite(list.length) ? list.length : -1;
-            if (count <= 0 || count % 9 !== 0) bad("triangles is x, y, z per corner, three corners each");
+            if (count <= 0 || count % 9 !== 0)
+                bad("triangles is x, y, z per corner, three corners each");
             else {
                 triangles += count / 9;
                 for (let i = 0; i < count; i++)
@@ -162,22 +187,40 @@ export function checkScene(scene: unknown, limits = SCENE_LIMITS): string[] {
                         break;
                     }
             }
-            if ((body.motion ?? "static") === "dynamic") bad("a mesh is static or kinematic");
+            if ((body.motion ?? "static") === "dynamic")
+                bad("a mesh is static or kinematic");
         } else bad("shape is box, sphere, capsule, cylinder or mesh");
         if (body.position !== undefined) {
             if (!vec(body.position, 3)) bad("position is [x, y, z]");
-            else if (body.position.some((p) => Math.abs(p) > limits.extent)) bad("position is out of bounds");
+            else if (body.position.some((p) => Math.abs(p) > limits.extent))
+                bad("position is out of bounds");
         }
-        if (body.rotation !== undefined && !unitQuat(body.rotation)) bad("rotation is a quaternion [x, y, z, w] of length about 1");
+        if (body.rotation !== undefined && !unitQuat(body.rotation))
+            bad("rotation is a quaternion [x, y, z, w] of length about 1");
         if (body.velocity !== undefined) {
             if (!vec(body.velocity, 3)) bad("velocity is [x, y, z]");
-            else if (body.velocity.some((v) => Math.abs(v) > limits.speed)) bad("velocity is too fast");
+            else if (body.velocity.some((v) => Math.abs(v) > limits.speed))
+                bad("velocity is too fast");
         }
-        for (const key of ["friction", "bounce", "damping"] as const) if (body[key] !== undefined && !(finite(body[key]) && body[key] >= 0 && body[key] <= 1)) bad(`${key} is 0 to 1`);
-        if (body.mass !== undefined && !(finite(body.mass) && body.mass > 0 && body.mass <= limits.mass)) bad(`mass is above 0, at most ${limits.mass}`);
-        if (body.gravity !== undefined && !(finite(body.gravity) && Math.abs(body.gravity) <= 10)) bad("gravity is -10 to 10");
+        for (const key of ["friction", "bounce", "damping"] as const)
+            if (
+                body[key] !== undefined &&
+                !(finite(body[key]) && body[key] >= 0 && body[key] <= 1)
+            )
+                bad(`${key} is 0 to 1`);
+        if (
+            body.mass !== undefined &&
+            !(finite(body.mass) && body.mass > 0 && body.mass <= limits.mass)
+        )
+            bad(`mass is above 0, at most ${limits.mass}`);
+        if (
+            body.gravity !== undefined &&
+            !(finite(body.gravity) && Math.abs(body.gravity) <= 10)
+        )
+            bad("gravity is -10 to 10");
     });
-    if (triangles > limits.meshTriangles) problems.push(`at most ${limits.meshTriangles} mesh triangles`);
+    if (triangles > limits.meshTriangles)
+        problems.push(`at most ${limits.meshTriangles} mesh triangles`);
     return problems;
 }
 
@@ -252,7 +295,11 @@ export interface PhysicsWorld {
         state: Float32Array;
     };
     /** Puts the bodies back as a snapshot has them. Bodies it does not name stay. */
-    restore(snapshot: { tick?: number; handles: number[]; state: ArrayLike<number> }): void;
+    restore(snapshot: {
+        tick?: number;
+        handles: number[];
+        state: ArrayLike<number>;
+    }): void;
     /** A number that changes when any body's state does: equal hashes, equal worlds. */
     hash(): number;
     dispose(): void;
@@ -267,7 +314,10 @@ export interface WorldOptions {
 const toHalf = (value: number) => value / 2;
 
 /** A world over the loaded engine. */
-export function createPhysicsWorld(T: Tumble, options: WorldOptions = {}): PhysicsWorld {
+export function createPhysicsWorld(
+    T: Tumble,
+    options: WorldOptions = {}
+): PhysicsWorld {
     const stepSeconds = options.step ?? STEP;
     const settings = T.createWorldSettings();
     const movingTree = T.addBroadphaseLayer(settings);
@@ -303,7 +353,11 @@ export function createPhysicsWorld(T: Tumble, options: WorldOptions = {}): Physi
             const vb: Vec3 = [0, 0, 0];
             if (a >= 0) rb.getVelocityAtPoint(va, world, bodies[a], p);
             if (b >= 0) rb.getVelocityAtPoint(vb, world, bodies[b], p);
-            const speed = Math.abs((va[0] - vb[0]) * n[0] + (va[1] - vb[1]) * n[1] + (va[2] - vb[2]) * n[2]);
+            const speed = Math.abs(
+                (va[0] - vb[0]) * n[0] +
+                    (va[1] - vb[1]) * n[1] +
+                    (va[2] - vb[2]) * n[2]
+            );
             pendingContacts.push({
                 a,
                 b,
@@ -316,7 +370,12 @@ export function createPhysicsWorld(T: Tumble, options: WorldOptions = {}): Physi
     };
 
     function alive(handle: number) {
-        return Number.isInteger(handle) && handle >= 0 && handle < bodies.length && bodies[handle] !== -1;
+        return (
+            Number.isInteger(handle) &&
+            handle >= 0 &&
+            handle < bodies.length &&
+            bodies[handle] !== -1
+        );
     }
 
     function makeShape(spec: BodySpec) {
@@ -359,8 +418,13 @@ export function createPhysicsWorld(T: Tumble, options: WorldOptions = {}): Physi
     }
 
     const motionOf = (spec: BodySpec) => {
-        const motion = spec.motion ?? (spec.shape === "mesh" ? "static" : "dynamic");
-        return motion === "static" ? T.MotionType.STATIC : motion === "kinematic" ? T.MotionType.KINEMATIC : T.MotionType.DYNAMIC;
+        const motion =
+            spec.motion ?? (spec.shape === "mesh" ? "static" : "dynamic");
+        return motion === "static"
+            ? T.MotionType.STATIC
+            : motion === "kinematic"
+            ? T.MotionType.KINEMATIC
+            : T.MotionType.DYNAMIC;
     };
 
     const physics: PhysicsWorld = {
@@ -377,7 +441,8 @@ export function createPhysicsWorld(T: Tumble, options: WorldOptions = {}): Physi
             const handle = bodies.length;
             const settings: any = {
                 shape,
-                objectLayer: motionType === T.MotionType.STATIC ? STILL : MOVING,
+                objectLayer:
+                    motionType === T.MotionType.STATIC ? STILL : MOVING,
                 motionType,
                 userData: handle + 1,
                 position: spec.position ?? [0, 0, 0],
@@ -389,10 +454,12 @@ export function createPhysicsWorld(T: Tumble, options: WorldOptions = {}): Physi
                 settings.linearDamping = spec.damping;
                 settings.angularDamping = spec.damping;
             }
-            if (spec.gravity !== undefined) settings.gravityFactor = spec.gravity;
+            if (spec.gravity !== undefined)
+                settings.gravityFactor = spec.gravity;
             if (spec.sensor) settings.sensor = true;
             if (spec.fast) settings.motionQuality = 1;
-            if (spec.mass !== undefined && motionType === T.MotionType.DYNAMIC) settings.mass = spec.mass;
+            if (spec.mass !== undefined && motionType === T.MotionType.DYNAMIC)
+                settings.mass = spec.mass;
             let body: number;
             try {
                 body = rb.create(world, settings);
@@ -427,7 +494,8 @@ export function createPhysicsWorld(T: Tumble, options: WorldOptions = {}): Physi
         },
         handles() {
             const out: number[] = [];
-            for (let i = 0; i < bodies.length; i++) if (bodies[i] !== -1) out.push(i);
+            for (let i = 0; i < bodies.length; i++)
+                if (bodies[i] !== -1) out.push(i);
             return out;
         },
         position(handle, out = [0, 0, 0]) {
@@ -443,7 +511,8 @@ export function createPhysicsWorld(T: Tumble, options: WorldOptions = {}): Physi
             return out;
         },
         spin(handle, out = [0, 0, 0]) {
-            if (alive(handle)) rb.getAngularVelocity(out, world, bodies[handle]);
+            if (alive(handle))
+                rb.getAngularVelocity(out, world, bodies[handle]);
             return out;
         },
         mass(handle) {
@@ -452,7 +521,11 @@ export function createPhysicsWorld(T: Tumble, options: WorldOptions = {}): Physi
         motion(handle) {
             if (!alive(handle)) return null;
             const type = rb.getMotionType(world, bodies[handle]);
-            return type === T.MotionType.STATIC ? "static" : type === T.MotionType.KINEMATIC ? "kinematic" : "dynamic";
+            return type === T.MotionType.STATIC
+                ? "static"
+                : type === T.MotionType.KINEMATIC
+                ? "kinematic"
+                : "dynamic";
         },
         push(handle, impulse, at) {
             if (!alive(handle)) return;
@@ -460,10 +533,12 @@ export function createPhysicsWorld(T: Tumble, options: WorldOptions = {}): Physi
             else rb.addImpulse(world, bodies[handle], impulse);
         },
         setVelocity(handle, velocity) {
-            if (alive(handle)) rb.setLinearVelocity(world, bodies[handle], velocity);
+            if (alive(handle))
+                rb.setLinearVelocity(world, bodies[handle], velocity);
         },
         setSpin(handle, spin) {
-            if (alive(handle)) rb.setAngularVelocity(world, bodies[handle], spin);
+            if (alive(handle))
+                rb.setAngularVelocity(world, bodies[handle], spin);
         },
         teleport(handle, position, rotation) {
             if (!alive(handle)) return;
@@ -492,11 +567,16 @@ export function createPhysicsWorld(T: Tumble, options: WorldOptions = {}): Physi
         },
         step() {
             if (disposed) return;
-            T.updateWorld(world, contactListeners.size ? listener : undefined, stepSeconds);
+            T.updateWorld(
+                world,
+                contactListeners.size ? listener : undefined,
+                stepSeconds
+            );
             tick++;
             if (pendingContacts.length) {
                 const heard = pendingContacts.splice(0);
-                for (const contact of heard) for (const listen of contactListeners) listen(contact);
+                for (const contact of heard)
+                    for (const listen of contactListeners) listen(contact);
             }
         },
         onContact(listen) {
@@ -507,7 +587,11 @@ export function createPhysicsWorld(T: Tumble, options: WorldOptions = {}): Physi
             const collector = T.createClosestCastRayCollector();
             const settings = T.createDefaultCastRaySettings();
             const d = Math.hypot(direction[0], direction[1], direction[2]) || 1;
-            const unit: Vec3 = [direction[0] / d, direction[1] / d, direction[2] / d];
+            const unit: Vec3 = [
+                direction[0] / d,
+                direction[1] / d,
+                direction[2] / d,
+            ];
             T.castRay(world, collector, settings, origin, unit, length);
             const hit = collector.hit;
             if (!hit || hit.status !== 1) return null;
@@ -517,14 +601,24 @@ export function createPhysicsWorld(T: Tumble, options: WorldOptions = {}): Physi
                 handle,
                 id: ids[handle],
                 distance,
-                point: [origin[0] + unit[0] * distance, origin[1] + unit[1] * distance, origin[2] + unit[2] * distance],
+                point: [
+                    origin[0] + unit[0] * distance,
+                    origin[1] + unit[1] * distance,
+                    origin[2] + unit[2] * distance,
+                ],
             };
         },
         awake() {
             return T.getNumActiveBodies(world);
         },
         moving() {
-            return physics.handles().filter((handle) => rb.getMotionType(world, bodies[handle]) !== T.MotionType.STATIC);
+            return physics
+                .handles()
+                .filter(
+                    (handle) =>
+                        rb.getMotionType(world, bodies[handle]) !==
+                        T.MotionType.STATIC
+                );
         },
         snapshot(only) {
             const handles = only ? only.filter(alive) : physics.handles();
@@ -552,18 +646,33 @@ export function createPhysicsWorld(T: Tumble, options: WorldOptions = {}): Physi
                 const o = i * BODY_FLOATS;
                 const body = bodies[handle];
                 const at = (k: number) => state[o + k];
-                if (rb.getMotionType(world, body) === T.MotionType.STATIC) return;
-                rb.setTransform(world, body, [at(0), at(1), at(2)], [at(3), at(4), at(5), at(6)], false);
+                if (rb.getMotionType(world, body) === T.MotionType.STATIC)
+                    return;
+                rb.setTransform(
+                    world,
+                    body,
+                    [at(0), at(1), at(2)],
+                    [at(3), at(4), at(5), at(6)],
+                    false
+                );
                 if (rb.getMotionType(world, body) === T.MotionType.DYNAMIC) {
                     rb.setLinearVelocity(world, body, [at(7), at(8), at(9)]);
-                    rb.setAngularVelocity(world, body, [at(10), at(11), at(12)]);
+                    rb.setAngularVelocity(world, body, [
+                        at(10),
+                        at(11),
+                        at(12),
+                    ]);
                 }
             });
             if (snapshot.tick !== undefined) tick = snapshot.tick;
         },
         hash() {
             const { state } = physics.snapshot();
-            const words = new Uint32Array(state.buffer, state.byteOffset, state.length);
+            const words = new Uint32Array(
+                state.buffer,
+                state.byteOffset,
+                state.length
+            );
             // FNV-1a over the float bits, then the count.
             let h = 0x811c9dc5;
             for (let i = 0; i < words.length; i++) {

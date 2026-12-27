@@ -33,7 +33,7 @@ function fakeFrame() {
             removeEventListener(type, f) {
                 listeners.set(
                     type,
-                    (listeners.get(type) ?? []).filter((g) => g !== f)
+                    (listeners.get(type) ?? []).filter((g) => g !== f),
                 );
             },
             fire(type, event = {}) {
@@ -72,9 +72,8 @@ function fakeFrame() {
 }
 
 test("the page and the runtime reserve the same keys", async () => {
-    const page = await import(
-        "../../../frontend/features/games/contract/gameInput.ts"
-    );
+    const page =
+        await import("../../../frontend/features/games/contract/gameInput.ts");
     assert.deepEqual({ ...page.GAME_RESERVED_KEYS }, { ...RESERVED_KEYS });
     assert.deepEqual({ ...page.GAME_PAGE_CHORDS }, { ...PAGE_CHORDS });
 });
@@ -103,12 +102,12 @@ test("reserved keys cannot be bound and never map to an action", () => {
             "KEY_RESERVED",
             "ACTION_INVALID",
             "KEY_INVALID",
-        ]
+        ],
     );
     assert.equal(checkBindings(undefined)[0].code, "ACTION_INVALID");
     assert.deepEqual(
         [...keyMap({ pause: { keyboard: ["Escape", "KeyP"] } })],
-        [["KeyP", ["pause"]]]
+        [["KeyP", ["pause"]]],
     );
 });
 
@@ -213,7 +212,7 @@ test("Tab opts into chat or an action and releases even after focus changes", ()
     assert.equal(tab({ keyCode: 229 }).prevented, false);
     assert.equal(
         tab({ target: { ...target, isContentEditable: true } }).prevented,
-        false
+        false,
     );
     f.document.querySelector = () => ({ open: true });
     assert.equal(tab().prevented, false);
@@ -221,7 +220,7 @@ test("Tab opts into chat or an action and releases even after focus changes", ()
     assert.equal(
         f.key("keydown", "Enter", { target: { closest: () => ({}) } })
             .prevented,
-        false
+        false,
     );
     keys.hold("menu");
     assert.equal(tab().prevented, false);
@@ -449,7 +448,7 @@ test("a session takes no input while paused and tells the game", async () => {
                 call: async () => null,
             },
             sendUI() {},
-        }
+        },
     );
     await session.prepare();
     await session.enter({

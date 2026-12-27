@@ -36,7 +36,8 @@ export const ROOM_PATCH_MAX_HZ = 30;
 export const ROOM_PATCH_BUDGET = 600;
 // Only these public rooms coalesce distant movement. Party rooms keep
 // their existing match transport, and unrelated worlds keep their budget.
-export const isLunaPark = (label: unknown) => typeof label === "string" && /^oncyber-luna-luna-1987(?:--dev(?:-commerce)?-[a-f0-9]{16})?-social-v1$/.test(label);
+export const isLunaPark = (label: unknown) =>
+    typeof label === "string" && /^oncyber-luna-luna-1987(?:--dev(?:-commerce)?-[a-f0-9]{16})?-social-v1$/.test(label);
 
 export function roomPatchHz(label: unknown, occupants: number) {
     if (occupants < 2 || !isGameRoom(label)) return 5;

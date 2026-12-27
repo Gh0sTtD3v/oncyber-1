@@ -27,13 +27,10 @@ const route = (game: GameEntry, frame: GameFrame): GameRouteProps => ({
 });
 
 function registeredRoute(game: GameEntry, frame: GameFrame, ask: FrameAsk) {
-    const alternate =
-        ask.version === undefined && !ask.draft && ask.dev === undefined
-            ? previewPark(game, frame, ask.parkHeaders)
-            : null;
-    return alternate
-        ? route(alternate.game, alternate.frame)
-        : route(game, frame);
+    const alternate = ask.version === undefined && !ask.draft && ask.dev === undefined
+        ? previewPark(game, frame, ask.parkHeaders)
+        : null;
+    return alternate ? route(alternate.game, alternate.frame) : route(game, frame);
 }
 
 /** How a visit asked for its game's frame. */
@@ -115,8 +112,7 @@ export async function loadGameRouteBySlug(
             "./publish/publishedGamesServer"
         );
         const registered = await loadRegisteredGameBySlug(slug);
-        if (registered)
-            found = registeredRoute(registered.game, registered.frame, ask);
+        if (registered) found = registeredRoute(registered.game, registered.frame, ask);
     }
     if (!found) return null;
     return slug === name ? { props: found } : { redirect: `/${slug}` };

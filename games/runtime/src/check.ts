@@ -1,9 +1,4 @@
-import {
-    runScenario,
-    type Json,
-    type RuntimeSession,
-    type Scenario,
-} from "./index.ts";
+import { runScenario, type Json, type RuntimeSession, type Scenario } from "./index.ts";
 
 /**
  * In-frame half of `pnpm games:check`. A game host calls `runCheck` when its
@@ -37,10 +32,7 @@ export interface CheckReport {
 export const CHECK_MESSAGE = "oncyber:check-report";
 
 /** Frame timings over `count` real animation frames. */
-export async function sampleFrames(
-    count: number,
-    frame: () => Promise<number>
-) {
+export async function sampleFrames(count: number, frame: () => Promise<number>) {
     const gaps: number[] = [];
     let last = await frame();
     for (let i = 0; i < count; i++) {
@@ -49,40 +41,24 @@ export async function sampleFrames(
         last = now;
     }
     gaps.sort((a, b) => a - b);
-    const at = (q: number) =>
-        gaps.length
-            ? gaps[Math.min(gaps.length - 1, Math.floor(q * gaps.length))]
-            : 0;
+    const at = (q: number) => (gaps.length ? gaps[Math.min(gaps.length - 1, Math.floor(q * gaps.length))] : 0);
     const round = (v: number) => Math.round(v * 10) / 10;
-    return {
-        count: gaps.length,
-        medianMs: round(at(0.5)),
-        p95Ms: round(at(0.95)),
-        worstMs: round(gaps[gaps.length - 1] ?? 0),
-    };
+    return { count: gaps.length, medianMs: round(at(0.5)), p95Ms: round(at(0.95)), worstMs: round(gaps[gaps.length - 1] ?? 0) };
 }
 
-const message = (error: unknown) =>
-    String((error as Error)?.message ?? error).slice(0, 500);
+const message = (error: unknown) => String((error as Error)?.message ?? error).slice(0, 500);
 
 /** What a game threw, as a person reads it: `ReferenceError: x is not defined`. */
 export function thrownMessage(error: unknown): string {
     const name = (error as Error)?.name;
     const text = message(error);
-    return typeof name === "string" &&
-        name &&
-        name !== "Error" &&
-        !text.startsWith(name)
-        ? `${name}: ${text}`
-        : text;
+    return typeof name === "string" && name && name !== "Error" && !text.startsWith(name) ? `${name}: ${text}` : text;
 }
 
 /** The first lines of an error's stack, or undefined when it has none. */
 export function thrownStack(error: unknown): string | undefined {
     const stack = (error as Error)?.stack;
-    return typeof stack === "string" && stack
-        ? stack.split("\n").slice(0, 12).join("\n").slice(0, 3000)
-        : undefined;
+    return typeof stack === "string" && stack ? stack.split("\n").slice(0, 12).join("\n").slice(0, 3000) : undefined;
 }
 
 /**
@@ -103,83 +79,41 @@ export async function runCheck(options: {
     act?: (action: string, value: number) => Promise<void> | void;
 }): Promise<CheckReport> {
     const { session, scenario, frame } = options;
-    const stages: CheckStage[] = [
-        {
-            stage: "boot",
-            status: session.phase === "entered" ? "passed" : "failed",
-            ms: Math.round(options.bootMs),
-        },
-    ];
+    const stages: CheckStage[] = [{ stage: "boot", status: session.phase === "entered" ? "passed" : "failed", ms: Math.round(options.bootMs) }];
     let frames = { count: 0, medianMs: 0, p95Ms: 0, worstMs: 0 };
-    const timed = async (
-        stage: CheckStage["stage"],
-        run: () => Promise<void>
-    ) => {
+    const timed = async (stage: CheckStage["stage"], run: () => Promise<void>) => {
         const start = performance.now();
         try {
             await run();
-            stages.push({
-                stage,
-                status: "passed",
-                ms: Math.round(performance.now() - start),
-            });
+            stages.push({ stage, status: "passed", ms: Math.round(performance.now() - start) });
         } catch (error) {
             const ms = Math.round(performance.now() - start);
             // The game's own code threw: the session is over, and what it
             // threw (not what the step after it then ran into) is the news.
             if (session.phase === "failed") {
                 const cause = session.failure ?? error;
-                stages.push({
-                    stage,
-                    status: "failed",
-                    ms,
-                    error: thrownMessage(cause),
-                    threw: true,
-                    stack: thrownStack(cause),
-                });
-            } else
-                stages.push({
-                    stage,
-                    status: "failed",
-                    ms,
-                    error: message(error),
-                });
+                stages.push({ stage, status: "failed", ms, error: thrownMessage(cause), threw: true, stack: thrownStack(cause) });
+            } else stages.push({ stage, status: "failed", ms, error: message(error) });
         }
     };
     if (stages[0].status === "passed") {
         options.pauseHostClock(true);
         // runScenario also suspends, checks that suspended games don't
         // advance, restores and checks the game plays again.
-        await timed("scenario", () =>
-            runScenario(
-                session,
-                scenario,
-                () => frame().then(() => undefined),
-                options.act
-            )
-        );
-        if (stages[1].status === "passed")
-            stages.push({ stage: "lifecycle", status: "passed", ms: 0 });
+        await timed("scenario", () => runScenario(session, scenario, () => frame().then(() => undefined), options.act));
+        if (stages[1].status === "passed") stages.push({ stage: "lifecycle", status: "passed", ms: 0 });
         options.pauseHostClock(false);
         // Nothing to measure once the game threw: that stage says it all.
-        if (!stages.some((one) => one.threw))
-            await timed("frames", async () => {
-                frames = await sampleFrames(options.frames ?? 180, frame);
-                if (session.phase !== "entered")
-                    throw new Error(`RUNTIME_${session.phase.toUpperCase()}`);
-            });
+        if (!stages.some((one) => one.threw)) await timed("frames", async () => {
+            frames = await sampleFrames(options.frames ?? 180, frame);
+            if (session.phase !== "entered") throw new Error(`RUNTIME_${session.phase.toUpperCase()}`);
+        });
     }
     let inspect: Json = null;
-    try {
-        inspect = session.inspect();
-    } catch (error) {
-        inspect = { error: message(error) };
-    }
+    try { inspect = session.inspect(); } catch (error) { inspect = { error: message(error) }; }
     return {
         version: 1,
-        status: stages.every((s) => s.status === "passed")
-            ? "passed"
-            : "failed",
+        status: stages.every(s => s.status === "passed") ? "passed" : "failed",
         backend: options.backend,
         bootMs: Math.round(options.bootMs),
         stages,
@@ -190,7 +124,6 @@ export async function runCheck(options: {
 
 /** Sends the report to the page that opened the game with `?check`. */
 export function postCheckReport(report: CheckReport) {
-    if (window.parent !== window)
-        window.parent.postMessage({ type: CHECK_MESSAGE, report }, "*");
+    if (window.parent !== window) window.parent.postMessage({ type: CHECK_MESSAGE, report }, "*");
     (window as any).__checkReport = report;
 }

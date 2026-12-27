@@ -23,10 +23,12 @@ export class Player extends Schema {
         const tree = this.$changes;
         if (!tree.changed) return;
         const { indexes, fieldsByIndex } = this._definition;
-        const moves = MOTION.some((key) => tree.changes.has(indexes[key]));
+        const moves = MOTION.some(key => tree.changes.has(indexes[key]));
         if (!moves) return;
-        if (tree.refId !== undefined && this.moveMs !== undefined && (this.animation === 1 || this.animation === 2) && !tree.changes.has(indexes.animation) && Array.from(tree.changes.keys()).every((i) => (MOTION as readonly string[]).includes(fieldsByIndex[i]))) {
-            const fields = (this.strideFields ??= new Set<number>());
+        if (tree.refId !== undefined && this.moveMs !== undefined &&
+            (this.animation === 1 || this.animation === 2) && !tree.changes.has(indexes.animation) &&
+            Array.from(tree.changes.keys()).every(i => (MOTION as readonly string[]).includes(fieldsByIndex[i]))) {
+            const fields = this.strideFields ??= new Set<number>();
             for (const index of tree.changes.keys()) fields.add(index);
             tree.discard();
             return "stride";
@@ -38,7 +40,7 @@ export class Player extends Schema {
     }
 
     markStride() {
-        this.strideFields?.forEach((index) => this.$changes.change(index));
+        this.strideFields?.forEach(index => this.$changes.change(index));
     }
 
     @type("float32") positionX: number = 0;

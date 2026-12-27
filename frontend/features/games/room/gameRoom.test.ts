@@ -502,19 +502,9 @@ describe("moderator commands", () => {
     });
 
     it("uses the live room for park landings and rechecks moderator status", async () => {
-        const mod = {
-            isAdmin: true,
-            animation: 0,
-            positionX: -10,
-            positionY: 0,
-            positionZ: 21,
-        };
+        const mod = { isAdmin: true, animation: 0, positionX: -10, positionY: 0, positionZ: 21 };
         const { game, handlers, room } = await joined({
-            me: {},
-            mod,
-            z: {},
-            ada: {},
-            idle: { ...mod, animation: -1 },
+            me: {}, mod, z: {}, ada: {}, idle: { ...mod, animation: -1 },
         });
         const heard = jest.fn();
         game.onCommand = heard;
@@ -528,8 +518,7 @@ describe("moderator commands", () => {
         expect(game.parkDestination("idle")).toBeNull();
         expect(game.parkDestination("z")).toBeNull();
         expect(game.parkDestination("mod", true)).toEqual({
-            target: { x: -10, y: 0, z: 21, a: 0 },
-            slot: 2,
+            target: { x: -10, y: 0, z: 21, a: 0 }, slot: 2,
         });
         mod.positionX = 32;
         expect(game.parkDestination("mod", true).target.x).toBe(32);

@@ -21,7 +21,9 @@
 
 export type VoiceAreaMode = "open" | "group" | "private" | "stage";
 
-export type VoiceShape = { kind: "circle"; x: number; z: number; r: number } | { kind: "box"; x: number; z: number; w: number; d: number };
+export type VoiceShape =
+    | { kind: "circle"; x: number; z: number; r: number }
+    | { kind: "box"; x: number; z: number; w: number; d: number };
 
 export interface VoiceArea {
     id: string;
@@ -157,7 +159,10 @@ export function voiceMemory(): VoiceMemory {
     return { radius: new Map(), hears: new Map(), links: new Map(), area: new Map(), pending: new Map() };
 }
 
-const inShape = (shape: VoiceShape, x: number, z: number, margin: number) => (shape.kind === "circle" ? Math.hypot(x - shape.x, z - shape.z) <= shape.r + margin : Math.abs(x - shape.x) <= shape.w / 2 + margin && Math.abs(z - shape.z) <= shape.d / 2 + margin);
+const inShape = (shape: VoiceShape, x: number, z: number, margin: number) =>
+    shape.kind === "circle"
+        ? Math.hypot(x - shape.x, z - shape.z) <= shape.r + margin
+        : Math.abs(x - shape.x) <= shape.w / 2 + margin && Math.abs(z - shape.z) <= shape.d / 2 + margin;
 
 interface Entry {
     p: VoicePerson;
@@ -178,7 +183,14 @@ interface Entry {
  * (bounds how fast circles change); `now` is milliseconds (area dwell).
  * Returns a view per ready person.
  */
-export function planVoice(people: VoicePerson[], areas: VoiceArea[], memory: VoiceMemory, now: number, dt: number, rules: VoiceRules = VOICE_RULES): Map<string, VoiceView> {
+export function planVoice(
+    people: VoicePerson[],
+    areas: VoiceArea[],
+    memory: VoiceMemory,
+    now: number,
+    dt: number,
+    rules: VoiceRules = VOICE_RULES
+): Map<string, VoiceView> {
     const unit = rules.unitsPerMeter > 0 ? rules.unitsPerMeter : 1;
     const byId = new Map<string, VoiceArea>();
     for (const area of areas.slice(0, MAX_AREAS)) if (area && typeof area.id === "string" && !byId.has(area.id)) byId.set(area.id, area);
@@ -187,14 +199,9 @@ export function planVoice(people: VoicePerson[], areas: VoiceArea[], memory: Voi
 
     // Areas: a logical membership counts at once, a shape after a short dwell.
     for (const p of ready) {
-        const x = p.x / unit,
-            z = p.z / unit;
+        const x = p.x / unit, z = p.z / unit;
         let area: VoiceArea | null = null;
-        for (const a of byId.values())
-            if (a.members?.includes(p.id)) {
-                area = a;
-                break;
-            }
+        for (const a of byId.values()) if (a.members?.includes(p.id)) { area = a; break; }
         if (area) {
             memory.area.set(p.id, area.id);
             memory.pending.delete(p.id);
@@ -203,12 +210,7 @@ export function planVoice(people: VoicePerson[], areas: VoiceArea[], memory: Voi
             const current = currentId ? byId.get(currentId) ?? null : null;
             let wanted: VoiceArea | null = null;
             if (current?.shape && inShape(current.shape, x, z, rules.areaMargin)) wanted = current;
-            else
-                for (const a of byId.values())
-                    if (a.shape && inShape(a.shape, x, z, 0)) {
-                        wanted = a;
-                        break;
-                    }
+            else for (const a of byId.values()) if (a.shape && inShape(a.shape, x, z, 0)) { wanted = a; break; }
             // A logical area is left at once; a shape is entered or left after a dwell.
             let settled = current?.shape ? current : null;
             if (!memory.area.has(p.id)) settled = wanted;
@@ -234,8 +236,7 @@ export function planVoice(people: VoicePerson[], areas: VoiceArea[], memory: Voi
     const table = new Float64Array(n * n);
     for (let i = 0; i < n; i++)
         for (let j = i + 1; j < n; j++) {
-            const dx = list[i].x - list[j].x,
-                dz = list[i].z - list[j].z;
+            const dx = list[i].x - list[j].x, dz = list[i].z - list[j].z;
             const d = Math.sqrt(dx * dx + dz * dz);
             table[i * n + j] = d;
             table[j * n + i] = d;
@@ -246,8 +247,7 @@ export function planVoice(people: VoicePerson[], areas: VoiceArea[], memory: Voi
     const relation = (l: Entry, s: Entry): VoiceMode | null => {
         if (isPrivate(l) || isPrivate(s)) return l.area === s.area ? "area" : null;
         if (l.area && l.area === s.area && l.area.mode === "group") return "area";
-        const lGroup = l.area?.mode === "group",
-            sGroup = s.area?.mode === "group";
+        const lGroup = l.area?.mode === "group", sGroup = s.area?.mode === "group";
         if (lGroup || sGroup) return "murmur";
         return "near";
     };
@@ -388,20 +388,12 @@ export function planVoice(people: VoicePerson[], areas: VoiceArea[], memory: Voi
         memory.links.set(e.p.id, new Set(e.links));
     }
     for (const id of [...memory.radius.keys()]) if (!entries.has(id)) memory.radius.delete(id);
-    for (const id of [...memory.area.keys()])
-        if (!entries.has(id)) {
-            memory.area.delete(id);
-            memory.pending.delete(id);
-        }
+    for (const id of [...memory.area.keys()]) if (!entries.has(id)) { memory.area.delete(id); memory.pending.delete(id); }
     return views;
 }
 
 /** Bits of a peer in the wire form of a view. */
-export const PEER_HEAR = 1,
-    PEER_SEND = 2,
-    PEER_AREA = 4,
-    PEER_MURMUR = 8,
-    PEER_STAGE = 16;
+export const PEER_HEAR = 1, PEER_SEND = 2, PEER_AREA = 4, PEER_MURMUR = 8, PEER_STAGE = 16;
 
 /** The compact form a view travels in: `voice-plan` messages. */
 export function encodeView(view: VoiceView, unitsPerMeter: number) {
@@ -410,7 +402,10 @@ export function encodeView(view: VoiceView, unitsPerMeter: number) {
         f: view.floor,
         u: unitsPerMeter,
         a: view.area ? [view.area.id, view.area.mode, view.area.count] : null,
-        p: view.peers.map((peer) => [peer.id, (peer.hear ? PEER_HEAR : 0) | (peer.send ? PEER_SEND : 0) | (peer.mode === "area" ? PEER_AREA : peer.mode === "murmur" ? PEER_MURMUR : peer.mode === "stage" ? PEER_STAGE : 0)]),
+        p: view.peers.map((peer) => [
+            peer.id,
+            (peer.hear ? PEER_HEAR : 0) | (peer.send ? PEER_SEND : 0) | (peer.mode === "area" ? PEER_AREA : peer.mode === "murmur" ? PEER_MURMUR : peer.mode === "stage" ? PEER_STAGE : 0),
+        ]),
     };
 }
 

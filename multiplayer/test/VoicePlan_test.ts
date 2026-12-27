@@ -3,10 +3,7 @@ import { planVoice, voiceMemory, VOICE_RULES, VoicePerson, VoiceArea, encodeView
 
 const person = (id: string, x: number, z = 0, extra: Partial<VoicePerson> = {}): VoicePerson => ({ id, x, z, ready: true, ...extra });
 const view = (views: ReturnType<typeof planVoice>, id: string) => views.get(id)!;
-const heard = (views: ReturnType<typeof planVoice>, id: string) =>
-    view(views, id)
-        .peers.filter((p) => p.hear)
-        .map((p) => p.id);
+const heard = (views: ReturnType<typeof planVoice>, id: string) => view(views, id).peers.filter((p) => p.hear).map((p) => p.id);
 const linked = (views: ReturnType<typeof planVoice>, id: string) => view(views, id).peers.map((p) => p.id);
 
 describe("voice plan", () => {

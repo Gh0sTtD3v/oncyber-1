@@ -70,7 +70,7 @@ Three things can hold a game, and they end in one place, the game's
 | Reason   | Comes from                                                                                         |
 | -------- | -------------------------------------------------------------------------------------------------- |
 | `hidden` | The game's own document (`visibilitychange`), through `bindPausing`                                |
-| `menu`   | The page's `pause` / `resume` messages (explicit pause), through `bindPausing`                     |
+| `menu`   | The page's `pause` / `resume` messages (explicit pause), through `bindPausing`                        |
 | `input`  | The page's input pause while the visitor types ([keys-focus.md](keys-focus.md)); the game's choice |
 
 The page's input pause always stops the game's input. Whether it also
@@ -173,7 +173,7 @@ All are `oncyber:game:<kind>`, like the rest of the page bridge
 | game | `progress`         | `{ value, label }`      | 0..1 while preparing; never decreases; ten a second at most                  |
 | game | `first-frame`      | `{ ms, width, height }` | Once. A frame is drawn at this size; `ms` since the frame's document started |
 | game | `frame`            | `{ width, height }`     | Redrawn at a new size after a resize                                         |
-| page | `pause` / `resume` | `{ reason: "menu" }`    | An explicit pause was requested or released                                  |
+| page | `pause` / `resume` | `{ reason: "menu" }`    | An explicit pause was requested or released                            |
 
 The tab's visibility is not a message: the game's own document gets
 `visibilitychange`.

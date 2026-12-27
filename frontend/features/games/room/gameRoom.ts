@@ -450,12 +450,7 @@ export class GameRoom implements SocialRoom {
         const p = players?.get?.(id);
         if (!p || (group && !this.moderates(id))) return null;
         const { positionX: x, positionY: y, positionZ: z, animation: a } = p;
-        if (
-            ![x, y, z, a].every(Number.isFinite) ||
-            !Number.isInteger(a) ||
-            a < 0 ||
-            a > 31
-        )
+        if (![x, y, z, a].every(Number.isFinite) || !Number.isInteger(a) || a < 0 || a > 31)
             return null;
         let slot = 0;
         if (group) {

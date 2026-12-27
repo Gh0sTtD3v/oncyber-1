@@ -27,11 +27,7 @@ export default function Jump({ className = "" }) {
             onPointerLeave={release}
             onPointerCancel={release}
         >
-            <IconImg
-                name="arrow-up"
-                mode="light"
-                size={lobby.control.jumpIcon}
-            />
+            <IconImg name="arrow-up" mode="light" size={lobby.control.jumpIcon} />
         </Button>
     );
 }

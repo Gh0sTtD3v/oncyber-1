@@ -19,8 +19,7 @@ const ktx2 = createKTX2Loader(renderer); // avatars may carry KTX2 textures
 const kit = createAvatarKit({
     services, // with services.motion: the lobby's own clips, from the page
     nameTagMode: "sprite",
-    load: (bytes) =>
-        loadVRM(bytes, { ktx2, mtoonMaterialType: MToonNodeMaterial }),
+    load: (bytes) => loadVRM(bytes, { ktx2, mtoonMaterialType: MToonNodeMaterial }),
     height: 1.75,
     // Draw with the current camera. Keep music and simulation running.
     onWear: () => renderer.render(scene, camera),
@@ -204,12 +203,7 @@ with `dedupe: ["three", "@pixiv/three-vrm"]` so the game and the kit share
 one copy of each (a game made with `oncyber new`: nothing to alias).
 
 ```js
-import {
-    createAvatarKit,
-    createPoseSender,
-    arrivalFraming,
-    loadVRM,
-} from "@oncyber/avatar-kit";
+import { createAvatarKit, createPoseSender, arrivalFraming, loadVRM } from "@oncyber/avatar-kit";
 import { MToonNodeMaterial } from "@pixiv/three-vrm/nodes";
 import { createKTX2Loader } from "@oncyber/kit-models";
 
@@ -220,8 +214,7 @@ const kit = createAvatarKit({
     services,
     motion: async () => createMotion(), // stand-ins where a page hands none
     nameTagMode: "sprite",
-    load: (bytes) =>
-        loadVRM(bytes, { ktx2, mtoonMaterialType: MToonNodeMaterial }),
+    load: (bytes) => loadVRM(bytes, { ktx2, mtoonMaterialType: MToonNodeMaterial }),
     height: 1.75,
 });
 scene.add(kit.self.root, kit.group); // the visitor, and everyone else

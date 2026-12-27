@@ -53,30 +53,30 @@ After editing, review the dry run and push a preview. Every push builds,
 checks and verifies that the selected source stayed stable. Existing games
 without version history still use the ordinary publish path.
 
--   **Same branch.** The first push advances the branch. A stale writer is
-    refused before upload or in the final transaction if another push landed
-    in between. Run `oncyber sync --into ../review` in the stale copy to replay
-    only its local changes on the new tip. Review and push from the new copy.
--   **Different branches.** In the receiving checkout run
-    `oncyber merge flowers --into ../review`. To include the current live
-    version use `oncyber merge live`. A promotion requires a branch tip whose
-    recorded history includes today's live version. Branches don't move when
-    the live version changes. Merge the result back to main to keep it current.
--   **Conflicts.** Three-way comparison handles independent files. Local
-    `git merge-file` can combine non-overlapping text edits up to 1 MiB.
-    A conflict names the paths and stops before writing a result. Pull the
-    other version separately, reconcile by hand, then retry. A missing common
-    source, such as an expired base, requires manual reconciliation from
-    retained copies. Use `--allow-delete` only after reviewing intended removals.
--   **Recovery.** `oncyber pull my-game --revision v3 --into old` restores a
-    new directory without running its scripts. Branch before editing an old
-    revision. `oncyber rollback v3` deliberately restores a previous live
-    version, including its entry and save declarations. Stored player values
-    are unchanged. Review save compatibility first. `republish` is an explicit
-    return from takedown to unlisted visibility. Promotion and republication
-    require a WebGPU check. If all versions predate that check, push a new
-    build on a branch first. The game and its previews stay offline until
-    you explicitly republish the checked version.
+- **Same branch.** The first push advances the branch. A stale writer is
+  refused before upload or in the final transaction if another push landed
+  in between. Run `oncyber sync --into ../review` in the stale copy to replay
+  only its local changes on the new tip. Review and push from the new copy.
+- **Different branches.** In the receiving checkout run
+  `oncyber merge flowers --into ../review`. To include the current live
+  version use `oncyber merge live`. A promotion requires a branch tip whose
+  recorded history includes today's live version. Branches don't move when
+  the live version changes. Merge the result back to main to keep it current.
+- **Conflicts.** Three-way comparison handles independent files. Local
+  `git merge-file` can combine non-overlapping text edits up to 1 MiB.
+  A conflict names the paths and stops before writing a result. Pull the
+  other version separately, reconcile by hand, then retry. A missing common
+  source, such as an expired base, requires manual reconciliation from
+  retained copies. Use `--allow-delete` only after reviewing intended removals.
+- **Recovery.** `oncyber pull my-game --revision v3 --into old` restores a
+  new directory without running its scripts. Branch before editing an old
+  revision. `oncyber rollback v3` deliberately restores a previous live
+  version, including its entry and save declarations. Stored player values
+  are unchanged. Review save compatibility first. `republish` is an explicit
+  return from takedown to unlisted visibility. Promotion and republication
+  require a WebGPU check. If all versions predate that check, push a new
+  build on a branch first. The game and its previews stay offline until
+  you explicitly republish the checked version.
 
 The checks protect cooperating writers. The server verifies build files
 and ancestry but does not run the source to prove a declared merge or SDK
@@ -112,20 +112,20 @@ overlay does not remove account or network checks for the testnet pilot.
 
 ## Host operations and limits
 
--   Firestore holds version metadata on the published game and private
-    snapshot descriptors under `gameVersionData`. Restrict these collections
-    and pending uploads to the server. Set server-only `GAMES_SOURCE_BUCKET`
-    to a separate private Google Cloud Storage bucket. Review public access
-    prevention, IAM, quota and retention before enabling the feature. A
-    local site uses its private source directory. Pinata mode is unsupported.
--   Existing release checks and daily quotas still apply. A source snapshot
-    supports up to 2,400 files, 64 MiB and 192 chunks of at most 384 KiB
-    including the manifest. The first limit reached applies. Unchanged chunks
-    are reused within a game. Both the host and CLI check SHA-256. A playable
-    build still uses the existing release upload and storage path.
--   Keep 20 revision records per game, up to 10 branch names and 5 pins.
-    Live, tips and pins survive rotation. Use `pin`, `unpin` and `drop`
-    to manage them. Pin long-lived merge bases before they age out.
-    Removed records do not clean up underlying objects. Plan a reference-aware
-    cleanup job including in-flight uploads before broad rollout. Never delete
-    chunks by age alone. Storage, requests and transfer can incur costs.
+- Firestore holds version metadata on the published game and private
+  snapshot descriptors under `gameVersionData`. Restrict these collections
+  and pending uploads to the server. Set server-only `GAMES_SOURCE_BUCKET`
+  to a separate private Google Cloud Storage bucket. Review public access
+  prevention, IAM, quota and retention before enabling the feature. A
+  local site uses its private source directory. Pinata mode is unsupported.
+- Existing release checks and daily quotas still apply. A source snapshot
+  supports up to 2,400 files, 64 MiB and 192 chunks of at most 384 KiB
+  including the manifest. The first limit reached applies. Unchanged chunks
+  are reused within a game. Both the host and CLI check SHA-256. A playable
+  build still uses the existing release upload and storage path.
+- Keep 20 revision records per game, up to 10 branch names and 5 pins.
+  Live, tips and pins survive rotation. Use `pin`, `unpin` and `drop`
+  to manage them. Pin long-lived merge bases before they age out.
+  Removed records do not clean up underlying objects. Plan a reference-aware
+  cleanup job including in-flight uploads before broad rollout. Never delete
+  chunks by age alone. Storage, requests and transfer can incur costs.

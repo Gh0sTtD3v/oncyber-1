@@ -307,15 +307,13 @@ export function useGameDockPanels({
                         talking={users.talking}
                         hearing={users.hearing}
                         onGoTo={
-                            users.goTo &&
-                            ((id) => {
+                            users.goTo && ((id) => {
                                 close("people");
                                 users.goTo(id);
                             })
                         }
                         onSummonAll={
-                            moderation?.summonAll &&
-                            (() => {
+                            moderation?.summonAll && (() => {
                                 close("people");
                                 moderation.summonAll();
                             })

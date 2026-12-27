@@ -15,8 +15,7 @@ const release = "80db03e81496da92";
 export function parkDeployment(headers?: ParkHeaders) {
     const deployment = process.env.VERCEL_DEPLOYMENT_ID;
     if (
-        !deployment ||
-        !/^dpl_[a-zA-Z0-9]{10,64}$/.test(deployment) ||
+        !deployment || !/^dpl_[a-zA-Z0-9]{10,64}$/.test(deployment) ||
         process.env.VERCEL !== "1" ||
         process.env.GAMES_PREVIEW === "0" ||
         process.env.NEXT_PUBLIC_GAMES_PREVIEW !== "1" ||
@@ -28,14 +27,10 @@ export function parkDeployment(headers?: ParkHeaders) {
         process.env.VERCEL_BRANCH_URL !== host ||
         process.env.VERCEL_GIT_PULL_REQUEST_ID ||
         headers?.host !== host ||
-        (headers.origin !== undefined &&
-            headers.origin !== "null" &&
-            headers.origin !== origin) ||
-        (headers["x-forwarded-host"] !== undefined &&
-            headers["x-forwarded-host"] !== host) ||
+        (headers.origin !== undefined && headers.origin !== "null" && headers.origin !== origin) ||
+        (headers["x-forwarded-host"] !== undefined && headers["x-forwarded-host"] !== host) ||
         headers["x-forwarded-proto"] !== "https"
-    )
-        return null;
+    ) return null;
     const root = "/api/luna-park/" + deployment + "/" + release + "/";
     return { deployment, release, root, origin };
 }
@@ -48,14 +43,10 @@ export function previewPark(
     headers?: ParkHeaders
 ): { game: GameEntry; frame: GameFrame } | null {
     if (
-        game.id !== park ||
-        !game.registered ||
-        frame.source !== "hosted" ||
-        !frame.release ||
-        frame.preview !== undefined ||
+        game.id !== park || !game.registered || frame.source !== "hosted" ||
+        !frame.release || frame.preview !== undefined ||
         killSwitchForRelease(gameKillSwitch(park), frame.release).paused
-    )
-        return null;
+    ) return null;
     const build = parkDeployment(headers);
     if (!build) return null;
     // Double dashes are reserved from game registration. The native public
@@ -64,17 +55,9 @@ export function previewPark(
     const best = { scope: "visitor", stateVersion: 1, maxBytes: 128 } as const;
     // A visitor's record against each opponent at the chess and checkers
     // tables. Theirs alone, like the bests.
-    const boards = {
-        scope: "visitor",
-        stateVersion: 1,
-        maxBytes: 8192,
-    } as const;
+    const boards = { scope: "visitor", stateVersion: 1, maxBytes: 8192 } as const;
     // What the visitor chose under Settings in More (graphics, exposure...).
-    const settings = {
-        scope: "visitor",
-        stateVersion: 1,
-        maxBytes: 512,
-    } as const;
+    const settings = { scope: "visitor", stateVersion: 1, maxBytes: 512 } as const;
     return {
         game: {
             ...game,
@@ -82,13 +65,7 @@ export function previewPark(
             socialRoom: "oncyber-" + branchRoom + "-social-v1",
             together: true,
             relay: false,
-            saved: {
-                cans: best,
-                river: best,
-                inflatable: best,
-                boards,
-                settings,
-            },
+            saved: { cans: best, river: best, inflatable: best, boards, settings },
         },
         // Build from scratch. Never inherit checkout or live-release grants.
         frame: {

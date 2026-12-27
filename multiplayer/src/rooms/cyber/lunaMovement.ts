@@ -8,9 +8,7 @@ import type { MatchTables } from "./match/tables";
 // Matches the page's nearest-avatar budget. No new packets, handshake,
 // roster or client version. The socket queue is local backpressure, not RTT.
 const NEAR = 32;
-const HIGH = 64 * 1024,
-    LOW = 8 * 1024,
-    BLOCKED = 256 * 1024;
+const HIGH = 64 * 1024, LOW = 8 * 1024, BLOCKED = 256 * 1024;
 type Pose = { actor: Player; bytes: number[] };
 type Point = { id: string; x: number; y: number; z: number };
 type Partners = (session: string) => ReturnType<MatchTables["tableOf"]>;
@@ -39,9 +37,7 @@ class View {
 
     scan(points: Point[], self: Player, session: string, now: number) {
         this.nextScan = now + 100;
-        const x = self.positionX,
-            y = self.positionY,
-            z = self.positionZ;
+        const x = self.positionX, y = self.positionY, z = self.positionZ;
         const order: { id: string; distance: number }[] = [];
         for (const p of points) {
             if (p.id === session) continue;
@@ -85,14 +81,13 @@ export class LunaMovement extends SchemaSerializer<CyberState> {
     applyPatches(clients: Client[]) {
         // Never bypass native field visibility if a future schema adds filters.
         if (this.filtered) return super.applyPatches(clients);
-        const now = this.now(),
-            world = this.world;
+        const now = this.now(), world = this.world;
         const crowded = world.players.size > NEAR + 1;
         let split = crowded || this.waiting;
         for (const client of clients) {
             if (client.state !== ClientState.JOINED) continue;
             let view = this.views.get(client);
-            if (!view) this.views.set(client, (view = new View()));
+            if (!view) this.views.set(client, view = new View());
             view.measure(client, now);
             if (view.slow) split = true;
         }
@@ -140,8 +135,7 @@ export class LunaMovement extends SchemaSerializer<CyberState> {
                     if (self) view.scan(points, self, session, now);
                 }
                 const partners = nearDue && crowded && !farDue ? this.tableOf(session)?.members : undefined;
-                let nearSent = false,
-                    farSent = false;
+                let nearSent = false, farSent = false;
                 for (const [id, pose] of view.pending) {
                     // Session ids can disappear or be reused before a flush.
                     if (world.players.get(id) !== pose.actor) {
@@ -149,7 +143,8 @@ export class LunaMovement extends SchemaSerializer<CyberState> {
                         continue;
                     }
                     if (!nearDue) continue;
-                    if (!farDue && crowded && id !== session && !view.near.has(id) && !partners?.some((member) => member.session === id)) continue;
+                    if (!farDue && crowded && id !== session && !view.near.has(id) &&
+                        !partners?.some(member => member.session === id)) continue;
                     bytes.push(...pose.bytes);
                     view.pending.delete(id);
                     nearSent = true;

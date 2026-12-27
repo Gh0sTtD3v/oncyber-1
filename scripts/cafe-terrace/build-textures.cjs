@@ -33,16 +33,7 @@ const here = __dirname;
 const SOURCE = path.join(here, "data", "painting.jpg");
 // The reproduction the easel view is fitted to (794 × 1000; not committed).
 const REFERENCE = path.join(here, "data", "reference.png");
-const OUT = path.join(
-    here,
-    "..",
-    "..",
-    "frontend",
-    "public",
-    "worlds",
-    "cafe-terrace",
-    "paint"
-);
+const OUT = path.join(here, "..", "..", "frontend", "public", "worlds", "cafe-terrace", "paint");
 const SOURCE_URL =
     "https://commons.wikimedia.org/wiki/Special:FilePath/Van_Gogh_-_Terrace_of_a_Caf%C3%A9_at_Night_(Place_du_Forum)_1888.jpg";
 
@@ -75,208 +66,25 @@ const PATCHES = {
 
 // The people and furniture: outline, where the feet touch, and what they stand on.
 const CARDS = [
-    {
-        name: "tableLeft",
-        poly: [
-            [21.3, 73],
-            [24.5, 72.3],
-            [28.2, 73],
-            [28.3, 75.3],
-            [26.5, 76.5],
-            [27.8, 84.8],
-            [22.2, 84.8],
-            [23.3, 76.5],
-            [21.3, 75.3],
-        ],
-        foot: [25, 84.6],
-        on: "street",
-        kind: "table",
-    },
-    {
-        name: "tableCentre",
-        poly: [
-            [32, 70],
-            [36, 69.3],
-            [39.5, 70.5],
-            [40, 72.5],
-            [45, 72],
-            [51.8, 73],
-            [52, 75.6],
-            [49.5, 77],
-            [50.5, 84.5],
-            [42, 84.8],
-            [41.5, 85.8],
-            [32.5, 85.8],
-            [31.3, 78],
-        ],
-        foot: [41, 85],
-        on: "street",
-        kind: "table",
-    },
-    {
-        name: "chairRight",
-        poly: [
-            [53, 69.6],
-            [56, 68.6],
-            [58.8, 69.6],
-            [59.5, 75.5],
-            [62, 77],
-            [62.6, 85],
-            [53, 85],
-            [52.3, 78],
-        ],
-        foot: [57.5, 84.8],
-        on: "street",
-        kind: "table",
-    },
-    {
-        name: "patronsLeft",
-        poly: [
-            [23, 59.5],
-            [34, 60.5],
-            [34, 73],
-            [25, 73],
-            [23, 69],
-        ],
-        foot: [29, 72.6],
-        on: "terrace",
-        kind: "patrons",
-    },
-    {
-        name: "waiter",
-        poly: [
-            [33.5, 57.5],
-            [46.5, 55.5],
-            [47, 72],
-            [34, 72],
-        ],
-        foot: [40, 71.6],
-        on: "terrace",
-        kind: "patrons",
-    },
-    {
-        name: "patronsRight",
-        poly: [
-            [46.5, 57],
-            [58.5, 58],
-            [59, 73],
-            [47, 73],
-        ],
-        foot: [52, 72.4],
-        on: "terrace",
-        kind: "patrons",
-    },
-    {
-        name: "tableStreet",
-        poly: [
-            [62.5, 68.3],
-            [76.5, 68.3],
-            [77, 70.8],
-            [74, 71.5],
-            [73, 77],
-            [70.5, 79.5],
-            [62.5, 79.8],
-            [61.5, 73],
-            [64, 71.5],
-            [62.5, 70.5],
-        ],
-        foot: [68, 79.4],
-        on: "street",
-        kind: "table",
-    },
-    {
-        name: "tableFar",
-        poly: [
-            [55.3, 61.5],
-            [58, 60.8],
-            [59.5, 62.8],
-            [63.3, 63],
-            [63.6, 65],
-            [63.4, 68.6],
-            [55.6, 68.3],
-        ],
-        foot: [59.5, 68.2],
-        on: "street",
-        kind: "table",
-    },
-    {
-        name: "manYellow",
-        poly: [
-            [62.6, 57.2],
-            [68.4, 57.2],
-            [68.4, 67.2],
-            [62.6, 67.2],
-        ],
-        foot: [65.5, 66.6],
-        on: "street",
-        kind: "figure",
-    },
-    {
-        name: "couple",
-        poly: [
-            [70.2, 53.3],
-            [80.6, 53.3],
-            [80.6, 65.8],
-            [70.2, 65.8],
-        ],
-        foot: [75, 65.1],
-        on: "street",
-        kind: "figure",
-    },
-    {
-        name: "womanRed",
-        poly: [
-            [66.0, 54],
-            [71.0, 54],
-            [71.0, 61.8],
-            [66.0, 61.8],
-        ],
-        foot: [68.5, 61.1],
-        on: "street",
-        kind: "figure",
-    },
-    {
-        name: "byTheDoor",
-        poly: [
-            [53.5, 51.5],
-            [58.5, 51.5],
-            [58.5, 60.5],
-            [53.5, 60.5],
-        ],
-        foot: [56, 60.1],
-        on: "street",
-        kind: "figure",
-    },
+    { name: "tableLeft", poly: [[21.3, 73], [24.5, 72.3], [28.2, 73], [28.3, 75.3], [26.5, 76.5], [27.8, 84.8], [22.2, 84.8], [23.3, 76.5], [21.3, 75.3]], foot: [25, 84.6], on: "street", kind: "table" },
+    { name: "tableCentre", poly: [[32, 70], [36, 69.3], [39.5, 70.5], [40, 72.5], [45, 72], [51.8, 73], [52, 75.6], [49.5, 77], [50.5, 84.5], [42, 84.8], [41.5, 85.8], [32.5, 85.8], [31.3, 78]], foot: [41, 85], on: "street", kind: "table" },
+    { name: "chairRight", poly: [[53, 69.6], [56, 68.6], [58.8, 69.6], [59.5, 75.5], [62, 77], [62.6, 85], [53, 85], [52.3, 78]], foot: [57.5, 84.8], on: "street", kind: "table" },
+    { name: "patronsLeft", poly: [[23, 59.5], [34, 60.5], [34, 73], [25, 73], [23, 69]], foot: [29, 72.6], on: "terrace", kind: "patrons" },
+    { name: "waiter", poly: [[33.5, 57.5], [46.5, 55.5], [47, 72], [34, 72]], foot: [40, 71.6], on: "terrace", kind: "patrons" },
+    { name: "patronsRight", poly: [[46.5, 57], [58.5, 58], [59, 73], [47, 73]], foot: [52, 72.4], on: "terrace", kind: "patrons" },
+    { name: "tableStreet", poly: [[62.5, 68.3], [76.5, 68.3], [77, 70.8], [74, 71.5], [73, 77], [70.5, 79.5], [62.5, 79.8], [61.5, 73], [64, 71.5], [62.5, 70.5]], foot: [68, 79.4], on: "street", kind: "table" },
+    { name: "tableFar", poly: [[55.3, 61.5], [58, 60.8], [59.5, 62.8], [63.3, 63], [63.6, 65], [63.4, 68.6], [55.6, 68.3]], foot: [59.5, 68.2], on: "street", kind: "table" },
+    { name: "manYellow", poly: [[62.6, 57.2], [68.4, 57.2], [68.4, 67.2], [62.6, 67.2]], foot: [65.5, 66.6], on: "street", kind: "figure" },
+    { name: "couple", poly: [[70.2, 53.3], [80.6, 53.3], [80.6, 65.8], [70.2, 65.8]], foot: [75, 65.1], on: "street", kind: "figure" },
+    { name: "womanRed", poly: [[66.0, 54], [71.0, 54], [71.0, 61.8], [66.0, 61.8]], foot: [68.5, 61.1], on: "street", kind: "figure" },
+    { name: "byTheDoor", poly: [[53.5, 51.5], [58.5, 51.5], [58.5, 60.5], [53.5, 60.5]], foot: [56, 60.1], on: "street", kind: "figure" },
 ];
 // Where the canvas is night sky (the rest of that corner is roofs and the tree).
 const SKY = [
-    [34.5, 0],
-    [35, 9],
-    [50.5, 14.5],
-    [52, 16],
-    [52.5, 32],
-    [56.5, 32],
-    [57, 37],
-    [60, 37],
-    [62.5, 35.5],
-    [63, 30],
-    [64.5, 28.5],
-    [65.5, 30.5],
-    [66, 35],
-    [68.5, 34.5],
-    [69, 27],
-    [72, 25.5],
-    [73, 24],
-    [73.5, 21],
-    [75, 20.5],
-    [75.5, 23.5],
-    [77.5, 23.5],
-    [78, 15],
-    [80.5, 13],
-    [82.5, 12.5],
-    [83, 4],
-    [85, 3],
-    [85.5, 0],
+    [34.5, 0], [35, 9], [50.5, 14.5], [52, 16], [52.5, 32], [56.5, 32], [57, 37], [60, 37],
+    [62.5, 35.5], [63, 30], [64.5, 28.5], [65.5, 30.5], [66, 35], [68.5, 34.5], [69, 27],
+    [72, 25.5], [73, 24], [73.5, 21], [75, 20.5], [75.5, 23.5], [77.5, 23.5], [78, 15],
+    [80.5, 13], [82.5, 12.5], [83, 4], [85, 3], [85.5, 0],
 ];
 
 async function main() {
@@ -292,18 +100,19 @@ async function main() {
     }
     for (const file of fs.readdirSync(OUT)) fs.unlinkSync(path.join(OUT, file));
 
-    const browser = await chromium.launch({
-        channel: process.env.CHROME_CHANNEL || "chrome",
-    });
+    const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
     const page = await browser.newPage();
     page.on("console", (message) => console.log(message.text()));
     page.on("pageerror", (error) => console.error(String(error)));
     await page.setContent("<body></body>");
-    await page.evaluate(async (b64) => {
-        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-        window.painting = await createImageBitmap(new Blob([bytes]));
-        window.images = {};
-    }, fs.readFileSync(SOURCE).toString("base64"));
+    await page.evaluate(
+        async (b64) => {
+            const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+            window.painting = await createImageBitmap(new Blob([bytes]));
+            window.images = {};
+        },
+        fs.readFileSync(SOURCE).toString("base64")
+    );
     // The reproduction the easel is fitted to, if present: its local colour
     // is carried onto the photograph (which keeps the brushwork's detail).
     if (fs.existsSync(REFERENCE))
@@ -315,10 +124,7 @@ async function main() {
     const save = async (name, file, type = "image/webp", quality = 0.86) => {
         const b64 = await page.evaluate(
             async ([name, type, quality]) => {
-                const blob = await window.images[name].convertToBlob({
-                    type,
-                    quality,
-                });
+                const blob = await window.images[name].convertToBlob({ type, quality });
                 const bytes = new Uint8Array(await blob.arrayBuffer());
                 let s = "";
                 for (let i = 0; i < bytes.length; i += 32768)
@@ -328,11 +134,7 @@ async function main() {
             [name, type, quality]
         );
         fs.writeFileSync(path.join(OUT, file), Buffer.from(b64, "base64"));
-        console.log(
-            `${file}: ${(fs.statSync(path.join(OUT, file)).size / 1024).toFixed(
-                0
-            )} KB`
-        );
+        console.log(`${file}: ${(fs.statSync(path.join(OUT, file)).size / 1024).toFixed(0)} KB`);
     };
 
     const cards = await page.evaluate(lab, {
@@ -354,18 +156,8 @@ function lab({ patches, cards, sky, frame, colour }) {
     // Painted furniture outside every cut-out: the legs of the table behind
     // the left-hand patrons, and a leg of the front table on the left.
     const LOOSE_FURNITURE = [
-        [
-            [24.5, 72.5],
-            [33.5, 72.5],
-            [33.5, 77.2],
-            [24.5, 77.2],
-        ],
-        [
-            [19.8, 76],
-            [21.6, 76],
-            [21.6, 82.5],
-            [19.8, 82.5],
-        ],
+        [[24.5, 72.5], [33.5, 72.5], [33.5, 77.2], [24.5, 77.2]],
+        [[19.8, 76], [21.6, 76], [21.6, 82.5], [19.8, 82.5]],
     ];
     // ---- the painting in the reference's frame and colours ----
     const W = 4800;
@@ -376,14 +168,8 @@ function lab({ patches, cards, sky, frame, colour }) {
     const p = window.painting;
     context.drawImage(
         p,
-        frame.ox * p.width,
-        frame.oy * p.height,
-        frame.sx * p.width,
-        frame.sy * p.height,
-        0,
-        0,
-        W,
-        H
+        frame.ox * p.width, frame.oy * p.height, frame.sx * p.width, frame.sy * p.height,
+        0, 0, W, H
     );
     {
         const image = context.getImageData(0, 0, W, H);
@@ -398,8 +184,7 @@ function lab({ patches, cards, sky, frame, colour }) {
         // The reference is also more saturated than the photograph.
         for (let i = 0; i < d.length; i += 4) {
             const grey = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
-            for (let c = 0; c < 3; c++)
-                d[i + c] = grey + (d[i + c] - grey) * 1.22;
+            for (let c = 0; c < 3; c++) d[i + c] = grey + (d[i + c] - grey) * 1.22;
         }
         context.putImageData(image, 0, 0);
     }
@@ -415,9 +200,7 @@ function lab({ patches, cards, sky, frame, colour }) {
             draw(g);
             return g.getImageData(0, 0, W, H).data;
         };
-        const target = blurred((g) =>
-            g.drawImage(window.reference, 0, 0, W, H)
-        );
+        const target = blurred((g) => g.drawImage(window.reference, 0, 0, W, H));
         const own = blurred((g) => g.drawImage(full, 0, 0));
         const image = context.getImageData(0, 0, W, H);
         const d = image.data;
@@ -465,11 +248,7 @@ function lab({ patches, cards, sky, frame, colour }) {
                             }
                     if (by > 0)
                         for (let y = 0; y < overlap; y += 2)
-                            for (
-                                let x = 0;
-                                x < block && ox + x < size;
-                                x += 2
-                            ) {
+                            for (let x = 0; x < block && ox + x < size; x += 2) {
                                 const o = ((oy + y) * size + ox + x) * 4;
                                 const s = ((py + y) * sw + px + x) * 4;
                                 const r = out[o] - source[s];
@@ -481,9 +260,7 @@ function lab({ patches, cards, sky, frame, colour }) {
                     if (error < best) best = error;
                     if (bx === 0 && by === 0) break;
                 }
-                const close = scored.filter(
-                    (item) => item[0] <= best * 1.3 + 1
-                );
+                const close = scored.filter((item) => item[0] <= best * 1.3 + 1);
                 const [, px, py] = close[Math.floor(random() * close.length)];
 
                 // Where the new block overlaps the old, cut along the path of least difference.
@@ -504,39 +281,21 @@ function lab({ patches, cards, sky, frame, colour }) {
                             let e = difference(x, y);
                             if (y > 0) {
                                 let m = errors[(y - 1) * block + x];
-                                if (x > 0)
-                                    m = Math.min(
-                                        m,
-                                        errors[(y - 1) * block + x - 1]
-                                    );
-                                if (x < overlap - 1)
-                                    m = Math.min(
-                                        m,
-                                        errors[(y - 1) * block + x + 1]
-                                    );
+                                if (x > 0) m = Math.min(m, errors[(y - 1) * block + x - 1]);
+                                if (x < overlap - 1) m = Math.min(m, errors[(y - 1) * block + x + 1]);
                                 e += m;
                             }
                             errors[y * block + x] = e;
                         }
                     let x = 0;
                     for (let i = 1; i < overlap; i++)
-                        if (
-                            errors[(block - 1) * block + i] <
-                            errors[(block - 1) * block + x]
-                        )
-                            x = i;
+                        if (errors[(block - 1) * block + i] < errors[(block - 1) * block + x]) x = i;
                     for (let y = block - 1; y >= 0; y--) {
                         cutX[y] = x;
                         if (y === 0) break;
                         let next = x;
                         for (const c of [x - 1, x + 1])
-                            if (
-                                c >= 0 &&
-                                c < overlap &&
-                                errors[(y - 1) * block + c] <
-                                    errors[(y - 1) * block + next]
-                            )
-                                next = c;
+                            if (c >= 0 && c < overlap && errors[(y - 1) * block + c] < errors[(y - 1) * block + next]) next = c;
                         x = next;
                     }
                 }
@@ -546,39 +305,21 @@ function lab({ patches, cards, sky, frame, colour }) {
                             let e = difference(x, y);
                             if (x > 0) {
                                 let m = errors[y * block + x - 1];
-                                if (y > 0)
-                                    m = Math.min(
-                                        m,
-                                        errors[(y - 1) * block + x - 1]
-                                    );
-                                if (y < overlap - 1)
-                                    m = Math.min(
-                                        m,
-                                        errors[(y + 1) * block + x - 1]
-                                    );
+                                if (y > 0) m = Math.min(m, errors[(y - 1) * block + x - 1]);
+                                if (y < overlap - 1) m = Math.min(m, errors[(y + 1) * block + x - 1]);
                                 e += m;
                             }
                             errors[y * block + x] = e;
                         }
                     let y = 0;
                     for (let i = 1; i < overlap; i++)
-                        if (
-                            errors[i * block + block - 1] <
-                            errors[y * block + block - 1]
-                        )
-                            y = i;
+                        if (errors[i * block + block - 1] < errors[y * block + block - 1]) y = i;
                     for (let x = block - 1; x >= 0; x--) {
                         cutY[x] = y;
                         if (x === 0) break;
                         let next = y;
                         for (const c of [y - 1, y + 1])
-                            if (
-                                c >= 0 &&
-                                c < overlap &&
-                                errors[c * block + x - 1] <
-                                    errors[next * block + x - 1]
-                            )
-                                next = c;
+                            if (c >= 0 && c < overlap && errors[c * block + x - 1] < errors[next * block + x - 1]) next = c;
                         y = next;
                     }
                 }
@@ -620,21 +361,15 @@ function lab({ patches, cards, sky, frame, colour }) {
                     let e = difference(i, j);
                     if (i > 0) {
                         let m = errors[(i - 1) * band + j];
-                        if (j > 0)
-                            m = Math.min(m, errors[(i - 1) * band + j - 1]);
-                        if (j < band - 1)
-                            m = Math.min(m, errors[(i - 1) * band + j + 1]);
+                        if (j > 0) m = Math.min(m, errors[(i - 1) * band + j - 1]);
+                        if (j < band - 1) m = Math.min(m, errors[(i - 1) * band + j + 1]);
                         e += m;
                     }
                     errors[i * band + j] = e;
                 }
             let j = 0;
             for (let k = 1; k < band; k++)
-                if (
-                    errors[(size - 1) * band + k] <
-                    errors[(size - 1) * band + j]
-                )
-                    j = k;
+                if (errors[(size - 1) * band + k] < errors[(size - 1) * band + j]) j = k;
             for (let i = size - 1; i >= 0; i--) {
                 // Before the cut the near edge becomes "what comes after the far edge".
                 for (let k = 0; k < j; k++) {
@@ -647,13 +382,7 @@ function lab({ patches, cards, sky, frame, colour }) {
                 if (i === 0) break;
                 let next = j;
                 for (const c of [j - 1, j + 1])
-                    if (
-                        c >= 0 &&
-                        c < band &&
-                        errors[(i - 1) * band + c] <
-                            errors[(i - 1) * band + next]
-                    )
-                        next = c;
+                    if (c >= 0 && c < band && errors[(i - 1) * band + c] < errors[(i - 1) * band + next]) next = c;
                 j = next;
             }
         };
@@ -676,9 +405,7 @@ function lab({ patches, cards, sky, frame, colour }) {
         const grown = quilt(source, w, h, size + band, side);
         const pixels = wrap(grown, size + band, size, band);
         const canvas = new OffscreenCanvas(size, size);
-        canvas
-            .getContext("2d")
-            .putImageData(new ImageData(pixels, size, size), 0, 0);
+        canvas.getContext("2d").putImageData(new ImageData(pixels, size, size), 0, 0);
         window.images[name] = canvas;
         console.log(`${name}: ${w}x${h} -> ${size}x${size}`);
     }
@@ -706,8 +433,7 @@ function lab({ patches, cards, sky, frame, colour }) {
             const side = (from) => {
                 const sum = [0, 0, 0];
                 for (let x = from; x < from + EDGE; x++)
-                    for (let c = 0; c < 3; c++)
-                        sum[c] += d[(y * w + x) * 4 + c];
+                    for (let c = 0; c < 3; c++) sum[c] += d[(y * w + x) * 4 + c];
                 return sum.map((v) => v / EDGE);
             };
             const left = side(0);
@@ -729,16 +455,14 @@ function lab({ patches, cards, sky, frame, colour }) {
                 for (let x = 0; x < w; x++) {
                     let sum = 0;
                     for (let k = -radius; k <= radius; k++)
-                        sum +=
-                            source[y * w + Math.max(0, Math.min(w - 1, x + k))];
+                        sum += source[y * w + Math.max(0, Math.min(w - 1, x + k))];
                     pass[y * w + x] = sum / (radius * 2 + 1);
                 }
             for (let y = 0; y < h; y++)
                 for (let x = 0; x < w; x++) {
                     let sum = 0;
                     for (let k = -radius; k <= radius; k++)
-                        sum +=
-                            pass[Math.max(0, Math.min(h - 1, y + k)) * w + x];
+                        sum += pass[Math.max(0, Math.min(h - 1, y + k)) * w + x];
                     out[y * w + x] = sum / (radius * 2 + 1);
                 }
             return out;
@@ -768,12 +492,7 @@ function lab({ patches, cards, sky, frame, colour }) {
             const gr = d[i * 4 + 1];
             const b = d[i * 4 + 2];
             const light = 0.3 * r + 0.59 * gr + 0.11 * b;
-            thing[i] =
-                light < 112 ||
-                Math.min(r, gr, b) > 135 ||
-                (b > r * 0.8 && light > 110)
-                    ? 1
-                    : 0;
+            thing[i] = light < 112 || Math.min(r, gr, b) > 135 || (b > r * 0.8 && light > 110) ? 1 : 0;
         }
         const blur = (source, radius) => {
             const pass = new Float32Array(w * h);
@@ -782,16 +501,14 @@ function lab({ patches, cards, sky, frame, colour }) {
                 for (let x = 0; x < w; x++) {
                     let sum = 0;
                     for (let k = -radius; k <= radius; k++)
-                        sum +=
-                            source[y * w + Math.max(0, Math.min(w - 1, x + k))];
+                        sum += source[y * w + Math.max(0, Math.min(w - 1, x + k))];
                     pass[y * w + x] = sum / (radius * 2 + 1);
                 }
             for (let y = 0; y < h; y++)
                 for (let x = 0; x < w; x++) {
                     let sum = 0;
                     for (let k = -radius; k <= radius; k++)
-                        sum +=
-                            pass[Math.max(0, Math.min(h - 1, y + k)) * w + x];
+                        sum += pass[Math.max(0, Math.min(h - 1, y + k)) * w + x];
                     out[y * w + x] = sum / (radius * 2 + 1);
                 }
             return out;
@@ -824,23 +541,16 @@ function lab({ patches, cards, sky, frame, colour }) {
         hg2.drawImage(cover, 0, 0);
         hg2.drawImage(cover, 0, 0);
         const coverAlpha = hg2.getImageData(0, 0, CW, CH).data;
-        let bx0 = CW,
-            by0 = CH,
-            bx1 = 0,
-            by1 = 0;
+        let bx0 = CW, by0 = CH, bx1 = 0, by1 = 0;
         for (let y = 0; y < CH; y++)
             for (let x = 0; x < CW; x++)
                 if (coverAlpha[(y * CW + x) * 4 + 3] > 8) {
-                    bx0 = Math.min(bx0, x);
-                    bx1 = Math.max(bx1, x);
-                    by0 = Math.min(by0, y);
-                    by1 = Math.max(by1, y);
+                    bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x);
+                    by0 = Math.min(by0, y); by1 = Math.max(by1, y);
                 }
         const MARGIN = 160;
-        bx0 = Math.max(0, bx0 - MARGIN);
-        by0 = Math.max(0, by0 - MARGIN);
-        bx1 = Math.min(CW - 1, bx1 + MARGIN);
-        by1 = Math.min(CH - 1, by1 + MARGIN);
+        bx0 = Math.max(0, bx0 - MARGIN); by0 = Math.max(0, by0 - MARGIN);
+        bx1 = Math.min(CW - 1, bx1 + MARGIN); by1 = Math.min(CH - 1, by1 + MARGIN);
         const w = bx1 - bx0 + 1;
         const h = by1 - by0 + 1;
         const region = tg.getImageData(bx0, by0, w, h);
@@ -849,15 +559,7 @@ function lab({ patches, cards, sky, frame, colour }) {
         const hole = new Float32Array(w * h);
         for (let y = 0; y < h; y++)
             for (let x = 0; x < w; x++)
-                hole[y * w + x] = Math.min(
-                    1,
-                    Math.max(
-                        0,
-                        (coverAlpha[((y + by0) * CW + x + bx0) * 4 + 3] / 255 -
-                            0.03) /
-                            0.2
-                    )
-                );
+                hole[y * w + x] = Math.min(1, Math.max(0, (coverAlpha[((y + by0) * CW + x + bx0) * 4 + 3] / 255 - 0.03) / 0.2));
 
         /** A polygon (percent of the frame) as a soft mask over the region. */
         const polygonMask = (points) => {
@@ -867,10 +569,7 @@ function lab({ patches, cards, sky, frame, colour }) {
             g.fillStyle = "#fff";
             g.beginPath();
             points.forEach(([px, py], i) =>
-                g[i ? "lineTo" : "moveTo"](
-                    (px / 100) * CW - bx0,
-                    (py / 100) * CH - by0
-                )
+                g[i ? "lineTo" : "moveTo"]((px / 100) * CW - bx0, (py / 100) * CH - by0)
             );
             g.closePath();
             g.fill();
@@ -883,14 +582,12 @@ function lab({ patches, cards, sky, frame, colour }) {
         /** Push-pull: average known paint down a pyramid, then fill upwards. */
         const pushPull = (known) => {
             const levels = [];
-            let lw = w,
-                lh = h;
+            let lw = w, lh = h;
             const colour = new Float32Array(w * h * 3);
             const weight = new Float32Array(w * h);
             for (let i = 0; i < w * h; i++) {
                 weight[i] = known[i];
-                for (let c = 0; c < 3; c++)
-                    colour[i * 3 + c] = original[i * 4 + c] * known[i];
+                for (let c = 0; c < 3; c++) colour[i * 3 + c] = original[i * 4 + c] * known[i];
             }
             levels.push({ w: lw, h: lh, colour, weight });
             while (lw > 1 || lh > 1) {
@@ -904,8 +601,7 @@ function lab({ patches, cards, sky, frame, colour }) {
                         const i = y * lw + x;
                         const j = (y >> 1) * nw + (x >> 1);
                         nk[j] += prev.weight[i];
-                        for (let c = 0; c < 3; c++)
-                            nc[j * 3 + c] += prev.colour[i * 3 + c];
+                        for (let c = 0; c < 3; c++) nc[j * 3 + c] += prev.colour[i * 3 + c];
                     }
                 levels.push({ w: nw, h: nh, colour: nc, weight: nk });
                 lw = nw;
@@ -918,34 +614,18 @@ function lab({ patches, cards, sky, frame, colour }) {
                     for (let x = 0; x < fine.w; x++) {
                         const i = y * fine.w + x;
                         const k = Math.min(1, fine.weight[i]);
-                        const fx = Math.min(
-                            coarse.w - 1,
-                            Math.max(0, (x - 0.5) / 2)
-                        );
-                        const fy = Math.min(
-                            coarse.h - 1,
-                            Math.max(0, (y - 0.5) / 2)
-                        );
-                        const x0 = Math.floor(fx),
-                            y0 = Math.floor(fy);
-                        const x1 = Math.min(coarse.w - 1, x0 + 1),
-                            y1 = Math.min(coarse.h - 1, y0 + 1);
-                        const ax = fx - x0,
-                            ay = fy - y0;
+                        const fx = Math.min(coarse.w - 1, Math.max(0, (x - 0.5) / 2));
+                        const fy = Math.min(coarse.h - 1, Math.max(0, (y - 0.5) / 2));
+                        const x0 = Math.floor(fx), y0 = Math.floor(fy);
+                        const x1 = Math.min(coarse.w - 1, x0 + 1), y1 = Math.min(coarse.h - 1, y0 + 1);
+                        const ax = fx - x0, ay = fy - y0;
                         const own = fine.weight[i];
                         for (let c = 0; c < 3; c++) {
-                            const v = (j) =>
-                                coarse.colour[j * 3 + c] /
-                                Math.max(1e-6, coarse.weight[j]);
+                            const v = (j) => coarse.colour[j * 3 + c] / Math.max(1e-6, coarse.weight[j]);
                             const up =
-                                (v(y0 * coarse.w + x0) * (1 - ax) +
-                                    v(y0 * coarse.w + x1) * ax) *
-                                    (1 - ay) +
-                                (v(y1 * coarse.w + x0) * (1 - ax) +
-                                    v(y1 * coarse.w + x1) * ax) *
-                                    ay;
-                            const mine =
-                                own > 0 ? fine.colour[i * 3 + c] / own : 0;
+                                (v(y0 * coarse.w + x0) * (1 - ax) + v(y0 * coarse.w + x1) * ax) * (1 - ay) +
+                                (v(y1 * coarse.w + x0) * (1 - ax) + v(y1 * coarse.w + x1) * ax) * ay;
+                            const mine = own > 0 ? fine.colour[i * 3 + c] / own : 0;
                             fine.colour[i * 3 + c] = mine * k + up * (1 - k);
                         }
                         fine.weight[i] = 1;
@@ -963,28 +643,17 @@ function lab({ patches, cards, sky, frame, colour }) {
             const source = tg.getImageData(x, y, sw, sh).data;
             const side = Math.min(block, sw - 2, sh - 2);
             const band = Math.round(side / 3);
-            const pixels = wrap(
-                quilt(source, sw, sh, size + band, side),
-                size + band,
-                size,
-                band
-            );
+            const pixels = wrap(quilt(source, sw, sh, size + band, side), size + band, size, band);
             const c = new OffscreenCanvas(size, size);
-            c.getContext("2d").putImageData(
-                new ImageData(pixels, size, size),
-                0,
-                0
-            );
+            c.getContext("2d").putImageData(new ImageData(pixels, size, size), 0, 0);
             const b = new OffscreenCanvas(size, size);
             const bg = b.getContext("2d", { willReadFrequently: true });
             bg.filter = "blur(22px)";
-            for (const ox of [-size, 0, size])
-                for (const oy of [-size, 0, size]) bg.drawImage(c, ox, oy);
+            for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) bg.drawImage(c, ox, oy);
             const mean = bg.getImageData(0, 0, size, size).data;
             const out = new Float32Array(size * size * 3);
             for (let i = 0; i < size * size; i++)
-                for (let k = 0; k < 3; k++)
-                    out[i * 3 + k] = pixels[i * 4 + k] - mean[i * 4 + k];
+                for (let k = 0; k < 3; k++) out[i * 3 + k] = pixels[i * 4 + k] - mean[i * 4 + k];
             return (px, py) => {
                 const j = ((py % size) * size + (px % size)) * 3;
                 return [out[j], out[j + 1], out[j + 2]];
@@ -992,67 +661,32 @@ function lab({ patches, cards, sky, frame, colour }) {
         };
 
         // Where the floor meets the café wall, and the terrace's front edge.
-        const FOOT = [
-            [12.5, 77.6],
-            [22, 69],
-            [30, 63.2],
-            [38, 59.6],
-            [50, 57.4],
-        ];
+        const FOOT = [[12.5, 77.6], [22, 69], [30, 63.2], [38, 59.6], [50, 57.4]];
         const EDGE = [77.6, 80.6];
         const surfaces = [
             {
                 name: "wall",
-                area: [
-                    [0, 30],
-                    [52, 30],
-                    [52, 57.4],
-                    ...FOOT.slice().reverse(),
-                    [0, 77.6],
-                ],
+                area: [[0, 30], [52, 30], [52, 57.4], ...FOOT.slice().reverse(), [0, 77.6]],
                 detail: strokes([17.6, 59, 23, 71.5], 512, 120),
             },
             {
                 name: "boards",
-                area: [
-                    ...FOOT,
-                    [52.5, 61],
-                    [55.5, 70],
-                    [58, EDGE[0]],
-                    [12.5, EDGE[0]],
-                ],
+                area: [...FOOT, [52.5, 61], [55.5, 70], [58, EDGE[0]], [12.5, EDGE[0]]],
                 detail: strokes([15, 73.5, 22, 77.4], 512, 60),
                 gain: 0.8,
             },
             {
                 name: "street",
-                area: [
-                    [52, 30],
-                    [100, 30],
-                    [100, 100],
-                    [0, 100],
-                    [0, EDGE[1]],
-                    [59.5, EDGE[1]],
-                    [58, EDGE[0]],
-                    [55.5, 70],
-                    [52.5, 61],
-                    [50, 57.4],
-                ],
+                area: [[52, 30], [100, 30], [100, 100], [0, 100], [0, EDGE[1]], [59.5, EDGE[1]], [58, EDGE[0]], [55.5, 70], [52.5, 61], [50, 57.4]],
                 detail: strokes([79.5, 62, 98.5, 78], 768, 160),
                 near: strokes([60, 80, 98, 90], 768, 180),
             },
         ];
-        const edge = polygonMask([
-            [12.5, EDGE[0]],
-            [58, EDGE[0]],
-            [59.5, EDGE[1]],
-            [12.5, EDGE[1]],
-        ]);
+        const edge = polygonMask([[12.5, EDGE[0]], [58, EDGE[0]], [59.5, EDGE[1]], [12.5, EDGE[1]]]);
         const fills = surfaces.map((surface) => {
             const mask = polygonMask(surface.area);
             const known = new Float32Array(w * h);
-            for (let i = 0; i < w * h; i++)
-                known[i] = hole[i] > 0.02 ? 0 : mask[i] > 0.5 ? 1 : 0;
+            for (let i = 0; i < w * h; i++) known[i] = hole[i] > 0.02 ? 0 : mask[i] > 0.5 ? 1 : 0;
             return { ...surface, mask, low: pushPull(known) };
         });
         // The front edge: copied along from the clean stretch at its left.
@@ -1072,38 +706,26 @@ function lab({ patches, cards, sky, frame, colour }) {
                     let detail = fill.detail(x + bx0, y + by0);
                     if (fill.near) {
                         // Cobbles grow larger towards the easel.
-                        const t = Math.min(
-                            1,
-                            Math.max(0, (y - nearRow + 60) / 140)
-                        );
+                        const t = Math.min(1, Math.max(0, (y - nearRow + 60) / 140));
                         const n = fill.near(x + bx0, y + by0);
                         detail = detail.map((v, c) => v * (1 - t) + n[c] * t);
                     }
                     // Strokes scale with the light: faint in the dark, full where lit.
-                    const lum =
-                        0.3 * fill.low[i * 3] +
-                        0.59 * fill.low[i * 3 + 1] +
-                        0.11 * fill.low[i * 3 + 2];
-                    const gain =
-                        (fill.gain ?? 1.15) *
-                        Math.min(1.2, Math.max(0.2, lum / 140));
-                    for (let c = 0; c < 3; c++)
-                        colour[c] +=
-                            (fill.low[i * 3 + c] + detail[c] * gain) * m;
+                    const lum = 0.3 * fill.low[i * 3] + 0.59 * fill.low[i * 3 + 1] + 0.11 * fill.low[i * 3 + 2];
+                    const gain = (fill.gain ?? 1.15) * Math.min(1.2, Math.max(0.2, lum / 140));
+                    for (let c = 0; c < 3; c++) colour[c] += (fill.low[i * 3 + c] + detail[c] * gain) * m;
                     total += m;
                 }
                 if (edge[i] > 0.001) {
                     const span = edgeX1 - edgeX0;
                     const sx = edgeX0 + ((((x - edgeX0) % span) + span) % span);
                     const j = (y * w + sx) * 4;
-                    for (let c = 0; c < 3; c++)
-                        colour[c] += original[j + c] * edge[i];
+                    for (let c = 0; c < 3; c++) colour[c] += original[j + c] * edge[i];
                     total += edge[i];
                 }
                 if (total <= 0) continue;
                 for (let c = 0; c < 3; c++)
-                    d[i * 4 + c] =
-                        original[i * 4 + c] * (1 - a) + (colour[c] / total) * a;
+                    d[i * 4 + c] = original[i * 4 + c] * (1 - a) + (colour[c] / total) * a;
             }
         tg.putImageData(region, bx0, by0);
     }
@@ -1118,13 +740,7 @@ function lab({ patches, cards, sky, frame, colour }) {
     const boxes = cards.map((card) => {
         const xs = card.poly.map((point) => point[0]);
         const ys = card.poly.map((point) => point[1]);
-        return {
-            card,
-            x0: Math.min(...xs),
-            y0: Math.min(...ys),
-            x1: Math.max(...xs),
-            y1: Math.max(...ys),
-        };
+        return { card, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
     });
     boxes.sort((a, b) => b.y1 - b.y0 - (a.y1 - a.y0));
     for (const box of boxes) {
@@ -1165,19 +781,12 @@ function lab({ patches, cards, sky, frame, colour }) {
         pg.globalCompositeOperation = "source-in";
         pg.drawImage(
             canvas,
-            (item.x0 / 100) * CW,
-            (item.y0 / 100) * CH,
-            item.w,
-            item.h,
-            0,
-            0,
-            item.w,
-            item.h
+            (item.x0 / 100) * CW, (item.y0 / 100) * CH, item.w, item.h,
+            0, 0, item.w, item.h
         );
         // Furniture keeps its hand-drawn outline; people are lifted off their ground.
         if (item.card.kind === "figure") matte(pg, item.w, item.h);
-        else if (item.card.kind === "patrons")
-            matteOnTerrace(pg, item.w, item.h);
+        else if (item.card.kind === "patrons") matteOnTerrace(pg, item.w, item.h);
         ag.drawImage(piece, item.ax, item.ay);
         // What this cut-out covers on the canvas (alpha only matters).
         covered.drawImage(piece, (item.x0 / 100) * CW, (item.y0 / 100) * CH);
@@ -1199,14 +808,9 @@ function lab({ patches, cards, sky, frame, colour }) {
         g.lineJoin = "round";
         g.lineWidth = 10;
         g.strokeStyle = "#fff";
-        for (const poly of [
-            ...cards.map((card) => card.poly),
-            ...LOOSE_FURNITURE,
-        ]) {
+        for (const poly of [...cards.map((card) => card.poly), ...LOOSE_FURNITURE]) {
             g.beginPath();
-            poly.forEach(([x, y], i) =>
-                g[i ? "lineTo" : "moveTo"]((x / 100) * CW, (y / 100) * CH)
-            );
+            poly.forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"]((x / 100) * CW, (y / 100) * CH));
             g.closePath();
             g.fill();
             g.stroke();
@@ -1225,9 +829,7 @@ function lab({ patches, cards, sky, frame, colour }) {
     hg.filter = "blur(6px)";
     hg.fillStyle = "#fff";
     hg.beginPath();
-    sky.forEach(([x, y], i) =>
-        hg[i ? "lineTo" : "moveTo"]((x / 100) * MW, (y / 100) * MH)
-    );
+    sky.forEach(([x, y], i) => hg[i ? "lineTo" : "moveTo"]((x / 100) * MW, (y / 100) * MH));
     hg.closePath();
     hg.fill();
     const heaven = hg.getImageData(0, 0, MW, MH).data;
@@ -1241,10 +843,7 @@ function lab({ patches, cards, sky, frame, colour }) {
         // Green: all of the painted sky, to its roofline. Blue: only its
         // heart, clear of the roofs.
         image.data[i * 4 + 1] = heaven[i * 4];
-        image.data[i * 4 + 2] = Math.max(
-            0,
-            Math.min(255, (heaven[i * 4] - 150) * 2.6)
-        );
+        image.data[i * 4 + 2] = Math.max(0, Math.min(255, (heaven[i * 4] - 150) * 2.6));
         image.data[i * 4 + 3] = 255;
     }
     mg.putImageData(image, 0, 0);

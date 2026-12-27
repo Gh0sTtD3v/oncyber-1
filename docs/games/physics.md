@@ -173,9 +173,7 @@ const copy = followPartyPhysics(tumble, server, {
         // Play effects for this accepted tick. Only the match authority
         // resolves points and shares the resulting score snapshot.
     },
-    onError(why) {
-        console.warn(why);
-    }, // offer retry or solo on refusal
+    onError(why) { console.warn(why); }, // offer retry or solo on refusal
 });
 
 function startRound(scene) {

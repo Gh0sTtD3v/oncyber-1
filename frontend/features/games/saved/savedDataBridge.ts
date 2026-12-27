@@ -165,8 +165,7 @@ export function attachSavedData(options: {
         remote: options.localNamespace ? null : options.remote,
         account: options.account,
         party: options.party,
-        localShared:
-            !options.localNamespace && process.env.NODE_ENV === "development",
+        localShared: !options.localNamespace && process.env.NODE_ENV === "development",
     });
     let active = true;
     const receive = (event: MessageEvent) => {

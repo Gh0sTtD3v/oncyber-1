@@ -56,7 +56,7 @@ boats.update();
 | `open`                   | Gathering with no countdown, until enough players are in              |
 | `waiting`                | While idle: `{ count, max, names, open }` of the table others are at  |
 | `playing`, `busy`        | While idle: how many are in a match, and that no table can open yet   |
-| `display`                | While idle, an optional public snapshot `{ table, value }`            |
+| `display`                | While idle, an optional public snapshot `{ table, value }`             |
 | `online`                 | False until the room has answered                                     |
 
 `boats.secondsLeft()` is the whole seconds left on the countdown, your

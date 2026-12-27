@@ -117,8 +117,7 @@ export class VoiceDirector {
 
     /** May `from` send WebRTC signals to `to`? Browsers from before the plan may always. */
     allows(from: string, to: string) {
-        const a = this.voices.get(from),
-            b = this.voices.get(to);
+        const a = this.voices.get(from), b = this.voices.get(to);
         if (!a?.plan || !b?.plan) return true;
         const key = pair(from, to);
         if (this.links.has(key)) return true;
@@ -145,8 +144,7 @@ export class VoiceDirector {
             if (!voice.ready) continue;
             const player = this.room.state?.players?.get?.(id);
             if (!player) continue;
-            const x = Number(player.positionX),
-                z = Number(player.positionZ);
+            const x = Number(player.positionX), z = Number(player.positionZ);
             if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
             people.push({ id, x, z, ready: true, muted: voice.muted, phone: voice.phone, sharing: voice.sharing, uploadKbps: voice.uploadKbps });
         }

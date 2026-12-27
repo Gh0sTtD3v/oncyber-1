@@ -16,10 +16,7 @@ function room(size = 40) {
     const state = new CyberState();
     const tables = new MatchTables();
     let now = 0;
-    const wire = new LunaMovement(
-        (key) => tables.tableOf(key),
-        () => now
-    );
+    const wire = new LunaMovement(key => tables.tableOf(key), () => now);
     wire.reset(state);
     const player = (i: number) => state.players.get(id(i))!;
     const move = (i: number, x: number, a = 1, y = 0, z = 0) => {
@@ -44,9 +41,7 @@ function room(size = 40) {
         const socket = { bufferedAmount: 0 };
         const messages: number[][] = [];
         const client = {
-            sessionId: id(i),
-            state: ClientState.JOINED,
-            ref: socket,
+            sessionId: id(i), state: ClientState.JOINED, ref: socket,
             raw(packet: number[]) {
                 assert.strictEqual(packet[0], Protocol.ROOM_STATE_PATCH);
                 messages.push(packet);
@@ -63,22 +58,23 @@ function room(size = 40) {
     };
     const first = watch(0);
     tick(0);
-    const same = (watcher: typeof first) => assert.deepStrictEqual(JSON.parse(JSON.stringify(watcher.view)), JSON.parse(JSON.stringify(state)));
+    const same = (watcher: typeof first) => assert.deepStrictEqual(
+        JSON.parse(JSON.stringify(watcher.view)), JSON.parse(JSON.stringify(state))
+    );
     return { state, clients, tables, add, move, tick, player, watch, first, same, wire };
 }
 
 describe("Luna public movement", () => {
     it("selects only public Luna rooms, including deployment-specific aliases", () => {
-        for (const name of [label, "oncyber-luna-luna-1987--dev-80db03e81496da92-social-v1", "oncyber-luna-luna-1987--dev-commerce-0123456789abcdef-social-v1"]) {
+        for (const name of [label, "oncyber-luna-luna-1987--dev-80db03e81496da92-social-v1",
+            "oncyber-luna-luna-1987--dev-commerce-0123456789abcdef-social-v1"]) {
             assert(isLunaPark(name));
             assert.strictEqual(roomPatchHz(name, 1), 5);
             for (let i = 2; i <= 100; i++) assert.strictEqual(roomPatchHz(name, i), 30);
-            assert.deepStrictEqual(
-                [101, 120, 150, 200, 500].map((n) => roomPatchHz(name, n)),
-                [29, 25, 20, 15, 6]
-            );
+            assert.deepStrictEqual([101, 120, 150, 200, 500].map(n => roomPatchHz(name, n)), [29, 25, 20, 15, 6]);
         }
-        for (const name of ["oncyber-luna-luna-1987-party-1234567890abcdef", "oncyber-other-social-v1", "oncyber-luna-luna-1987--dev-wrong-social-v1", undefined, 7]) assert(!isLunaPark(name));
+        for (const name of ["oncyber-luna-luna-1987-party-1234567890abcdef", "oncyber-other-social-v1",
+            "oncyber-luna-luna-1987--dev-wrong-social-v1", undefined, 7]) assert(!isLunaPark(name));
         assert.strictEqual(roomPatchHz("oncyber-other-social-v1", 100), 6);
         assert.strictEqual(roomPatchHz("gallery", 100), 5);
     });
@@ -141,11 +137,7 @@ describe("Luna public movement", () => {
         move(39, 48, 0, 1, 7);
         tick(35);
         same(first);
-        for (const a of [3, 23, 24, 0, 1]) {
-            move(39, 49, a);
-            tick(1);
-            same(first);
-        }
+        for (const a of [3, 23, 24, 0, 1]) { move(39, 49, a); tick(1); same(first); }
         move(39, 50);
         tick(30);
         player(39).username = "changed";
@@ -166,11 +158,7 @@ describe("Luna public movement", () => {
         const { first, watch, move, tick, same, player } = room(6);
         const healthy = watch(1);
         first.socket.bufferedAmount = 300000;
-        for (let i = 0; i < 15; i++) {
-            move(2, i + 10);
-            tick(34);
-            assert.strictEqual(healthy.row(2).positionX, i + 10);
-        }
+        for (let i = 0; i < 15; i++) { move(2, i + 10); tick(34); assert.strictEqual(healthy.row(2).positionX, i + 10); }
         assert.strictEqual(first.row(2).positionX, 2);
         player(3).isAdmin = true;
         tick(20);
@@ -186,11 +174,7 @@ describe("Luna public movement", () => {
         tick(70);
         same(first);
         tick(1000);
-        for (const x of [27, 28, 29]) {
-            move(2, x);
-            tick(34);
-            same(first);
-        }
+        for (const x of [27, 28, 29]) { move(2, x); tick(34); same(first); }
     });
 
     it("flushes skipped fields with an action or simultaneous profile change before falling back to stock", () => {
@@ -256,7 +240,7 @@ describe("Luna public movement", () => {
             for (let i = t % 2; i < 128; i += 2) {
                 if (!player(i)) continue;
                 const code = (i * 3 + t) % 13;
-                move(i, (i + t) % 128, code === 0 ? 23 : code === 1 ? 0 : (i % 2) + 1, t % 4, i % 7);
+                move(i, (i + t) % 128, code === 0 ? 23 : code === 1 ? 0 : i % 2 + 1, t % 4, i % 7);
                 if (i === 65) player(i).username = "User" + t;
             }
             if (t === 10) state.extendedPlayers.delete(id(40));
