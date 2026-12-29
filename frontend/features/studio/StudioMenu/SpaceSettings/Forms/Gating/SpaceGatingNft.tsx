@@ -51,6 +51,11 @@ const items: Array<NftOptions> = [
         value: "shape",
     },
     {
+        title: "Avalanche",
+        disabled: false,
+        value: "avalanche",
+    },
+    {
         title: "Tezos",
         disabled: false,
         value: "tezos",
@@ -88,6 +93,7 @@ const icons: Record<NftSource, string> = {
     ethereum: "/v2/icons/ethereum.svg",
     base: "/v2/icons/base.svg",
     shape: "/v2/icons/shape.svg",
+    avalanche: "/v2/icons/avalanche.svg",
     tezos: "/v2/icons/tezos.svg",
     counterparty: "/v2/icons/counterparty.svg",
     mycollections: "",
@@ -98,6 +104,7 @@ const labels: Record<NftSource, string> = {
     ethereum: "Enter opensea collection URL or slug",
     base: "Enter opensea collection URL or slug",
     shape: "Enter opensea collection URL or slug",
+    avalanche: "Enter opensea collection URL or slug",
     tezos: "Enter objkt.com collection URL or contract",
     counterparty: "Search in offical xchain cards",
     mycollections: "Search in your NFT collections",
@@ -200,15 +207,20 @@ export function SpaceGatingNfts({ initState, onClose }: GatingUIProps) {
 
                 let sourceChain = nftSource;
 
-                // preporcess opensea urls
+                // OpenSea slugs are shared by all its chains: one search
+                // finds a collection and says which chain it is on.
                 if (
-                    (nftSource === "ethereum" ||
-                        nftSource === "base" ||
-                        nftSource === "shape") &&
-                    query.startsWith(OPENSEA_COLLECTION_URL_PREFIX)
+                    nftSource === "ethereum" ||
+                    nftSource === "base" ||
+                    nftSource === "shape" ||
+                    nftSource === "avalanche"
                 ) {
                     sourceChain = "ethereum";
-                    query = query.slice(OPENSEA_COLLECTION_URL_PREFIX.length);
+                    if (query.startsWith(OPENSEA_COLLECTION_URL_PREFIX)) {
+                        query = query.slice(
+                            OPENSEA_COLLECTION_URL_PREFIX.length
+                        );
+                    }
                 } else if (
                     nftSource === "tezos" &&
                     query.startsWith(OBJKT_COLLECTION_URL_PREFIX)

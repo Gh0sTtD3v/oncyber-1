@@ -20,6 +20,7 @@ const EVM_RPC: Partial<Record<CollectionData["blockchain"], () => string>> = {
     ethereum: () => nodeEnv.ETH_RPC,
     base: () => nodeEnv.BASE_RPC,
     shape: () => nodeEnv.SHAPE_RPC,
+    avalanche: () => nodeEnv.AVALANCHE_RPC,
 };
 
 const ERC1155InterfaceId = "0xd9b67a26";

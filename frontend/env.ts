@@ -60,6 +60,10 @@ export const nodeEnv = {
     BASE_RPC: process.env.NEXT_PUBLIC_BASE_RPC || "https://mainnet.base.org",
     SHAPE_RPC:
         process.env.NEXT_PUBLIC_SHAPE_RPC || "https://mainnet.shape.network",
+    // Server only (no NEXT_PUBLIC_), so a provider URL holding a key stays
+    // private. Browsers always see the public default.
+    AVALANCHE_RPC:
+        process.env.AVALANCHE_RPC || "https://api.avax.network/ext/bc/C/rpc",
     ETH_RPC,
     POLYGON_RPC:
         process.env.NEXT_PUBLIC_POLYGON_RPC || "https://polygon-rpc.com",

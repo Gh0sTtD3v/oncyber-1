@@ -132,7 +132,8 @@ export interface CollectionData {
         | "counterparty"
         | "solana"
         | "base"
-        | "shape";
+        | "shape"
+        | "avalanche";
     verified?: boolean;
     type?: string;
 }

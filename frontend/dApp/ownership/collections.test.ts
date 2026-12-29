@@ -27,6 +27,7 @@ jest.mock("@env", () => ({
         ETH_RPC: "https://eth.test",
         BASE_RPC: "https://base.test",
         SHAPE_RPC: "https://shape.test",
+        AVALANCHE_RPC: "https://avalanche.test",
     },
 }));
 jest.mock("@utils/ethereumAssets", () => ({ isOwnerOfEtherumNft: jest.fn() }));
@@ -52,6 +53,7 @@ test.each([
     ["ethereum", "https://eth.test"],
     ["base", "https://base.test"],
     ["shape", "https://shape.test"],
+    ["avalanche", "https://avalanche.test"],
 ] as const)(
     "%s gating checks ownership over its own RPC",
     async (chain, rpc) => {
@@ -113,6 +115,24 @@ test("ERC-1155 falls back to OpenSea when the RPC refuses the log scan", async (
         blockchain: "shape",
     });
     expect(result).toEqual({ success: true, value: true });
+});
+
+test("an Avalanche ERC-1155 falls back to OpenSea's Avalanche listing", async () => {
+    // The public C-Chain RPC scans at most 100 blocks per query.
+    mockQueryFilter.mockRejectedValue(new Error("block range too large"));
+    (isOwnerOfEtherumNft as jest.Mock).mockResolvedValue({
+        success: true,
+        value: false,
+    });
+    const result = await isCollectionOwner(wallet, {
+        ...erc1155,
+        blockchain: "avalanche",
+    });
+    expect(isOwnerOfEtherumNft).toHaveBeenCalledWith(wallet, {
+        slug: "some-collection",
+        blockchain: "avalanche",
+    });
+    expect(result).toEqual({ success: true, value: false });
 });
 
 test("without a slug a refused log scan is reported, not guessed", async () => {
