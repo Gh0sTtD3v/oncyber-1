@@ -79,14 +79,16 @@ async function ETH_isCollectionOwner(
         //
         const contract = new ethers.Contract(address, ABI_ERC1155, provider);
 
-        const filter = contract.filters.TransferSingle(null, null, walletId);
+        const { TransferSingle, TransferBatch } = contract.filters;
 
-        let ids = [];
-
-        let ts;
+        let singles;
+        let batches;
 
         try {
-            ts = await contract.queryFilter(filter);
+            [singles, batches] = await Promise.all([
+                contract.queryFilter(TransferSingle(null, null, walletId)),
+                contract.queryFilter(TransferBatch(null, null, walletId)),
+            ]);
         } catch (err) {
             // Finding the wallet's token ids scans the chain's whole
             // history, which public RPCs refuse (Shape's allows 10,000
@@ -95,9 +97,14 @@ async function ETH_isCollectionOwner(
             return isOwnerOfEtherumNft(walletId, { slug, blockchain });
         }
 
-        ts.forEach((t) => {
-            ids.push(t.args.id);
-        });
+        const received = [
+            ...singles.map((t) => t.args.id),
+            ...batches.flatMap((t) => t.args.ids),
+        ];
+        // A token received more than once needs one balance check.
+        const ids = [
+            ...new Map(received.map((id) => [String(id), id])).values(),
+        ];
 
         let addresses = new Array(ids.length).fill(walletId);
 

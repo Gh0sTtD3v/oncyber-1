@@ -16,7 +16,10 @@ jest.mock("ethers", () => ({
         },
         Contract: jest.fn(() => ({
             balanceOf: mockBalanceOf,
-            filters: { TransferSingle: jest.fn(() => "filter") },
+            filters: {
+                TransferSingle: jest.fn(() => "single"),
+                TransferBatch: jest.fn(() => "batch"),
+            },
             queryFilter: mockQueryFilter,
             balanceOfBatch: mockBalanceOfBatch,
         })),
@@ -93,12 +96,28 @@ const erc1155 = {
 };
 
 test("ERC-1155 ownership is read on-chain when the RPC allows the scan", async () => {
-    mockQueryFilter.mockResolvedValue([{ args: { id: 7 } }]);
+    mockQueryFilter.mockImplementation(async (filter) =>
+        filter === "single" ? [{ args: { id: 7 } }] : []
+    );
     mockBalanceOfBatch.mockResolvedValue([{ gt: () => true }]);
     const result = await isCollectionOwner(wallet, erc1155);
     expect(mockBalanceOfBatch).toHaveBeenCalledWith([wallet], [7]);
     expect(result).toEqual({ success: true, value: true });
     expect(isOwnerOfEtherumNft).not.toHaveBeenCalled();
+});
+
+test("ERC-1155 tokens received in a batch transfer count as owned", async () => {
+    mockQueryFilter.mockImplementation(async (filter) =>
+        filter === "batch"
+            ? [{ args: { ids: [7, 8] } }, { args: { ids: [8] } }]
+            : []
+    );
+    mockBalanceOfBatch.mockImplementation(async (_, ids) =>
+        ids.map((id) => ({ gt: () => id === 8 }))
+    );
+    const result = await isCollectionOwner(wallet, erc1155);
+    expect(mockBalanceOfBatch).toHaveBeenCalledWith([wallet, wallet], [7, 8]);
+    expect(result).toEqual({ success: true, value: true });
 });
 
 test("ERC-1155 falls back to OpenSea when the RPC refuses the log scan", async () => {
