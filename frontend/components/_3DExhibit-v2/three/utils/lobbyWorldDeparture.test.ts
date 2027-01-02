@@ -88,12 +88,21 @@ jest.mock("../constants", () => ({
         return mockCss;
     },
 }));
+/** Extra build slices before a mocked cube build returns (none by default). */
+let mockBuildSlices: (...args: any[]) => Generator<void, void> =
+    // eslint-disable-next-line require-yield
+    function* () {};
 jest.mock("@features/lobby/worldCubeReveal", () => ({
     createWorldCubeReveal: (...args) => mockCreateReveal(...args),
-    // eslint-disable-next-line require-yield
     buildWorldCubeReveal: function* (...args) {
+        yield* mockBuildSlices(...args);
         return mockCreateReveal(...args);
     },
+}));
+const mockCreateSweep = jest.fn();
+jest.mock("@features/lobby/worldSweepReveal", () => ({
+    ...jest.requireActual("@features/lobby/worldSweepReveal"),
+    createWorldSweepReveal: (...args) => mockCreateSweep(...args),
 }));
 jest.mock("@features/lobby/worldSkyReveal", () => ({
     createWorldSkyReveal: (...args) => mockCreateSky(...args),
@@ -181,6 +190,13 @@ beforeEach(() => {
         dispose: jest.fn(),
     };
     mockCreateReveal.mockReset().mockReturnValue(effect);
+    mockCreateSweep.mockReset().mockImplementation(() => ({
+        stats: {},
+        setProgress: jest.fn(),
+        dispose: jest.fn(),
+    }));
+    // eslint-disable-next-line require-yield
+    mockBuildSlices = function* () {};
     mockCreateSky.mockReset().mockReturnValue(sky);
     world = {
         nextUpdate: jest.fn(
@@ -801,4 +817,97 @@ test("reduced motion travels to another world through the plain exit", async () 
     pending.catch(() => {});
     expect(mockCreateReveal).toHaveBeenCalled();
     expect(mockRoot.currentSpace.scene.visible).toBe(true);
+});
+
+describe("a departure too heavy to cut in time", () => {
+    let clock: number;
+    beforeEach(() => {
+        controller.dispose();
+        clock = 0;
+        jest.spyOn(performance, "now").mockImplementation(() => clock);
+        mockScene.children = [];
+        mockScene.remove = (child) =>
+            mockScene.children.splice(mockScene.children.indexOf(child), 1);
+        controller =
+            require("./lobbyWorldDeparture").createNativeLobbyDeparture(
+                world,
+                async () => {}
+            );
+    });
+    afterEach(() => {
+        delete mockScene.children;
+        delete mockScene.remove;
+    });
+    /** A build that hides `mesh`, adds its container, then runs 1.2 s. */
+    const slowBuild = (mesh: any) =>
+        function* () {
+            mesh.visible = false;
+            const container = new THREE.Group();
+            container.name = "native-world-cube-reveal";
+            mockScene.children.push(container);
+            for (let i = 0; i < 2; i++) {
+                clock += 600;
+                yield;
+            }
+        };
+    const leave = async (pending: Promise<unknown>) => {
+        await tick(700);
+        await tick(850);
+        rendered.shift()();
+        await pending;
+    };
+
+    test("leaves with the sweep and puts the room back as it was", async () => {
+        const wall = new THREE.Mesh();
+        mockRoot.currentSpace.scene.add(wall);
+        mockBuildSlices = slowBuild(wall);
+        const pending = controller.depart({ reducedMotion: false });
+        pending.catch(() => {});
+        await flush();
+        await flush();
+        expect(mockCreateReveal).not.toHaveBeenCalled();
+        expect(wall.visible).toBe(true);
+        expect(mockScene.children).toHaveLength(0);
+        expect(mockCreateSweep).toHaveBeenCalledTimes(1);
+        expect(mockCreateSweep.mock.calls[0][0]).toMatchObject({
+            mode: "dissolve",
+        });
+        await leave(pending);
+        const sweep = mockCreateSweep.mock.results[0].value;
+        expect(sweep.setProgress).toHaveBeenLastCalledWith(1);
+    });
+
+    test("drops finished room cubes when the media runs out of time", async () => {
+        const poster = new THREE.Mesh(new THREE.PlaneGeometry(2, 1));
+        mockRoot.currentArtworks.add(poster);
+        // The room builds at once; the media build that follows is slow.
+        let builds = 0;
+        mockBuildSlices = function* (...args) {
+            if (++builds === 2) yield* slowBuild(poster)(...args);
+        };
+        const pending = controller.depart({ reducedMotion: false });
+        pending.catch(() => {});
+        await flush();
+        await flush();
+        expect(builds).toBe(2);
+        expect(effect.dispose).toHaveBeenCalledTimes(1);
+        expect(poster.visible).toBe(true);
+        expect(mockScene.children).toHaveLength(0);
+        expect(mockCreateSweep).toHaveBeenCalledTimes(1);
+        await leave(pending);
+    });
+
+    test("a room cut in time keeps its cubes", async () => {
+        mockBuildSlices = function* () {
+            clock += 600;
+            yield;
+        };
+        const pending = controller.depart({ reducedMotion: false });
+        pending.catch(() => {});
+        await flush();
+        await flush();
+        expect(mockCreateSweep).not.toHaveBeenCalled();
+        await leave(pending);
+        expect(effect.setProgress).toHaveBeenLastCalledWith(1);
+    });
 });

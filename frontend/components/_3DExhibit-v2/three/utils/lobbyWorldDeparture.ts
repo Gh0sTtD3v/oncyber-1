@@ -3,7 +3,7 @@ import PostProcessing from "../renderer/postprocessing";
 import { holdArtworkPresentation } from "@utils/artworkPresentation";
 import Renderer from "@3renderer";
 import { warmWorldTransition } from "@features/lobby/warmWorldTransition";
-import { finishInSlices } from "@features/lobby/slicedWork";
+import { finishInSlices, SlicedWorkTimeout } from "@features/lobby/slicedWork";
 import { tripMark } from "@utils/tripTimingMarks";
 import { createWorldRevealClock } from "@features/lobby/worldRevealClock";
 import {
@@ -58,7 +58,9 @@ import {
 import {
     WORLD_DISSOLVE_MS,
     WORLD_BLACK_HOLD_MS,
+    WORLD_DEPARTURE_BUILD_MS,
 } from "@features/lobby/worldTravelTiming";
+import { holdWorldCubeBuild } from "@features/lobby/worldCubeBuildHold";
 import {
     readLobbyTravelView,
     type LobbyDestinationEntryOptions,
@@ -515,8 +517,9 @@ export function createNativeLobbyDeparture(
                             budgetLimited = false;
                         let cacheHit = false;
                         let additions: any[] = [];
-                        const sweep = readWorldDepartureStyle() === "sweep";
-                        if (sweep) {
+                        let sweep = false;
+                        const useSweep = () => {
+                            sweep = true;
                             effect = createWorldSweepReveal({
                                 THREE,
                                 roots: revealRoots,
@@ -527,7 +530,13 @@ export function createNativeLobbyDeparture(
                             // Nothing to fit or cache: the sweep stands in for both.
                             cacheHit = true;
                             effectDetails = undefined;
-                        }
+                        };
+                        if (readWorldDepartureStyle() === "sweep") useSweep();
+                        // The visitor stands frozen while the cubes are cut. A
+                        // room too heavy to cut in time leaves with the sweep.
+                        const buildDeadline =
+                            buildStarted + WORLD_DEPARTURE_BUILD_MS;
+                        let timedOut = false;
                         const cached = takeWorldTransition(
                             capturedScene,
                             (reason) => debug("cache-miss", reason)
@@ -584,20 +593,36 @@ export function createNativeLobbyDeparture(
                                         budgetLimited = true;
                                 },
                             };
-                            effect = pause
-                                ? await finishInSlices(
-                                      buildWorldCubeReveal(
-                                          THREE,
-                                          [capturedScene],
-                                          cubeOptions as any
-                                      ),
-                                      pauseBuild
-                                  )
-                                : createWorldCubeReveal(
-                                      THREE,
-                                      [capturedScene],
-                                      cubeOptions as any
-                                  );
+                            if (pause) {
+                                const hold = holdWorldCubeBuild(
+                                    [capturedScene],
+                                    Scene
+                                );
+                                try {
+                                    effect = await finishInSlices(
+                                        buildWorldCubeReveal(
+                                            THREE,
+                                            [capturedScene],
+                                            cubeOptions as any
+                                        ),
+                                        pauseBuild,
+                                        undefined,
+                                        buildDeadline
+                                    );
+                                } catch (error) {
+                                    if (!(error instanceof SlicedWorkTimeout))
+                                        throw error;
+                                    hold.restore();
+                                    effect = undefined;
+                                    timedOut = true;
+                                    break;
+                                }
+                            } else
+                                effect = createWorldCubeReveal(
+                                    THREE,
+                                    [capturedScene],
+                                    cubeOptions as any
+                                );
                             if (disposed) {
                                 effect.dispose();
                                 throw new Error("Departure cancelled.");
@@ -612,7 +637,13 @@ export function createNativeLobbyDeparture(
                             effect = undefined;
                             cellSize *= 2;
                         }
-                        if (!cacheHit) {
+                        if (timedOut) {
+                            if (disposed)
+                                throw new Error("Departure cancelled.");
+                            useSweep();
+                            tripMark("depart:room-timeout");
+                            debug("build-timeout", 1);
+                        } else if (!cacheHit) {
                             rememberWorldRevealFitHint(
                                 capturedScene,
                                 fitSettings,
@@ -625,11 +656,12 @@ export function createNativeLobbyDeparture(
                                 refinement: fitSettings.refinement,
                             };
                         }
-                        tripMark(
-                            cacheHit
-                                ? "depart:room-reused"
-                                : "depart:room-built"
-                        );
+                        if (!timedOut)
+                            tripMark(
+                                cacheHit
+                                    ? "depart:room-reused"
+                                    : "depart:room-built"
+                            );
                         const mediaStarted = performance.now();
                         const mediaOptions = {
                             ...fitSettings,
@@ -641,22 +673,50 @@ export function createNativeLobbyDeparture(
                             waveExtent: effect.stats.maxDistance,
                             exclude: excludeSource,
                         };
-                        mediaEffect = sweep
-                            ? (createNoopWorldReveal() as unknown as typeof mediaEffect)
-                            : pause
-                            ? await finishInSlices(
-                                  buildWorldTransitionMedia(
-                                      THREE,
-                                      [...mediaRoots, ...additions],
-                                      mediaOptions
-                                  ),
-                                  pauseBuild
-                              )
-                            : createWorldTransitionMedia(
-                                  THREE,
-                                  [...mediaRoots, ...additions],
-                                  mediaOptions
-                              );
+                        if (sweep)
+                            mediaEffect =
+                                createNoopWorldReveal() as unknown as typeof mediaEffect;
+                        else if (pause) {
+                            const mediaRootsToCut = [
+                                ...mediaRoots,
+                                ...additions,
+                            ];
+                            const hold = holdWorldCubeBuild(
+                                mediaRootsToCut,
+                                Scene
+                            );
+                            try {
+                                mediaEffect = await finishInSlices(
+                                    buildWorldTransitionMedia(
+                                        THREE,
+                                        mediaRootsToCut,
+                                        mediaOptions
+                                    ),
+                                    pauseBuild,
+                                    undefined,
+                                    buildDeadline
+                                );
+                            } catch (error) {
+                                if (!(error instanceof SlicedWorkTimeout))
+                                    throw error;
+                                // The room's cubes are ready but its media is
+                                // not: leave with the sweep for both.
+                                hold.restore();
+                                if (disposed)
+                                    throw new Error("Departure cancelled.");
+                                effect.dispose();
+                                useSweep();
+                                mediaEffect =
+                                    createNoopWorldReveal() as unknown as typeof mediaEffect;
+                                tripMark("depart:media-timeout");
+                                debug("build-timeout", 1);
+                            }
+                        } else
+                            mediaEffect = createWorldTransitionMedia(
+                                THREE,
+                                [...mediaRoots, ...additions],
+                                mediaOptions
+                            );
                         if (disposed) {
                             mediaEffect.dispose();
                             throw new Error("Departure cancelled.");

@@ -26,7 +26,15 @@ import {
     buildWorldTransitionMedia,
     type createWorldTransitionMedia,
 } from "@features/lobby/worldTransitionMedia";
-import { finishInSlices, finishNow } from "@features/lobby/slicedWork";
+import {
+    finishInSlices,
+    finishNow,
+    SlicedWorkTimeout,
+    withDeadline,
+} from "@features/lobby/slicedWork";
+import { holdWorldCubeBuild } from "@features/lobby/worldCubeBuildHold";
+import { WORLD_ARRIVAL_BUILD_MS } from "@features/lobby/worldTravelTiming";
+import { tripMark } from "@utils/tripTimingMarks";
 import { getWorldTransitionAnimatedRoots } from "@features/lobby/worldTransitionAnimatedRoots";
 import {
     getWorldRevealDetail,
@@ -452,24 +460,40 @@ function* nativeLobbyReveal(world: RevealWorld) {
     let effectTransferred = false;
     const capturedSpaceScene = Root.currentSpace.scene;
     // ?travel=sweep: shader front on the world's own materials, no tile build.
-    const sweep = readWorldRevealStyle() === "sweep";
+    let sweep = readWorldRevealStyle() === "sweep";
+    const buildSweep = function* () {
+        sweep = true;
+        return (yield* buildWorldSweepReveal({
+            THREE,
+            roots: revealRoots,
+            anchor,
+            exclude: excludeSource,
+        })) as unknown as ReturnType<typeof createWorldCubeReveal>;
+    };
+    // The visitor waits on black while the cubes are cut. A room too heavy to
+    // cut in time arrives with the sweep instead.
+    const buildDeadline = buildStarted + WORLD_ARRIVAL_BUILD_MS;
+    let timedOut = false;
     // Fit dense architecture with fewer, larger tiles instead of dropping whole
     // surfaces. Preparation is hidden; dispose each trial before rebuilding.
     try {
-        if (sweep)
-            effect = (yield* buildWorldSweepReveal({
-                THREE,
-                roots: revealRoots,
-                anchor,
-                exclude: excludeSource,
-            })) as unknown as ReturnType<typeof createWorldCubeReveal>;
+        if (sweep) effect = yield* buildSweep();
         for (let attempt = 0; !sweep && attempt < 3; attempt++) {
             budgetLimited = false;
             skippedMeshes.length = 0;
             for (const key of Object.keys(revealedInstances))
                 delete revealedInstances[key];
             fitAttempts++;
-            effect = yield* buildEffect();
+            const hold = holdWorldCubeBuild([capturedSpaceScene], Scene);
+            try {
+                effect = yield* withDeadline(buildEffect(), buildDeadline);
+            } catch (error) {
+                if (!(error instanceof SlicedWorkTimeout)) throw error;
+                hold.restore();
+                timedOut = true;
+                effect = yield* buildSweep();
+                break;
+            }
             if (!budgetLimited || attempt === 2 || revealCellSize >= 8) break;
             effect.dispose();
             revealCellSize *= 2;
@@ -481,16 +505,35 @@ function* nativeLobbyReveal(world: RevealWorld) {
     }
     let mediaEffect: ReturnType<typeof createWorldTransitionMedia>;
     try {
-        mediaEffect = sweep
-            ? (createNoopWorldReveal() as unknown as typeof mediaEffect)
-            : yield* buildWorldTransitionMedia(THREE, mediaRoots, {
-                  ...fitSettings,
-                  scene: Scene,
-                  anchor,
-                  cellSize: revealCellSize,
-                  waveExtent: effect.stats.maxDistance,
-                  exclude: excludeSource,
-              });
+        if (sweep)
+            mediaEffect =
+                createNoopWorldReveal() as unknown as typeof mediaEffect;
+        else {
+            const hold = holdWorldCubeBuild(mediaRoots, Scene);
+            try {
+                mediaEffect = yield* withDeadline(
+                    buildWorldTransitionMedia(THREE, mediaRoots, {
+                        ...fitSettings,
+                        scene: Scene,
+                        anchor,
+                        cellSize: revealCellSize,
+                        waveExtent: effect.stats.maxDistance,
+                        exclude: excludeSource,
+                    }),
+                    buildDeadline
+                );
+            } catch (error) {
+                if (!(error instanceof SlicedWorkTimeout)) throw error;
+                // The room's cubes are ready but its media is not: arrive
+                // with the sweep for both.
+                hold.restore();
+                timedOut = true;
+                effect.dispose();
+                effect = yield* buildSweep();
+                mediaEffect =
+                    createNoopWorldReveal() as unknown as typeof mediaEffect;
+            }
+        }
     } catch (error) {
         effect.dispose();
         sky.dispose();
@@ -498,12 +541,14 @@ function* nativeLobbyReveal(world: RevealWorld) {
         throw error;
     }
     const buildMs = performance.now() - buildStarted;
-    rememberWorldRevealFitHint(
-        Root.currentSpace.scene,
-        fitSettings,
-        { cellSize: revealCellSize, budgetLimited },
-        window.location.pathname
-    );
+    if (timedOut) tripMark("reveal:build-timeout");
+    else
+        rememberWorldRevealFitHint(
+            Root.currentSpace.scene,
+            fitSettings,
+            { cellSize: revealCellSize, budgetLimited },
+            window.location.pathname
+        );
     const devAttributes = new Map<string, string | null>();
     let progressStep = -1;
     let warmed: Promise<void> | undefined;
@@ -554,6 +599,7 @@ function* nativeLobbyReveal(world: RevealWorld) {
     debugValue("reflector-sources", reflectors.stats.sources);
     debugValue("coverage", "all");
     debugValue("style", sweep ? "sweep" : "tiles");
+    debugValue("build-timeout", timedOut ? 1 : 0);
     debugValue("radius", revealRadius);
     debugValue("cell-size", revealCellSize);
     debugValue("triangle-budget", fitSettings.maxTriangles);

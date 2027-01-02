@@ -21,3 +21,9 @@ export const TRAVEL_DEPARTURE_MS = Math.max(
     TRAVEL_ISOLATE_MS + TRAVEL_CHARGE_LEAD_MS,
     TRAVEL_BLACK_AT_MS + WORLD_BLACK_HOLD_MS
 );
+/** Longest a departure spends cutting the room into cubes. The visitor stands
+ * frozen meanwhile; a heavier room leaves with the sweep instead. */
+export const WORLD_DEPARTURE_BUILD_MS = 1000;
+/** Longest an arrival spends cutting the next room into cubes, behind black.
+ * A heavier room arrives with the sweep instead. */
+export const WORLD_ARRIVAL_BUILD_MS = 2000;

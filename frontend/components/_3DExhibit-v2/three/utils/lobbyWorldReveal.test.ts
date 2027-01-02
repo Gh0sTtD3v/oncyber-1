@@ -161,11 +161,23 @@ jest.mock("../constants", () => ({
     },
 }));
 const mockCreateReveal = jest.fn((..._args: any[]) => mockEffect);
+/** Extra build slices before a mocked cube build returns (none by default). */
+let mockBuildSlices: (...args: any[]) => Generator<void, void> =
+    // eslint-disable-next-line require-yield
+    function* () {};
 jest.mock("@features/lobby/worldCubeReveal", () => ({
     createWorldCubeReveal: (...args) => mockCreateReveal(...args),
-    // eslint-disable-next-line require-yield
     buildWorldCubeReveal: function* (...args) {
+        yield* mockBuildSlices(...args);
         return mockCreateReveal(...args);
+    },
+}));
+const mockBuildSweep = jest.fn();
+jest.mock("@features/lobby/worldSweepReveal", () => ({
+    ...jest.requireActual("@features/lobby/worldSweepReveal"),
+    // eslint-disable-next-line require-yield
+    buildWorldSweepReveal: function* (...args) {
+        return mockBuildSweep(...args);
     },
 }));
 const mockCreateSky = jest.fn((..._args: any[]) => mockSky);
@@ -1734,4 +1746,62 @@ test("cube reveal prewarms both render variants and schedules every display fram
 test("native room-to-room travel keeps the outgoing idle pose rather than popping into a crouch", async () => {
     await stage({ ...view, avatarTravelPose: "idle" });
     expect(mockTravelAnimation.prepare).toHaveBeenLastCalledWith(true);
+});
+
+describe("an arrival too heavy to cut in time", () => {
+    let clock: number;
+    beforeEach(() => {
+        controller.dispose();
+        clock = 0;
+        jest.spyOn(performance, "now").mockImplementation(() => clock);
+        mockScene.children = [];
+        mockScene.remove = (child) =>
+            mockScene.children.splice(mockScene.children.indexOf(child), 1);
+        mockCreateReveal.mockClear();
+        mockBuildSweep.mockReset().mockImplementation(() => ({
+            ...mockEffect,
+            setProgress: jest.fn(),
+            dispose: jest.fn(),
+        }));
+    });
+    afterEach(() => {
+        delete mockScene.children;
+        delete mockScene.remove;
+        // eslint-disable-next-line require-yield
+        mockBuildSlices = function* () {};
+    });
+
+    test("arrives with the sweep and puts the room back as it was", () => {
+        const wall = new THREE.Mesh();
+        mockRoot.currentSpace.scene = new THREE.Group().add(wall);
+        mockBuildSlices = function* () {
+            wall.visible = false;
+            const container = new THREE.Group();
+            container.name = "native-world-cube-reveal";
+            mockScene.children.push(container);
+            for (let i = 0; i < 3; i++) {
+                clock += 900;
+                yield;
+            }
+        };
+        controller = require("./lobbyWorldReveal").createNativeLobbyReveal(
+            world
+        );
+        expect(mockCreateReveal).not.toHaveBeenCalled();
+        expect(wall.visible).toBe(true);
+        expect(mockScene.children).toHaveLength(0);
+        expect(mockBuildSweep).toHaveBeenCalledTimes(1);
+    });
+
+    test("a room cut in time keeps its tiles", () => {
+        mockBuildSlices = function* () {
+            clock += 900;
+            yield;
+        };
+        controller = require("./lobbyWorldReveal").createNativeLobbyReveal(
+            world
+        );
+        expect(mockCreateReveal).toHaveBeenCalled();
+        expect(mockBuildSweep).not.toHaveBeenCalled();
+    });
 });
