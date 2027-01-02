@@ -8,7 +8,7 @@ import {
     resetSoundHint,
     soundHintState,
     SOUND_HINT_MS,
-} from "./soundHint";
+} from "./soundHintStore";
 
 beforeEach(() => {
     jest.useFakeTimers();

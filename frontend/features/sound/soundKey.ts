@@ -7,7 +7,7 @@
  */
 import { soundStore } from "@features/games/contract/gameAudio";
 import { isTypingTarget } from "@features/games/contract/gameInput";
-import { flashSoundState } from "./soundHint";
+import { flashSoundState } from "./soundHintStore";
 
 export const MUTE_SOUND_KEY = "KeyM";
 

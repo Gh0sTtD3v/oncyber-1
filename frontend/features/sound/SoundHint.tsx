@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import styled from "styled-components";
 import { gameTokens } from "@styles/tokens";
 import { aboveDockBottom } from "@features/content-host/experienceChrome";
-import { soundHintState, subscribeSoundHint } from "./soundHint";
+import { soundHintState, subscribeSoundHint } from "./soundHintStore";
 
 /**
  * "Mute Sound [M]" over the world, in the look of the artwork prompt (a
